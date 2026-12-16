@@ -1,0 +1,866 @@
+/**
+ * Importar Strong (CSV) + exportar/eliminar datos — Hierro 83 (T9, F06, S21).
+ *
+ * El cliente Supabase es inyectable (patrón T0/T1/T5/T6): las
+ * rutas pasan getSupabaseClient(); los tests pasan un cliente
+ * falso. La visibilidad la impone RLS en la base de datos; el
+ * store nunca amplía lo que RLS permite.
+ *
+ * Formato CSV de Strong (exportación de la app Strong):
+ *   Date,Workout Name,Exercise Name,Set Order,Weight,Weight Unit,
+ *   Reps,RPE,Distance,Distance Unit,Seconds,Notes,Workout Notes,
+ *   Workout Duration (seconds)
+ * con fecha ISO "YYYY-MM-DD HH:mm:ss". El recon (F06) advierte
+ * que abrir el CSV en una hoja de cálculo rompe el formato de
+ * fecha: una fecha no-ISO no tumba la importación, va a
+ * `unmatched` con reason 'invalid_date'. RPE, distancia y
+ * segundos no tienen columna en `sets` (schema.sql) y se
+ * ignoran; Notes va a `sets.notes`.
+ *
+ * Reglas duras:
+ * - kg/lb se confirma ANTES de importar: sin weightUnit, 400.
+ *   La unidad confirmada es la del archivo; si una fila trae
+ *   su propia unidad válida (kg/lb), manda la de la fila.
+ * - CSV > 5 MB se rechaza (400), sin tocar la BD.
+ * - Emparejado de ejercicios por nombre normalizado (sin
+ *   tildes, minúsculas) contra la biblioteca visible (semilla
+ *   + propios). Sin emparejar → `unmatched`, el resto se importa.
+ * - Reimportar el mismo CSV no duplica: un grupo cuya fecha
+ *   de inicio ya existe para el usuario se salta.
+ * - Borrar la cuenta elimina todos los datos propios y
+ *   anonimiza (vacía el texto de y desvincula al autor de) las
+ *   revisiones escritas como coach; las revisiones donde el
+ *   usuario era el cliente se borran con sus datos. T14:
+ *   `coach_id` en session_reviews es nullable con
+ *   `on delete set null`, así que el borrado del perfil ya no
+ *   elimina por cascada las filas anonimizadas.
+ * - La hora de Strong se toma tal cual (hora local del
+ *   entrenamiento) y se guarda como timestamptz; la fecha
+ *   (parte YYYY-MM-DD) es lo que agrupa sesiones y lo que
+ *   nunca cambia.
+ */
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { ApiError } from '../sessions/store';
+import { recomputePrs } from '../prs/recompute';
+import type { ExerciseRow } from '../exercises/search';
+import {
+  MAX_CSV_BYTES,
+  weightUnitSchema,
+  profilePatchSchema,
+  type ProfilePatchInput,
+  type WeightUnit,
+} from '../validation/import';
+
+/** Mínimo que el store necesita del cliente Supabase. */
+export type ImportStoreClient = Pick<SupabaseClient, 'from' | 'auth'>;
+
+type Row = Record<string, unknown>;
+
+export interface UnmatchedRow {
+  /** Nº de línea en el archivo (cabecera = 1). */
+  row: number;
+  exerciseName: string | null;
+  date: string | null;
+  reason: 'invalid_date' | 'exercise_not_matched' | 'invalid_set';
+}
+
+export interface ParsedStrongSet {
+  exerciseName: string;
+  exerciseId: string;
+  setIndex: number;
+  weightKg: number;
+  reps: number;
+  notes: string;
+}
+
+export interface ParsedStrongSession {
+  name: string;
+  startedAt: string;
+  endedAt: string;
+  sets: ParsedStrongSet[];
+}
+
+export interface ParsedStrongImport {
+  sessions: ParsedStrongSession[];
+  unmatched: UnmatchedRow[];
+  totalRows: number;
+}
+
+export interface StrongImportResult {
+  sessions: number;
+  sets: number;
+  skipped: number;
+  unmatched: UnmatchedRow[];
+  sessionIds: string[];
+}
+
+export interface Profile {
+  id: string;
+  name: string;
+  email: string;
+  units: 'kg' | 'lb';
+  language: 'es' | 'en';
+  gymId: string | null;
+}
+
+export interface ExportDump {
+  exportedAt: string;
+  userId: string;
+  profile: Row | null;
+  exercises: Row[];
+  templates: Row[];
+  templateExercises: Row[];
+  sessions: Row[];
+  sets: Row[];
+  personalRecords: Row[];
+  foods: Row[];
+  foodLogs: Row[];
+  nutritionTargets: Row[];
+  weightLogs: Row[];
+  measurements: Row[];
+  photos: Row[];
+  cardioLogs: Row[];
+  sleepLogs: Row[];
+  programs: Row[];
+  programDays: Row[];
+  coachClients: Row[];
+  sessionReviews: Row[];
+  checkIns: Row[];
+  coachMessages: Row[];
+}
+
+const LB_TO_KG = 0.45359237;
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+/** Nombre normalizado para emparejar ejercicios (sin tildes, minúsculas). */
+export function normalizeExerciseName(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+/** Una línea CSV con comillas y "" escapadas. */
+function parseCsvLine(line: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          cur += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      out.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur);
+  return out.map((s) => s.trim());
+}
+
+/**
+ * Fecha ISO de Strong: "YYYY-MM-DD HH:mm:ss" o "YYYY-MM-DD"
+ * (también con /). Devuelve ISO UTC o null si no es válida.
+ * "01/12/2026" o basura → null (fecha rota de hoja de cálculo).
+ */
+export function parseStrongDate(value: string): string | null {
+  const match =
+    /^(\d{4})[-/](\d{2})[-/](\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(
+      value.trim(),
+    );
+  if (!match) return null;
+  const [, y, m, d, hh = '00', mm = '00', ss = '00'] = match;
+  const year = Number(y);
+  const month = Number(m);
+  const day = Number(d);
+  const hour = Number(hh);
+  const minute = Number(mm);
+  const second = Number(ss);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  if (hour > 23 || minute > 59 || second > 59) return null;
+  const built = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+  if (
+    built.getUTCFullYear() !== year ||
+    built.getUTCMonth() !== month - 1 ||
+    built.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return built.toISOString();
+}
+
+function toKg(weight: number, unit: WeightUnit): number {
+  return round2(unit === 'lb' ? weight * LB_TO_KG : weight);
+}
+
+/**
+ * Parsea un CSV de Strong sin tocar la BD. Puro y testeable.
+ * Lanza Error('missing_columns') si falta Date, Workout Name o
+ * Exercise Name en la cabecera.
+ */
+export function parseStrongCsv(
+  csv: string,
+  exercises: Array<Pick<ExerciseRow, 'id' | 'name'>>,
+  confirmedUnit: WeightUnit,
+): ParsedStrongImport {
+  const lines = csv.split(/\r\n|\n|\r/).filter((line) => line.trim() !== '');
+  if (lines.length === 0) throw new Error('missing_columns');
+  const header = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
+  const col = (name: string): number => header.indexOf(name);
+  const dateCol = col('date');
+  const workoutCol = col('workout name');
+  const exerciseCol = col('exercise name');
+  if (dateCol < 0 || workoutCol < 0 || exerciseCol < 0) {
+    throw new Error('missing_columns');
+  }
+  const orderCol = col('set order');
+  const weightCol = col('weight');
+  const weightUnitCol = col('weight unit');
+  const repsCol = col('reps');
+  const notesCol = col('notes');
+  const durationCol = col('workout duration (seconds)');
+
+  const byName = new Map<string, Pick<ExerciseRow, 'id' | 'name'>>();
+  for (const ex of exercises) {
+    byName.set(normalizeExerciseName(ex.name), ex);
+  }
+
+  const groups = new Map<string, ParsedStrongSession>();
+  const unmatched: UnmatchedRow[] = [];
+  const setCounters = new Map<string, number>();
+  let totalRows = 0;
+
+  for (let i = 1; i < lines.length; i += 1) {
+    const lineNo = i + 1;
+    const cells = parseCsvLine(lines[i]);
+    totalRows += 1;
+    const rawDate = cells[dateCol] ?? '';
+    const workoutName = cells[workoutCol] ?? '';
+    const exerciseName = cells[exerciseCol] ?? '';
+    const startedAt = parseStrongDate(rawDate);
+    if (!startedAt) {
+      unmatched.push({
+        row: lineNo,
+        exerciseName: exerciseName || null,
+        date: rawDate || null,
+        reason: 'invalid_date',
+      });
+      continue;
+    }
+    const matched = byName.get(normalizeExerciseName(exerciseName));
+    if (!matched) {
+      unmatched.push({
+        row: lineNo,
+        exerciseName: exerciseName || null,
+        date: rawDate || null,
+        reason: 'exercise_not_matched',
+      });
+      continue;
+    }
+    const reps = Number.parseInt(cells[repsCol] ?? '', 10);
+    const weightRaw = Number.parseFloat(cells[weightCol] ?? '');
+    if (!Number.isFinite(reps) || reps < 0) {
+      unmatched.push({
+        row: lineNo,
+        exerciseName,
+        date: rawDate,
+        reason: 'invalid_set',
+      });
+      continue;
+    }
+    const rowUnitRaw = (cells[weightUnitCol] ?? '').toLowerCase();
+    const rowUnit: WeightUnit =
+      rowUnitRaw === 'kg' || rowUnitRaw === 'lb' ? rowUnitRaw : confirmedUnit;
+    const weightKg = Number.isFinite(weightRaw) ? toKg(weightRaw, rowUnit) : 0;
+
+    const datePart = startedAt.slice(0, 10);
+    const key = `${datePart}|${workoutName}`;
+    let group = groups.get(key);
+    if (!group) {
+      const durationSec = Number.parseInt(cells[durationCol] ?? '', 10);
+      const endedAt =
+        Number.isFinite(durationSec) && durationSec > 0
+          ? new Date(Date.parse(startedAt) + durationSec * 1000).toISOString()
+          : startedAt;
+      group = { name: workoutName, startedAt, endedAt, sets: [] };
+      groups.set(key, group);
+    }
+    const order = Number.parseInt(cells[orderCol] ?? '', 10);
+    const counterKey = `${key}|${exerciseName}`;
+    const nextSequential = (setCounters.get(counterKey) ?? 0) + 1;
+    setCounters.set(counterKey, nextSequential);
+    const setIndex =
+      Number.isFinite(order) && order >= 1 ? order - 1 : nextSequential - 1;
+    group.sets.push({
+      exerciseName,
+      exerciseId: matched.id ?? '',
+      setIndex,
+      weightKg,
+      reps,
+      notes: notesCol >= 0 ? (cells[notesCol] ?? '') : '',
+    });
+  }
+
+  const sessions = [...groups.values()].sort((a, b) =>
+    a.startedAt.localeCompare(b.startedAt),
+  );
+  return { sessions, unmatched, totalRows };
+}
+
+/** Genera un uuid v4 (crypto disponible en Node y navegador). */
+function newClientId(): string {
+  return crypto.randomUUID();
+}
+
+async function listExercises(
+  client: ImportStoreClient,
+  userId: string,
+): Promise<Array<Pick<ExerciseRow, 'id' | 'name'>>> {
+  const { data, error } = await client
+    .from('exercises')
+    .select('id,user_id,name')
+    .or(`user_id.is.null,user_id.eq.${userId}`);
+  if (error) throw new ApiError(500, 'server_error');
+  return ((data ?? []) as Row[]).map((r) => ({
+    id: r.id as string,
+    name: r.name as string,
+  }));
+}
+
+/**
+ * Importa un CSV de Strong: crea sesiones terminadas con sus
+ * series. Requiere weightUnit confirmado (sin él, 400) y CSV
+ * ≤ 5 MB (si no, 400, sin tocar la BD). Devuelve el resumen:
+ * sesiones y series creadas, grupos ya importados que se
+ * saltaron, y filas sin emparejar.
+ */
+export async function importStrong(
+  client: ImportStoreClient,
+  userId: string,
+  csv: string,
+  options: { weightUnit?: string },
+): Promise<StrongImportResult> {
+  const parsedUnit = weightUnitSchema.safeParse(options?.weightUnit);
+  if (!parsedUnit.success) {
+    throw new ApiError(400, 'invalid_input', undefined, {
+      field: 'weightUnit',
+    });
+  }
+  if (csv.length > MAX_CSV_BYTES) {
+    throw new ApiError(400, 'invalid_input', undefined, { field: 'csv' });
+  }
+  let parsed: ParsedStrongImport;
+  try {
+    const exercises = await listExercises(client, userId);
+    parsed = parseStrongCsv(csv, exercises, parsedUnit.data);
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    if (err instanceof Error && err.message === 'missing_columns') {
+      throw new ApiError(400, 'invalid_input', undefined, {
+        field: 'csv',
+        reason: 'missing_columns',
+      });
+    }
+    throw new ApiError(500, 'server_error');
+  }
+
+  // Sesiones ya importadas (misma fecha de inicio): se saltan,
+  // para que reimportar el mismo archivo no duplique nada.
+  const { data: existingSessions, error: listError } = await client
+    .from('workout_sessions')
+    .select('id,started_at')
+    .eq('user_id', userId);
+  if (listError) throw new ApiError(500, 'server_error');
+  const existingStarts = new Set(
+    ((existingSessions ?? []) as Row[]).map((r) => String(r.started_at)),
+  );
+
+  const sessionIds: string[] = [];
+  let sessionsCreated = 0;
+  let setsCreated = 0;
+  let skipped = 0;
+  const touchedExercises = new Set<string>();
+
+  for (const group of parsed.sessions) {
+    if (existingStarts.has(group.startedAt)) {
+      skipped += 1;
+      continue;
+    }
+    const { data, error } = await client
+      .from('workout_sessions')
+      .insert({
+        client_id: newClientId(),
+        user_id: userId,
+        template_id: null,
+        status: 'completed',
+        started_at: group.startedAt,
+        ended_at: group.endedAt,
+        notes: `Importado de Strong: ${group.name}`,
+        survey_pre: {},
+        survey_post: {},
+      })
+      .select('id')
+      .single();
+    if (error || !data) throw new ApiError(500, 'server_error');
+    const sessionId = (data as Row).id as string;
+    sessionIds.push(sessionId);
+    sessionsCreated += 1;
+
+    const setRows = group.sets.map((s) => ({
+      client_id: newClientId(),
+      session_id: sessionId,
+      user_id: userId,
+      exercise_id: s.exerciseId,
+      set_index: s.setIndex,
+      side: 'both',
+      weight_kg: s.weightKg,
+      reps: s.reps,
+      rir: null,
+      is_warmup: false,
+      notes: s.notes,
+      is_pr: false,
+    }));
+    if (setRows.length > 0) {
+      const { error: setsError } = await client.from('sets').insert(setRows);
+      if (setsError) throw new ApiError(500, 'server_error');
+      setsCreated += setRows.length;
+      for (const s of group.sets) touchedExercises.add(s.exerciseId);
+    }
+  }
+
+  // PRs de los ejercicios importados (best-effort: si el
+  // recálculo falla, la importación ya está guardada y los PRs
+  // se recalculan al guardar la próxima serie).
+  for (const exerciseId of touchedExercises) {
+    try {
+      await recomputePrs(client, userId, exerciseId);
+    } catch {
+      // No tumba la importación; queda registrado en el reporte T9.
+    }
+  }
+
+  return {
+    sessions: sessionsCreated,
+    sets: setsCreated,
+    skipped,
+    unmatched: parsed.unmatched,
+    sessionIds,
+  };
+}
+
+async function listEq(
+  client: ImportStoreClient,
+  table: string,
+  col: string,
+  val: unknown,
+): Promise<Row[]> {
+  const { data, error } = await client
+    .from(table)
+    .select('*')
+    .eq(col, val);
+  if (error) throw new Error('export_failed');
+  return (data ?? []) as Row[];
+}
+
+async function listOr(
+  client: ImportStoreClient,
+  table: string,
+  expr: string,
+): Promise<Row[]> {
+  const { data, error } = await client.from(table).select('*').or(expr);
+  if (error) throw new Error('export_failed');
+  return (data ?? []) as Row[];
+}
+
+async function listIn(
+  client: ImportStoreClient,
+  table: string,
+  col: string,
+  vals: unknown[],
+): Promise<Row[]> {
+  if (vals.length === 0) return [];
+  const { data, error } = await client
+    .from(table)
+    .select('*')
+    .in(col, vals);
+  if (error) throw new Error('export_failed');
+  return (data ?? []) as Row[];
+}
+
+/** Exporta TODOS los datos del usuario como JSON (F06). */
+export async function exportMe(
+  client: ImportStoreClient,
+  userId: string,
+): Promise<ExportDump> {
+  const [profileRows, exercises, templates, sessions, sets, personalRecords, foods] =
+    await Promise.all([
+      listEq(client, 'profiles', 'id', userId),
+      listEq(client, 'exercises', 'user_id', userId),
+      listEq(client, 'workout_templates', 'user_id', userId),
+      listEq(client, 'workout_sessions', 'user_id', userId),
+      listEq(client, 'sets', 'user_id', userId),
+      listEq(client, 'personal_records', 'user_id', userId),
+      listEq(client, 'foods', 'user_id', userId),
+    ]);
+  const templateIds = templates.map((t) => t.id);
+  const [
+    templateExercises,
+    foodLogs,
+    nutritionTargets,
+    weightLogs,
+    measurements,
+    photos,
+    cardioLogs,
+    sleepLogs,
+    programs,
+    coachClients,
+    sessionReviews,
+    checkIns,
+  ] = await Promise.all([
+    listIn(client, 'template_exercises', 'template_id', templateIds),
+    listEq(client, 'food_logs', 'user_id', userId),
+    listEq(client, 'nutrition_targets', 'user_id', userId),
+    listEq(client, 'body_weight_logs', 'user_id', userId),
+    listEq(client, 'body_measurements', 'user_id', userId),
+    listEq(client, 'progress_photos', 'user_id', userId),
+    listEq(client, 'cardio_logs', 'user_id', userId),
+    listEq(client, 'sleep_logs', 'user_id', userId),
+    listOr(client, 'programs', `user_id.eq.${userId},coach_id.eq.${userId}`),
+    listOr(
+      client,
+      'coach_clients',
+      `coach_id.eq.${userId},client_id.eq.${userId}`,
+    ),
+    listOr(
+      client,
+      'session_reviews',
+      `coach_id.eq.${userId},client_id.eq.${userId}`,
+    ),
+    listOr(client, 'check_ins', `client_id.eq.${userId},coach_id.eq.${userId}`),
+  ]);
+  const programIds = programs.map((p) => p.id);
+  const coachClientIds = coachClients.map((c) => c.id);
+  const [programDays, coachMessages] = await Promise.all([
+    listIn(client, 'program_days', 'program_id', programIds),
+    listIn(client, 'coach_messages', 'coach_client_id', coachClientIds),
+  ]);
+  return {
+    exportedAt: new Date().toISOString(),
+    userId,
+    profile: profileRows[0] ?? null,
+    exercises,
+    templates,
+    templateExercises,
+    sessions,
+    sets,
+    personalRecords,
+    foods,
+    foodLogs,
+    nutritionTargets,
+    weightLogs,
+    measurements,
+    photos,
+    cardioLogs,
+    sleepLogs,
+    programs,
+    programDays,
+    coachClients,
+    sessionReviews,
+    checkIns,
+    coachMessages,
+  };
+}
+
+async function deleteEq(
+  client: ImportStoreClient,
+  table: string,
+  col: string,
+  val: unknown,
+): Promise<number> {
+  const { data, error } = await client.from(table).delete().eq(col, val);
+  if (error) throw new ApiError(500, 'server_error');
+  return (data ?? []).length;
+}
+
+async function deleteOr(
+  client: ImportStoreClient,
+  table: string,
+  expr: string,
+): Promise<number> {
+  const { data, error } = await client.from(table).delete().or(expr);
+  if (error) throw new ApiError(500, 'server_error');
+  return (data ?? []).length;
+}
+
+/** Borra por lista de valores; devuelve el nº de filas borradas. */
+async function deleteIn(
+  client: ImportStoreClient,
+  table: string,
+  col: string,
+  vals: unknown[],
+): Promise<number> {
+  if (vals.length === 0) return 0;
+  // El builder de Supabase infiere data como never en delete().in();
+  // el cast acota el resultado al contrato real { data, error }.
+  const { data, error } = (await client
+    .from(table)
+    .delete()
+    .in(col, vals)) as unknown as { data: Row[] | null; error: unknown };
+  if (error) throw new ApiError(500, 'server_error');
+  return (data ?? []).length;
+}
+
+/**
+ * Borra la cuenta y todos los datos propios. Devuelve el nº
+ * de filas borradas por tabla y cuántas revisiones escritas
+ * como coach se anonimizaron (texto vaciado, fila conservada).
+ * La eliminación del usuario de Auth de Supabase no se hace
+ * aquí: requiere service role (admin); la ruta lo advierte.
+ */
+export async function deleteMe(
+  client: ImportStoreClient,
+  userId: string,
+): Promise<{ deleted: Record<string, number>; anonymizedReviews: number }> {
+  const deleted: Record<string, number> = {};
+  const templates = await listEq(client, 'workout_templates', 'user_id', userId);
+  const templateIds = templates.map((t) => t.id);
+  const programs = await listOr(
+    client,
+    'programs',
+    `user_id.eq.${userId},coach_id.eq.${userId}`,
+  );
+  const programIds = programs.map((p) => p.id);
+  const coachClients = await listOr(
+    client,
+    'coach_clients',
+    `coach_id.eq.${userId},client_id.eq.${userId}`,
+  );
+  const coachClientIds = coachClients.map((c) => c.id);
+
+  deleted.template_exercises = await deleteIn(
+    client,
+    'template_exercises',
+    'template_id',
+    templateIds,
+  );
+  deleted.program_days = await deleteIn(
+    client,
+    'program_days',
+    'program_id',
+    programIds,
+  );
+  deleted.coach_messages = await deleteIn(
+    client,
+    'coach_messages',
+    'coach_client_id',
+    coachClientIds,
+  );
+
+  // Revisiones donde yo era el cliente: se borran con mis datos.
+  deleted.session_reviews_client = await deleteEq(
+    client,
+    'session_reviews',
+    'client_id',
+    userId,
+  );
+  // Revisiones que escribí como coach: se anonimiza el texto y se
+  // desvincula al autor (coach_id null), la fila se conserva para el
+  // historial del cliente. El schema (T14) es SET NULL, así que el
+  // borrado posterior del perfil no las elimina por cascada.
+  const { data: anonymized, error: anonError } = await client
+    .from('session_reviews')
+    .update({ feedback: '', next_session_note: '', coach_id: null })
+    .eq('coach_id', userId);
+  if (anonError) throw new ApiError(500, 'server_error');
+  const anonymizedReviews = (anonymized ?? []).length;
+
+  deleted.sets = await deleteEq(client, 'sets', 'user_id', userId);
+  deleted.sessions = await deleteEq(
+    client,
+    'workout_sessions',
+    'user_id',
+    userId,
+  );
+  deleted.personal_records = await deleteEq(
+    client,
+    'personal_records',
+    'user_id',
+    userId,
+  );
+  deleted.food_logs = await deleteEq(client, 'food_logs', 'user_id', userId);
+  deleted.foods = await deleteEq(client, 'foods', 'user_id', userId);
+  deleted.exercises = await deleteEq(client, 'exercises', 'user_id', userId);
+  deleted.nutrition_targets = await deleteEq(
+    client,
+    'nutrition_targets',
+    'user_id',
+    userId,
+  );
+  deleted.body_weight_logs = await deleteEq(
+    client,
+    'body_weight_logs',
+    'user_id',
+    userId,
+  );
+  deleted.body_measurements = await deleteEq(
+    client,
+    'body_measurements',
+    'user_id',
+    userId,
+  );
+  deleted.progress_photos = await deleteEq(
+    client,
+    'progress_photos',
+    'user_id',
+    userId,
+  );
+  deleted.cardio_logs = await deleteEq(client, 'cardio_logs', 'user_id', userId);
+  deleted.sleep_logs = await deleteEq(client, 'sleep_logs', 'user_id', userId);
+  deleted.workout_templates = await deleteEq(
+    client,
+    'workout_templates',
+    'user_id',
+    userId,
+  );
+  deleted.programs = await deleteOr(
+    client,
+    'programs',
+    `user_id.eq.${userId},coach_id.eq.${userId}`,
+  );
+  deleted.check_ins = await deleteOr(
+    client,
+    'check_ins',
+    `client_id.eq.${userId},coach_id.eq.${userId}`,
+  );
+  deleted.coach_clients = await deleteOr(
+    client,
+    'coach_clients',
+    `coach_id.eq.${userId},client_id.eq.${userId}`,
+  );
+  deleted.profiles = await deleteEq(client, 'profiles', 'id', userId);
+
+  return { deleted, anonymizedReviews };
+}
+
+/** Nº de filas de datos propias que quedan (0 tras deleteMe). */
+export async function countMyRows(
+  client: ImportStoreClient,
+  userId: string,
+): Promise<number> {
+  const templates = await listEq(client, 'workout_templates', 'user_id', userId);
+  const programs = await listOr(
+    client,
+    'programs',
+    `user_id.eq.${userId},coach_id.eq.${userId}`,
+  );
+  const counts = await Promise.all([
+    listEq(client, 'workout_sessions', 'user_id', userId),
+    listEq(client, 'sets', 'user_id', userId),
+    listEq(client, 'personal_records', 'user_id', userId),
+    listEq(client, 'food_logs', 'user_id', userId),
+    listEq(client, 'foods', 'user_id', userId),
+    listEq(client, 'exercises', 'user_id', userId),
+    listEq(client, 'nutrition_targets', 'user_id', userId),
+    listEq(client, 'body_weight_logs', 'user_id', userId),
+    listEq(client, 'body_measurements', 'user_id', userId),
+    listEq(client, 'progress_photos', 'user_id', userId),
+    listEq(client, 'cardio_logs', 'user_id', userId),
+    listEq(client, 'sleep_logs', 'user_id', userId),
+    listEq(client, 'session_reviews', 'client_id', userId),
+    listOr(client, 'check_ins', `client_id.eq.${userId},coach_id.eq.${userId}`),
+    listOr(
+      client,
+      'coach_clients',
+      `coach_id.eq.${userId},client_id.eq.${userId}`,
+    ),
+    listEq(client, 'coach_messages', 'sender_id', userId),
+  ]);
+  const templateExercises = await listIn(
+    client,
+    'template_exercises',
+    'template_id',
+    templates.map((t) => t.id),
+  );
+  const programDays = await listIn(
+    client,
+    'program_days',
+    'program_id',
+    programs.map((p) => p.id),
+  );
+  return (
+    counts.reduce((sum, rows) => sum + rows.length, 0) +
+    templateExercises.length +
+    programDays.length +
+    templates.length
+  );
+}
+
+/** Perfil propio; 404 si no es suyo o no existe. */
+export async function getProfile(
+  client: ImportStoreClient,
+  userId: string,
+): Promise<Profile> {
+  const { data, error } = await client
+    .from('profiles')
+    .select('id,name,email,units,language,gym_id')
+    .eq('id', userId)
+    .single();
+  if (error || !data) throw new ApiError(404, 'profile_not_found');
+  const row = data as Row;
+  return {
+    id: row.id as string,
+    name: row.name as string,
+    email: row.email as string,
+    units: row.units as 'kg' | 'lb',
+    language: row.language as 'es' | 'en',
+    gymId: (row.gym_id as string | null) ?? null,
+  };
+}
+
+/** Actualiza unidades/idioma/nombre del perfil propio. */
+export async function updateProfile(
+  client: ImportStoreClient,
+  userId: string,
+  input: ProfilePatchInput,
+): Promise<Profile> {
+  const parsed = profilePatchSchema.safeParse(input);
+  if (!parsed.success) throw new ApiError(400, 'invalid_input');
+  const patch: Row = { updated_at: new Date().toISOString() };
+  if (parsed.data.name !== undefined) patch.name = parsed.data.name;
+  if (parsed.data.units !== undefined) patch.units = parsed.data.units;
+  if (parsed.data.language !== undefined) patch.language = parsed.data.language;
+  const { data, error } = await client
+    .from('profiles')
+    .update(patch)
+    .eq('id', userId)
+    .select('id,name,email,units,language,gym_id')
+    .single();
+  if (error || !data) throw new ApiError(404, 'profile_not_found');
+  const row = data as Row;
+  return {
+    id: row.id as string,
+    name: row.name as string,
+    email: row.email as string,
+    units: row.units as 'kg' | 'lb',
+    language: row.language as 'es' | 'en',
+    gymId: (row.gym_id as string | null) ?? null,
+  };
+}

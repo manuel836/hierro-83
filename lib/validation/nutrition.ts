@@ -1,0 +1,53 @@
+import { z } from 'zod';
+
+/**
+ * Validación zod en el borde — diario de nutrición (T6, F02).
+ * La fecha es la fecha local America/Mexico_City (`date`), no
+ * un instante UTC. El user_id nunca viene del cliente: lo pone
+ * el servidor desde la sesión (auth.uid()). Errores genéricos
+ * al cliente. Límites = checks de replica/schema.sql (porción
+ * > 0; comida en la lista cerrada).
+ */
+
+export const mealSchema = z.enum([
+  'desayuno',
+  'comida',
+  'pre-entreno',
+  'cena',
+  'snack',
+  'otro',
+]);
+
+export const dateParamSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((value) => {
+    const [year, month, day] = value.split('-').map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return (
+      date.getUTCFullYear() === year &&
+      date.getUTCMonth() === month - 1 &&
+      date.getUTCDate() === day
+    );
+  });
+
+export const logCreateSchema = z.object({
+  foodId: z.string().uuid(),
+  logDate: dateParamSchema,
+  meal: mealSchema,
+  servings: z.number().positive().max(100),
+  clientId: z.string().uuid().optional(),
+});
+
+export const logPatchSchema = z
+  .object({
+    servings: z.number().positive().max(100).optional(),
+    meal: mealSchema.optional(),
+  })
+  .refine((value) => value.servings !== undefined || value.meal !== undefined);
+
+export const logIdParamSchema = z.string().uuid();
+
+export type Meal = z.infer<typeof mealSchema>;
+export type LogCreateInput = z.infer<typeof logCreateSchema>;
+export type LogPatchInput = z.infer<typeof logPatchSchema>;
