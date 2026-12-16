@@ -1,0 +1,50 @@
+import type { Metadata, Viewport } from 'next';
+import { Inter } from 'next/font/google';
+import SyncBadgeLive from '../components/SyncBadgeLive';
+import './globals.css';
+
+const inter = Inter({ subsets: ['latin'], display: 'swap' });
+
+export const metadata: Metadata = {
+  title: 'Hierro 83',
+  description:
+    'Cada serie cuenta, también sin cobertura. Entreno, nutrición y coaching para un powerlifter.',
+  manifest: '/manifest.webmanifest',
+};
+
+export const viewport: Viewport = {
+  // Igual al token --color-bg. Se escribe en rgb() porque el meta
+  // theme-color no acepta var() y el hex crudo está prohibido fuera
+  // de globals.css / tailwind.config.ts (ruling T0 del coordinador).
+  themeColor: 'rgb(248, 250, 252)',
+};
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <html lang="es" className={inter.className}>
+      <body>
+        <header className="sticky top-0 z-10 border-b border-border bg-surface">
+          <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-4">
+            <span className="text-lg font-bold">Hierro 83</span>
+            {/* T8: conectado a navigator.onLine y al contador
+                real de pendientes de Dexie; sincroniza al volver
+                la conexión. */}
+            <SyncBadgeLive />
+          </div>
+        </header>
+        <main className="mx-auto max-w-3xl px-4 py-6">{children}</main>
+        {process.env.NODE_ENV === 'production' && (
+          <script
+            dangerouslySetInnerHTML={{
+              __html: `if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function (err) { console.error('No se pudo registrar el service worker:', err); }); }); }`,
+            }}
+          />
+        )}
+      </body>
+    </html>
+  );
+}

@@ -1,0 +1,71 @@
+import { estimateOneRepMax, benchPressDisclaimer } from '../lib/prs/brzycki';
+import type { SessionSummary } from '../lib/sessions/store';
+
+interface SessionSummaryProps {
+  summary: SessionSummary;
+}
+
+/**
+ * SessionSummary — resumen de sesión vs la última vez (S09, S10, T4).
+ * Totales (series efectivas, volumen, duración) y, por ejercicio,
+ * mejor serie con comparación ("última vez: 100 kg × 5, +2.5 kg")
+ * y 1RM estimado Brzycki. Sin historial previo: "Primera vez con
+ * esta plantilla — sin comparación". La banca lleva su aviso:
+ * estimado, sin pausa controlada — no es 1RM de competencia.
+ * El estado es texto, nunca solo color. Solo clases de tokens.
+ */
+export default function SessionSummary({ summary }: SessionSummaryProps) {
+  return (
+    <section
+      aria-label="Resumen de sesión"
+      className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4"
+    >
+      <h2 className="text-xl font-semibold text-text">Resumen de sesión</h2>
+      <p className="text-base text-text">
+        {summary.totalSets} series · {summary.totalVolumeKg} kg de volumen
+        {summary.durationMin != null ? ` · ${summary.durationMin} min` : ''}
+      </p>
+      {summary.perExercise.length === 0 ? (
+        <p className="text-base text-muted">
+          Primera vez con esta plantilla — sin comparación.
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {summary.perExercise.map((row) => {
+            const oneRepMax = estimateOneRepMax(
+              row.bestSet.weightKg,
+              row.bestSet.reps,
+            );
+            const disclaimer = row.exerciseName
+              ? benchPressDisclaimer(row.exerciseName)
+              : null;
+            return (
+              <li key={row.exerciseId} className="flex flex-col gap-1">
+                <p className="text-base text-text">
+                  {row.exerciseName ?? row.exerciseId}:{' '}
+                  {row.bestSet.weightKg} kg × {row.bestSet.reps}
+                  {row.previousBestSet
+                    ? ` (última vez: ${row.previousBestSet.weightKg} kg × ${row.previousBestSet.reps}${
+                        row.deltaKg != null && row.deltaKg !== 0
+                          ? `, ${row.deltaKg > 0 ? '+' : ''}${row.deltaKg} kg`
+                          : ''
+                      })`
+                    : ' (primera vez)'}
+                </p>
+                {oneRepMax != null && (
+                  <p className="text-sm text-muted">
+                    1RM estimado: {oneRepMax.toFixed(1)} kg (Brzycki)
+                    {disclaimer ? ` — ${disclaimer}` : ''}
+                  </p>
+                )}
+                {oneRepMax == null && disclaimer && (
+                  <p className="text-sm text-muted">{disclaimer}</p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
