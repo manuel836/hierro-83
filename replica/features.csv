@@ -1,0 +1,53 @@
+feature,area,priority,original,clone,notes
+Registrar sesión con series peso/reps/RIR por serie,training,must,yes,yes,S10; RIR opcional; unilateral izq/der independiente; T3
+Autofill de peso/reps/RIR desde la última sesión del ejercicio,training,must,yes,yes,S10; tocar nº de serie para autocompletar; T3
+Temporizador de descanso automático 30 s–5 min ±15 s,training,must,yes,yes,S10; arranca al registrar serie; en segundo plano; T3
+Plantillas de entrenamiento y carpetas,training,must,yes,yes,S12; crear duplicar compartir; T2; crear solo por API (sin formulario UI en /entreno)
+Biblioteca de ejercicios y ejercicios personalizados,training,must,yes,yes,S11; filtro por músculo y equipo; T1
+Registro de cardio (tipo duración distancia),training,must,yes,no,S17; tabla cardio_logs existe en schema.sql; sin ruta ni UI en v1; v1.5
+Diario de nutrición con totales kcal/macros en tiempo real,nutrition,must,yes,yes,S14; barras por macro; desglose por comida; T6
+Buscar alimentos y guardar favoritos/recientes,nutrition,must,yes,yes,S15; base propia en el clon (ver skip); T5
+Objetivos de calorías y macros configurables,nutrition,must,yes,yes,S04/S14; semilla Manuel 2600 kcal 200/270/80; T5
+Tendencia de peso corporal y meta (90→83 kg),progress,must,yes,yes,S16; medias sin contar días sin registro como cero; T7
+Récords personales por ejercicio y rango de repeticiones,progress,must,yes,yes,S16; celebración al batir PR (Pro en original; en clon v1 gratis); T4; sets.is_pr lo mantiene recomputePrs desde T14
+Resumen de sesión y comparación con la última vez (Net Progression),progress,must,yes,yes,S09/S10; señal sube/baja; T3/T4
+Offline-first: registrar sin conexión y sincronizar al reconectar,platform,must,yes,partial,S02/S09; promesa central; datos locales primero; T8; sets/food/weight sincronizan; empezar sesión estando offline NO cubierto (la sesión debe existir en servidor); v1.5
+Cuenta inicio de sesión y ajustes (unidades kg idioma es),account,must,yes,partial,S21; 7 idiomas en original incl. español; T0/T9; magic link por API + ruta /auth/callback (T14); sin página de login en v1 (solo API); sin página Hoy S09
+Importar historial Strong/Hevy/Liftoff (CSV) y exportar datos,account,must,yes,yes,S06/S21; importación gratis en original; T9
+Historial de sesiones y calendario (registrado/planificado/perdido),training,must,yes,no,S08 log-a-workout; calendario; sin página de historial ni calendario en v1 (sesiones solo por id); v1.5
+Panel de coach multi-cliente (programar revisar mensajear),coaching,must,yes,yes,S18; T10; reclasificado could→must en T14 (decisión Completo 14 dic); sin flujo de invitación/alta de vínculo en v1
+Check-ins estructurados con fotos y métricas personalizadas,coaching,must,yes,partial,S18; T11; reclasificado could→must en T14; coach crea + CheckInCard muestra; cliente responde solo por API (sin UI); foto solo ruta sin subida
+Mensajería coach-cliente,coaching,must,yes,yes,S18; T11; reclasificado could→must en T14 (fila separada de la revisión de vídeo); 403 para terceros
+Programas periodizados mesociclos/microciclos 1–52 semanas,training,should,yes,no,S13; Pro en original; v1.5 decidido por Manuel 14 dic (T13 puerta, no build)
+Estadísticas de ejercicio: 1RM estimado (Brzycki) media y pico,progress,should,yes,yes,S16; Pro en original; T4
+Análisis muscular: volumen por músculo y frecuencia semanal,progress,should,yes,no,S16; Pro en original; sin análisis en v1 (filtro por músculo sí existe, T1); v1.5
+Fotos de progreso y medidas corporales,progress,should,yes,yes,S16; comparación lado a lado Pro en original; T7
+Registro de agua con objetivo diario,health,should,yes,partial,S17; widget Quick Log en original; T12; ruta + store, sin UI (no hay página Hoy S09); v1.5
+Sueño y readiness (registro manual en v1),health,should,yes,partial,S17; wearables en v2; T12; ruta + store, sin UI; v1.5
+Calculadoras en sesión: discos %1RM calentamiento volumen,training,should,yes,yes,S10; 8 calculadoras en original; Pro en original; T12
+Vídeos de series (grabar y ver),training,should,yes,partial,S10; gratis en original; límite de tamaño; T12; ruta de subida + video_url, sin UI en SetRow; v1.5
+Cambio rápido a ejercicio alternativo,training,should,yes,no,S10/S11; Pro en original (Quick Swap); sin implementar en v1; v1.5
+Encuestas pre/post entrenamiento,progress,should,yes,no,S02; Pro en original (Workout Surveys); campos survey_pre/post existen en schema y store, sin UI; v1.5
+Objetivos de pasos y cardio semanal,health,should,yes,no,S17; distancia semanal opcional; sin implementar en v1; v1.5
+Calculadora TDEE (Mifflin-St Jeor) y presets cutting/bulking/powerlifting,nutrition,should,yes,yes,S04; preset powerlifting = caso Manuel; T12; TDEE Manuel 3195.4 kcal
+Recetas y comidas guardadas; copiar comidas y días,nutrition,should,yes,no,S15; listas de compra multi-día en original (dic 2026); sin implementar en v1; v1.5
+Objetivos distintos día de entreno vs día de descanso,nutrition,should,yes,partial,S08; macro cycling Pro en original; T5; API con default/rest; la página usa default, sin selector de día; v1.5
+Seguir amigos y compartir entrenamientos,social,should,yes,no,S20; privacidad por defecto; fuera de v1 personal; v2
+Clasificaciones con amigos,social,should,yes,no,S20; Pro en original; fuera de v1 personal; v2
+Coach IA Roscoe (chat sobre tus datos reales),ai,could,yes,no,S02; Pro en original; v2 con LLM propio y confirm-before-write
+Generador de entrenamientos con IA,ai,could,yes,no,S02; Pro en original; v2
+Registro por voz manos libres,ai,could,yes,no,S03; Pro en original ("135 for 8"); v2
+Análisis de foto de comida y estimación de grasa corporal por foto,ai,could,yes,no,S04/changelog; Pro en original; v2
+Apple Watch widgets y Live Activities,integrations,could,yes,no,S05; nativo Apple; fuera de PWA v1
+Sincronización Apple Health y Health Connect,integrations,could,yes,no,S02; pasos sueño peso entrenos; v2 con permisos explícitos
+Marketplace: vender programas planes coaching 1:1 llamadas grupos,coaching,could,yes,no,S19; v2 con pagos
+Directorio de gimnasios y filtro de ejercicios por equipo,gyms,could,yes,partial,S01/S11; perfil de equipo por gimnasio; filtro por equipo Infinity Gym sí (T1); sin página de directorio; v1.5
+Grupos de entrenamiento con membresía y contenido,coaching,could,yes,no,S08; v2
+Revisión de vídeo de técnica,coaching,could,yes,no,S18; v2; la revisión de sesión en texto sí existe (T11)
+Pagos de coaching con Stripe ofertas y reembolsos,coaching,could,yes,no,S08; v2
+Programa de afiliados (30% comisión),marketing,could,yes,no,S01; fuera de v1
+Base de alimentos Tracked 50.000+ verificados y datos USDA/CNF con licencia,data,skip,yes,no,No clonable: base propietaria; clon con semilla propia y entrada manual
+Marca logo textos fotos y capturas de Tracked,brand,skip,yes,no,Clean-room: nombre marca y contenido propios
+Red de usuarios coaches y gimnasios reales de Tracked,network,skip,yes,no,No transferible: +100.000 atletas y 1.085 valoraciones son de Tracked
+Código fuente APIs privadas y conector MCP interno de Tracked,platform,skip,yes,no,No leer bundles ni APIs privadas; solo docs públicas
+Integraciones directas Garmin/WHOOP/Oura como fuente de sueño,integrations,skip,yes,no,Según comparativa TrueCoach no hay conexión directa Garmin/WHOOP; en v2 solo vía Apple Health/Health Connect si aplica
