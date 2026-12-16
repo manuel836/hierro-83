@@ -1,0 +1,21 @@
+# Dependencias y build
+node_modules/
+.next/
+out/
+tsconfig.tsbuildinfo
+
+# Entorno (secretos solo en variables de entorno)
+.env.local
+.env*.local
+
+# Resultados de pruebas y cobertura
+test-results/
+playwright-report/
+coverage/
+
+# Herramientas locales de deploy (nunca subir credenciales de CLI)
+.vercel
+.supabase/
+
+# Sistema
+.DS_Store
