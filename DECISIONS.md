@@ -1,0 +1,82 @@
+# DECISIONS.md — Hierro 83
+
+Decisiones y aprendizajes del proyecto. Las decisiones de Manuel
+mandan sobre cualquier criterio técnico; las técnicas se registran
+aquí para no reabrirlas sin motivo.
+
+## Decisiones de Manuel (14 dic 2026)
+
+- **Slice Completo: entreno + nutrición + coaching.** Coaching
+  multi-cliente (F07) pasa de v2 a v1. Marketplace, Roscoe IA y
+  Apple Watch/HealthKit quedan fuera de v1.
+- **PWA web instalable, uso personal.** Sin pagos en v1.
+- **Marca propia Hierro 83**, lema "El disco no miente". Nada de
+  marca, textos, fotos, código ni base de alimentos de Tracked
+  (clean-room: solo funcionalidad y flujo).
+- **Programas periodizados F04 en v1.5, no en v1.** Decisión
+  explícita del 14 dic 2026. T13 fue puerta, no build.
+- **Sin función de próximo mantenimiento / alertas** — no aplica
+  aquí; principio heredado de la PWA FERTINAL: no inventar funciones
+  que el usuario no pidió.
+
+## Decisiones técnicas (T0–T14)
+
+- **Offline-first con Dexie + cola de sync por `client_id`.**
+  IndexedDB local primero; el servidor nunca duplica un mismo
+  `client_id`; un conflicto con valor vacío nunca sobrescribe.
+- **Identidad de sesión por plantilla** (T3): la sesión solo
+  registra ejercicios de su plantilla (hueco conocido: añadir
+  fuera de ella queda para v1.5).
+- **Banca siempre "estimado, sin pausa controlada"** (T4): el 1RM
+  de banca de Manuel es sin pausa controlada, así que nunca se
+  presenta como 1RM de competencia.
+- **Día sin registro = vacío, no cero** (T6): un día sin comidas no
+  es un día de 0 kcal.
+- **Media móvil de 7 días excluye días sin pesaje** (T7); la
+  creatina (5 g/día) es hábito local con aviso de +0.5–2 kg de agua.
+- **Auto-coaching implícito (tensión b, T10): NO se relaja el
+  schema.** `coach_is_not_client` impide que Manuel sea su propio
+  coach en BD; el auto-coaching es su propio perfil y el panel
+  lista solo a otros clientes. No existe flujo que cree
+  auto-vínculos, así que relajar el check no aporta nada en v1.
+- **`sets.is_pr` es la verdad de la fila (T14, fix c).** El badge
+  de SetRow lee `is_pr`; `recomputePrs` lo sincroniza en cada
+  recompute (ganador por rango → true, resto y calentamiento →
+  false). No se deja el badge en manos de la UI.
+- **Revisiones anonimizadas se conservan sin autor (T14, fix a).**
+  `session_reviews.coach_id` nullable + `on delete set null`;
+  `deleteMe` pone `coach_id: null`. Borrar el perfil del coach ya
+  no borra por cascada el historial del cliente.
+- **Una sola fuente de validación de series (T14, fix d).**
+  `lib/validation/session.ts` (T0, permitía peso 0) borrado; la
+  autoridad es `lib/validation/set.ts` (T3).
+- **Cabeceras de seguridad solo en producción (T14, fix S7).**
+  Una CSP sin `'unsafe-eval'` rompe el runtime dev de Next/React
+  (eval para source maps/HMR) y tumbó los 4 specs E2E; en prod la
+  CSP aplica íntegra. `'unsafe-inline'` en script/style es deuda
+  documentada (Next inyecta inline; el registro del SW en
+  `app/layout.tsx` es un literal estático sin interpolación).
+- **Paridad honesta sobre paridad fingida (T14, S1).** El test
+  literal del plan falló en RED como debía; se sustituyó por un
+  test de estado documentado que fija la paridad real (58.4%) y
+  la lista exacta de musts en `no`/`partial`. Un test en verde
+  que miente es peor que uno en rojo que dice la verdad.
+
+## Aprendizajes
+
+- **Verificación antes de completar, siempre.** Ningún "hecho"
+  sin comando corrido y salida leída: la CSP parecía correcta
+  hasta que los E2E la tumbaron; `parity.py` parecía la fuente de
+  la puntuación hasta que falló por las comas del CSV.
+- **Un fix pequeño puede romper la suite entera.** Cambiar
+  `next.config.mjs` afectó a los 4 specs E2E; la causa no era la
+  app sino el entorno dev. Correr la suite completa después de
+  cada cambio de configuración, no solo el test del fix.
+- **Los huecos del plan se pagan en el cierre.** Los 2 musts en
+  `no` (cardio, historial) nunca tuvieron tarea T0–T12; T14 no
+  puede construirlos sin reabrir el alcance. El cierre documenta,
+  no construye.
+- **No hay backend vivo ni repo git en este entorno.** Todo lo
+  verificado es local (vitest/playwright/build). Supabase real,
+  `npm audit` y el commit quedan como pendientes explícitos, no
+  como supuestos.
