@@ -1,0 +1,30 @@
+/**
+ * Tokens Hierro 83 — DESIGN.md (frontmatter, normativo).
+ * Ruling del coordinador: el hex SOLO vive en este :root y en
+ * tailwind.config.ts (apuntando a var()). Nada de hex fuera de aquí
+ * en app/, components/ ni lib/.
+ */
+:root {
+  --color-bg: #F8FAFC;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #F1F5F9;
+  --color-border: #E2E8F0;
+  --color-border-input: #64748B;
+  --color-text: #0F172A;
+  --color-text-muted: #475569;
+  --color-accent: #92400E;
+  --color-on-accent: #FFFFFF;
+  --color-danger: #B91C1C;
+  --color-success: #166534;
+  --color-warning: #92400E;
+}
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-bg font-sans text-text antialiased;
+  }
+}
