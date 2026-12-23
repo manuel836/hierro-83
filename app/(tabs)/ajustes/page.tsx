@@ -185,6 +185,7 @@ export default function AjustesPage() {
         body: JSON.stringify({ confirm: true }),
       });
       if (!res.ok) throw new Error('delete_failed');
+      await db.delete();
       setDeleteStep('done');
     } catch {
       setDeleteError(true);
@@ -203,7 +204,7 @@ export default function AjustesPage() {
         if ((await localSyncQueue.pendingCount()) > 0) {
           await syncNowViaApi().catch(() => {});
         }
-        const pending = await localSyncQueue.pendingCount();
+        const pending = await localSyncQueue.onlyLocalCount();
         setUnsynced(pending);
         if (pending > 0) {
           setSigningOut(false);
@@ -459,7 +460,8 @@ export default function AjustesPage() {
         <h2 className="text-lg font-semibold text-danger">Borrar mi cuenta</h2>
         {deleteStep === 'done' ? (
           <p className="mt-2 text-sm text-text">
-            Tus datos se han borrado. Cierra sesión para terminar.
+            Tus datos se han borrado y tu sesión se cerró en todos tus
+            dispositivos.
           </p>
         ) : deleteStep === 'confirm' ? (
           <div className="mt-3 flex flex-col gap-3">

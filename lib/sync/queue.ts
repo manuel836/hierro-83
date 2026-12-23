@@ -621,12 +621,31 @@ async function removeQueueEntries(
 }
 
 /**
+ * Aplica en local el resultado de un push. Lo aplicado sale de la
+ * cola. Un conflicto de datos también sale (no se reintenta en bucle)
+ * y la fila queda marcada. Un `server_error` NO sale: el cambio no
+ * llegó a la nube y se reintenta en la siguiente sincronización.
+ */
+async function settleQueue(result: PushResult): Promise<void> {
+  for (const entry of result.applied) {
+    await removeQueueEntries(entry.entity, entry.clientId);
+    await markLocal(entry.entity, entry.clientId, 'synced');
+  }
+  for (const entry of result.conflicts) {
+    if (entry.reason === 'server_error') continue;
+    await removeQueueEntries(entry.entity, entry.clientId);
+    await markLocal(entry.entity, entry.clientId, 'conflict');
+  }
+  notifyQueueChanged();
+}
+
+/**
  * Drena la cola local: sube todo lo pendiente y actualiza el
  * local. En aplicado: la entrada de cola se borra y la fila
  * pasa a 'synced'. En conflicto: la fila local SE CONSERVA
  * (nunca se borra sin confirmar) y se marca 'conflict'; la
  * entrada de cola se borra para no reintentarlo en bucle.
- * Si el push tira (red/servidor), la cola queda intacta.
+ * Si el push tira o un cambio falla en el servidor, sigue en cola.
  */
 export async function drainQueue(
   client: SyncRemoteClient,
@@ -671,15 +690,7 @@ export async function drainQueue(
   }
   const result = await pushChanges(client, userId, changes);
   result.conflicts.push(...invalid);
-  for (const entry of result.applied) {
-    await removeQueueEntries(entry.entity, entry.clientId);
-    await markLocal(entry.entity, entry.clientId, 'synced');
-  }
-  for (const entry of result.conflicts) {
-    await removeQueueEntries(entry.entity, entry.clientId);
-    await markLocal(entry.entity, entry.clientId, 'conflict');
-  }
-  notifyQueueChanged();
+  await settleQueue(result);
   return result;
 }
 
@@ -982,14 +993,6 @@ export async function syncNowViaApi(): Promise<PushResult> {
   });
   if (!res.ok) throw new Error('sync_push_failed');
   const result = (await res.json()) as PushResult;
-  for (const entry of result.applied) {
-    await removeQueueEntries(entry.entity, entry.clientId);
-    await markLocal(entry.entity, entry.clientId, 'synced');
-  }
-  for (const entry of result.conflicts) {
-    await removeQueueEntries(entry.entity, entry.clientId);
-    await markLocal(entry.entity, entry.clientId, 'conflict');
-  }
-  notifyQueueChanged();
+  await settleQueue(result);
   return result;
 }

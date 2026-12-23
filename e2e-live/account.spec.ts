@@ -175,8 +175,7 @@ test('una cuenta guarda sus datos y otra no los ve', async ({ browser }) => {
   const [photo2] = (await json(await api.get('/api/progress/photos'))).photos;
   await json(await api.delete('/api/me', { data: { confirm: true } }));
   expect((await fetch(photo2.signedUrl)).status).toBe(404);
-  expect((await api.get(sessionPath)).status()).toBe(404);
-  await page.context().clearCookies();
+  expect((await api.get('/api/me')).status()).toBe(401);
   await signIn(page, email);
   expect((await json(await api.get('/api/me'))).profile.email).toBe(email);
 });
@@ -193,8 +192,22 @@ test('no se puede salir en silencio con series sin subir', async ({
   await page.getByRole('button', { name: 'Guardar serie' }).first().click();
   await expect(page.getByText(/1 por sincronizar/)).toBeVisible();
 
-  // Vuelve la red, pero la subida falla: avisa y no cierra la sesión.
-  await page.route('**/api/sync/push', (route) => route.abort());
+  // Vuelve la red, pero la base falla: avisa y no cierra la sesión.
+  await page.route('**/api/sync/push', async (route) => {
+    const { changes } = route.request().postDataJSON() as {
+      changes: { entity: string; clientId: string }[];
+    };
+    await route.fulfill({
+      json: {
+        applied: [],
+        conflicts: changes.map(({ entity, clientId }) => ({
+          entity,
+          clientId,
+          reason: 'server_error',
+        })),
+      },
+    });
+  });
   await page.context().setOffline(false);
   await page.goto('/ajustes');
   await page.getByRole('button', { name: 'Cerrar sesión' }).click();

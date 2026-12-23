@@ -180,12 +180,16 @@ export async function verifyCode(
   return created;
 }
 
-/** Cierra la sesión en Neon Auth y borra las cookies. */
-export async function signOut(): Promise<void> {
+/** Cierra la sesión, aquí o en todos los dispositivos, y borra las cookies. */
+export async function signOut(scope: 'local' | 'all' = 'local'): Promise<void> {
   const session = cookies().get(SESSION_COOKIE)?.value;
   clearSession();
   if (!session) return;
-  await callAuth('/sign-out', { session, body: {} }).catch((error: unknown) => {
+  const path = scope === 'all' ? '/revoke-sessions' : '/sign-out';
+  try {
+    const res = await callAuth(path, { session, body: {} });
+    if (!res.ok) console.error('signOut: Neon Auth respondió', res.status);
+  } catch (error) {
     console.error('signOut: Neon Auth no respondió', error);
-  });
+  }
 }

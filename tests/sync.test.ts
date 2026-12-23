@@ -23,7 +23,7 @@ import 'fake-indexeddb/auto';
 import { describe, expect, test, beforeEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { db } from '../lib/db/dexie';
+import { db, localSyncQueue } from '../lib/db/dexie';
 import {
   applyPulledChanges,
   drainQueue,
@@ -479,6 +479,37 @@ describe('conflicto: una serie nunca se sobrescribe con un valor vacío (plan T8
     expect(await pendingCount()).toBe(0);
     expect(fake.tables.sets[0].weight_kg).toBe(100);
   });
+});
+
+test('si la base falla, el cambio sigue en cola y no se pierde', async () => {
+  const fake = fakeDb(
+    { workout_sessions: [], sets: [], food_logs: [], body_weight_logs: [] },
+    MANUEL_ID,
+  );
+  const before = await localSyncQueue.onlyLocalCount();
+  await saveFoodLogOffline({
+    clientId: '99999999-9999-4999-8999-999999999999',
+    foodId: CHICKEN_ID,
+    logDate: '2026-12-14',
+    meal: 'comida',
+    servings: 1,
+    kcal: 156.4,
+    proteinG: 31,
+    carbsG: 0,
+    fatG: 3.6,
+  });
+  const down = {
+    ...fake.client,
+    from: () => {
+      throw new Error('base caída');
+    },
+  } as unknown as typeof fake.client;
+  expect((await drainQueue(down, MANUEL_ID)).conflicts[0].reason).toBe(
+    'server_error',
+  );
+  expect(await localSyncQueue.onlyLocalCount()).toBe(before + 1);
+  expect((await drainQueue(fake.client, MANUEL_ID)).applied).toHaveLength(1);
+  expect(await localSyncQueue.onlyLocalCount()).toBe(before);
 });
 
 describe('última escritura gana por updated_at', () => {

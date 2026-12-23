@@ -21,11 +21,11 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 14 (App
 ## Comandos que funcionan
 
 - Instalar: `npm ci`.
-- Pruebas: `npm test` (357 en 16 archivos, 8 s). Una sola: `npx vitest run tests/sync.test.ts`.
+- Pruebas: `npm test` (359 en 16 archivos, 8 s). Una sola: `npx vitest run tests/sync.test.ts`.
 - Tipos: `npx tsc --noEmit`. No hay script de lint ni de typecheck, ni CI.
 - Compilar: `npm run build` (funciona sin variables de entorno). Contraste: `npm run contrast`.
 - E2E: `npx playwright test --trace off` (6 pruebas, 17 s). Levanta `next dev` en el puerto 3000 y simula `/api/*`, así que no prueba el backend.
-- E2E reales: `npm run dev:backend` (Docker, `dev/backend/`) y, con sus valores en el entorno, `npx playwright test -c playwright.live.config.ts` (10 pruebas, 40 s, incluye permisos). Úsalas al tocar API, base o sesión: hallan fallas que las simuladas ocultan. Correos en http://127.0.0.1:54324.
+- E2E reales: `npm run dev:backend` (Docker, `dev/backend/`) y, con sus valores en el entorno, `npx playwright test -c playwright.live.config.ts` (11 pruebas, 40 s, incluye permisos; apaga antes cualquier servidor en el puerto 3000 o probarás código viejo). Úsalas al tocar API, base o sesión: hallan fallas que las simuladas ocultan. Correos en http://127.0.0.1:54324.
 - Migrar: `npm run db:migrate` con `DATABASE_URL`.
 - Variables: `.env.local.example`.
 

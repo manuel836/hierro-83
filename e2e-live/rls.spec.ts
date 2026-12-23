@@ -59,6 +59,7 @@ test('sin sesión no se lee ni se crea nada', async () => {
     await denied(`select * from ${table}`);
   }
   await denied('select ensure_profile()');
+  await denied(`select is_active_coach('${BETO}', '${ANA}')`);
 });
 
 test('una cuenta ajena no ve ni toca los datos', async () => {
@@ -98,10 +99,26 @@ test('el cliente da acceso a su coach y se lo puede quitar', async () => {
     values ('${LINK}', '${ANA}', '${BETO}', '2026-01-08')`);
   await denied(`update session_reviews set client_id = '${BETO}'`);
 
+  await denied(`update programs set user_id = '${BETO}'`);
+
   await actAs(ANA);
-  await db.query('delete from coach_clients');
+  await db.query(`update coach_clients set status = 'former'`);
   await actAs(BETO);
   expect(await count('body_weight_logs')).toBe(0);
+  // Ya no manda sobre lo que asignó, pero el cliente lo conserva.
+  expect((await db.query('delete from programs')).rowCount).toBe(0);
+  await denied(`update coach_clients set status = 'active'`);
+  await actAs(ANA);
+  expect(await count('programs')).toBe(1);
+  expect(await count('check_ins')).toBe(1);
+});
+
+test('no se puede usar el ejercicio propio de otra persona', async () => {
+  const { rows } = await db.query(`insert into exercises (user_id, name)
+    values ('${ANA}', 'Secreto') returning id`);
+  await actAs(BETO);
+  await denied(`insert into template_exercises (template_id, exercise_id)
+    select id, '${rows[0].id}' from workout_templates limit 1`);
 });
 
 test('si el coach borra su cuenta, la revisión queda sin texto ni autor', async () => {

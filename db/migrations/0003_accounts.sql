@@ -36,6 +36,25 @@ create policy "sets own all" on public.sets
       select 1 from public.workout_sessions s
       where s.id = sets.session_id and s.user_id = auth.uid()
     )
+    and exists (select 1 from public.exercises e where e.id = sets.exercise_id)
+  );
+-- Igual con las plantillas: solo ejercicios que el usuario puede ver. Si
+-- no, usar el de otra persona le impediría borrarlo (on delete restrict).
+drop policy "template_exercises own via template" on public.template_exercises;
+create policy "template_exercises own via template" on public.template_exercises
+  for all to authenticated
+  using (exists (
+    select 1 from public.workout_templates t
+    where t.id = template_exercises.template_id and t.user_id = auth.uid()
+  ))
+  with check (
+    exists (
+      select 1 from public.workout_templates t
+      where t.id = template_exercises.template_id and t.user_id = auth.uid()
+    )
+    and exists (
+      select 1 from public.exercises e where e.id = template_exercises.exercise_id
+    )
   );
 drop policy "photos own all" on public.progress_photos;
 create policy "photos own all" on public.progress_photos
@@ -55,14 +74,29 @@ create policy "coach_clients client grants" on public.coach_clients
 create policy "coach_clients either ends" on public.coach_clients
   for delete to authenticated
   using (client_id = auth.uid() or coach_id = auth.uid());
+-- Terminar sin borrar conserva mensajes y check-ins. Cualquiera de los
+-- dos termina el vínculo; solo el cliente puede reactivarlo.
+create policy "coach_clients either closes" on public.coach_clients
+  for update to authenticated
+  using (client_id = auth.uid() or coach_id = auth.uid())
+  with check (
+    client_id = auth.uid() or (coach_id = auth.uid() and status <> 'active')
+  );
+revoke update on public.coach_clients from authenticated;
+grant update (status, updated_at) on public.coach_clients to authenticated;
 
 drop policy "programs coach writes own" on public.programs;
 create policy "programs coach writes own" on public.programs
   for all to authenticated
-  using (coach_id = auth.uid())
+  using (coach_id = auth.uid() and public.is_active_coach(auth.uid(), user_id))
   with check (
     coach_id = auth.uid() and public.is_active_coach(auth.uid(), user_id)
   );
+-- Un programa no cambia de dueño ni de autor.
+revoke update on public.programs from authenticated;
+grant update (name, weeks, status, updated_at) on public.programs to authenticated;
+revoke execute on function public.is_active_coach(uuid, uuid) from public;
+grant execute on function public.is_active_coach(uuid, uuid) to authenticated;
 
 drop policy "reviews coach writes" on public.session_reviews;
 create policy "reviews coach reads" on public.session_reviews

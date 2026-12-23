@@ -29,9 +29,10 @@ export async function POST(request: Request) {
     const { error } = await getServerClient(session).rpc('ensure_profile');
     if (!error) return NextResponse.json({ ok: true });
     console.error('verify-code: ensure_profile falló', error.message);
-    await signOut();
   } catch (error) {
     console.error('verify-code:', error);
   }
+  // Una sesión sin perfil no puede guardar nada: mejor no dejarla abierta.
+  await signOut();
   return NextResponse.json({ error: 'server_error' }, { status: 500 });
 }
