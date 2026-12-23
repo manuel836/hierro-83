@@ -34,7 +34,8 @@ export interface SetRowProps {
 
 /**
  * SetRow — una serie: peso × reps × RIR (S10, T3).
- * Fila de 48 px mínimo (h-12), superficie, borde, radio md.
+ * Fila de 48 px mínimo (h-12), superficie, borde, radio md. El
+ * botón va debajo de los campos: en un teléfono no caben juntos.
  * Variante bilateral (una fila) y unilateral (dos filas:
  * izquierda / derecha, independientes). Estados: default
  * (vacío, con la última vez en caption), filled, autofilled,
@@ -91,16 +92,16 @@ export default function SetRow({
   }
 
   const inputClass =
-    'h-12 w-full rounded-md border border-input bg-surface px-3 text-base text-text';
+    'h-12 w-full rounded-md border border-border-input bg-surface px-3 text-base text-text';
   const fieldErrorId = `set-${setNumber}-${side}-error`;
 
   return (
     <div
-      className={`flex min-h-12 flex-col gap-1 rounded-md border bg-surface p-2 ${
+      className={`flex min-h-12 flex-col gap-2 rounded-md border bg-surface p-2 ${
         isPr ? 'border-success' : 'border-border'
       }`}
     >
-      <div className="flex min-h-12 items-center gap-2">
+      <div className="flex min-h-12 items-end gap-2">
         <button
           type="button"
           onClick={autofill}
@@ -134,7 +135,7 @@ export default function SetRow({
           />
         </label>
 
-        <label className="flex w-20 shrink-0 flex-col gap-0.5">
+        <label className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-xs font-medium text-muted">Reps</span>
           <input
             type="number"
@@ -154,7 +155,7 @@ export default function SetRow({
           />
         </label>
 
-        <label className="flex w-16 shrink-0 flex-col gap-0.5">
+        <label className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-xs font-medium text-muted">RIR</span>
           <input
             type="number"
@@ -172,16 +173,16 @@ export default function SetRow({
             className={inputClass}
           />
         </label>
-
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={weightKg === '' || reps === ''}
-          className="h-12 shrink-0 rounded-md bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-50"
-        >
-          {saved ? 'Guardada' : 'Guardar serie'}
-        </button>
       </div>
+
+      <button
+        type="button"
+        onClick={handleSave}
+        disabled={weightKg === '' || reps === ''}
+        className="h-12 w-full rounded-md bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-50"
+      >
+        {saved ? 'Guardada' : 'Guardar serie'}
+      </button>
 
       <div className="flex flex-wrap items-center gap-2 px-1">
         {sideLabel && (

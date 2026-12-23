@@ -28,3 +28,21 @@ test('un código equivocado muestra el error y deja reintentar', async ({
   );
   await expect(page.getByLabel('Código')).toBeEditable();
 });
+
+test('el menú inferior lleva a cada sección', async ({ page }) => {
+  await page.goto('/entreno');
+  const menu = page.getByRole('navigation', { name: 'Principal' });
+  for (const [name, path] of [
+    ['Nutrición', '/nutricion'],
+    ['Progreso', '/progreso'],
+    ['Ajustes', '/ajustes'],
+    ['Entreno', '/entreno'],
+  ]) {
+    await menu.getByRole('link', { name }).click();
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(menu.getByRole('link', { name })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  }
+});
