@@ -147,4 +147,14 @@ export const localSyncQueue = {
   async pendingCount(): Promise<number> {
     return db.syncQueue.count();
   },
+  /** Cambios que solo existen aquí: en cola o en conflicto. */
+  async onlyLocalCount(): Promise<number> {
+    const counts = await Promise.all([
+      db.syncQueue.count(),
+      ...[db.sets, db.foodLogs, db.weightLogs].map((table) =>
+        table.where('syncState').equals('conflict').count(),
+      ),
+    ]);
+    return counts.reduce((sum, count) => sum + count, 0);
+  },
 };

@@ -169,6 +169,32 @@ describe('entrar y salir', () => {
   });
 });
 
+test('si el acceso falla a la mitad no queda una sesión a medias', async () => {
+  const { POST } = await import('../app/api/auth/verify-code/route');
+  authReply = () =>
+    asked('/get-session').length > 0
+      ? new Response('caído', { status: 503 })
+      : Response.json(
+          { user: {} },
+          {
+            headers: {
+              'set-cookie':
+                '__Secure-neon-auth.session_token=nueva; Max-Age=604800; Path=/',
+            },
+          },
+        );
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const res = await POST(
+    new Request('http://localhost/api/auth/verify-code', {
+      method: 'POST',
+      body: JSON.stringify({ email: 'ana@example.com', code: '123456' }),
+    }),
+  );
+  log.mockRestore();
+  expect(res.status).toBe(500);
+  expect(jar.size).toBe(0);
+});
+
 describe('getServerClient', () => {
   test('cada petición consulta con el JWT de su usuario', async () => {
     for (const id of [ANA, BETO]) {

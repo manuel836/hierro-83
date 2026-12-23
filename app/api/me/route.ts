@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getServerClient } from '../../../lib/db/server';
 import { ApiError } from '../../../lib/sessions/store';
+import { signOut } from '../../../lib/auth/session';
 import {
   deleteMe,
   getProfile,
@@ -94,6 +95,8 @@ export async function DELETE(request: Request) {
     // Primero los archivos: si falla, los datos siguen y se puede reintentar.
     await authed.client.storage.removeAll();
     const result = await deleteMe(authed.client, authed.userId);
+    // Sin perfil, una sesión abierta ya no puede guardar nada.
+    await signOut('all');
     return NextResponse.json({
       deleted: result.deleted,
       anonymizedReviews: result.anonymizedReviews,

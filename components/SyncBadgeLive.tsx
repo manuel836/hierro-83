@@ -28,7 +28,6 @@ export default function SyncBadgeLive() {
   }, []);
 
   useEffect(() => {
-    void refresh();
     const handleOnline = async () => {
       setOnline(true);
       await refresh();
@@ -41,6 +40,8 @@ export default function SyncBadgeLive() {
         await refresh();
       }
     };
+    // Al abrir la app con conexión también se sube lo pendiente.
+    void (isOnline() ? handleOnline() : refresh());
     const handleOffline = () => {
       setOnline(false);
       void refresh();

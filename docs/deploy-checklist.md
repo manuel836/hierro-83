@@ -7,18 +7,21 @@ en tu equipo (README, «Probar en tu equipo»).
 
 - [ ] Crear una cuenta gratuita en https://neon.com.
 - [ ] En la carpeta del proyecto, entrar y crear el proyecto. La región
-      importa: los archivos solo existen en algunas (`aws-us-east-2` sí).
+      importa: los archivos solo existen en algunas; `aws-us-east-1` sirve
+      y es donde Vercel ejecuta la app.
       ```bash
       npx neon@latest login
-      npx neon@latest link --project-name hierro-83 --region-id aws-us-east-2
+      npx neon@latest link --project-name hierro-83 --region-id aws-us-east-1
       npx neon@latest deploy     # crea lo que declara neon.ts
       npx neon@latest env pull   # escribe las variables, sin mostrarlas
       npm run db:migrate         # crea las tablas y los datos semilla
       ```
 - [ ] En la consola: Data API → **Refresh schema cache**. Sin esto, la
       API no ve las tablas nuevas. Repetirlo tras cada migración.
-- [ ] Better Auth → permitir el acceso con código (Email OTP) y añadir el
-      dominio de producción a los de confianza:
+- [ ] Better Auth → **desactivar** correo y contraseña: la app no lo usa y
+      permite registrar un correo ajeno sin verificarlo. El código por
+      correo sigue funcionando. Desactivar también localhost.
+- [ ] Añadir el dominio de producción a los de confianza:
       `npx neon@latest neon-auth domain add https://hierro-83.vercel.app`.
       Si no, el envío del código falla con `INVALID_ORIGIN`.
 - [ ] Comprobar en la base: 23 tablas en `public`, todas con RLS.
