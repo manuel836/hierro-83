@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getSupabaseClient } from '../../../../lib/db/supabase';
+import { getServerClient } from '../../../../lib/db/server';
 import { ApiError, getSession } from '../../../../lib/sessions/store';
 
 const paramsSchema = z.object({ id: z.string().uuid() });
@@ -20,7 +20,7 @@ export async function GET(
 
   let client;
   try {
-    client = getSupabaseClient();
+    client = getServerClient();
   } catch {
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }

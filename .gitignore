@@ -5,6 +5,7 @@ out/
 tsconfig.tsbuildinfo
 
 # Entorno (secretos solo en variables de entorno)
+.env
 .env.local
 .env*.local
 
@@ -15,7 +16,7 @@ coverage/
 
 # Herramientas locales de deploy (nunca subir credenciales de CLI)
 .vercel
-.supabase/
+.neon
 
 # Sistema
 .DS_Store

@@ -1,8 +1,8 @@
 /**
  * Revisión de sesión por el coach — Hierro 83 (T11, F07).
  *
- * El cliente Supabase es inyectable (patrón T0/T10): las
- * rutas pasan getSupabaseClient(); los tests pasan un cliente
+ * El cliente de datos es inyectable (patrón T0/T10): las
+ * rutas pasan getServerClient(); los tests pasan un cliente
  * falso. La visibilidad la impone RLS en la base de datos
  * (`reviews coach writes` / `reviews client reads`); el store
  * además comprueba la relación activa antes de escribir, para

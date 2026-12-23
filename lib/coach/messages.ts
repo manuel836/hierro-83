@@ -1,7 +1,7 @@
 /**
  * Mensajería coach↔cliente — Hierro 83 (T11, F07).
  *
- * El cliente Supabase es inyectable (patrón T0/T10). RLS en
+ * El cliente de datos es inyectable (patrón T0/T10). RLS en
  * la base de datos (`messages read/send own link`) solo deja
  * leer y enviar a las dos partes de la relación; el store
  * además resuelve el vínculo antes de leer o escribir, para

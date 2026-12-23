@@ -2,7 +2,7 @@
  * E2E F07 — revisión de sesión, check-ins y mensajería (T11).
  *
  * Flujo real en el navegador contra `next dev`, con la API
- * interceptada (page.route): no hay proyecto Supabase vivo
+ * interceptada (page.route): no hay backend vivo
  * en este entorno, así que los mocks devuelven lo mismo que
  * devolverían las rutas (mismos shapes de T10/T11). Lo que
  * se prueba aquí es el flujo de UI: el coach revisa una

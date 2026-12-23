@@ -1,0 +1,35 @@
+# Piezas abiertas equivalentes a las de Neon. Solo para desarrollo: las
+# contraseñas son de prueba y los puertos solo escuchan en este equipo.
+name: hierro-83-dev
+services:
+  db:
+    image: postgres:17-alpine
+    environment: { POSTGRES_PASSWORD: local }
+    ports: ['127.0.0.1:54330:5432']
+    tmpfs: /var/lib/postgresql/data
+    healthcheck:
+      test: pg_isready -U postgres -h 127.0.0.1
+      interval: 1s
+      retries: 40
+  api:
+    image: postgrest/postgrest:v13.0.7
+    profiles: [api]
+    environment:
+      PGRST_DB_URI: postgres://authenticator:local@db:5432/postgres
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: anonymous
+      PGRST_JWT_SECRET: ${JWKS:-}
+    ports: ['127.0.0.1:54331:3000']
+  files:
+    image: versity/versitygw:latest
+    environment:
+      ROOT_ACCESS_KEY: local-access
+      ROOT_SECRET_KEY: local-secret-key
+      VGW_REGION: us-east-2
+      VGW_CORS_ALLOW_ORIGIN: '*'
+    command: [--port, ':7070', posix, /data]
+    tmpfs: /data
+    ports: ['127.0.0.1:54332:7070']
+  mail:
+    image: axllent/mailpit:latest
+    ports: ['127.0.0.1:54324:8025']

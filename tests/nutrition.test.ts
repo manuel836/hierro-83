@@ -236,7 +236,7 @@ describe('validación zod en el borde', () => {
   });
 });
 
-describe('store de registros con cliente Supabase falso', () => {
+describe('store de registros con cliente de datos falso', () => {
   /** Cliente falso con estado en memoria (foods semilla + food_logs). */
   function fakeClient() {
     const foods: FoodRow[] = SEED_FOODS.map((f, i) => ({
@@ -477,7 +477,7 @@ describe('página de nutrición (S14)', () => {
   });
 });
 
-describe('rutas sin entorno Supabase', () => {
+describe('rutas sin entorno de Neon', () => {
   test('GET /api/nutrition/[date] con fecha inválida: 400 invalid_input', async () => {
     const { GET } = await import('../app/api/nutrition/[date]/route');
     const res = await GET(new Request('http://localhost/api/nutrition/no-fecha'), {
@@ -497,7 +497,7 @@ describe('rutas sin entorno Supabase', () => {
     expect(await res.json()).toEqual({ error: 'server_error' });
   });
 
-  test('POST /api/nutrition/log con body inválido: 400 invalid_input antes de tocar Supabase', async () => {
+  test('POST /api/nutrition/log con body inválido: 400 invalid_input antes de tocar la base', async () => {
     const { POST } = await import('../app/api/nutrition/log/route');
     const res = await POST(
       new Request('http://localhost/api/nutrition/log', {

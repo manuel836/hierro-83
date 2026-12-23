@@ -97,12 +97,12 @@ function seedExerciseRows(): Row[] {
 }
 
 /**
- * Cliente Supabase falso en memoria (patrón T3/T8, ampliado):
+ * Cliente de datos falso en memoria (patrón T3/T8, ampliado):
  * select/insert/update/delete/upsert con eq/in/or/order/limit/
  * single y thenable. `.or()` entiende `col.is.null` y
  * `col.eq.valor` separados por coma.
  */
-function fakeSupabase(seed: Record<string, Row[]>, userId: string | null) {
+function fakeDb(seed: Record<string, Row[]>, userId: string | null) {
   const tables: Record<string, Row[]> = {};
   for (const [key, rows] of Object.entries(seed)) {
     tables[key] = rows.map((r) => ({ ...r }));
@@ -264,7 +264,7 @@ function fakeSupabase(seed: Record<string, Row[]>, userId: string | null) {
 
 /** Base con datos de Manuel para exportar/borrar. */
 function seededFake() {
-  return fakeSupabase(
+  return fakeDb(
     {
       profiles: [
         {
@@ -437,7 +437,7 @@ describe('parseStrongCsv (puro, sin red)', () => {
 
 describe('importStrong (plan T9, paso 1a)', () => {
   test('CSV Strong con fecha rota se reporta sin emparejar, no rompe la importación', async () => {
-    const fake = fakeSupabase({ exercises: seedExerciseRows() }, MANUEL_ID);
+    const fake = fakeDb({ exercises: seedExerciseRows() }, MANUEL_ID);
     const r = await importStrong(fake.client, MANUEL_ID, BROKEN_DATE_CSV, {
       weightUnit: 'kg',
     });
@@ -450,7 +450,7 @@ describe('importStrong (plan T9, paso 1a)', () => {
   });
 
   test('sin weightUnit confirmado: 400, no se importa nada', async () => {
-    const fake = fakeSupabase({ exercises: seedExerciseRows() }, MANUEL_ID);
+    const fake = fakeDb({ exercises: seedExerciseRows() }, MANUEL_ID);
     await expect(
       importStrong(fake.client, MANUEL_ID, VALID_CSV, {} as never),
     ).rejects.toMatchObject({ status: 400 });
@@ -458,7 +458,7 @@ describe('importStrong (plan T9, paso 1a)', () => {
   });
 
   test('CSV mayor de 5 MB se rechaza sin tocar la BD', async () => {
-    const fake = fakeSupabase({ exercises: seedExerciseRows() }, MANUEL_ID);
+    const fake = fakeDb({ exercises: seedExerciseRows() }, MANUEL_ID);
     await expect(
       importStrong(fake.client, MANUEL_ID, 'x'.repeat(MAX_CSV_BYTES + 1), {
         weightUnit: 'kg',
@@ -468,7 +468,7 @@ describe('importStrong (plan T9, paso 1a)', () => {
   });
 
   test('reimportar el mismo CSV no duplica sesiones ni series', async () => {
-    const fake = fakeSupabase({ exercises: seedExerciseRows() }, MANUEL_ID);
+    const fake = fakeDb({ exercises: seedExerciseRows() }, MANUEL_ID);
     const first = await importStrong(fake.client, MANUEL_ID, VALID_CSV, {
       weightUnit: 'kg',
     });
@@ -506,8 +506,8 @@ describe('exportar y borrar (plan T9, paso 1b)', () => {
     expect(fake.tables.session_reviews).toHaveLength(1);
     expect(fake.tables.session_reviews[0].feedback).toBe('');
     expect(fake.tables.session_reviews[0].next_session_note).toBe('');
-    // T14 (fix a): la revisión anonimizada queda sin autor.
-    expect(fake.tables.session_reviews[0].coach_id).toBeNull();
+    // El autor lo quita la base al borrar el perfil (on delete set
+    // null); lo comprueba e2e-live/rls.spec.ts contra Postgres real.
     // La revisión donde yo era el cliente sí se borra con mis datos.
     expect(
       fake.tables.session_reviews.filter((r) => r.client_id === MANUEL_ID),

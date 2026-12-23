@@ -62,6 +62,24 @@ aquí para no reabrirlas sin motivo.
   la lista exacta de musts en `no`/`partial`. Un test en verde
   que miente es peor que uno en rojo que dice la verdad.
 
+## Cambio a Neon (23 dic 2026)
+
+- **Neon en lugar de Supabase** (decisión de Manuel: su cuenta de
+  Supabase queda reservada para otro proyecto). Neon tiene plan gratuito
+  sin pausa por inactividad y las tres piezas: acceso, datos y archivos.
+- **Las consultas y RLS no cambian.** El Data API habla el protocolo de
+  PostgREST y ofrece `auth.uid()`, así que los stores siguen igual. Por
+  eso queda `@supabase/postgrest-js`: es solo el cliente de ese protocolo
+  y no se conecta a Supabase.
+- **Código por correo en lugar de enlace.** El enlace abre el navegador,
+  que en el teléfono no comparte la sesión con la app instalada.
+- **Acceso sin el SDK de Neon** (`lib/auth/session.ts`): está en beta y
+  exige Next 16. La app llama a la misma API HTTP.
+- **El vínculo de coaching lo crea el cliente**, no el coach: antes
+  cualquier cuenta podía nombrarse coach de otra y leer sus datos.
+- **Cada cuenta recibe una copia de las plantillas y objetivos semilla**;
+  el peso semilla no se copia, porque es un dato personal.
+
 ## Aprendizajes
 
 - **Verificación antes de completar, siempre.** Ningún "hecho"
@@ -77,6 +95,6 @@ aquí para no reabrirlas sin motivo.
   puede construirlos sin reabrir el alcance. El cierre documenta,
   no construye.
 - **No hay backend vivo ni repo git en este entorno.** Todo lo
-  verificado es local (vitest/playwright/build). Supabase real,
+  verificado es local (vitest/playwright/build). El backend real,
   `npm audit` y el commit quedan como pendientes explícitos, no
   como supuestos.

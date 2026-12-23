@@ -1,8 +1,8 @@
 /**
  * Acceso a datos de alimentos y objetivos — Hierro 83 (T5).
  *
- * El cliente Supabase es inyectable (patrón T0/T1): las rutas
- * pasan getSupabaseClient(); los tests pasan un cliente falso.
+ * El cliente de datos es inyectable (patrón T0/T1): las rutas
+ * pasan getServerClient(); los tests pasan un cliente falso.
  * La visibilidad la impone RLS en la base de datos (user_id null
  * o propio en foods; user_id = auth.uid() en nutrition_targets);
  * el filtro en memoria solo ordena y recorta por búsqueda, nunca
@@ -13,12 +13,12 @@
  * Si no hay fila guardada para un tipo de día, se devuelve el
  * defecto sin persistirlo: el usuario lo fija con PUT.
  */
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DbClient } from '../db/client';
 import type { FoodRow } from './search';
 import type { AppliesTo, FoodCreateInput, TargetUpsertInput } from '../validation/food';
 
-/** Mínimo que el store necesita del cliente Supabase. */
-export type FoodStoreClient = Pick<SupabaseClient, 'from' | 'auth'>;
+/** Mínimo que el store necesita del cliente de datos. */
+export type FoodStoreClient = DbClient;
 
 export interface NutritionTarget {
   kcal: number;

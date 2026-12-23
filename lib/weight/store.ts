@@ -1,8 +1,8 @@
 /**
  * Acceso a datos de progreso — Hierro 83 (T7, S16, F05).
  *
- * El cliente Supabase es inyectable (patrón T0/T1/T5/T6): las
- * rutas pasan getSupabaseClient(); los tests pasan un cliente
+ * El cliente de datos es inyectable (patrón T0/T1/T5/T6): las
+ * rutas pasan getServerClient(); los tests pasan un cliente
  * falso. La visibilidad la impone RLS en la base de datos
  * (body_weight_logs.user_id = auth.uid()); el store nunca
  * amplía lo que RLS permite.
@@ -15,7 +15,8 @@
  *   se leen con URLs firmadas de 15 min (900 s), nunca con
  *   URLs públicas permanentes.
  */
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DbClient } from '../db/client';
+import { PHOTOS_BUCKET, type FileStorage } from '../storage/s3';
 import type {
   MeasurementInput,
   PhotoInput,
@@ -24,22 +25,9 @@ import type {
 } from '../validation/weight';
 import type { WeightPoint } from './weight';
 
-/** Mínimo que el store necesita del cliente Supabase. */
-export type WeightStoreClient = Pick<SupabaseClient, 'from' | 'auth'> & {
-  storage: {
-    from: (bucket: string) => {
-      createSignedUrl: (
-        path: string,
-        expiresInSeconds: number,
-      ) => Promise<{
-        data: { signedUrl: string } | null;
-        error: unknown;
-      }>;
-    };
-  };
-};
+/** Mínimo que el store necesita del cliente de datos. */
+export type WeightStoreClient = DbClient & { storage: FileStorage };
 
-export const PHOTOS_BUCKET = 'progress-photos';
 /** Las URLs firmadas de fotos duran 15 minutos. */
 export const PHOTO_SIGNED_URL_TTL_S = 900;
 
@@ -113,7 +101,7 @@ export async function logWeight(
   input: WeightLogInput,
 ): Promise<WeightPoint> {
   // Sin fila ese día, .single() devuelve error (PGRST116 en
-  // Supabase real, 'not found' en el cliente falso de tests):
+  // PostgREST real, 'not found' en el cliente falso de tests):
   // no es un fallo, es el caso "primera vez hoy" → insertar.
   // Un fallo real de lectura se revela en el insert/update.
   const { data: existing } = await client

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseClient } from '../../../lib/db/supabase';
+import { getServerClient } from '../../../lib/db/server';
 import { ApiError } from '../../../lib/sessions/store';
 import {
   deleteMe,
@@ -16,17 +16,15 @@ import {
  * GET: perfil (nombre, unidades, idioma). PATCH: actualizar
  * unidades/idioma/nombre. DELETE { confirm: true }: borra
  * todos los datos propios y anonimiza el texto de las
- * revisiones escritas como coach. La eliminación del usuario
- * en Auth de Supabase requiere service role (admin) y NO se
- * hace aquí: tras borrar los datos, la sesión queda sin perfil
- * y hay que cerrar sesión; el borrado de la cuenta de Auth
- * queda pendiente de un endpoint admin (apunte para T14).
+ * revisiones escritas como coach. También borra sus fotos y
+ * vídeos. El usuario de Neon Auth NO se elimina aquí (requiere
+ * permisos de administrador): si vuelve a entrar, empieza de cero.
  */
 
 async function authedClient() {
   let client;
   try {
-    client = getSupabaseClient();
+    client = getServerClient();
   } catch {
     return null;
   }
@@ -93,6 +91,8 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
   try {
+    // Primero los archivos: si falla, los datos siguen y se puede reintentar.
+    await authed.client.storage.removeAll();
     const result = await deleteMe(authed.client, authed.userId);
     return NextResponse.json({
       deleted: result.deleted,

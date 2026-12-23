@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseClient } from '../../../../../../lib/db/supabase';
+import { getServerClient } from '../../../../../../lib/db/server';
 import { ApiError } from '../../../../../../lib/sessions/store';
 import {
   assignNutritionTarget,
@@ -32,7 +32,7 @@ export async function POST(
 
   let client;
   try {
-    client = getSupabaseClient();
+    client = getServerClient();
   } catch {
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }

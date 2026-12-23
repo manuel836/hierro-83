@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getSupabaseClient } from '../../../../../lib/db/supabase';
+import { getServerClient } from '../../../../../lib/db/server';
 import {
   logIdParamSchema,
   logPatchSchema,
@@ -32,7 +32,7 @@ export async function PATCH(
 
   let client;
   try {
-    client = getSupabaseClient();
+    client = getServerClient();
   } catch {
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }

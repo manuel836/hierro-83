@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
+import AccountLink from '../components/AccountLink';
 import SyncBadgeLive from '../components/SyncBadgeLive';
 import './globals.css';
 
@@ -33,7 +34,10 @@ export default function RootLayout({
             {/* T8: conectado a navigator.onLine y al contador
                 real de pendientes de Dexie; sincroniza al volver
                 la conexión. */}
-            <SyncBadgeLive />
+            <div className="flex items-center gap-3">
+              <SyncBadgeLive />
+              <AccountLink />
+            </div>
           </div>
         </header>
         <main className="mx-auto max-w-3xl px-4 py-6">{children}</main>

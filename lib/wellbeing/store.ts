@@ -1,8 +1,8 @@
 /**
  * Acceso a datos de agua y sueño — Hierro 83 (T12).
  *
- * El cliente Supabase es inyectable (patrón T0/T1/T5/T6/T7):
- * las rutas pasan getSupabaseClient(); los tests pasan un
+ * El cliente de datos es inyectable (patrón T0/T1/T5/T6/T7):
+ * las rutas pasan getServerClient(); los tests pasan un
  * cliente falso. La visibilidad la impone RLS en la base de
  * datos (user_id = auth.uid()); el store nunca amplía lo que
  * RLS permite.
@@ -15,11 +15,11 @@
  *   el mismo día ACTUALIZA, no duplica. Un día sin registro
  *   no es cero horas: simplemente no hay fila.
  */
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DbClient } from '../db/client';
 import type { SleepLogInput, WaterLogInput } from '../validation/wellbeing';
 
-/** Mínimo que el store necesita del cliente Supabase. */
-export type WellbeingStoreClient = Pick<SupabaseClient, 'from' | 'auth'>;
+/** Mínimo que el store necesita del cliente de datos. */
+export type WellbeingStoreClient = DbClient;
 
 export interface WaterDay {
   logDate: string;

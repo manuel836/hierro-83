@@ -1,8 +1,8 @@
 /**
  * Importar Strong (CSV) + exportar/eliminar datos — Hierro 83 (T9, F06, S21).
  *
- * El cliente Supabase es inyectable (patrón T0/T1/T5/T6): las
- * rutas pasan getSupabaseClient(); los tests pasan un cliente
+ * El cliente de datos es inyectable (patrón T0/T1/T5/T6): las
+ * rutas pasan getServerClient(); los tests pasan un cliente
  * falso. La visibilidad la impone RLS en la base de datos; el
  * store nunca amplía lo que RLS permite.
  *
@@ -39,7 +39,7 @@
  *   (parte YYYY-MM-DD) es lo que agrupa sesiones y lo que
  *   nunca cambia.
  */
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DbClient } from '../db/client';
 import { ApiError } from '../sessions/store';
 import { recomputePrs } from '../prs/recompute';
 import type { ExerciseRow } from '../exercises/search';
@@ -51,8 +51,8 @@ import {
   type WeightUnit,
 } from '../validation/import';
 
-/** Mínimo que el store necesita del cliente Supabase. */
-export type ImportStoreClient = Pick<SupabaseClient, 'from' | 'auth'>;
+/** Mínimo que el store necesita del cliente de datos. */
+export type ImportStoreClient = DbClient;
 
 type Row = Record<string, unknown>;
 
@@ -618,7 +618,7 @@ async function deleteIn(
   vals: unknown[],
 ): Promise<number> {
   if (vals.length === 0) return 0;
-  // El builder de Supabase infiere data como never en delete().in();
+  // El builder de PostgREST infiere data como never en delete().in();
   // el cast acota el resultado al contrato real { data, error }.
   const { data, error } = (await client
     .from(table)
@@ -632,8 +632,8 @@ async function deleteIn(
  * Borra la cuenta y todos los datos propios. Devuelve el nº
  * de filas borradas por tabla y cuántas revisiones escritas
  * como coach se anonimizaron (texto vaciado, fila conservada).
- * La eliminación del usuario de Auth de Supabase no se hace
- * aquí: requiere service role (admin); la ruta lo advierte.
+ * La eliminación del usuario de Neon Auth no se hace
+ * aquí: requiere permisos de administrador; la ruta lo advierte.
  */
 export async function deleteMe(
   client: ImportStoreClient,
@@ -681,14 +681,15 @@ export async function deleteMe(
     'client_id',
     userId,
   );
-  // Revisiones que escribí como coach: se anonimiza el texto y se
-  // desvincula al autor (coach_id null), la fila se conserva para el
-  // historial del cliente. El schema (T14) es SET NULL, así que el
-  // borrado posterior del perfil no las elimina por cascada.
+  // Revisiones que escribí como coach: se borra mi texto y la fila se
+  // conserva para el historial del cliente. Mi autoría la quita la
+  // base al borrar el perfil (coach_id: on delete set null); ponerla
+  // aquí en null lo rechaza RLS.
   const { data: anonymized, error: anonError } = await client
     .from('session_reviews')
-    .update({ feedback: '', next_session_note: '', coach_id: null })
-    .eq('coach_id', userId);
+    .update({ feedback: '', next_session_note: '' })
+    .eq('coach_id', userId)
+    .select('id');
   if (anonError) throw new ApiError(500, 'server_error');
   const anonymizedReviews = (anonymized ?? []).length;
 

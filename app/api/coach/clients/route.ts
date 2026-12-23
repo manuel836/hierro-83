@@ -1,17 +1,17 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseClient } from '../../../../lib/db/supabase';
+import { getServerClient } from '../../../../lib/db/server';
 import { ApiError } from '../../../../lib/sessions/store';
 import { listClients } from '../../../../lib/coach/store';
 
 /**
  * GET /api/coach/clients — clientes con relación activa
  * para el coach autenticado (S18, F07). 401 sin sesión,
- * 500 `server_error` sin entorno Supabase.
+ * 500 `server_error` sin entorno.
  */
 export async function GET() {
   let client;
   try {
-    client = getSupabaseClient();
+    client = getServerClient();
   } catch {
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }

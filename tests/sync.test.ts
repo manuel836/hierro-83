@@ -3,7 +3,7 @@
  *
  * TDD: estos tests se escribieron antes que la implementación.
  * La cola vive en Dexie (fake-indexeddb en node); el servidor
- * es un cliente Supabase falso en memoria (patrón T1/T2/T3).
+ * es un cliente de datos falso en memoria (patrón T1/T2/T3).
  *
  * Reglas duras:
  * - Un reintento con el mismo client_id nunca duplica.
@@ -63,12 +63,12 @@ const T3 = '2026-12-14T19:00:00.000Z';
 type Row = Record<string, unknown>;
 
 /**
- * Cliente Supabase falso en memoria (patrón T3, recortado):
+ * Cliente de datos falso en memoria (patrón T3, recortado):
  * select/insert/update/delete con eq/in/order/limit/single
  * y thenable. En cada insert asigna `created_at` secuenciales
  * si la fila no lo trae; un campo explícito en la fila gana.
  */
-function fakeSupabase(
+function fakeDb(
   seed: Record<string, Row[]>,
   userId: string | null,
 ) {
@@ -272,7 +272,7 @@ describe('guardado offline local (plan T8, paso 1a)', () => {
 
 describe('push al reconectar sin duplicar (plan T8, paso 1a)', () => {
   test('serie offline se sincroniza al reconectar: applied 1, count 1', async () => {
-    const fake = fakeSupabase(
+    const fake = fakeDb(
       { workout_sessions: [], sets: [], food_logs: [], body_weight_logs: [] },
       MANUEL_ID,
     );
@@ -297,7 +297,7 @@ describe('push al reconectar sin duplicar (plan T8, paso 1a)', () => {
   });
 
   test('drenar la cola dos veces no duplica: la segunda no aplica nada', async () => {
-    const fake = fakeSupabase(
+    const fake = fakeDb(
       { workout_sessions: [], sets: [], food_logs: [], body_weight_logs: [] },
       MANUEL_ID,
     );
@@ -317,7 +317,7 @@ describe('push al reconectar sin duplicar (plan T8, paso 1a)', () => {
   });
 
   test('reintento con el mismo client_id no duplica (push directo)', async () => {
-    const fake = fakeSupabase(
+    const fake = fakeDb(
       { workout_sessions: [], sets: [], food_logs: [], body_weight_logs: [] },
       MANUEL_ID,
     );
@@ -332,7 +332,7 @@ describe('push al reconectar sin duplicar (plan T8, paso 1a)', () => {
   });
 
   test('un usuario no sincroniza las series de otro', async () => {
-    const fake = fakeSupabase(
+    const fake = fakeDb(
       { workout_sessions: [], sets: [], food_logs: [], body_weight_logs: [] },
       MANUEL_ID,
     );
@@ -345,7 +345,7 @@ describe('push al reconectar sin duplicar (plan T8, paso 1a)', () => {
 
 describe('conflicto: una serie nunca se sobrescribe con un valor vacío (plan T8, paso 1b)', () => {
   test('push con weightKg 0 y updatedAt posterior: conflicto, peso 100 intacto', async () => {
-    const fake = fakeSupabase(
+    const fake = fakeDb(
       {
         workout_sessions: [],
         sets: [
@@ -415,7 +415,7 @@ describe('conflicto: una serie nunca se sobrescribe con un valor vacío (plan T8
   });
 
   test('en conflicto por vacío, la fila local se conserva y se marca conflict', async () => {
-    const fake = fakeSupabase(
+    const fake = fakeDb(
       {
         workout_sessions: [],
         sets: [
@@ -483,7 +483,7 @@ describe('conflicto: una serie nunca se sobrescribe con un valor vacío (plan T8
 
 describe('última escritura gana por updated_at', () => {
   test('cambio más nuevo actualiza, cambio más viejo es conflicto stale', async () => {
-    const fake = fakeSupabase(
+    const fake = fakeDb(
       { workout_sessions: [], sets: [], food_logs: [], body_weight_logs: [] },
       MANUEL_ID,
     );
@@ -506,7 +506,7 @@ describe('última escritura gana por updated_at', () => {
 
 describe('food logs y peso en la cola', () => {
   test('comida offline se sincroniza sin duplicar', async () => {
-    const fake = fakeSupabase(
+    const fake = fakeDb(
       { workout_sessions: [], sets: [], food_logs: [], body_weight_logs: [] },
       MANUEL_ID,
     );
@@ -529,7 +529,7 @@ describe('food logs y peso en la cola', () => {
   });
 
   test('peso offline se sincroniza; segundo pesaje el mismo día actualiza', async () => {
-    const fake = fakeSupabase(
+    const fake = fakeDb(
       { workout_sessions: [], sets: [], food_logs: [], body_weight_logs: [] },
       MANUEL_ID,
     );
@@ -553,7 +553,7 @@ describe('food logs y peso en la cola', () => {
   });
 
   test('peso vacío en push es conflicto y no borra el peso del servidor', async () => {
-    const fake = fakeSupabase(
+    const fake = fakeDb(
       {
         workout_sessions: [],
         sets: [],
@@ -589,7 +589,7 @@ describe('food logs y peso en la cola', () => {
 
 describe('pullChanges', () => {
   test('devuelve solo los cambios posteriores a since, ordenados', async () => {
-    const fake = fakeSupabase(
+    const fake = fakeDb(
       {
         workout_sessions: [],
         sets: [
@@ -642,7 +642,7 @@ describe('pullChanges', () => {
   });
 
   test('sin since devuelve todo lo del usuario, nada de otro', async () => {
-    const fake = fakeSupabase(
+    const fake = fakeDb(
       {
         workout_sessions: [],
         sets: [
@@ -772,8 +772,8 @@ describe('página de sesión guarda offline en fallo de red (T8)', () => {
   });
 });
 
-describe('rutas /api/sync sin entorno Supabase', () => {
-  test('POST /api/sync/push con body inválido: 400 antes de tocar Supabase', async () => {
+describe('rutas /api/sync sin entorno de Neon', () => {
+  test('POST /api/sync/push con body inválido: 400 antes de tocar la base', async () => {
     const { POST } = await import('../app/api/sync/push/route');
     const res = await POST(
       new Request('http://localhost/api/sync/push', {

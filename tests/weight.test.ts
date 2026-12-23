@@ -219,7 +219,7 @@ describe('validación zod en el borde', () => {
   });
 });
 
-describe('store de peso con cliente Supabase falso', () => {
+describe('store de peso con cliente de datos falso', () => {
   /** Cliente falso con estado en memoria (peso, medidas, fotos). */
   function fakeClient() {
     const weight: Record<string, unknown>[] = [];
@@ -466,7 +466,7 @@ describe('página de progreso (S16)', () => {
 
   test('medidas y fotos presentes, con URLs firmadas', () => {
     expect(src()).toContain('cintura');
-    expect(src()).toContain('progress-photos');
+    expect(src()).toContain('/api/progress/photos/upload');
     expect(src()).toContain('signedUrl');
   });
 
@@ -481,8 +481,8 @@ describe('página de progreso (S16)', () => {
   });
 });
 
-describe('rutas sin entorno Supabase', () => {
-  test('POST /api/weight con body inválido: 400 invalid_input antes de tocar Supabase', async () => {
+describe('rutas sin entorno de Neon', () => {
+  test('POST /api/weight con body inválido: 400 invalid_input antes de tocar la base', async () => {
     const { POST } = await import('../app/api/weight/route');
     const res = await POST(
       new Request('http://localhost/api/weight', {

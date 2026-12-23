@@ -47,11 +47,11 @@ const TODAY = '2026-12-14';
 type Row = Record<string, unknown>;
 
 /**
- * Cliente Supabase falso en memoria (patrón T3/T8/T9/T10):
+ * Cliente de datos falso en memoria (patrón T3/T8/T9/T10):
  * select/insert/update/upsert con eq/in/order/limit/single
  * y thenable.
  */
-function fakeSupabase(seed: Record<string, Row[]>, userId: string | null) {
+function fakeDb(seed: Record<string, Row[]>, userId: string | null) {
   const tables: Record<string, Row[]> = {};
   for (const [key, rows] of Object.entries(seed)) {
     tables[key] = rows.map((r) => ({ ...r }));
@@ -195,7 +195,7 @@ function fakeSupabase(seed: Record<string, Row[]>, userId: string | null) {
 
 /** Base con Manuel como coach activo de un cliente, y un extraño. */
 function seededFake() {
-  return fakeSupabase(
+  return fakeDb(
     {
       profiles: [
         {

@@ -1,7 +1,6 @@
 /**
- * E2E de cierre T14 (S2): la raíz de la PWA y el callback de
- * magic link existían como destino (manifest start_url "/",
- * emailRedirectTo /auth/callback) pero no como ruta hasta T14.
+ * E2E de cierre: la raíz de la PWA (manifest start_url "/") y los
+ * errores de la pantalla de acceso.
  */
 import { expect, test } from '@playwright/test';
 
@@ -10,9 +9,22 @@ test('la raíz / redirige a /entreno', async ({ page }) => {
   await expect(page).toHaveURL(/\/entreno$/);
 });
 
-test('callback sin código redirige con error genérico, sin detalle', async ({
+test('un código equivocado muestra el error y deja reintentar', async ({
   page,
 }) => {
-  await page.goto('/auth/callback');
-  await expect(page).toHaveURL(/\/entreno\?auth=error$/);
+  await page.route('**/api/auth/send-code', (route) =>
+    route.fulfill({ json: { ok: true } }),
+  );
+  await page.route('**/api/auth/verify-code', (route) =>
+    route.fulfill({ status: 400, json: { error: 'invalid_code' } }),
+  );
+  await page.goto('/entrar');
+  await page.getByLabel('Correo').fill('atleta@example.com');
+  await page.getByRole('button', { name: 'Enviarme un código' }).click();
+  await page.getByLabel('Código').fill('000000');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('main').getByRole('alert')).toContainText(
+    'El código no es correcto o ya venció',
+  );
+  await expect(page.getByLabel('Código')).toBeEditable();
 });

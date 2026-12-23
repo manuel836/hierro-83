@@ -201,7 +201,7 @@ describe('objetivos por defecto (plan T5, pasos 1b y 1c)', () => {
   });
 });
 
-describe('store de objetivos con cliente Supabase falso', () => {
+describe('store de objetivos con cliente de datos falso', () => {
   /** Cliente falso: registra llamadas y devuelve filas configuradas. */
   function fakeClient(opts: {
     selectRows?: unknown[];
@@ -299,7 +299,7 @@ describe('store de objetivos con cliente Supabase falso', () => {
   });
 
   test('upsertTarget guarda con user_id y applies_to (índice único por usuario y tipo)', async () => {
-    // Fila tal como la devuelve Supabase: snake_case, no camelCase.
+    // Fila tal como la devuelve la base: snake_case, no camelCase.
     const saved = {
       applies_to: 'rest',
       kcal: 2335,
@@ -438,7 +438,7 @@ describe('FoodSearch (S15)', () => {
   });
 });
 
-describe('rutas sin entorno Supabase', () => {
+describe('rutas sin entorno de Neon', () => {
   test('GET /api/foods sin entorno: 500 server_error genérico', async () => {
     const { GET } = await import('../app/api/foods/route');
     const res = await GET(new Request('http://localhost/api/foods?q=pollo'));
@@ -446,7 +446,7 @@ describe('rutas sin entorno Supabase', () => {
     expect(await res.json()).toEqual({ error: 'server_error' });
   });
 
-  test('POST /api/foods con body inválido: 400 invalid_input antes de tocar Supabase', async () => {
+  test('POST /api/foods con body inválido: 400 invalid_input antes de tocar la base', async () => {
     const { POST } = await import('../app/api/foods/route');
     const res = await POST(
       new Request('http://localhost/api/foods', {

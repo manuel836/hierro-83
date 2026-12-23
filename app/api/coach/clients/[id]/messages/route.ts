@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseClient } from '../../../../../../lib/db/supabase';
+import { getServerClient } from '../../../../../../lib/db/server';
 import { ApiError } from '../../../../../../lib/sessions/store';
 import { listMessages, sendMessage } from '../../../../../../lib/coach/messages';
 import {
@@ -17,7 +17,7 @@ import {
 async function getClientAndUser() {
   let client;
   try {
-    client = getSupabaseClient();
+    client = getServerClient();
   } catch {
     return { error: 'server_error' as const, status: 500 };
   }

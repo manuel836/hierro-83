@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseClient } from '../../../../lib/db/supabase';
+import { getServerClient } from '../../../../lib/db/server';
 import { pullQuerySchema } from '../../../../lib/validation/sync';
 import { pullChanges } from '../../../../lib/sync/queue';
 
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
 
   let client;
   try {
-    client = getSupabaseClient();
+    client = getServerClient();
   } catch {
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }

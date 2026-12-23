@@ -1,7 +1,7 @@
 /**
  * Calculadoras puras — Hierro 83 (T12).
  *
- * Todo cálculo es una función pura, sin Supabase ni sesión:
+ * Todo cálculo es una función pura, sin base ni sesión:
  * la ruta /api/calculators las expone y CalculatorSheet las
  * muestra en la sesión. Reglas duras:
  * - platesFor devuelve los discos DE UN LADO: suman weightKg / 2.

@@ -2,7 +2,7 @@
  * Tests de plantillas y carpetas (T2, S12).
  *
  * TDD: estos tests se escribieron antes que la implementación.
- * El store usa un cliente Supabase falso en memoria (patrón T1):
+ * El store usa un cliente de datos falso en memoria (patrón T1):
  * las filas visibles las impone RLS en la base de datos
  * (user_id propio); el filtro en memoria solo ordena y recorta,
  * nunca amplía lo que RLS permite.
@@ -50,10 +50,10 @@ const HIP_ID = EXERCISE_ROWS[11].id!; // Hip thrust
 type Row = Record<string, unknown>;
 
 /**
- * Cliente Supabase falso en memoria: soporta select/insert/delete
+ * Cliente de datos falso en memoria: soporta select/insert/delete
  * con eq/in/order/single y es thenable (await ejecuta la consulta).
  */
-function fakeSupabase(
+function fakeDb(
   seed: Record<string, Row[]>,
   userId: string | null,
 ) {
@@ -237,7 +237,7 @@ describe('seed de plantillas', () => {
 
 describe('crear plantilla con 3 ejercicios y duplicarla (plan T2, paso 1a)', () => {
   test('crear plantilla y duplicarla: la copia contiene "copia" y tiene 3 ejercicios', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const created = await createTemplate(fake.client, MANUEL_ID, {
       name: 'Día A — Sentadilla',
       folder: 'Powerlifting',
@@ -280,7 +280,7 @@ describe('crear plantilla con 3 ejercicios y duplicarla (plan T2, paso 1a)', () 
   });
 
   test('duplicar una plantilla inexistente o de otro usuario da error', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     await expect(
       duplicateTemplate(fake.client, MANUEL_ID, 'no-existe'),
     ).rejects.toThrow('template_not_found');
@@ -290,7 +290,7 @@ describe('crear plantilla con 3 ejercicios y duplicarla (plan T2, paso 1a)', () 
   });
 
   test('el detalle resuelve los nombres de los ejercicios', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const created = await createTemplate(fake.client, MANUEL_ID, {
       name: 'Día A — Sentadilla',
       folder: 'Powerlifting',
@@ -311,7 +311,7 @@ describe('crear plantilla con 3 ejercicios y duplicarla (plan T2, paso 1a)', () 
 
 describe('listar: solo las plantillas propias', () => {
   test('otro usuario no ve las plantillas de Manuel y viceversa', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     await createTemplate(fake.client, MANUEL_ID, {
       name: 'Día A — Sentadilla',
       folder: 'Powerlifting',
@@ -319,6 +319,8 @@ describe('listar: solo las plantillas propias', () => {
     });
     const mine = await listTemplates(fake.client, MANUEL_ID);
     expect(mine.map((t) => t.name)).toEqual(['Día A — Sentadilla']);
+    // La tarjeta de /entreno los necesita: sin ellos la página se rompe.
+    expect(mine[0].exercises).toHaveLength(THREE_EXERCISES.length);
     const other = await listTemplates(fake.client, OTHER_ID);
     expect(other.map((t) => t.name)).toEqual(['Día de otro']);
   });
@@ -402,7 +404,7 @@ describe('plantilla sin ejercicios muestra empty, no error (plan T2, paso 1b)', 
 
 describe('borrar con confirmación (el borrado lo hace el store; la UI pide confirmar)', () => {
   test('borrar elimina la plantilla y sus ejercicios', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const created = await createTemplate(fake.client, MANUEL_ID, {
       name: 'Día A — Sentadilla',
       folder: 'Powerlifting',
@@ -417,7 +419,7 @@ describe('borrar con confirmación (el borrado lo hace el store; la UI pide conf
   });
 
   test('borrar una plantilla de otro usuario o inexistente da error', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     await expect(
       deleteTemplate(fake.client, MANUEL_ID, 'tpl-otro'),
     ).rejects.toThrow('template_not_found');
@@ -542,8 +544,8 @@ describe('página de entreno (S12)', () => {
   });
 });
 
-describe('rutas /api/templates sin entorno Supabase', () => {
-  // No hay .env.local ni vars en el entorno: getSupabaseClient tira
+describe('rutas /api/templates sin entorno de Neon', () => {
+  // No hay .env.local ni vars en el entorno: getServerClient tira
   // y la ruta debe devolver el error genérico, sin exponer el detalle.
   test('GET sin entorno: 500 server_error genérico', async () => {
     const { GET } = await import('../app/api/templates/route');
@@ -554,7 +556,7 @@ describe('rutas /api/templates sin entorno Supabase', () => {
     expect(await res.json()).toEqual({ error: 'server_error' });
   });
 
-  test('POST con body inválido: 400 invalid_input antes de tocar Supabase', async () => {
+  test('POST con body inválido: 400 invalid_input antes de tocar la base', async () => {
     const { POST } = await import('../app/api/templates/route');
     const res = await POST(
       new Request('http://localhost/api/templates', {
