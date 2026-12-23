@@ -1,15 +1,15 @@
 /**
  * Acceso a datos de plantillas — Hierro 83 (T2).
  *
- * El cliente Supabase es inyectable (patrón T0/T1): las rutas
- * pasan getSupabaseClient(); los tests pasan un cliente falso.
+ * El cliente de datos es inyectable (patrón T0/T1): las rutas
+ * pasan getServerClient(); los tests pasan un cliente falso.
  * La visibilidad la impone RLS en la base de datos (user_id
  * propio); el filtro en memoria solo ordena y recorta por
  * carpeta/búsqueda, nunca amplía lo que RLS permite.
  * `folder` es texto libre (carpeta), no una tabla: así lo
  * define replica/schema.sql.
  */
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DbClient } from '../db/client';
 import { normalize } from '../exercises/search';
 import type { TemplateCreateInput } from '../validation/template';
 import type {
@@ -18,8 +18,8 @@ import type {
   TemplateRow,
 } from './types';
 
-/** Mínimo que el store necesita del cliente Supabase. */
-export type TemplateStoreClient = Pick<SupabaseClient, 'from' | 'auth'>;
+/** Mínimo que el store necesita del cliente de datos. */
+export type TemplateStoreClient = DbClient;
 
 const TEMPLATE_COLUMNS = 'id,user_id,folder,name';
 const TEMPLATE_EXERCISE_COLUMNS =

@@ -234,7 +234,7 @@ describe('validación zod en el borde', () => {
   });
 });
 
-describe('store con cliente Supabase falso (patrón T0, cliente inyectable)', () => {
+describe('store con cliente de datos falso (patrón T0, cliente inyectable)', () => {
   /** Constructor de consultas falso: registra la tabla y devuelve filas. */
   function fakeClient(rows: ExerciseRow[], userId: string | null) {
     const calls: string[] = [];
@@ -319,8 +319,8 @@ describe('ExercisePicker (S11)', () => {
   });
 });
 
-describe('ruta /api/exercises sin entorno Supabase', () => {
-  // No hay .env.local ni vars en el entorno: getSupabaseClient tira
+describe('ruta /api/exercises sin entorno de Neon', () => {
+  // No hay .env.local ni vars en el entorno: getServerClient tira
   // y la ruta debe devolver el error genérico, sin exponer el detalle.
   test('GET sin entorno: 500 server_error genérico', async () => {
     const { GET } = await import('../app/api/exercises/route');
@@ -329,7 +329,7 @@ describe('ruta /api/exercises sin entorno Supabase', () => {
     expect(await res.json()).toEqual({ error: 'server_error' });
   });
 
-  test('POST con body inválido: 400 invalid_input antes de tocar Supabase', async () => {
+  test('POST con body inválido: 400 invalid_input antes de tocar la base', async () => {
     const { POST } = await import('../app/api/exercises/route');
     const res = await POST(
       new Request('http://localhost/api/exercises', {

@@ -1,7 +1,7 @@
 /**
- * Recorrido real: entrar por correo, entrenar, comer, pesarse,
- * subir una foto y salir. Usa Supabase local y su buzón de prueba
- * (Mailpit); crea cuentas nuevas en cada corrida.
+ * Recorrido real: entrar con código, entrenar, comer, pesarse, subir
+ * una foto, salir y borrar la cuenta. Usa el backend local
+ * (`npm run dev:backend`) y su buzón; crea cuentas en cada corrida.
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -15,22 +15,26 @@ import {
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://127.0.0.1:54324';
 
 async function signIn(page: Page, email: string) {
-  await page.goto('/entrar');
-  await page.getByLabel('Correo').fill(email);
-  await page.getByRole('button', { name: 'Enviarme el enlace' }).click();
-  await expect(page.getByText('Revisa tu correo')).toBeVisible();
-  let link = '';
-  await expect(async () => {
-    const found = (await (
+  const inbox = async () =>
+    (await (
       await fetch(`${MAILPIT}/api/v1/search?query=to:${email}`)
     ).json()) as { messages: { ID: string }[] };
-    expect(found.messages.length).toBeGreaterThan(0);
+  const before = (await inbox()).messages.length;
+  await page.goto('/entrar');
+  await page.getByLabel('Correo').fill(email);
+  await page.getByRole('button', { name: 'Enviarme un código' }).click();
+  await expect(page.getByLabel('Código')).toBeVisible();
+  let code = '';
+  await expect(async () => {
+    const { messages } = await inbox();
+    expect(messages.length).toBeGreaterThan(before);
     const mail = (await (
-      await fetch(`${MAILPIT}/api/v1/message/${found.messages[0].ID}`)
-    ).json()) as { HTML: string };
-    link = /href="([^"]+verify[^"]+)"/.exec(mail.HTML)![1];
+      await fetch(`${MAILPIT}/api/v1/message/${messages[0].ID}`)
+    ).json()) as { Text: string };
+    code = /\d{6}/.exec(mail.Text)![0];
   }).toPass({ timeout: 15_000 });
-  await page.goto(link.replaceAll('&amp;', '&'));
+  await page.getByLabel('Código').fill(code);
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page).toHaveURL(/\/entreno$/);
 }
 
@@ -61,6 +65,8 @@ test('una cuenta guarda sus datos y otra no los ve', async ({ browser }) => {
 
   const { profile } = await json(await api.get('/api/me'));
   expect(profile.email).toBe(email);
+  // La cuenta nueva trae plantillas: aún no hay pantalla para crearlas.
+  await expect(page.getByText('Día A — Sentadilla')).toBeVisible();
 
   // Entreno con PR: comprueba también las políticas de personal_records.
   const { exercises } = await json(await api.get('/api/exercises'));
@@ -137,6 +143,18 @@ test('una cuenta guarda sus datos y otra no los ve', async ({ browser }) => {
   expect(
     (await other.page.request.get(sessionPath)).status(),
   ).toBe(404);
+  // La foto ajena no se puede registrar como propia para que se firme.
+  const { photos: mine } = await json(await api.get('/api/progress/photos'));
+  const theft = await other.page.request.post('/api/progress/photos', {
+    data: {
+      logDate: '2026-12-20',
+      side: 'front',
+      storagePath: mine[0].storagePath,
+    },
+  });
+  expect(theft.status()).toBe(400);
+  expect((await fetch(mine[0].signedUrl)).status).toBe(200);
+  expect((await fetch(mine[0].signedUrl.split('?')[0])).status).toBe(403);
   const { photos } = await json(
     await other.page.request.get('/api/progress/photos'),
   );
@@ -154,9 +172,38 @@ test('una cuenta guarda sus datos y otra no los ve', async ({ browser }) => {
   expect(dump).toContain('Prueba');
 
   // Borrar los datos y volver a entrar: cuenta vacía y utilizable.
+  const [photo2] = (await json(await api.get('/api/progress/photos'))).photos;
   await json(await api.delete('/api/me', { data: { confirm: true } }));
+  expect((await fetch(photo2.signedUrl)).status).toBe(404);
   expect((await api.get(sessionPath)).status()).toBe(404);
   await page.context().clearCookies();
   await signIn(page, email);
   expect((await json(await api.get('/api/me'))).profile.email).toBe(email);
+});
+
+test('no se puede salir en silencio con series sin subir', async ({
+  browser,
+}) => {
+  const { page } = await newAccount(browser);
+  await page.getByRole('button', { name: 'Empezar' }).first().click();
+  await expect(page).toHaveURL(/\/entreno\/[0-9a-f-]{36}$/);
+  await page.getByLabel(/^Peso en kg, serie 1 de/).first().fill('60');
+  await page.getByLabel(/^Repeticiones, serie 1 de/).first().fill('8');
+  await page.context().setOffline(true);
+  await page.getByRole('button', { name: 'Guardar serie' }).first().click();
+  await expect(page.getByText(/1 por sincronizar/)).toBeVisible();
+
+  // Vuelve la red, pero la subida falla: avisa y no cierra la sesión.
+  await page.route('**/api/sync/push', (route) => route.abort());
+  await page.context().setOffline(false);
+  await page.goto('/ajustes');
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+  await expect(page.getByText('Hay 1 cambio sin subir.')).toBeVisible();
+  expect((await page.request.get('/api/me')).status()).toBe(200);
+
+  // Cuando sí se puede subir, sale sin perder nada ni dejar rastro.
+  await page.unroute('**/api/sync/push');
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+  await expect(page).toHaveURL(/\/entrar$/);
+  await expect(page.getByText(/por sincronizar/)).toBeHidden();
 });

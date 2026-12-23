@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getServerSupabaseClient } from '../../../lib/db/supabase-server';
+import { getServerClient } from '../../../lib/db/server';
 import { weightLogSchema } from '../../../lib/validation/weight';
 import { logWeight } from '../../../lib/weight/store';
 
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
 
   let client;
   try {
-    client = getServerSupabaseClient();
+    client = getServerClient();
   } catch {
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }

@@ -22,45 +22,35 @@ Nombre, paleta, textos y datos semilla son propios.
 ## Stack
 
 - **Next.js 14** (App Router) + **TypeScript** + **Tailwind CSS**
-- **Supabase / Postgres** (Auth con magic link, RLS en todas las tablas)
+- **Neon**: Postgres con RLS en todas las tablas, acceso con código por
+  correo, Data API (PostgREST) y archivos privados compatibles con S3
 - **Dexie (IndexedDB)** — offline-first: el store local es primero y
-  Supabase es la copia que se sincroniza en cola al reconectar
+  Neon es la copia que se sincroniza en cola al reconectar
 - **PWA** instalable, con service worker y manifest
 - Tests: **Vitest** (unitarios) + **Playwright** (E2E)
 
-## Arranque local
+## Probar en tu equipo (gratis, sin cuenta)
+
+Necesita Node 22 y Docker en marcha. El primer comando levanta piezas
+abiertas equivalentes a las de Neon, con las tablas y los datos semilla,
+e imprime los valores que van en `.env.local`. Déjalo abierto.
 
 ```bash
 npm install
-cp .env.local.example .env.local   # pon tus valores reales
-npm run dev                        # http://localhost:3000
+npm run dev:backend            # copia sus valores a .env.local
+npm run dev                    # en otra terminal: http://localhost:3000/entrar
 ```
 
-Variables que lee el código (ver `.env.local.example`):
+El código de acceso no sale a internet: léelo en http://127.0.0.1:54324.
+Los datos viven en memoria: al apagar el backend se borran.
 
-- `NEXT_PUBLIC_SUPABASE_URL` — URL del proyecto Supabase
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY` — anon key del proyecto Supabase
-- `NEXT_PUBLIC_APP_URL` — URL base de la app (local: `http://localhost:3000`)
+## Conectar con Neon
 
-Nunca subas `.env.local` a git (está en `.gitignore`) ni pegues valores
-reales en chat. En v1 no hay `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`,
-`RESEND_API_KEY`, `CRON_SECRET` ni `STRIPE_*`: ningún código v1 las lee.
-
-### Probar con Supabase local (gratis, sin cuenta)
-
-Necesita Docker en marcha. Levanta una copia completa de Supabase en tu
-equipo, con las tablas y los datos semilla ya cargados:
-
-```bash
-npx supabase start             # imprime la URL y la anon key locales
-# copia esos dos valores a .env.local
-npm run dev                    # entra en http://localhost:3000/entrar
-```
-
-El correo de acceso no sale a internet: ábrelo en http://127.0.0.1:54324.
-La primera cuenta que entra recibe las plantillas, los objetivos y el
-peso semilla. `npx supabase db reset` borra todo y vuelve a empezar;
-`npx supabase stop` lo apaga.
+El plan gratuito alcanza para uso personal y no se
+desactiva por semanas sin uso. Los pasos están en
+[docs/deploy-checklist.md](docs/deploy-checklist.md); las variables, en
+`.env.local.example`. Nunca subas `.env` ni `.env.local` a git, ni pegues
+sus valores en un chat: dan acceso completo a tus datos.
 
 Otros comandos:
 
@@ -68,7 +58,8 @@ Otros comandos:
 npm run build      # build de producción (next build)
 npm test           # tests unitarios (Vitest)
 npx playwright test  # tests E2E (API simulada)
-npx playwright test -c playwright.live.config.ts  # E2E contra Supabase local
+npx playwright test -c playwright.live.config.ts  # E2E contra el backend local
+npm run db:migrate # aplica las migraciones que falten
 npm run contrast   # contraste AA de la paleta
 ```
 

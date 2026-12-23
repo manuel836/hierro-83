@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import ProgressChart from '../../../components/ProgressChart';
 import type { ProgressChartPr } from '../../../components/ProgressChart';
-import { getSupabaseClient } from '../../../lib/db/supabase';
 import type {
   MeasurementPoint,
   ProgressPhoto,
@@ -180,17 +179,32 @@ export default function ProgresoPage() {
     setPhotoError('');
     setUploadingPhoto(true);
     try {
-      const client = getSupabaseClient();
-      const {
-        data: { user },
-      } = await client.auth.getUser();
-      if (!user) throw new Error('unauthorized');
       const logDate = todayLocal();
-      const storagePath = `${user.id}/${logDate}/${photoSide}-${Date.now()}.jpg`;
-      const { error: uploadError } = await client.storage
-        .from('progress-photos')
-        .upload(storagePath, file);
-      if (uploadError) throw new Error('upload_failed');
+      const permit = await fetch('/api/progress/photos/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          logDate,
+          side: photoSide,
+          contentType: file.type,
+          sizeBytes: file.size,
+        }),
+      });
+      if (permit.status === 400) {
+        setPhotoError('Elige una foto JPG o PNG de hasta 5 MB.');
+        return;
+      }
+      if (!permit.ok) throw new Error('upload_denied');
+      const { url, fields, storagePath } = (await permit.json()) as {
+        url: string;
+        fields: Record<string, string>;
+        storagePath: string;
+      };
+      const form = new FormData();
+      for (const [key, value] of Object.entries(fields)) form.append(key, value);
+      form.append('file', file); // el archivo va siempre al final
+      const upload = await fetch(url, { method: 'POST', body: form });
+      if (!upload.ok) throw new Error('upload_failed');
       const res = await fetch('/api/progress/photos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

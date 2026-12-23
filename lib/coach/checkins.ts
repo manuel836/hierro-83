@@ -1,7 +1,7 @@
 /**
  * Check-ins estructurados — Hierro 83 (T11, F07).
  *
- * El cliente Supabase es inyectable (patrón T0/T10). RLS en
+ * El cliente de datos es inyectable (patrón T0/T10). RLS en
  * la base de datos (`check_ins read own link` / `client
  * answers` / `coach creates`); el store además comprueba el
  * vínculo antes de leer o escribir, para devolver 403/404/409

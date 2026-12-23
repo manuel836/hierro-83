@@ -1,10 +1,5 @@
--- Hierro 83 — Supabase migration 0001_init.sql
--- Copia VERIFICADA de replica/schema.sql (16 dic 2026): cuerpo idéntico,
--- solo cambia este encabezado. Fuente de verdad: replica/schema.sql.
--- Orden de aplicación: 0001 primero, luego 0002_seed.sql, en el SQL
--- editor de Supabase o con `supabase db push`.
--- 23 tablas, RLS en 23/23, 45 policies, extensiones pgcrypto + citext.
--- NO correr dos veces en la misma base (create table sin IF NOT EXISTS).
+-- Hierro 83 — 0001_init.sql. Copia de replica/schema.sql: si editas uno, edita
+-- ambos. Se aplica con `npm run db:migrate`, una sola vez por base.
 
 -- Hierro 83 — first migration 0001_init.sql
 -- Clon clean-room de Tracked: solo funcionalidad y flujo, nada de

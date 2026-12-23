@@ -13,19 +13,19 @@
  * - El recálculo es idempotente: llamarlo dos veces deja un
  *   solo PR por rango (sin upsert: select + insert/update con
  *   eq, que es lo que el cliente falso de tests soporta y lo
- *   que Supabase real también soporta).
+ *   que PostgREST real también soporta).
  * - El 1RM estimado se calcula al leer (Brzycki, reps 1–10);
  *   en rango 11+ es null, pero el PR en 11+ sí existe.
  */
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DbClient } from '../db/client';
 import {
   estimateOneRepMax,
   repRangeOf,
   type RepRange,
 } from './brzycki';
 
-/** Mínimo que el store necesita del cliente Supabase. */
-export type PrsStoreClient = Pick<SupabaseClient, 'from' | 'auth'>;
+/** Mínimo que el store necesita del cliente de datos. */
+export type PrsStoreClient = DbClient;
 
 export interface PersonalRecord {
   id?: string;

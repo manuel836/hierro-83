@@ -11,7 +11,7 @@ import {
 import { estimateOneRepMax } from '../../../lib/prs/brzycki';
 
 /**
- * GET /api/calculators — cálculo puro, sin sesión ni Supabase.
+ * GET /api/calculators — cálculo puro, sin sesión ni base.
  * type=plates (weightKg, barKg?) | tdee (age, heightCm, weightKg,
  * sex?, activity?) | 1rm (weightKg, reps) | warmup (oneRmKg).
  * Errores genéricos: 400 `invalid_input`.

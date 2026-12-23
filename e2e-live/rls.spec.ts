@@ -1,0 +1,139 @@
+/**
+ * Permisos de la base contra Postgres real: una cuenta intenta leer,
+ * alterar o apropiarse de datos de otra. Todo ocurre en transacciones
+ * que se revierten. Necesita DATABASE_URL (la de `npm run dev:backend`).
+ */
+import { expect, test } from '@playwright/test';
+import pg from 'pg';
+
+const ANA = 'aaaaaaaa-0000-4000-8000-000000000001';
+const BETO = 'bbbbbbbb-0000-4000-8000-000000000002';
+const SESSION = 'aaaaaaaa-1111-4000-8000-000000000001';
+const LINK = 'aaaaaaaa-2222-4000-8000-000000000001';
+
+let db: pg.Client;
+
+/** Actúa como lo hace el Data API: rol más claims del JWT. */
+async function actAs(id: string | null, email = `${id}@example.com`) {
+  await db.query(`set local role ${id ? 'authenticated' : 'anonymous'}`);
+  await db.query(`select set_config('request.jwt.claims', $1, true)`, [
+    JSON.stringify(id ? { sub: id, email, role: 'authenticated' } : {}),
+  ]);
+}
+
+/** Debe rechazarse; el savepoint mantiene viva la transacción. */
+async function denied(sql: string) {
+  await db.query('savepoint intento');
+  await expect(db.query(sql), sql).rejects.toMatchObject({ code: '42501' });
+  await db.query('rollback to intento');
+}
+
+const count = async (table: string) =>
+  Number((await db.query(`select count(*) from ${table}`)).rows[0].count);
+
+test.beforeEach(async () => {
+  db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  await db.query('begin');
+  await actAs(BETO);
+  await db.query('select ensure_profile()');
+  await actAs(ANA);
+  await db.query('select ensure_profile()');
+  await db.query(`
+    insert into body_weight_logs (user_id, log_date, weight_kg)
+      values ('${ANA}', '2026-01-01', 80);
+    insert into workout_sessions (id, client_id, user_id)
+      values ('${SESSION}', gen_random_uuid(), '${ANA}');`);
+});
+test.afterEach(async () => {
+  await db.query('rollback');
+  await db.end();
+});
+
+const linkAsClient = `insert into coach_clients (id, coach_id, client_id)
+  values ('${LINK}', '${BETO}', '${ANA}')`;
+
+test('sin sesión no se lee ni se crea nada', async () => {
+  await actAs(null);
+  for (const table of ['profiles', 'foods', 'sets', 'coach_clients']) {
+    await denied(`select * from ${table}`);
+  }
+  await denied('select ensure_profile()');
+});
+
+test('una cuenta ajena no ve ni toca los datos', async () => {
+  await actAs(BETO);
+  expect(await count('body_weight_logs')).toBe(0);
+  expect(await count('workout_sessions')).toBe(0);
+  expect(await count('profiles')).toBe(1);
+  expect(
+    (await db.query('update body_weight_logs set weight_kg = 50')).rowCount,
+  ).toBe(0);
+  await denied(`insert into sets (client_id, session_id, user_id, exercise_id,
+      set_index, weight_kg, reps)
+    select gen_random_uuid(), '${SESSION}', '${BETO}', id, 0, 100, 5
+    from exercises limit 1`);
+  await denied(`insert into progress_photos (user_id, log_date, storage_path, side)
+    values ('${BETO}', '2026-01-01', '${ANA}/x.jpg', 'front')`);
+});
+
+test('nadie se nombra coach de otra persona', async () => {
+  await actAs(BETO);
+  await denied(linkAsClient);
+  await denied(`insert into programs (user_id, coach_id, name, weeks)
+    values ('${ANA}', '${BETO}', 'x', 4)`);
+  await denied(`insert into session_reviews (session_id, coach_id, client_id, feedback)
+    values ('${SESSION}', '${BETO}', '${ANA}', 'hola')`);
+});
+
+test('el cliente da acceso a su coach y se lo puede quitar', async () => {
+  await db.query(linkAsClient);
+  await actAs(BETO);
+  expect(await count('body_weight_logs')).toBe(1);
+  await db.query(`insert into programs (user_id, coach_id, name, weeks)
+    values ('${ANA}', '${BETO}', 'Fuerza', 4)`);
+  await db.query(`insert into session_reviews (session_id, coach_id, client_id, feedback)
+    values ('${SESSION}', '${BETO}', '${ANA}', 'Buen trabajo')`);
+  await db.query(`insert into check_ins (coach_client_id, client_id, coach_id, due_date)
+    values ('${LINK}', '${ANA}', '${BETO}', '2026-01-08')`);
+  await denied(`update session_reviews set client_id = '${BETO}'`);
+
+  await actAs(ANA);
+  await db.query('delete from coach_clients');
+  await actAs(BETO);
+  expect(await count('body_weight_logs')).toBe(0);
+});
+
+test('si el coach borra su cuenta, la revisión queda sin texto ni autor', async () => {
+  await db.query(linkAsClient);
+  await actAs(BETO);
+  await db.query(`insert into session_reviews (session_id, coach_id, client_id, feedback)
+    values ('${SESSION}', '${BETO}', '${ANA}', 'Buen trabajo')`);
+  // Los mismos pasos que deleteMe (lib/import/strong.ts).
+  await db.query(`update session_reviews set feedback = '', next_session_note = ''
+    where coach_id = '${BETO}'`);
+  await db.query(`delete from profiles where id = '${BETO}'`);
+  await actAs(ANA);
+  const { rows } = await db.query('select coach_id, feedback from session_reviews');
+  expect(rows).toEqual([{ coach_id: null, feedback: '' }]);
+});
+
+test('el correo del perfil es el verificado y no bloquea a nadie', async () => {
+  await actAs(BETO);
+  await denied(`update profiles set email = 'otra@example.com'`);
+  await denied(`insert into profiles (id, name, email)
+    values ('cccccccc-0000-4000-8000-000000000003', 'x', 'x@example.com')`);
+  // Cuenta borrada en Neon Auth y creada de nuevo con el mismo correo.
+  await actAs('dddddddd-0000-4000-8000-000000000004', `${ANA}@example.com`);
+  await db.query('select ensure_profile()');
+  expect(await count('profiles')).toBe(1);
+});
+
+test('cada cuenta recibe su copia de la semilla, una sola vez', async () => {
+  await db.query('select ensure_profile()');
+  expect(await count('workout_templates')).toBe(3);
+  expect(await count('template_exercises')).toBe(9);
+  expect(await count('nutrition_targets')).toBe(3);
+  await actAs(BETO);
+  expect(await count('workout_templates')).toBe(3);
+});

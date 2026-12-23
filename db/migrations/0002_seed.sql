@@ -1,11 +1,5 @@
--- Hierro 83 — Supabase migration 0002_seed.sql
--- Copia VERIFICADA de replica/seed.sql (16 dic 2026): cuerpo idéntico,
--- solo cambia este encabezado. Fuente de verdad: replica/seed.sql.
--- Correr UNA SOLA VEZ, en base fresca, DESPUÉS de 0001_init.sql.
--- UUID placeholder del perfil 00000000-0000-4000-8000-000000000001:
--- NO es un usuario real. Al primer signup la app crea el perfil real
--- (id = auth.uid()) y re-apunta las filas semilla a ese id.
--- NO enviar el placeholder como usuario real a producción.
+-- Hierro 83 — 0002_seed.sql. Copia de replica/seed.sql: si editas uno, edita
+-- ambos. Se aplica con `npm run db:migrate`, una sola vez por base.
 
 -- Hierro 83 — seed data. Run ONCE, on a fresh database, after 0001_init.sql.
 -- ALL data here is Manuel's own: exercises from his powerlifting plan,

@@ -2,7 +2,7 @@
  * E2E F01-offline — registrar una serie sin conexión (T8).
  *
  * Flujo real en el navegador contra `next dev`, con la API
- * interceptada (page.route): no hay proyecto Supabase vivo
+ * interceptada (page.route): no hay backend vivo
  * en este entorno. Lo que se prueba aquí es el flujo
  * offline-first: con la red cortada (context.setOffline +
  * POST abortado como fallo de red), la serie se guarda local

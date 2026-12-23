@@ -17,11 +17,11 @@
  *   como applied con deduped: true, sin duplicar.
  * - Pull: cambios del servidor posteriores a `since`; al
  *   aplicarlos en local, un pendiente local gana (se salta).
- * - El cliente Supabase es inyectable (patrón T1–T7): las
- *   rutas pasan getSupabaseClient(); los tests pasan un
+ * - El cliente de datos es inyectable (patrón T1–T7): las
+ *   rutas pasan getServerClient(); los tests pasan un
  *   cliente falso. La visibilidad la impone RLS.
  */
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DbClient } from '../db/client';
 import {
   db,
   localSets,
@@ -30,8 +30,8 @@ import {
   type SyncQueueEntry,
 } from '../db/dexie';
 
-/** Mínimo que el sync necesita del cliente Supabase. */
-export type SyncRemoteClient = Pick<SupabaseClient, 'from' | 'auth'>;
+/** Mínimo que el sync necesita del cliente de datos. */
+export type SyncRemoteClient = DbClient;
 
 export type SyncEntity = 'sets' | 'foodLogs' | 'weightLogs';
 export type SyncOperation = 'create' | 'update' | 'delete';

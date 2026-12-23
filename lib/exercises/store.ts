@@ -1,18 +1,18 @@
 /**
  * Acceso a datos de ejercicios — Hierro 83 (T1).
  *
- * El cliente Supabase es inyectable (patrón T0, lib/auth/magic-link):
- * las rutas pasan getSupabaseClient(); los tests pasan un cliente
+ * El cliente de datos es inyectable (patrón T0):
+ * las rutas pasan getServerClient(); los tests pasan un cliente
  * falso. La visibilidad la impone RLS en la base de datos
  * (user_id null o propio); el filtro en memoria solo ordena y
  * recorta por búsqueda, nunca amplía lo que RLS permite.
  */
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DbClient } from '../db/client';
 import type { ExerciseRow } from './search';
 import type { ExerciseCreateInput } from '../validation/exercise';
 
-/** Mínimo que el store necesita del cliente Supabase. */
-export type ExerciseStoreClient = Pick<SupabaseClient, 'from' | 'auth'>;
+/** Mínimo que el store necesita del cliente de datos. */
+export type ExerciseStoreClient = DbClient;
 
 const COLUMNS = 'id,user_id,name,muscle_groups,equipment,unilateral';
 

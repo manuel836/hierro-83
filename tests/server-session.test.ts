@@ -1,100 +1,208 @@
 /**
- * Sesión en el servidor: la API debe reconocer la cookie de cada
- * petición. Antes usaba el cliente del navegador y respondía 401
- * a todos; estas pruebas fijan el arreglo.
+ * Sesión en el servidor (lib/auth/session.ts, lib/db/server.ts) con
+ * un Neon Auth falso: JWT firmados de verdad y cookies en memoria.
  */
-import fs from 'node:fs';
-import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { safeNextPath } from '../lib/auth/safe-next';
+import { exportJWK, generateKeyPair, SignJWT, type JWK } from 'jose';
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { getSession, signOut, verifyCode } from '../lib/auth/session';
+import { getServerClient } from '../lib/db/server';
+import { isOwnPath } from '../lib/storage/s3';
 
-let requestCookies: { name: string; value: string }[] = [];
+const jar = new Map<string, string>();
 vi.mock('next/headers', () => ({
-  cookies: () => ({ getAll: () => requestCookies, set: () => {} }),
+  cookies: () => ({
+    get: (name: string) =>
+      jar.has(name) ? { name, value: jar.get(name)! } : undefined,
+    set: (name: string, value: string) => void jar.set(name, value),
+    delete: (name: string) => void jar.delete(name),
+  }),
 }));
 
-const b64 = (value: unknown) =>
-  Buffer.from(JSON.stringify(value)).toString('base64url');
+const ANA = 'aaaaaaaa-0000-4000-8000-000000000001';
+const BETO = 'bbbbbbbb-0000-4000-8000-000000000002';
 
-/** Cookie con el formato de @supabase/ssr para el usuario dado. */
-function sessionCookie(userId: string) {
-  const exp = Math.floor(Date.now() / 1000) + 3600;
-  const accessToken = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: userId, exp })}.firma`;
-  return {
-    name: 'sb-prueba-auth-token',
-    value: `base64-${b64({
-      access_token: accessToken,
-      refresh_token: 'r',
-      token_type: 'bearer',
-      expires_in: 3600,
-      expires_at: exp,
-      user: { id: userId },
-    })}`,
-  };
+let neonKey: CryptoKey;
+let otherKey: CryptoKey;
+let publicJwk: JWK;
+let requests: Request[] = [];
+/** Respuesta de /get-session y /sign-in/email-otp en cada prueba. */
+let authReply: () => Response | Promise<Response>;
+
+function jwtFor(
+  id: string,
+  { key = neonKey, role = 'authenticated', exp = '15m' } = {},
+) {
+  return new SignJWT({ email: `${id}@example.com`, role })
+    .setProtectedHeader({ alg: 'ES256', kid: 'k1' })
+    .setSubject(id)
+    .setExpirationTime(exp)
+    .sign(key);
 }
 
-describe('getServerSupabaseClient', () => {
-  beforeEach(() => {
-    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'http://prueba.local');
-    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon');
-    // Auth falso: devuelve el usuario que diga el token recibido.
-    vi.stubGlobal('fetch', async (_url: unknown, init?: RequestInit) => {
-      const token = new Headers(init?.headers).get('Authorization') ?? '';
-      const payload = JSON.parse(
-        Buffer.from(token.split('.')[1], 'base64url').toString(),
-      ) as { sub: string };
-      return new Response(JSON.stringify({ id: payload.sub }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    });
-  });
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    vi.unstubAllGlobals();
-    requestCookies = [];
-  });
+const asked = (path: string) =>
+  requests.filter((request) => new URL(request.url).pathname.endsWith(path));
 
-  test('lee la sesión de la cookie y no la mezcla entre peticiones', async () => {
-    const { getServerSupabaseClient } = await import(
-      '../lib/db/supabase-server'
-    );
-    for (const id of ['usuario-a', 'usuario-b']) {
-      requestCookies = [sessionCookie(id)];
-      const { data } = await getServerSupabaseClient().auth.getUser();
-      expect(data.user?.id).toBe(id);
+beforeAll(async () => {
+  const pair = await generateKeyPair('ES256');
+  neonKey = pair.privateKey;
+  publicJwk = { ...(await exportJWK(pair.publicKey)), kid: 'k1', alg: 'ES256' };
+  otherKey = (await generateKeyPair('ES256')).privateKey;
+});
+
+beforeEach(() => {
+  jar.clear();
+  requests = [];
+  authReply = () => Response.json(null);
+  vi.stubEnv('NEON_AUTH_BASE_URL', 'http://auth.prueba/neondb/auth');
+  vi.stubEnv('NEON_DATA_API_URL', 'http://datos.prueba/rest/v1');
+  vi.stubGlobal('fetch', async (input: RequestInfo, init?: RequestInit) => {
+    const request = new Request(input, init);
+    requests.push(request);
+    const { pathname } = new URL(request.url);
+    if (pathname.endsWith('/jwks.json')) {
+      return Response.json({ keys: [publicJwk] });
     }
-    requestCookies = [];
-    const { data } = await getServerSupabaseClient().auth.getUser();
-    expect(data.user).toBeNull();
+    if (request.url.startsWith('http://datos.prueba')) return Response.json([]);
+    return authReply();
+  });
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe('getSession', () => {
+  test('sin cookies no hay sesión ni llamadas a Neon Auth', async () => {
+    expect(await getSession()).toBeNull();
+    expect(requests).toEqual([]);
+  });
+
+  test('un JWT vigente basta: no consulta /get-session', async () => {
+    jar.set('h83_session', 's');
+    jar.set('h83_token', await jwtFor(ANA));
+    expect((await getSession())?.user.id).toBe(ANA);
+    expect(asked('/get-session')).toEqual([]);
+  });
+
+  test.each([
+    ['firmado con otra clave', () => jwtFor(BETO, { key: otherKey })],
+    ['vencido', () => jwtFor(BETO, { exp: '-1m' })],
+    ['anónimo', () => jwtFor(BETO, { role: 'anonymous' })],
+    ['con basura', async () => 'no-es-un-jwt'],
+  ])('un JWT %s no vale: decide la sesión larga', async (_name, forged) => {
+    jar.set('h83_session', 'sesion-de-ana');
+    jar.set('h83_token', await forged());
+    const fresh = await jwtFor(ANA);
+    authReply = () =>
+      Response.json({ user: {} }, { headers: { 'set-auth-jwt': fresh } });
+    expect((await getSession())?.user.id).toBe(ANA);
+    expect(asked('/get-session')[0].headers.get('cookie')).toBe(
+      '__Secure-neon-auth.session_token=sesion-de-ana',
+    );
+    expect(jar.get('h83_token')).toBe(fresh);
+  });
+
+  test('sesión revocada: null y cookies borradas', async () => {
+    jar.set('h83_session', 'revocada');
+    expect(await getSession()).toBeNull();
+    expect(jar.size).toBe(0);
+  });
+
+  test('si Neon Auth falla lanza y conserva la sesión', async () => {
+    jar.set('h83_session', 's');
+    authReply = () => new Response('caído', { status: 503 });
+    await expect(getSession()).rejects.toThrow('503');
+    expect(jar.get('h83_session')).toBe('s');
   });
 });
 
-test('ninguna ruta del servidor usa el cliente del navegador', () => {
-  const root = path.resolve(__dirname, '../app');
-  const routes = fs
-    .readdirSync(root, { recursive: true, encoding: 'utf8' })
-    .filter((file) => file.endsWith('route.ts'));
-  expect(routes.length).toBeGreaterThan(30);
-  const wrong = routes.filter((file) =>
-    /lib\/db\/supabase'/.test(fs.readFileSync(path.join(root, file), 'utf8')),
-  );
-  expect(wrong).toEqual([]);
+describe('entrar y salir', () => {
+  const signedIn = async (id: string) => {
+    const token = await jwtFor(id);
+    return () =>
+      Response.json(
+        { user: {} },
+        {
+          headers: {
+            'set-auth-jwt': token,
+            'set-cookie':
+              '__Secure-neon-auth.session_token=nueva%3D; Max-Age=604800; Path=/; HttpOnly; Secure',
+          },
+        },
+      );
+  };
+
+  test('el código abre la sesión y sustituye a la cuenta anterior', async () => {
+    jar.set('h83_token', await jwtFor(BETO));
+    authReply = await signedIn(ANA);
+    expect(await verifyCode('ana@example.com', '123456')).toMatchObject({
+      user: { id: ANA },
+    });
+    expect(jar.get('h83_session')).toBe('nueva%3D');
+    expect((await getSession())?.user.id).toBe(ANA);
+  });
+
+  test.each([
+    ['INVALID_OTP', 400, 'invalid_code'],
+    ['OTP_EXPIRED', 400, 'invalid_code'],
+    ['TOO_MANY_ATTEMPTS', 403, 'too_many_attempts'],
+  ])('%s se informa sin abrir sesión', async (code, status, expected) => {
+    authReply = () => Response.json({ code }, { status });
+    expect(await verifyCode('ana@example.com', '000000')).toBe(expected);
+    expect(jar.size).toBe(0);
+  });
+
+  test('un origen no autorizado es un fallo, no un código malo', async () => {
+    authReply = () => Response.json({ code: 'INVALID_ORIGIN' }, { status: 403 });
+    await expect(verifyCode('ana@example.com', '1234')).rejects.toThrow(
+      'INVALID_ORIGIN',
+    );
+  });
+
+  test('salir borra las cookies aunque Neon Auth no responda', async () => {
+    jar.set('h83_session', 's');
+    jar.set('h83_token', 't');
+    authReply = () => Promise.reject(new Error('sin red'));
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    await signOut();
+    expect(jar.size).toBe(0);
+  });
 });
 
-describe('safeNextPath', () => {
+describe('getServerClient', () => {
+  test('cada petición consulta con el JWT de su usuario', async () => {
+    for (const id of [ANA, BETO]) {
+      const token = await jwtFor(id);
+      jar.set('h83_session', id);
+      jar.set('h83_token', token);
+      const client = getServerClient();
+      const { data } = await client.auth.getUser();
+      expect(data.user?.id).toBe(id);
+      await client.from('profiles').select('id');
+      expect(asked('/profiles').at(-1)?.headers.get('authorization')).toBe(
+        `Bearer ${token}`,
+      );
+    }
+  });
+
+  test('sin sesión no consulta la base', () => {
+    expect(() => getServerClient().from('profiles')).toThrow(
+      'Consulta sin sesión',
+    );
+    expect(asked('/profiles')).toEqual([]);
+  });
+});
+
+describe('isOwnPath', () => {
   test.each([
-    ['/progreso?x=1#y', '/progreso?x=1#y'],
-    [null, '/entreno'],
-    ['', '/entreno'],
-    ['progreso', '/entreno'],
-    ['@example.com', '/entreno'],
-    ['.example.com', '/entreno'],
-    ['//example.com', '/entreno'],
-    ['/\\example.com', '/entreno'],
-    ['/\t/example.com', '/entreno'],
-    ['https://example.com', '/entreno'],
-  ])('%j → %s', (raw, expected) => {
-    expect(safeNextPath(raw)).toBe(expected);
+    [`${ANA}/2026-12-14/front.jpg`, true],
+    [`${BETO}/2026-12-14/front.jpg`, false],
+    [`${ANA}/../${BETO}/front.jpg`, false],
+    [`${ANA}//front.jpg`, false],
+    [`${ANA}`, false],
+    [`${ANA}x/front.jpg`, false],
+    ['', false],
+  ])('%s → %s', (path, expected) => {
+    expect(isOwnPath(ANA, path)).toBe(expected);
   });
 });

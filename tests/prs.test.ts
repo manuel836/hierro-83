@@ -2,7 +2,7 @@
  * Tests de PRs, 1RM estimado Brzycki y resumen de sesión (T4, F03).
  *
  * TDD: estos tests se escribieron antes que la implementación.
- * El store usa un cliente Supabase falso en memoria (patrón
+ * El store usa un cliente de datos falso en memoria (patrón
  * T1/T2/T3): la visibilidad la impone RLS en la base de datos
  * (user_id propio); el PR es un hecho de la BD (tabla
  * personal_records, un único mejor por usuario/ejercicio/rango),
@@ -64,12 +64,12 @@ const CLIENT_D = '00000000-0000-4000-8000-0000000000cd';
 type Row = Record<string, unknown>;
 
 /**
- * Cliente Supabase falso en memoria (patrón T3, extendido con
+ * Cliente de datos falso en memoria (patrón T3, extendido con
  * `in`): soporta select/insert/update/delete con eq/in/order/
  * limit/single y es thenable. En cada insert asigna `created_at`
  * secuenciales (base + N segundos) si la fila no lo trae.
  */
-function fakeSupabase(seed: Record<string, Row[]>, userId: string | null) {
+function fakeDb(seed: Record<string, Row[]>, userId: string | null) {
   const tables: Record<string, Row[]> = {};
   for (const [key, rows] of Object.entries(seed)) {
     tables[key] = rows.map((r) => ({ ...r }));
@@ -231,7 +231,7 @@ function seedDb() {
   };
 }
 
-async function startManuelSession(fake: ReturnType<typeof fakeSupabase>) {
+async function startManuelSession(fake: ReturnType<typeof fakeDb>) {
   return startSession(fake.client, MANUEL_ID, {
     templateId: TEMPLATE_ID,
     clientId: CLIENT_1,
@@ -239,7 +239,7 @@ async function startManuelSession(fake: ReturnType<typeof fakeSupabase>) {
 }
 
 async function saveEffectiveSet(
-  fake: ReturnType<typeof fakeSupabase>,
+  fake: ReturnType<typeof fakeDb>,
   sessionId: string,
   exerciseId: string,
   weightKg: number,
@@ -320,7 +320,7 @@ describe('banca sin pausa: etiqueta de 1RM no de competencia', () => {
 
 describe('una serie de calentamiento no crea PR (plan T4, paso 1c)', () => {
   test('calentamiento 200 kg x 1 → PRs vacíos', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await saveEffectiveSet(
       fake,
@@ -334,7 +334,7 @@ describe('una serie de calentamiento no crea PR (plan T4, paso 1c)', () => {
     expect(await getPrs(fake.client, MANUEL_ID, SQUAT_ID)).toEqual([]);
   });
   test('un calentamiento no mueve un PR ya existente', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await saveEffectiveSet(fake, session.id!, SQUAT_ID, 100, 5, CLIENT_2);
     await saveEffectiveSet(
@@ -354,7 +354,7 @@ describe('una serie de calentamiento no crea PR (plan T4, paso 1c)', () => {
 
 describe('recomputePrs al guardar serie: el PR vive en la BD', () => {
   test('100 kg x 5 crea un PR en rango 4–6 con 1RM estimado 112.5', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await saveEffectiveSet(fake, session.id!, SQUAT_ID, 100, 5, CLIENT_2);
     const prs = await getPrs(fake.client, MANUEL_ID, SQUAT_ID);
@@ -365,7 +365,7 @@ describe('recomputePrs al guardar serie: el PR vive en la BD', () => {
     expect(prs[0].estimatedOneRepMax).toBeCloseTo(112.5);
   });
   test('una serie mejor actualiza el PR; una peor no lo mueve', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await saveEffectiveSet(fake, session.id!, SQUAT_ID, 100, 5, CLIENT_2);
     await saveEffectiveSet(fake, session.id!, SQUAT_ID, 105, 5, CLIENT_3);
@@ -378,7 +378,7 @@ describe('recomputePrs al guardar serie: el PR vive en la BD', () => {
     expect(prs[0].weightKg).toBe(105);
   });
   test('rangos distintos conviven: 120 kg x 2 y 100 kg x 5', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await saveEffectiveSet(fake, session.id!, SQUAT_ID, 100, 5, CLIENT_2);
     await saveEffectiveSet(fake, session.id!, SQUAT_ID, 120, 2, CLIENT_3);
@@ -390,7 +390,7 @@ describe('recomputePrs al guardar serie: el PR vive en la BD', () => {
     expect(prs[1].weightKg).toBe(100);
   });
   test('60 kg x 12 crea PR en rango 11+ pero sin 1RM estimado', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await saveEffectiveSet(fake, session.id!, SQUAT_ID, 60, 12, CLIENT_2);
     const prs = await getPrs(fake.client, MANUEL_ID, SQUAT_ID);
@@ -400,7 +400,7 @@ describe('recomputePrs al guardar serie: el PR vive en la BD', () => {
     expect(prs[0].estimatedOneRepMax).toBeNull();
   });
   test('recomputePrs directo no duplica: dos llamadas, un solo PR por rango', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await saveEffectiveSet(fake, session.id!, SQUAT_ID, 100, 5, CLIENT_2);
     await recomputePrs(fake.client, MANUEL_ID, SQUAT_ID);
@@ -409,14 +409,14 @@ describe('recomputePrs al guardar serie: el PR vive en la BD', () => {
     expect(prs).toHaveLength(1);
   });
   test('otro usuario no ve los PRs de Manuel', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await saveEffectiveSet(fake, session.id!, SQUAT_ID, 100, 5, CLIENT_2);
     expect(await getPrs(fake.client, OTHER_ID, SQUAT_ID)).toEqual([]);
     expect(await getPrs(fake.client, OTHER_ID)).toEqual([]);
   });
   test('getPrs sin ejercicio devuelve los PRs de todos los ejercicios', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await saveEffectiveSet(fake, session.id!, SQUAT_ID, 100, 5, CLIENT_2);
     await saveEffectiveSet(fake, session.id!, PRESS_ID, 80, 5, CLIENT_3);
@@ -427,7 +427,7 @@ describe('recomputePrs al guardar serie: el PR vive en la BD', () => {
 
 describe('recomputePrs mantiene sets.is_pr (T14, fix c)', () => {
   test('la mejor serie queda is_pr=true y la superada vuelve a false', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await saveEffectiveSet(fake, session.id!, SQUAT_ID, 100, 5, CLIENT_2);
     await saveEffectiveSet(fake, session.id!, SQUAT_ID, 105, 5, CLIENT_3);
@@ -437,7 +437,7 @@ describe('recomputePrs mantiene sets.is_pr (T14, fix c)', () => {
     expect(byWeight(100)?.is_pr).toBe(false);
   });
   test('una serie de calentamiento nunca queda is_pr=true', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await saveEffectiveSet(fake, session.id!, SQUAT_ID, 200, 1, CLIENT_2, true);
     const sets = fake.tables.sets as Row[];
@@ -445,7 +445,7 @@ describe('recomputePrs mantiene sets.is_pr (T14, fix c)', () => {
     expect(sets[0].is_pr).toBe(false);
   });
   test('dos rangos distintos tienen su propio is_pr=true', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await saveEffectiveSet(fake, session.id!, SQUAT_ID, 100, 5, CLIENT_2);
     await saveEffectiveSet(fake, session.id!, SQUAT_ID, 120, 2, CLIENT_3);
@@ -492,7 +492,7 @@ describe('ProgressChart (S16)', () => {
   });
 });
 
-describe('ruta GET /api/progress/prs sin entorno Supabase', () => {
+describe('ruta GET /api/progress/prs sin entorno de Neon', () => {
   test('sin entorno: 500 server_error genérico', async () => {
     const { GET } = await import('../app/api/progress/prs/route');
     const res = await GET(
@@ -501,7 +501,7 @@ describe('ruta GET /api/progress/prs sin entorno Supabase', () => {
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: 'server_error' });
   });
-  test('exercise_id no-uuid: 400 invalid_input antes de tocar Supabase', async () => {
+  test('exercise_id no-uuid: 400 invalid_input antes de tocar la base', async () => {
     const { GET } = await import('../app/api/progress/prs/route');
     const res = await GET(
       new Request('http://localhost/api/progress/prs?exercise_id=no-uuid'),

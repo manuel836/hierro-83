@@ -1,3 +1,8 @@
+// Origen de los archivos: el navegador sube y ve fotos directo ahí.
+const filesOrigin = process.env.AWS_ENDPOINT_URL_S3
+  ? ` ${new URL(process.env.AWS_ENDPOINT_URL_S3).origin}`
+  : '';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // Cabeceras de seguridad (T14, revisión ECC security-review).
@@ -32,9 +37,9 @@ const nextConfig = {
               "default-src 'self'",
               "script-src 'self' 'unsafe-inline'",
               "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' data: blob: https://*.supabase.co",
+              `img-src 'self' data: blob:${filesOrigin}`,
               "font-src 'self'",
-              "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+              `connect-src 'self'${filesOrigin}`,
               "frame-ancestors 'none'",
               "object-src 'none'",
               "base-uri 'self'",

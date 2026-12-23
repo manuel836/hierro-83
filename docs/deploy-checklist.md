@@ -1,81 +1,48 @@
-# Hierro 83 — deploy checklist
+# Hierro 83 — lista para publicar
 
-La rama `main` local es mergeable sin nada de esto; **no es
-lanzable** sin ello. Cada punto es un paso de deploy, no un cambio
-de código — el código ya tiene los puntos de intercambio, y los
-huecos son deliberados (no existen credenciales durante la
-construcción local).
+La app corre en Vercel y sus datos en Neon. Antes de publicar, pruébala
+en tu equipo (README, «Probar en tu equipo»).
 
-Estado al preparar (16 dic 2026): v1 cerrada (paridad 58.4%,
-Vitest 337/337, Playwright 6/6, contraste 9/9 AA), repo git local
-creado sin remoto, migraciones en `supabase/migrations/`, sin
-proyecto Supabase ni proyecto Vercel creados, sin deploy.
+## 1. Neon: base, acceso y archivos
 
-## 1. Supabase (Postgres)
+- [ ] Crear una cuenta gratuita en https://neon.com.
+- [ ] En la carpeta del proyecto, entrar y crear el proyecto. La región
+      importa: los archivos solo existen en algunas (`aws-us-east-2` sí).
+      ```bash
+      npx neon@latest login
+      npx neon@latest link --project-name hierro-83 --region-id aws-us-east-2
+      npx neon@latest deploy     # crea lo que declara neon.ts
+      npx neon@latest env pull   # escribe las variables, sin mostrarlas
+      npm run db:migrate         # crea las tablas y los datos semilla
+      ```
+- [ ] En la consola: Data API → **Refresh schema cache**. Sin esto, la
+      API no ve las tablas nuevas. Repetirlo tras cada migración.
+- [ ] Better Auth → permitir el acceso con código (Email OTP) y añadir el
+      dominio de producción a los de confianza:
+      `npx neon@latest neon-auth domain add https://hierro-83.vercel.app`.
+      Si no, el envío del código falla con `INVALID_ORIGIN`.
+- [ ] Comprobar en la base: 23 tablas en `public`, todas con RLS.
 
-- [ ] Crear el proyecto Supabase (dashboard, región a elegir por
-      Manuel, contraseña de la base guardada por él, nunca en chat).
-      Proyecto de producción separado; nunca reutilizar uno de
-      desarrollo. Activar backups.
-- [ ] Correr `supabase/migrations/0001_init.sql` en el SQL editor
-      (o `supabase db push` tras `supabase link`), y DESPUÉS
-      `supabase/migrations/0002_seed.sql` y `0003_auth_storage.sql`,
-      en ese orden y UNA SOLA VEZ, en base fresca.
-- [ ] Verificar en el proyecto vivo: 23 tablas, RLS habilitado en
-      23/23 tablas, 48 policies en `public`, extensiones `pgcrypto` y `citext`
-      existentes, índices únicos (`sessions_one_active_per_user`,
-      `prs_one_per_user_exercise_range`,
-      `targets_one_per_user_daytype`, `weight_one_per_user_day`,
-      `water_one_per_user_day`, `coach_clients_one_active`).
-- [ ] Verificar los buckets de Storage que crea 0003 (privados, URLs
-      firmadas de 15 min / 900 s, como usa el código):
-      - `progress-photos` — fotos de progreso (T7).
-      - `set-videos` — vídeos de series, ≤100 MB, MP4 (T12).
-      Sin buckets, la subida de fotos/vídeos falla.
-- [ ] Verificación en vivo (obligatoria antes de llamar v1
-      production-ready): crear un perfil, registrar una serie y
-      comprobar que no se duplica al reintentarla con el mismo
-      `client_id`; intentar una segunda sesión activa (debe dar
-      409); pesarse dos veces el mismo día (debe actualizar, no
-      duplicar); un día sin comidas debe mostrarse vacío, no 0 kcal.
-- [ ] Entrar PRIMERO con la cuenta del dueño: `ensure_profile()` (0003)
-      crea el perfil en el primer acceso y entrega las filas semilla
-      (plantillas, objetivos y peso) a la primera cuenta que entra.
+El correo compartido de Neon tiene un límite bajo de envíos y sirve para
+uso personal. Para más usuarios hace falta un proveedor SMTP propio.
 
-## 2. Auth (magic link)
+## 2. Variables en Vercel
 
-- [ ] En Supabase → Authentication → URL Configuration: Site URL
-      = la URL de producción de Vercel
-      (`https://<proyecto>.vercel.app`), y Redirect URLs con
-      `https://<proyecto>.vercel.app/auth/callback`.
-      La ruta `/auth/callback` ya existe (T14) e intercambia el
-      código por sesión en cookies httpOnly.
-- [ ] `NEXT_PUBLIC_APP_URL` en Vercel debe ser la misma URL base
-      de producción: el magic link construye
-      `${NEXT_PUBLIC_APP_URL}/auth/callback`
-      (`lib/auth/magic-link.ts`).
-- [ ] Probar en vivo: pedir magic link, abrirlo, comprobar que
-      aterriza en `/entreno` y que sin código lleva a
-      `/entrar?auth=error` sin exponer detalles.
-- [ ] Supabase Auth envía el correo del magic link (no hay Resend
-      ni correo propio en v1). Si el correo no llega, revisar el
-      remitente de Supabase en el dashboard, no el código.
+Producción y vista previa, como en `.env.local.example`:
 
-## 3. Variables de entorno en Vercel
+- [ ] `NEON_AUTH_BASE_URL`, `NEON_DATA_API_URL`
+- [ ] `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`
+- [ ] `NEXT_PUBLIC_APP_URL` = `https://hierro-83.vercel.app`
+- [ ] **No** poner `DATABASE_URL`: la app no la usa y se salta RLS.
+- [ ] Borrar las antiguas `NEXT_PUBLIC_SUPABASE_*`.
+- [ ] Volver a desplegar: las variables solo entran en despliegues nuevos.
 
-Poner exactamente estas tres (lista verificada 16 dic 2026 con
-grep de `process.env` en `app/ lib/ components/`). Son
-`NEXT_PUBLIC_*`: llegan al navegador; aun así, se ponen en el
-dashboard de Vercel, nunca en el repo ni en chat.
+## 3. Límites del plan gratuito de Neon (dic 2026)
 
-- [ ] `NEXT_PUBLIC_SUPABASE_URL` — URL del proyecto Supabase.
-- [ ] `NEXT_PUBLIC_SUPABASE_ANON_KEY` — anon key del proyecto.
-- [ ] `NEXT_PUBLIC_APP_URL` — URL base de producción
-      (`https://<proyecto>.vercel.app`).
-- [ ] NO existen en v1 (no crearlas): `SUPABASE_SERVICE_ROLE_KEY`
-      (ningún código v1 la lee), `DATABASE_URL` (sin ORM directo),
-      `RESEND_API_KEY` (sin correo propio), `CRON_SECRET` (sin
-      cron), `STRIPE_*` (sin pagos).
+1 GB de base, 5 GB de archivos, 5 GB de tráfico y 100 horas de cómputo al
+mes. La base se duerme tras 5 minutos sin uso y despierta sola. Si se
+agota el tráfico o el cómputo, se detiene hasta el mes siguiente; los
+datos no se borran. Guarda copias con Ajustes → Exportar datos.
 
 ## 4. Rate limiting + CSP con nonces (pendientes de T14 — NO fingir que existen)
 
@@ -87,41 +54,8 @@ dashboard de Vercel, nunca en el repo ni en chat.
       `'unsafe-inline'` en script/style (deuda documentada en
       `next.config.mjs` y `DECISIONS.md`); solo aplica en
       producción. Migrar a nonces de Next en v1.5.
-- [ ] `npm audit` en CI: **no ejecutable en este entorno**
-      (registry 403 `policy_denied`). Correrlo en CI antes de
-      desplegar. Conocido: `next@14.2.18` con aviso de seguridad
-      (actualización 2025-12-11); parche dentro de 14.2.x pendiente.
-
-## 5. Vercel
-
-- [ ] Crear el proyecto Vercel `hierro-83` (o reutilizar el
-      equipo ya usado para Mesa Libre) e importar el repo GitHub
-      una vez creado el remoto (ver §6). Framework: Next.js.
-      `vercel.json` ya existe y es mínimo (sin cron en v1).
-- [ ] Conectar el repo para que `main` despliegue y las PRs
-      tengan preview URLs.
-- [ ] Confirmar que el build de producción pasa en Vercel
-      (`npm run build` ya pasa en local).
-
-## 6. Git / GitHub (remoto pendiente de Manuel)
-
-- [ ] Repo git local ya creado (16 dic 2026, rama `main`, commit
-      base con T0–T14). **NO hay remoto todavía.**
-- [ ] Manuel decide el nombre del repo en GitHub y autoriza la
-      creación del remoto. Solo entonces:
-      ```bash
-      cd ~/workspace/tracked-replica
-      gh repo create <nombre> --public --source=. --remote=origin
-      git push -u origin main
-      ```
-      O, si prefiere crear el repo en la web: `git remote add
-      origin https://github.com/<usuario>/<nombre>.git`
-      y luego `git push -u origin main`.
-- [ ] Rama de trabajo recomendada para v1.5: `v1.5/<tarea>`
-      desde `main` (ej. `v1.5/cardio-historial`).
-- [ ] Verificar que `.gitignore` cubre `.env.local`,
-      `.env*.local`, `node_modules/`, `.next/`, `test-results/`,
-      `.vercel/` y `.supabase/` antes de cualquier push.
+- [ ] `npm audit --omit=dev`: `next` 14.2.18 tiene avisos, uno crítico.
+      Actualizar Next antes de abrir la app a terceros.
 
 ## 7. Nunca en producción
 
@@ -139,7 +73,9 @@ dashboard de Vercel, nunca en el repo ni en chat.
 ## 8. Verificación en vivo (después del primer deploy)
 
 - [ ] La raíz `/` redirige a `/entreno` (fix T14).
-- [ ] Login con magic link funciona en el teléfono de Manuel.
+- [ ] Entrar con código funciona en el teléfono, también con la app
+      instalada.
+- [ ] Subir una foto de progreso y verla; otra cuenta no la ve.
 - [ ] Registrar una serie offline (modo avión) y comprobar que
       se sincroniza al reconectar sin duplicar.
 - [ ] Registrar una comida y ver el día en verde frente a

@@ -86,7 +86,7 @@ pantalla, y un día sin registros no se cuenta como cero.
 
 El mecanismo que lo sostiene es offline-first real, no un modo
 offline de adorno: IndexedDB (Dexie) es el store local primero y
-Supabase es la copia de respaldo que se sincroniza en cola al
+Neon es la copia de respaldo que se sincroniza en cola al
 reconectar. Una serie perdida en el gimnasio es el fallo que mata
 la app, y por eso es el riesgo nº 1, no un detalle.
 
@@ -200,7 +200,7 @@ por encima, tupper (comida 2), día de entreno / día de descanso.
 
 **Hechos explícitamente sin decidir (no inventar):**
 
-- Fecha de lanzamiento, dominio propio y alta de Supabase/Resend.
+- Fecha de lanzamiento, dominio propio y alta de Neon.
 - Si habrá programas periodizados en v1 o en v1.5.
 - El nombre definitivo de marca (Hierro 83 es nombre de trabajo).
 - Si el coach futuro es una segunda cuenta real o el mismo Manuel.

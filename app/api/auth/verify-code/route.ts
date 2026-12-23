@@ -1,0 +1,37 @@
+import { NextResponse } from 'next/server';
+import { z } from 'zod';
+import { signOut, verifyCode } from '../../../../lib/auth/session';
+import { getServerClient } from '../../../../lib/db/server';
+
+const bodySchema = z.object({
+  email: z.string().trim().email(),
+  code: z.string().trim().regex(/^\d{4,10}$/),
+});
+
+/**
+ * POST /api/auth/verify-code — abre la sesión con el código recibido
+ * y prepara el perfil (ensure_profile, migración 0003): sin fila en
+ * `profiles`, la base rechaza todo lo que el usuario guarde.
+ */
+export async function POST(request: Request) {
+  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: 'invalid_code' }, { status: 400 });
+  }
+  try {
+    const session = await verifyCode(parsed.data.email, parsed.data.code);
+    if (session === 'invalid_code') {
+      return NextResponse.json({ error: session }, { status: 400 });
+    }
+    if (session === 'too_many_attempts') {
+      return NextResponse.json({ error: session }, { status: 429 });
+    }
+    const { error } = await getServerClient(session).rpc('ensure_profile');
+    if (!error) return NextResponse.json({ ok: true });
+    console.error('verify-code: ensure_profile falló', error.message);
+    await signOut();
+  } catch (error) {
+    console.error('verify-code:', error);
+  }
+  return NextResponse.json({ error: 'server_error' }, { status: 500 });
+}

@@ -1,8 +1,8 @@
 /**
  * Acceso a datos de coaching — Hierro 83 (T10, S18, F07).
  *
- * El cliente Supabase es inyectable (patrón T0/T1/T9): las
- * rutas pasan getSupabaseClient(); los tests pasan un cliente
+ * El cliente de datos es inyectable (patrón T0/T1/T9): las
+ * rutas pasan getServerClient(); los tests pasan un cliente
  * falso. La visibilidad la impone RLS en la base de datos
  * (función SQL `is_active_coach` sobre `coach_clients` con
  * status = 'active'); el store nunca amplía lo que RLS
@@ -26,15 +26,15 @@
  *   se implementa desde el día 1 con clientes distintos y
  *   el caso auto-coach queda para decisión de schema en T14.
  */
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DbClient } from '../db/client';
 import { ApiError } from '../sessions/store';
 import type {
   ProgramAssignInput,
   TargetAssignInput,
 } from '../validation/coach';
 
-/** Mínimo que el store necesita del cliente Supabase. */
-export type CoachStoreClient = Pick<SupabaseClient, 'from' | 'auth'>;
+/** Mínimo que el store necesita del cliente de datos. */
+export type CoachStoreClient = DbClient;
 
 type Row = Record<string, unknown>;
 

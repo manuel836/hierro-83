@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getServerSupabaseClient } from '../../../../lib/db/supabase-server';
+import { getServerClient } from '../../../../lib/db/server';
 import { deleteTemplate } from '../../../../lib/templates/store';
 
 const paramsSchema = z.object({ id: z.string().uuid() });
@@ -21,7 +21,7 @@ export async function DELETE(
 
   let client;
   try {
-    client = getServerSupabaseClient();
+    client = getServerClient();
   } catch {
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }

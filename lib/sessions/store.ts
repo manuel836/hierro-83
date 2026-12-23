@@ -1,8 +1,8 @@
 /**
  * Acceso a datos de sesiones y series — Hierro 83 (T3, F01).
  *
- * El cliente Supabase es inyectable (patrón T0/T1/T2): las
- * rutas pasan getSupabaseClient(); los tests pasan un cliente
+ * El cliente de datos es inyectable (patrón T0/T1/T2): las
+ * rutas pasan getServerClient(); los tests pasan un cliente
  * falso. La visibilidad la impone RLS en la base de datos
  * (user_id propio); el store nunca amplía lo que RLS permite.
  *
@@ -20,7 +20,7 @@
  *   vinculado al campo (ver lib/validation/set.ts).
  * - El calentamiento nunca alimenta autofill, PRs ni volumen.
  */
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DbClient } from '../db/client';
 import { recomputePrs } from '../prs/recompute';
 import { getTemplateDetail } from '../templates/store';
 import type { TemplateDetail } from '../templates/types';
@@ -32,8 +32,8 @@ import {
   type SetCreateInput,
 } from '../validation/set';
 
-/** Mínimo que el store necesita del cliente Supabase. */
-export type SessionStoreClient = Pick<SupabaseClient, 'from' | 'auth'>;
+/** Mínimo que el store necesita del cliente de datos. */
+export type SessionStoreClient = DbClient;
 
 export type SessionStatus = 'active' | 'paused' | 'completed' | 'abandoned';
 export type SetSide = 'both' | 'left' | 'right';

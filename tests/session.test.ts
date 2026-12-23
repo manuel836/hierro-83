@@ -2,7 +2,7 @@
  * Tests de registro de sesión F01 (T3, S10).
  *
  * TDD: estos tests se escribieron antes que la implementación.
- * El store usa un cliente Supabase falso en memoria (patrón
+ * El store usa un cliente de datos falso en memoria (patrón
  * T1/T2): la visibilidad la impone RLS en la base de datos
  * (user_id propio); la sesión activa única la garantiza el
  * índice parcial `sessions_one_active_per_user`, no la UI.
@@ -65,12 +65,12 @@ const CLIENT_E = '00000000-0000-4000-8000-0000000000ce';
 type Row = Record<string, unknown>;
 
 /**
- * Cliente Supabase falso en memoria (patrón T2, extendido):
+ * Cliente de datos falso en memoria (patrón T2, extendido):
  * soporta select/insert/update/delete con eq/in/order/limit/
  * single y es thenable. En cada insert asigna `created_at`
  * secuenciales (base + N segundos) si la fila no lo trae.
  */
-function fakeSupabase(
+function fakeDb(
   seed: Record<string, Row[]>,
   userId: string | null,
 ) {
@@ -236,7 +236,7 @@ function seedDb() {
   };
 }
 
-async function startManuelSession(fake: ReturnType<typeof fakeSupabase>) {
+async function startManuelSession(fake: ReturnType<typeof fakeDb>) {
   return startSession(fake.client, MANUEL_ID, {
     templateId: TEMPLATE_ID,
     clientId: CLIENT_1,
@@ -245,7 +245,7 @@ async function startManuelSession(fake: ReturnType<typeof fakeSupabase>) {
 
 describe('guardar serie 100 kg x 5 y autocompletar (plan T3, paso 1a)', () => {
   test('autofill devuelve la última serie no calentamiento del ejercicio', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await saveSet(fake.client, MANUEL_ID, session.id!, {
       exerciseId: SQUAT_ID,
@@ -265,7 +265,7 @@ describe('guardar serie 100 kg x 5 y autocompletar (plan T3, paso 1a)', () => {
   });
 
   test('una serie de calentamiento no alimenta el autofill', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await saveSet(fake.client, MANUEL_ID, session.id!, {
       exerciseId: SQUAT_ID,
@@ -281,12 +281,12 @@ describe('guardar serie 100 kg x 5 y autocompletar (plan T3, paso 1a)', () => {
   });
 
   test('sin historial el autofill es null', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     expect(await autofillFor(fake.client, MANUEL_ID, SQUAT_ID)).toBeNull();
   });
 
   test('el autofill toma la serie más reciente, no la primera', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await saveSet(fake.client, MANUEL_ID, session.id!, {
       exerciseId: SQUAT_ID,
@@ -318,7 +318,7 @@ describe('guardar serie 100 kg x 5 y autocompletar (plan T3, paso 1a)', () => {
 
 describe('peso 0 o reps 0 no se guardan (plan T3, paso 1b)', () => {
   test('peso 0 rechaza con 400 y error vinculado a weightKg', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await expect(
       saveSet(fake.client, MANUEL_ID, session.id!, {
@@ -339,7 +339,7 @@ describe('peso 0 o reps 0 no se guardan (plan T3, paso 1b)', () => {
   });
 
   test('reps 0 rechaza con 400 y error vinculado a reps', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await expect(
       saveSet(fake.client, MANUEL_ID, session.id!, {
@@ -389,7 +389,7 @@ describe('peso 0 o reps 0 no se guardan (plan T3, paso 1b)', () => {
 
 describe('dos sesiones activas a la vez son imposibles (plan T3, paso 1c)', () => {
   test('segunda sesión activa da 409', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     await startManuelSession(fake);
     await expect(
       startSession(fake.client, MANUEL_ID, {
@@ -400,7 +400,7 @@ describe('dos sesiones activas a la vez son imposibles (plan T3, paso 1c)', () =
   });
 
   test('una sesión pausada también bloquea una nueva', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await pauseSession(fake.client, MANUEL_ID, session.id!, {
       action: 'pause',
@@ -414,7 +414,7 @@ describe('dos sesiones activas a la vez son imposibles (plan T3, paso 1c)', () =
   });
 
   test('tras terminar sí se puede empezar otra', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await finishSession(fake.client, MANUEL_ID, session.id!, {});
     const next = await startSession(fake.client, MANUEL_ID, {
@@ -426,7 +426,7 @@ describe('dos sesiones activas a la vez son imposibles (plan T3, paso 1c)', () =
   });
 
   test('otro usuario sí puede tener su propia sesión activa', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     await startManuelSession(fake);
     const other = await startSession(fake.client, OTHER_ID, {
       clientId: CLIENT_B,
@@ -437,7 +437,7 @@ describe('dos sesiones activas a la vez son imposibles (plan T3, paso 1c)', () =
 
 describe('reintento con el mismo client_id no duplica (plan T3, paso 1d)', () => {
   test('dos saveSet con el mismo client_id dejan 1 sola serie', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     const first = await saveSet(fake.client, MANUEL_ID, session.id!, {
       exerciseId: SQUAT_ID,
@@ -466,7 +466,7 @@ describe('reintento con el mismo client_id no duplica (plan T3, paso 1d)', () =>
   });
 
   test('client_id distinto sí crea otra serie', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await saveSet(fake.client, MANUEL_ID, session.id!, {
       exerciseId: SQUAT_ID,
@@ -494,7 +494,7 @@ describe('reintento con el mismo client_id no duplica (plan T3, paso 1d)', () =>
 
 describe('pausar y reanudar', () => {
   test('pausar cambia a paused y reanudar vuelve a active', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     const paused = await pauseSession(fake.client, MANUEL_ID, session.id!, {
       action: 'pause',
@@ -507,7 +507,7 @@ describe('pausar y reanudar', () => {
   });
 
   test('pausar dos veces o reanudar una activa da 409', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await pauseSession(fake.client, MANUEL_ID, session.id!, {
       action: 'pause',
@@ -528,7 +528,7 @@ describe('pausar y reanudar', () => {
   });
 
   test('guardar serie en sesión pausada da 409', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await pauseSession(fake.client, MANUEL_ID, session.id!, {
       action: 'pause',
@@ -550,7 +550,7 @@ describe('pausar y reanudar', () => {
 
 describe('terminar sesión y resumen vs última vez', () => {
   test('finish marca completed, pone ended_at y devuelve resumen', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await saveSet(fake.client, MANUEL_ID, session.id!, {
       exerciseId: SQUAT_ID,
@@ -587,7 +587,7 @@ describe('terminar sesión y resumen vs última vez', () => {
   });
 
   test('la segunda sesión compara con la primera: +2.5 kg', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const first = await startManuelSession(fake);
     await saveSet(fake.client, MANUEL_ID, first.id!, {
       exerciseId: SQUAT_ID,
@@ -654,7 +654,7 @@ describe('terminar sesión y resumen vs última vez', () => {
   });
 
   test('terminar dos veces da 409', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await finishSession(fake.client, MANUEL_ID, session.id!, {});
     await expect(
@@ -665,7 +665,7 @@ describe('terminar sesión y resumen vs última vez', () => {
 
 describe('visibilidad: solo la sesión propia', () => {
   test('getSession de otro usuario da 404', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await expect(
       getSession(fake.client, OTHER_ID, session.id!),
@@ -673,7 +673,7 @@ describe('visibilidad: solo la sesión propia', () => {
   });
 
   test('guardar serie en sesión de otro usuario da 404', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await expect(
       saveSet(fake.client, OTHER_ID, session.id!, {
@@ -690,7 +690,7 @@ describe('visibilidad: solo la sesión propia', () => {
   });
 
   test('getSession devuelve la sesión con series y plantilla', async () => {
-    const fake = fakeSupabase(seedDb(), MANUEL_ID);
+    const fake = fakeDb(seedDb(), MANUEL_ID);
     const session = await startManuelSession(fake);
     await saveSet(fake.client, MANUEL_ID, session.id!, {
       exerciseId: SQUAT_ID,
@@ -830,10 +830,10 @@ describe('elegir plantilla existente (mínimo T3 para F01)', () => {
   });
 });
 
-describe('rutas /api/sessions sin entorno Supabase', () => {
-  // No hay .env.local ni vars en el entorno: getSupabaseClient tira
+describe('rutas /api/sessions sin entorno de Neon', () => {
+  // No hay .env.local ni vars en el entorno: getServerClient tira
   // y la ruta debe devolver el error genérico, sin exponer el detalle.
-  test('POST /api/sessions con body inválido: 400 antes de tocar Supabase', async () => {
+  test('POST /api/sessions con body inválido: 400 antes de tocar la base', async () => {
     const { POST } = await import('../app/api/sessions/route');
     const res = await POST(
       new Request('http://localhost/api/sessions', {
@@ -878,7 +878,7 @@ describe('rutas /api/sessions sin entorno Supabase', () => {
     expect(await ok.json()).toEqual({ error: 'server_error' });
   });
 
-  test('POST sets con peso 0: 400 con error vinculado a weightKg, sin Supabase', async () => {
+  test('POST sets con peso 0: 400 con error vinculado a weightKg, sin base', async () => {
     const { POST } = await import('../app/api/sessions/[id]/sets/route');
     const res = await POST(
       new Request(

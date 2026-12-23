@@ -1,8 +1,8 @@
 /**
  * Acceso a datos del diario de nutrición — Hierro 83 (T6, F02).
  *
- * El cliente Supabase es inyectable (patrón T0/T1/T5): las rutas
- * pasan getSupabaseClient(); los tests pasan un cliente falso.
+ * El cliente de datos es inyectable (patrón T0/T1/T5): las rutas
+ * pasan getServerClient(); los tests pasan un cliente falso.
  * La visibilidad la impone RLS en la base de datos
  * (food_logs.user_id = auth.uid()); el store nunca amplía lo
  * que RLS permite.
@@ -13,7 +13,7 @@
  * El client_id lo genera el servidor si el cliente no lo pasa;
  * es la clave de idempotencia del sync (T8).
  */
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DbClient } from '../db/client';
 import { scaleFoodMacros, type FoodRow } from '../foods/search';
 import type {
   LogCreateInput,
@@ -21,8 +21,8 @@ import type {
   Meal,
 } from '../validation/nutrition';
 
-/** Mínimo que el store necesita del cliente Supabase. */
-export type FoodLogStoreClient = Pick<SupabaseClient, 'from' | 'auth'>;
+/** Mínimo que el store necesita del cliente de datos. */
+export type FoodLogStoreClient = DbClient;
 
 export class NotFoundError extends Error {
   constructor() {

@@ -2,11 +2,12 @@
  * Tests de calculadoras, TDEE, agua, sueño y vídeos de series (T12).
  *
  * TDD: estos tests se escribieron antes que la implementación.
- * Los stores usan un cliente Supabase falso en memoria (patrón
+ * Los stores usan un cliente de datos falso en memoria (patrón
  * T1/T2/T3/T7): la visibilidad la impone RLS en la base de datos;
  * el store nunca amplía lo que RLS permite. La ruta
- * /api/calculators es cálculo puro, sin Supabase ni sesión.
+ * /api/calculators es cálculo puro, sin base ni sesión.
  */
+import type { SignedUpload } from '../lib/storage/s3';
 import { describe, expect, test } from 'vitest';
 import {
   platesFor,
@@ -240,6 +241,11 @@ describe('vídeos de series', () => {
     });
     expect(result.path).toBe(`${USER_ID}/${SET_ID}.mp4`);
     expect(result.uploadUrl).toContain('signed');
+    // El permiso firmado limita tipo y tamaño: solo MP4 de hasta 100 MB.
+    expect(result.uploadFields).toEqual({
+      'Content-Type': 'video/mp4',
+      max: String(100 * 1024 * 1024),
+    });
     const set = fake.sets.find((s) => s.id === SET_ID);
     expect(set?.video_url).toBe(`${USER_ID}/${SET_ID}.mp4`);
   });
@@ -328,10 +334,10 @@ function fakeClient(): WellbeingStoreClient & {
   signedUploads: Array<{ path: string; expiresIn: number }>;
   storage: {
     from: (bucket: string) => {
-      createSignedUploadUrl: (path: string) => Promise<{
-        data: { signedUrl: string } | null;
-        error: null;
-      }>;
+      createSignedUpload: (
+        path: string,
+        limits: { contentType: string; maxBytes: number },
+      ) => Promise<{ data: SignedUpload | null; error: null }>;
       createSignedUrl: (
         path: string,
         expiresIn: number,
@@ -434,10 +440,19 @@ function fakeClient(): WellbeingStoreClient & {
     },
     storage: {
       from: () => ({
-        createSignedUploadUrl: async (path: string) => {
+        createSignedUpload: async (
+          path: string,
+          limits: { contentType: string; maxBytes: number },
+        ) => {
           signedUploads.push({ path, expiresIn: 0 });
           return {
-            data: { signedUrl: `https://storage.example/signed/${path}` },
+            data: {
+              signedUrl: `https://storage.example/signed/${path}`,
+              fields: {
+                'Content-Type': limits.contentType,
+                max: String(limits.maxBytes),
+              },
+            },
             error: null,
           };
         },
@@ -455,10 +470,10 @@ function fakeClient(): WellbeingStoreClient & {
     signedUploads: Array<{ path: string; expiresIn: number }>;
     storage: {
       from: (bucket: string) => {
-        createSignedUploadUrl: (path: string) => Promise<{
-          data: { signedUrl: string } | null;
-          error: null;
-        }>;
+        createSignedUpload: (
+          path: string,
+          limits: { contentType: string; maxBytes: number },
+        ) => Promise<{ data: SignedUpload | null; error: null }>;
         createSignedUrl: (
           path: string,
           expiresIn: number,

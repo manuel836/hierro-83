@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { db, localSyncQueue } from '../../../lib/db/dexie';
+import { syncNowViaApi } from '../../../lib/sync/queue';
 
 /**
  * Página de ajustes (S21, T9): perfil (unidades, idioma),
@@ -69,6 +71,7 @@ export default function AjustesPage() {
 
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
+  const [unsynced, setUnsynced] = useState(0);
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
@@ -190,12 +193,26 @@ export default function AjustesPage() {
     }
   }
 
-  async function handleSignOut() {
+  async function handleSignOut(discardPending: boolean) {
     setSigningOut(true);
     setSignOutError(false);
     try {
+      // La cola local no dice de quién es cada cambio: si quedara algo,
+      // se subiría a la siguiente cuenta que entre en este navegador.
+      if (!discardPending) {
+        if ((await localSyncQueue.pendingCount()) > 0) {
+          await syncNowViaApi().catch(() => {});
+        }
+        const pending = await localSyncQueue.pendingCount();
+        setUnsynced(pending);
+        if (pending > 0) {
+          setSigningOut(false);
+          return;
+        }
+      }
       const res = await fetch('/api/auth/sign-out', { method: 'POST' });
       if (!res.ok) throw new Error('sign_out_failed');
+      await db.delete();
       window.location.assign('/entrar');
     } catch {
       setSignOutError(true);
@@ -408,11 +425,29 @@ export default function AjustesPage() {
         <button
           type="button"
           disabled={signingOut}
-          onClick={() => void handleSignOut()}
+          onClick={() => void handleSignOut(false)}
           className="mt-3 h-12 w-full rounded-md bg-surface-muted px-5 text-sm font-semibold text-text disabled:opacity-50"
         >
           {signingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
         </button>
+        {unsynced > 0 && (
+          <div role="alert" className="mt-3 flex flex-col gap-2">
+            <p className="text-sm text-text">
+              {unsynced === 1
+                ? 'Hay 1 cambio sin subir.'
+                : `Hay ${unsynced} cambios sin subir.`}{' '}
+              Conéctate y vuelve a intentarlo para no perderlos.
+            </p>
+            <button
+              type="button"
+              disabled={signingOut}
+              onClick={() => void handleSignOut(true)}
+              className="h-12 rounded-md bg-danger px-5 text-sm font-semibold text-on-accent disabled:opacity-50"
+            >
+              Salir y perder esos cambios
+            </button>
+          </div>
+        )}
         {signOutError && (
           <p role="alert" className="mt-2 text-sm text-danger">
             No se pudo cerrar la sesión. Reintenta.

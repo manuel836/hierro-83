@@ -38,6 +38,16 @@ export const measurementSchema = z.object({
 
 export const photoSideSchema = z.enum(['front', 'side', 'back']);
 
+export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+
+/** Permiso para subir una foto: JPG o PNG de hasta 5 MB. */
+export const photoUploadSchema = z.object({
+  logDate: dateParamSchema,
+  side: photoSideSchema,
+  contentType: z.enum(['image/jpeg', 'image/png']),
+  sizeBytes: z.number().int().min(1).max(PHOTO_MAX_BYTES),
+});
+
 export const photoSchema = z.object({
   logDate: dateParamSchema,
   side: photoSideSchema,
