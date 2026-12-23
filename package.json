@@ -37,7 +37,8 @@
     "start": "next start",
     "test": "vitest run",
     "db:migrate": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/migrate.mjs",
-    "dev:backend": "npm --prefix dev/backend install --no-audit --no-fund && npm --prefix dev/backend start"
+    "dev:backend": "npm --prefix dev/backend install --no-audit --no-fund && npm --prefix dev/backend start",
+    "db:exercises": "node --experimental-strip-types --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/import-repdb.mjs"
   },
   "version": "0.1.0"
 }

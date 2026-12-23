@@ -10,5 +10,7 @@ export default defineConfig({
   buckets: {
     'progress-photos': { access: 'private' },
     'set-videos': { access: 'private' },
+    // Ilustraciones de la biblioteca: no son datos de nadie.
+    'exercise-images': { access: 'public_read' },
   },
 });

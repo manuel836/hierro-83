@@ -18,6 +18,33 @@ export interface ExerciseRow {
   muscle_groups: string[];
   equipment: string[];
   unilateral: boolean;
+  // Ficha de la biblioteca (migración 0005); ausente en ejercicios
+  // antiguos o propios.
+  category?: ExerciseCategory;
+  mechanic?: 'compound' | 'isolation' | null;
+  is_bodyweight?: boolean;
+  /** Ids de lib/exercises/muscles.ts. */
+  primary_muscles?: string[];
+  secondary_muscles?: string[];
+  /** Ilustración de la posición inicial; la añade la API. */
+  imageUrl?: string | null;
+}
+
+export type ExerciseCategory =
+  | 'strength'
+  | 'cardio'
+  | 'stretching'
+  | 'plyometrics'
+  | 'olympic';
+
+/** Ficha completa, para la pantalla del ejercicio. */
+export interface ExerciseDetail extends ExerciseRow {
+  difficulty: 'beginner' | 'intermediate' | 'advanced' | null;
+  description: string;
+  instructions: string[];
+  tips: string[];
+  imageStartUrl: string | null;
+  imageEndUrl: string | null;
 }
 
 export interface ExerciseSearchOptions {
