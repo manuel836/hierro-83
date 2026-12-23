@@ -1,0 +1,13 @@
+{
+  "version": "1.0.0",
+  "perfil": "equilibrado",
+  "desde": "2026-12-23T21:54:12.069Z",
+  "archivos": {
+    "agents/orquesta/explore.md": "605b1813e23bd679",
+    "agents/orquesta/programador.md": "7447d9087bbff4e1",
+    "agents/orquesta/verificador.md": "52a1a71151fb3966",
+    "agents/orquesta/revisor.md": "1e25e13644b8e38a",
+    "rules/orquesta.md": "3b7a301e1a82395f"
+  },
+  "respaldos": []
+}
