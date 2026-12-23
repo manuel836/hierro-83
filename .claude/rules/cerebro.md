@@ -14,7 +14,7 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 14 (App
 - Nutrición: `lib/nutrition/`, `lib/foods/`. Peso: `lib/weight/`. Agua y sueño: `lib/wellbeing/`.
 - Coach: `lib/coach/{store,review,checkins,messages}.ts`.
 - `lib/import/strong.ts`: importa el CSV de Strong, y también exporta, borra la cuenta (`deleteMe`) y maneja el perfil.
-- Base de datos: `db/migrations/` (0001 tablas y RLS, 0002 semilla, 0003 permisos y perfil); las aplica `scripts/migrate.mjs`.
+- Base de datos: `db/migrations/` (0001 tablas y RLS, 0002 semilla, 0003 permisos y perfil, 0004 primer acceso); las aplica `scripts/migrate.mjs`.
 - Diseño: los tokens del encabezado de `DESIGN.md` son la fuente; `scripts/contrast.mjs` los lee.
 - Documentos: `PRODUCT.md` (alcance), `DECISIONS.md` (porqués), `replica/bugs.md` (errores), `replica/features.csv` (paridad), `docs/deploy-checklist.md` (despliegue).
 
@@ -48,6 +48,8 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 14 (App
 
 - La credencial de archivos abre los de todos: todo permiso pasa por `userStorage` (`lib/storage/s3.ts`), que solo firma rutas `<userId>/...`.
 - El Data API de Neon no ve tablas nuevas hasta pulsar «Refresh schema cache» en la consola.
+- En una función `SECURITY DEFINER`, no uses `auth.uid()` ni `auth.jwt()`: en una conexión nueva a Neon cargan su extensión y borran los claims (falla solo la primera llamada; en local no se ve). Lee antes `request.jwt.claims`, como 0004.
+- Desde la nube, el puerto 5432 está cerrado: para llegar a Neon usa su conector o `@neondatabase/serverless` por WebSocket.
 - Neon Auth rechaza con `INVALID_ORIGIN` si `NEXT_PUBLIC_APP_URL` no es dominio de confianza.
 - `coach_id` nulo o de otro lo rechaza RLS en un update; la base lo anula al borrar el perfil.
 - En la nube, Docker viene apagado: arráncalo con `dockerd`. Un hook desvía a tmux los comandos que contienen `npm run dev`: usa `node dev/backend/start.mjs` y `npx next dev`.
@@ -59,10 +61,11 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 14 (App
 
 ## Pendientes
 
-- Falta crear el proyecto en Neon y poner sus variables en Vercel (`docs/deploy-checklist.md`). Producción aún apunta a un Supabase que ya no existe.
+- Neon: proyecto `hierro-83` en `aws-us-east-1`, plan gratuito, con migraciones 0001 a 0004 (2026-12-23). El registro con contraseña está desactivado a propósito: la app solo usa código. La vista previa de Vercel usa la misma base que producción.
+- Borrar en Vercel las variables `NEXT_PUBLIC_SUPABASE_*`, que ya nada lee.
 - Crear plantillas desde la app.
 - Conectar lo que falta sin conexión: solo las series se guardan así. `saveFoodLogOffline`, `saveWeightLogOffline` y `applyPulledChanges` no se usan en pantalla.
 - `npm audit --omit=dev`: 1 crítica (`next` 14.2.18) y 2 altas (`postcss`, `zod`).
 - No hay límite de peticiones en la API, aunque `replica/architecture.md` lo especifica.
 - v1.5: cardio, historial y calendario, F04, página Hoy, pantalla de check-ins.
-- Sin comprobar contra Neon real: todo; las pruebas usan piezas equivalentes. Sin recorrido propio: pantallas de coach, importar Strong y subir vídeos.
+- Comprobado contra Neon real: permisos, entreno, récord, foto, exportar y borrar. Falta: entrar con código, coach, importar Strong y subir vídeos.
