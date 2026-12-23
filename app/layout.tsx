@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
 import AccountLink from '../components/AccountLink';
 import SyncBadgeLive from '../components/SyncBadgeLive';
+import TabBar from '../components/TabBar';
 import './globals.css';
 
 const inter = Inter({ subsets: ['latin'], display: 'swap' });
@@ -18,6 +19,9 @@ export const viewport: Viewport = {
   // theme-color no acepta var() y el hex crudo está prohibido fuera
   // de globals.css / tailwind.config.ts (ruling T0 del coordinador).
   themeColor: 'rgb(248, 250, 252)',
+  // Da acceso a env(safe-area-inset-*) para no quedar bajo la barra
+  // de inicio del iPhone.
+  viewportFit: 'cover',
 };
 
 export default function RootLayout({
@@ -40,7 +44,10 @@ export default function RootLayout({
             </div>
           </div>
         </header>
-        <main className="mx-auto max-w-3xl px-4 py-6">{children}</main>
+        {/* Cada página trae su <main> y su margen; abajo queda libre
+            el alto del menú. */}
+        <div className="mx-auto max-w-3xl pb-24">{children}</div>
+        <TabBar />
         {process.env.NODE_ENV === 'production' && (
           <script
             dangerouslySetInnerHTML={{

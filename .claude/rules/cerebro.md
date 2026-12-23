@@ -6,7 +6,7 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 14 (App
 
 ## Mapa: dónde está cada cosa
 
-- Pantallas: `app/(tabs)/{entreno,nutricion,progreso,ajustes}`, `app/coach`. `/` redirige a `/entreno`. Acceso con código por correo en `/entrar`. No hay menú de navegación ni enlace a `/coach`.
+- Pantallas: `app/(tabs)/{entreno,nutricion,progreso,ajustes}`, `app/coach`. `/` redirige a `/entreno`. Acceso con código por correo en `/entrar`. Menú inferior en `components/TabBar.tsx`; no hay enlace a `/coach`.
 - API: `app/api/**/route.ts` valida con `lib/validation/*` (zod) y llama a un store de `lib/*/store.ts`. Los stores reciben el cliente de datos (`lib/db/client.ts`) como parámetro; las pruebas pasan uno falso.
 - Neon: sesión en `lib/auth/session.ts`, cliente por petición en `lib/db/server.ts`, archivos en `lib/storage/s3.ts`, servicios en `neon.ts`.
 - Sin conexión: `lib/db/dexie.ts` (tablas locales), `lib/sync/queue.ts` (cola, push, pull, conflictos), `components/SyncBadgeLive.tsx`, `public/sw.js`.
@@ -24,7 +24,7 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 14 (App
 - Pruebas: `npm test` (359 en 16 archivos, 8 s). Una sola: `npx vitest run tests/sync.test.ts`.
 - Tipos: `npx tsc --noEmit`. No hay script de lint ni de typecheck, ni CI.
 - Compilar: `npm run build` (funciona sin variables de entorno). Contraste: `npm run contrast`.
-- E2E: `npx playwright test --trace off` (6 pruebas, 17 s). Levanta `next dev` en el puerto 3000 y simula `/api/*`, así que no prueba el backend.
+- E2E: `npx playwright test --trace off` (7 pruebas, 17 s). Levanta `next dev` en el puerto 3000 y simula `/api/*`, así que no prueba el backend.
 - E2E reales: `npm run dev:backend` (Docker, `dev/backend/`) y, con sus valores en el entorno, `npx playwright test -c playwright.live.config.ts` (11 pruebas, 40 s, incluye permisos; apaga antes cualquier servidor en el puerto 3000 o probarás código viejo). Úsalas al tocar API, base o sesión: hallan fallas que las simuladas ocultan. Correos en http://127.0.0.1:54324.
 - Migrar: `npm run db:migrate` con `DATABASE_URL`.
 - Variables: `.env.local.example`.
@@ -53,7 +53,8 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 14 (App
 - Neon Auth rechaza con `INVALID_ORIGIN` si `NEXT_PUBLIC_APP_URL` no es dominio de confianza.
 - `coach_id` nulo o de otro lo rechaza RLS en un update; la base lo anula al borrar el perfil.
 - En la nube, Docker viene apagado: arráncalo con `dockerd`. Un hook desvía a tmux los comandos que contienen `npm run dev`: usa `node dev/backend/start.mjs` y `npx next dev`.
-- E2E falla con «Executable doesn't exist» en la nube: Playwright 1.66 busca otra versión del navegador. Usa una configuración temporal con `launchOptions.executablePath: '/opt/pw-browsers/chromium'`; así pasan 6 de 6.
+- Lo que cabe en escritorio se rompe en el teléfono, que es donde se usa: revisa cada pantalla a 375 px. Cada página trae su `<main>` y su margen; `app/layout.tsx` no añade otro.
+- E2E falla con «Executable doesn't exist» en la nube: Playwright 1.66 busca otra versión del navegador. Usa una configuración temporal con `launchOptions.executablePath: '/opt/pw-browsers/chromium'`; así pasan 7 de 7.
 - Los e2e se caen al tocar `next.config.mjs`: una CSP sin `unsafe-eval` rompe `next dev`. Las cabeceras de seguridad van solo en producción.
 - Cambiar el esquema o la semilla: `replica/*.sql` y `db/migrations/0001` y `0002` son copias con distinto encabezado; edita ambas. Los cambios nuevos van en otra migración.
 - `tests/parity.test.ts` falla al cambiar `replica/features.csv`: fija la paridad en 58.4%. Actualiza ambos.
@@ -68,4 +69,4 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 14 (App
 - `npm audit --omit=dev`: 1 crítica (`next` 14.2.18) y 2 altas (`postcss`, `zod`).
 - No hay límite de peticiones en la API, aunque `replica/architecture.md` lo especifica.
 - v1.5: cardio, historial y calendario, F04, página Hoy, pantalla de check-ins.
-- Comprobado contra Neon real: permisos, entreno, récord, foto, exportar y borrar. Falta: entrar con código, coach, importar Strong y subir vídeos.
+- Comprobado contra Neon real: permisos, entreno, récord, foto, exportar y borrar. Entrar con código, confirmado por el usuario. Falta: coach, importar Strong y subir vídeos.

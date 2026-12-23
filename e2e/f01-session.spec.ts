@@ -161,6 +161,8 @@ test('F01: empezar desde una plantilla, guardar una serie y terminar', async ({
     });
   });
 
+  await page.setViewportSize({ width: 375, height: 667 });
+
   // 1. Elegir plantilla y empezar.
   await page.goto('/entreno');
   await expect(
@@ -176,6 +178,27 @@ test('F01: empezar desde una plantilla, guardar una serie y terminar', async ({
   ).toBeVisible();
   await expect(page.getByText('Sin series aún').first()).toBeVisible();
   await expect(page.getByText('última vez: 100 kg × 5 · RIR 2')).toBeVisible();
+
+  // En un teléfono los campos caben lado a lado, sin encimarse, y el
+  // botón no se sale de la pantalla.
+  const boxes = await Promise.all(
+    [/^Peso en kg, serie 1/, /^Repeticiones, serie 1/, /^RIR, serie 1/].map(
+      (label) => page.getByLabel(label).first().boundingBox(),
+    ),
+  );
+  for (const [i, box] of boxes.entries()) {
+    expect(box!.width).toBeGreaterThan(56);
+    if (i > 0) {
+      expect(box!.x).toBeGreaterThanOrEqual(
+        boxes[i - 1]!.x + boxes[i - 1]!.width,
+      );
+    }
+  }
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
 
   // 3. Guardar la primera serie: autocompletar y guardar.
   await page

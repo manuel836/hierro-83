@@ -58,7 +58,7 @@ export default function EntrarPage() {
     'h-12 rounded-md border border-border-input bg-surface px-3 text-base text-text';
 
   return (
-    <div className="mx-auto flex w-full max-w-md flex-col gap-4 p-4">
+    <main className="mx-auto flex w-full max-w-md flex-col gap-4 p-4">
       <h1 className="text-2xl font-bold text-text">Entrar</h1>
       {error && (
         <p role="alert" className="text-sm text-danger">
@@ -132,6 +132,6 @@ export default function EntrarPage() {
           </button>
         )}
       </form>
-    </div>
+    </main>
   );
 }
