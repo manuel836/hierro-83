@@ -319,6 +319,8 @@ describe('listar: solo las plantillas propias', () => {
     });
     const mine = await listTemplates(fake.client, MANUEL_ID);
     expect(mine.map((t) => t.name)).toEqual(['Día A — Sentadilla']);
+    // La tarjeta de /entreno los necesita: sin ellos la página se rompe.
+    expect(mine[0].exercises).toHaveLength(THREE_EXERCISES.length);
     const other = await listTemplates(fake.client, OTHER_ID);
     expect(other.map((t) => t.name)).toEqual(['Día de otro']);
   });

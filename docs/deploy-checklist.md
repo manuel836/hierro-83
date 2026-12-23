@@ -19,16 +19,16 @@ proyecto Supabase ni proyecto Vercel creados, sin deploy.
       desarrollo. Activar backups.
 - [ ] Correr `supabase/migrations/0001_init.sql` en el SQL editor
       (o `supabase db push` tras `supabase link`), y DESPUÉS
-      `supabase/migrations/0002_seed.sql` UNA SOLA VEZ en base
-      fresca. No correr 0001 dos veces en la misma base.
+      `supabase/migrations/0002_seed.sql` y `0003_auth_storage.sql`,
+      en ese orden y UNA SOLA VEZ, en base fresca.
 - [ ] Verificar en el proyecto vivo: 23 tablas, RLS habilitado en
-      23/23 tablas, 45 policies, extensiones `pgcrypto` y `citext`
+      23/23 tablas, 48 policies en `public`, extensiones `pgcrypto` y `citext`
       existentes, índices únicos (`sessions_one_active_per_user`,
       `prs_one_per_user_exercise_range`,
       `targets_one_per_user_daytype`, `weight_one_per_user_day`,
       `water_one_per_user_day`, `coach_clients_one_active`).
-- [ ] Crear los buckets de Storage (privados, URLs firmadas de
-      15 min / 900 s, como usa el código):
+- [ ] Verificar los buckets de Storage que crea 0003 (privados, URLs
+      firmadas de 15 min / 900 s, como usa el código):
       - `progress-photos` — fotos de progreso (T7).
       - `set-videos` — vídeos de series, ≤100 MB, MP4 (T12).
       Sin buckets, la subida de fotos/vídeos falla.
@@ -38,11 +38,9 @@ proyecto Supabase ni proyecto Vercel creados, sin deploy.
       `client_id`; intentar una segunda sesión activa (debe dar
       409); pesarse dos veces el mismo día (debe actualizar, no
       duplicar); un día sin comidas debe mostrarse vacío, no 0 kcal.
-- [ ] Re-apuntar el seed al usuario real: el seed trae el perfil
-      placeholder `00000000-0000-4000-8000-000000000001` para
-      plantillas, objetivos y peso inicial. Al primer signup la app
-      crea el perfil real (`id = auth.uid()`) y re-apunta esas
-      filas. NO enviar el placeholder como usuario real.
+- [ ] Entrar PRIMERO con la cuenta del dueño: `ensure_profile()` (0003)
+      crea el perfil en el primer acceso y entrega las filas semilla
+      (plantillas, objetivos y peso) a la primera cuenta que entra.
 
 ## 2. Auth (magic link)
 
@@ -58,7 +56,7 @@ proyecto Supabase ni proyecto Vercel creados, sin deploy.
       (`lib/auth/magic-link.ts`).
 - [ ] Probar en vivo: pedir magic link, abrirlo, comprobar que
       aterriza en `/entreno` y que sin código lleva a
-      `/entreno?auth=error` sin exponer detalles.
+      `/entrar?auth=error` sin exponer detalles.
 - [ ] Supabase Auth envía el correo del magic link (no hay Resend
       ni correo propio en v1). Si el correo no llega, revisar el
       remitente de Supabase en el dashboard, no el código.

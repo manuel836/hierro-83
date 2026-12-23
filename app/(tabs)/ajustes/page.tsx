@@ -67,6 +67,9 @@ export default function AjustesPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(false);
 
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState(false);
+
   const loadProfile = useCallback(async () => {
     setLoading(true);
     setProfileError(false);
@@ -184,6 +187,19 @@ export default function AjustesPage() {
       setDeleteError(true);
     } finally {
       setDeleting(false);
+    }
+  }
+
+  async function handleSignOut() {
+    setSigningOut(true);
+    setSignOutError(false);
+    try {
+      const res = await fetch('/api/auth/sign-out', { method: 'POST' });
+      if (!res.ok) throw new Error('sign_out_failed');
+      window.location.assign('/entrar');
+    } catch {
+      setSignOutError(true);
+      setSigningOut(false);
     }
   }
 
@@ -385,6 +401,23 @@ export default function AjustesPage() {
           que escribiste como coach se conservan sin tu texto,
           para no borrar el historial de tu cliente.
         </p>
+      </section>
+
+      <section className="rounded-lg border border-border bg-surface p-4">
+        <h2 className="text-lg font-semibold text-text">Sesión</h2>
+        <button
+          type="button"
+          disabled={signingOut}
+          onClick={() => void handleSignOut()}
+          className="mt-3 h-12 w-full rounded-md bg-surface-muted px-5 text-sm font-semibold text-text disabled:opacity-50"
+        >
+          {signingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
+        </button>
+        {signOutError && (
+          <p role="alert" className="mt-2 text-sm text-danger">
+            No se pudo cerrar la sesión. Reintenta.
+          </p>
+        )}
       </section>
 
       <section className="rounded-lg border border-danger bg-surface p-4">

@@ -6,25 +6,26 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 14 (App
 
 ## Mapa: dónde está cada cosa
 
-- Pantallas: `app/(tabs)/{entreno,nutricion,progreso,ajustes}`, `app/coach`. `/` redirige a `/entreno`. No hay menú de navegación, enlace a `/coach` ni pantalla de login.
+- Pantallas: `app/(tabs)/{entreno,nutricion,progreso,ajustes}`, `app/coach`. `/` redirige a `/entreno`. Acceso por enlace de correo en `/entrar`. No hay menú de navegación ni enlace a `/coach`.
 - API: `app/api/**/route.ts` valida con `lib/validation/*` (zod) y llama a un store de `lib/*/store.ts`. Los stores reciben el cliente Supabase como parámetro; las pruebas pasan uno falso.
-- Sesión de usuario: `lib/db/supabase.ts`, `lib/auth/magic-link.ts`, `app/auth/callback/route.ts`.
+- Sesión: `lib/db/supabase-server.ts` (rutas, un cliente por petición), `lib/db/supabase.ts` (solo navegador), `lib/auth/`, `app/auth/callback/route.ts` (llama a `ensure_profile`).
 - Sin conexión: `lib/db/dexie.ts` (tablas locales), `lib/sync/queue.ts` (cola, push, pull, conflictos), `components/SyncBadgeLive.tsx`, `public/sw.js`.
 - Entreno: `lib/sessions/store.ts`, `lib/templates/`, `lib/exercises/`; PRs y 1RM en `lib/prs/`; calculadoras en `lib/calculators/`; videos en `lib/video/`.
 - Nutrición: `lib/nutrition/`, `lib/foods/`. Peso: `lib/weight/`. Agua y sueño: `lib/wellbeing/`.
 - Coach: `lib/coach/{store,review,checkins,messages}.ts`.
 - `lib/import/strong.ts`: importa el CSV de Strong, y también exporta, borra la cuenta (`deleteMe`) y maneja el perfil.
-- Base de datos: `supabase/migrations/0001_init.sql` (23 tablas, 45 políticas RLS) y `0002_seed.sql`.
+- Base de datos: `supabase/migrations/0001_init.sql` (23 tablas y RLS), `0002_seed.sql` y `0003_auth_storage.sql` (perfil al entrar, permisos, PRs y buckets).
 - Diseño: los tokens del encabezado de `DESIGN.md` son la fuente; `scripts/contrast.mjs` los lee.
 - Documentos: `PRODUCT.md` (alcance), `DECISIONS.md` (porqués), `replica/bugs.md` (errores), `replica/features.csv` (paridad), `docs/deploy-checklist.md` (despliegue).
 
 ## Comandos que funcionan
 
 - Instalar: `npm ci`.
-- Pruebas: `npm test` (337 en 16 archivos, 3 s). Una sola: `npx vitest run tests/sync.test.ts`.
+- Pruebas: `npm test` (349 en 17 archivos, 3 s). Una sola: `npx vitest run tests/sync.test.ts`.
 - Tipos: `npx tsc --noEmit`. No hay script de lint ni de typecheck, ni CI.
 - Compilar: `npm run build` (funciona sin variables de entorno). Contraste: `npm run contrast`.
 - E2E: `npx playwright test --trace off` (6 pruebas, 17 s). Levanta `next dev` en el puerto 3000 y simula `/api/*`, así que no prueba el backend.
+- E2E reales: `npx supabase start` (Docker), `.env.local` con sus datos y `npx playwright test -c playwright.live.config.ts`. Úsalas al tocar API, base o sesión: hallaron fallas que las simuladas ocultaban. Correos de prueba en http://127.0.0.1:54324.
 - Variables (`.env.local.example`): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_APP_URL`.
 
 ## Decisiones y su porqué
@@ -42,7 +43,9 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 14 (App
 
 ## Trampas: síntoma, causa y solución
 
-- Toda la API responde 401 aun con sesión válida: `getSupabaseClient()` usa `createBrowserClient` también en el servidor y no lee cookies. Probado con un Supabase simulado: la misma cookie sí funciona con `createServerClient`. Falta un cliente de servidor por petición, como el de `app/auth/callback/route.ts`. Ni las pruebas ni los e2e lo detectan, porque simulan esa parte.
+- La API responde 401 con sesión válida: la ruta usa el cliente del navegador. En `app/**/route.ts` va siempre `getServerSupabaseClient()`; `tests/server-session.test.ts` lo vigila.
+- Las filas semilla son de la primera cuenta que entra; las demás empiezan sin plantillas, y la app no tiene pantalla para crearlas.
+- En la nube, Docker viene apagado: arráncalo con `dockerd` antes de `supabase start`.
 - E2E falla con «Executable doesn't exist» en la nube: Playwright 1.66 busca otra versión del navegador. Usa una configuración temporal con `launchOptions.executablePath: '/opt/pw-browsers/chromium'`; así pasan 6 de 6.
 - Los e2e se caen al tocar `next.config.mjs`: una CSP sin `unsafe-eval` rompe `next dev`. Las cabeceras de seguridad van solo en producción.
 - Cambiar el esquema o la semilla: `replica/*.sql` y `supabase/migrations/*.sql` son copias con distinto encabezado; edita ambas. No corras 0001 ni 0002 dos veces en la misma base.
@@ -51,9 +54,10 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 14 (App
 
 ## Pendientes
 
-- Arreglar la sesión en la API (primera trampa) y crear la pantalla de login; nada en la interfaz llama a `/api/auth/magic-link`.
+- Producción sin base de datos: el proyecto Supabase al que apunta Vercel ya no existe (2026-12-23). Falta elegir proyecto, aplicar 0001 a 0003 y cambiar las variables.
+- Crear plantillas desde la app.
 - Conectar lo que falta sin conexión: solo las series se guardan así. `saveFoodLogOffline`, `saveWeightLogOffline` y `applyPulledChanges` no se usan en pantalla.
 - `npm audit --omit=dev`: 1 crítica (`next` 14.2.18) y 2 altas (`postcss`, `zod`).
 - No hay límite de peticiones en la API, aunque `replica/architecture.md` lo especifica.
 - v1.5: cardio, historial y calendario, F04, página Hoy, pantalla de check-ins.
-- Sin comprobar: si el Supabase de producción tiene las migraciones y los buckets `progress-photos` y `set-videos`.
+- Sin comprobar contra Supabase real: flujo de coach, importar Strong, subir videos y sincronizar sin conexión.

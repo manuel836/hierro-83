@@ -46,12 +46,29 @@ Nunca subas `.env.local` a git (está en `.gitignore`) ni pegues valores
 reales en chat. En v1 no hay `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`,
 `RESEND_API_KEY`, `CRON_SECRET` ni `STRIPE_*`: ningún código v1 las lee.
 
+### Probar con Supabase local (gratis, sin cuenta)
+
+Necesita Docker en marcha. Levanta una copia completa de Supabase en tu
+equipo, con las tablas y los datos semilla ya cargados:
+
+```bash
+npx supabase start             # imprime la URL y la anon key locales
+# copia esos dos valores a .env.local
+npm run dev                    # entra en http://localhost:3000/entrar
+```
+
+El correo de acceso no sale a internet: ábrelo en http://127.0.0.1:54324.
+La primera cuenta que entra recibe las plantillas, los objetivos y el
+peso semilla. `npx supabase db reset` borra todo y vuelve a empezar;
+`npx supabase stop` lo apaga.
+
 Otros comandos:
 
 ```bash
 npm run build      # build de producción (next build)
 npm test           # tests unitarios (Vitest)
-npx playwright test  # tests E2E
+npx playwright test  # tests E2E (API simulada)
+npx playwright test -c playwright.live.config.ts  # E2E contra Supabase local
 npm run contrast   # contraste AA de la paleta
 ```
 
@@ -83,5 +100,5 @@ npm run contrast   # contraste AA de la paleta
 v1 cerrada el 14 dic 2026 (paridad ponderada 58.4% frente a Tracked,
 must 81.6%; Vitest 337/337, Playwright 6/6, contraste 9/9 AA).
 Pendientes de v1.5: cardio + historial, programas periodizados (F04),
-página Hoy, UI de login y de check-ins, empezar sesión offline y
+página Hoy, crear plantillas desde la app, UI de check-ins, empezar sesión offline y
 hábitos con sync.

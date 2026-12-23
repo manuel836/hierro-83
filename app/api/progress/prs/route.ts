@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getSupabaseClient } from '../../../../lib/db/supabase';
+import { getServerSupabaseClient } from '../../../../lib/db/supabase-server';
 import { benchPressDisclaimer } from '../../../../lib/prs/brzycki';
 import { getPrs } from '../../../../lib/prs/recompute';
 
@@ -27,7 +27,7 @@ export async function GET(request: Request) {
 
   let client;
   try {
-    client = getSupabaseClient();
+    client = getServerSupabaseClient();
   } catch {
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }

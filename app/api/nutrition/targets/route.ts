@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseClient } from '../../../../lib/db/supabase';
+import { getServerSupabaseClient } from '../../../../lib/db/supabase-server';
 import {
   targetQuerySchema,
   targetUpsertSchema,
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
 
   let client;
   try {
-    client = getSupabaseClient();
+    client = getServerSupabaseClient();
   } catch {
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }
@@ -61,7 +61,7 @@ export async function PUT(request: Request) {
 
   let client;
   try {
-    client = getSupabaseClient();
+    client = getServerSupabaseClient();
   } catch {
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }

@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { sendMagicLink } from '../../../../lib/auth/magic-link';
+import { getServerSupabaseClient } from '../../../../lib/db/supabase-server';
 
 const bodySchema = z.object({ email: z.string().email() });
 
 /**
  * POST /api/auth/magic-link — envía el enlace de acceso por correo.
- * Sin UI de login en T0 (ruling del coordinador). Errores genéricos:
+ * Lo usa la pantalla /entrar. Errores genéricos:
  * el cliente solo ve el código tipado, nunca el detalle interno.
  */
 export async function POST(request: Request) {
@@ -20,7 +21,10 @@ export async function POST(request: Request) {
   // el cliente solo ve el error genérico, nunca el detalle interno.
   let result;
   try {
-    result = await sendMagicLink(parsed.data.email);
+    result = await sendMagicLink(
+      parsed.data.email,
+      getServerSupabaseClient(),
+    );
   } catch {
     return NextResponse.json({ error: 'send_failed' }, { status: 500 });
   }

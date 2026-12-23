@@ -16,7 +16,7 @@ max_rows = 1000
 
 [db]
 port = 54322
-major_version = 15
+major_version = 17
 
 [db.pooler]
 enabled = false
@@ -30,23 +30,18 @@ file_size_limit = "100MiB"
 
 [auth]
 enabled = true
-port = 9999
 site_url = "http://localhost:3000"
-additional_redirect_urls = ["https://localhost:3000"]
+additional_redirect_urls = ["http://localhost:3000/auth/callback"]
 jwt_expiry = 3600
 enable_signup = true
-enable_confirmations = false
 
 [auth.email]
+enabled = true
 enable_confirmations = false
-enable_signup = true
 
 [studio]
 enabled = true
 port = 54323
-
-[functions]
-verify_jwt = true
 
 [analytics]
 enabled = false

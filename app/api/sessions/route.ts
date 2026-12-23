@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseClient } from '../../../lib/db/supabase';
+import { getServerSupabaseClient } from '../../../lib/db/supabase-server';
 import { sessionCreateSchema } from '../../../lib/validation/set';
 import { ApiError, startSession } from '../../../lib/sessions/store';
 
@@ -18,7 +18,7 @@ export async function POST(request: Request) {
 
   let client;
   try {
-    client = getSupabaseClient();
+    client = getServerSupabaseClient();
   } catch {
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }

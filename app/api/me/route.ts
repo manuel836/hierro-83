@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseClient } from '../../../lib/db/supabase';
+import { getServerSupabaseClient } from '../../../lib/db/supabase-server';
 import { ApiError } from '../../../lib/sessions/store';
 import {
   deleteMe,
@@ -26,7 +26,7 @@ import {
 async function authedClient() {
   let client;
   try {
-    client = getSupabaseClient();
+    client = getServerSupabaseClient();
   } catch {
     return null;
   }

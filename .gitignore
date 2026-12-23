@@ -16,6 +16,8 @@ coverage/
 # Herramientas locales de deploy (nunca subir credenciales de CLI)
 .vercel
 .supabase/
+supabase/.temp/
+supabase/.branches/
 
 # Sistema
 .DS_Store

@@ -14,5 +14,8 @@ test('callback sin código redirige con error genérico, sin detalle', async ({
   page,
 }) => {
   await page.goto('/auth/callback');
-  await expect(page).toHaveURL(/\/entreno\?auth=error$/);
+  await expect(page).toHaveURL(/\/entrar\?auth=error$/);
+  await expect(page.getByRole('main').getByRole('alert')).toContainText(
+    'El enlace no es válido o ya venció',
+  );
 });

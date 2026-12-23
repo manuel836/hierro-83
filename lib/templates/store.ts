@@ -25,25 +25,33 @@ const TEMPLATE_COLUMNS = 'id,user_id,folder,name';
 const TEMPLATE_EXERCISE_COLUMNS =
   'id,template_id,exercise_id,position,target_sets,target_rep_min,target_rep_max,target_rir,target_rest_s';
 
-/** Plantillas propias del usuario, ordenadas por nombre. */
+/** Plantillas propias con sus ejercicios, ordenadas por nombre. */
 export async function listTemplates(
   client: TemplateStoreClient,
   userId: string,
-): Promise<TemplateRow[]> {
+): Promise<TemplateDetail[]> {
   const { data, error } = await client
     .from('workout_templates')
     .select(TEMPLATE_COLUMNS)
     .eq('user_id', userId)
     .order('name');
   if (error) throw new Error('template_list_failed');
-  return (data ?? []) as TemplateRow[];
+  const templates = (data ?? []) as TemplateRow[];
+  const exercises = await listTemplateExercises(
+    client,
+    templates.map((template) => template.id!),
+  );
+  return templates.map((template) => ({
+    ...template,
+    exercises: exercises.filter((ex) => ex.template_id === template.id),
+  }));
 }
 
 /** Filtro puro por carpeta y texto (nombre), combinables. */
-export function filterTemplates(
-  rows: TemplateRow[],
+export function filterTemplates<T extends TemplateRow>(
+  rows: T[],
   options: { folder?: string; q?: string } = {},
-): TemplateRow[] {
+): T[] {
   let found = rows;
   if (options.folder) {
     found = found.filter((row) => row.folder === options.folder);
@@ -55,15 +63,16 @@ export function filterTemplates(
   return found;
 }
 
-/** Ejercicios de una plantilla, con el nombre resuelto. */
+/** Ejercicios de las plantillas dadas, con el nombre resuelto. */
 async function listTemplateExercises(
   client: TemplateStoreClient,
-  templateId: string,
+  templateIds: string[],
 ): Promise<TemplateExerciseRow[]> {
+  if (templateIds.length === 0) return [];
   const { data, error } = await client
     .from('template_exercises')
     .select(TEMPLATE_EXERCISE_COLUMNS)
-    .eq('template_id', templateId)
+    .in('template_id', templateIds)
     .order('position');
   if (error) throw new Error('template_exercises_failed');
   const rows = (data ?? []) as TemplateExerciseRow[];
@@ -102,7 +111,7 @@ export async function getTemplateDetail(
     .single();
   if (error || !data) throw new Error('template_not_found');
   const template = data as TemplateRow;
-  const exercises = await listTemplateExercises(client, template.id!);
+  const exercises = await listTemplateExercises(client, [template.id!]);
   return { ...template, exercises };
 }
 

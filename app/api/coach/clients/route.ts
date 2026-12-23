@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseClient } from '../../../../lib/db/supabase';
+import { getServerSupabaseClient } from '../../../../lib/db/supabase-server';
 import { ApiError } from '../../../../lib/sessions/store';
 import { listClients } from '../../../../lib/coach/store';
 
@@ -11,7 +11,7 @@ import { listClients } from '../../../../lib/coach/store';
 export async function GET() {
   let client;
   try {
-    client = getSupabaseClient();
+    client = getServerSupabaseClient();
   } catch {
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }

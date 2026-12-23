@@ -4,7 +4,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 let client: SupabaseClient | null = null;
 
 /**
- * Cliente Supabase del navegador (SSR, sesión en cookies httpOnly).
+ * Cliente Supabase SOLO del navegador (lee document.cookie). En el
+ * servidor no ve la sesión: las rutas usan lib/db/supabase-server.ts.
  * Sin valores reales: URL y anon key solo desde variables de entorno.
  */
 export function getSupabaseClient(): SupabaseClient {

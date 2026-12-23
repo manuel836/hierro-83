@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseClient } from '../../../../lib/db/supabase';
+import { getServerSupabaseClient } from '../../../../lib/db/supabase-server';
 import { photoSchema } from '../../../../lib/validation/weight';
 import { addPhoto, listPhotos } from '../../../../lib/weight/store';
 
@@ -17,7 +17,7 @@ import { addPhoto, listPhotos } from '../../../../lib/weight/store';
 export async function GET() {
   let client;
   try {
-    client = getSupabaseClient();
+    client = getServerSupabaseClient();
   } catch {
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }
@@ -50,7 +50,7 @@ export async function POST(request: Request) {
 
   let client;
   try {
-    client = getSupabaseClient();
+    client = getServerSupabaseClient();
   } catch {
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }
