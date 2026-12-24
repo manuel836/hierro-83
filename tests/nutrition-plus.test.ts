@@ -4,6 +4,7 @@ import { gramsFor, searchFoods, servingsFor, type FoodRow } from '../lib/foods/s
 import {
   createFood,
   deleteFood,
+  findOwnByBarcode,
   listFavoriteIds,
   listFoods,
   rankRecent,
@@ -28,7 +29,7 @@ import {
 } from '../lib/nutrition/meals';
 import { macroKcal, macrosMismatch } from '../lib/nutrition/totals';
 import { barcodeSchema, foodCreateSchema, foodPatchSchema } from '../lib/validation/food';
-import { copySchema } from '../lib/validation/nutrition';
+import { copySchema, logCreateSchema, logPatchSchema } from '../lib/validation/nutrition';
 import type { DbClient } from '../lib/db/client';
 
 const ME = 'usuario-manuel';
@@ -418,5 +419,105 @@ describe('objetivos', () => {
     expect(macroKcal(t)).toBe(2600);
     expect(macrosMismatch(t)).toBe(false);
     expect(macrosMismatch({ ...t, kcal: 2400 })).toBe(true);
+  });
+});
+
+describe('reintentos y entradas límite', () => {
+  const input = { name: 'Salsa', serving_g: 100, kcal: 1, protein_g: 1, carbs_g: 1, fat_g: 1 };
+  const ID = '00000000-0000-4000-8000-0000000000bb';
+
+  /** Cliente cuyo insert en `table` choca con la llave única. */
+  function conflicting(table: string, seed: Record<string, Row[]> = {}) {
+    const fake = fakeDb(seed);
+    const db = {
+      from: (name: string) => {
+        const q: any = fake.db.from(name);
+        if (name === table) {
+          q.insert = () => ({
+            select: () => ({ single: async () => ({ data: null, error: { code: '23505' } }) }),
+          });
+        }
+        return q;
+      },
+    } as unknown as DbClient;
+    return { db, tables: fake.tables };
+  }
+
+  test('un clientId de un registro borrado da 409 log_deleted', async () => {
+    const { db } = conflicting('food_logs', {
+      food_logs: [log({ id: 'l1', client_id: REQUEST, deleted_at: 'x' })],
+    });
+    await expect(
+      logFood(db, ME, { foodId: EGG, logDate: '2026-12-10', meal: 'desayuno', servings: 2, clientId: REQUEST }),
+    ).rejects.toMatchObject({ status: 409, code: 'log_deleted' });
+  });
+
+  test('alimento: el id del cliente es el de la fila', async () => {
+    const { db, tables } = fakeDb();
+    expect((await createFood(db, ME, { ...input, id: ID })).id).toBe(ID);
+    expect(tables.foods).toHaveLength(3);
+    expect(foodCreateSchema.safeParse({ ...input, id: 'x' }).success).toBe(false);
+    expect(foodPatchSchema.safeParse({ id: ID }).success).toBe(false);
+  });
+
+  test('alimento: reintentar devuelve la fila propia; si es ajena, 409', async () => {
+    const own = conflicting('foods', { foods: [{ ...input, id: ID, user_id: ME }] });
+    expect((await createFood(own.db, ME, { ...input, id: ID })).id).toBe(ID);
+    await expect(createFood(own.db, OTHER, { ...input, id: ID })).rejects.toMatchObject({ status: 409 });
+  });
+
+  test('comida guardada: reintentar no duplica y completa la que quedó vacía', async () => {
+    const body = { id: ID, name: 'Mi desayuno', date: '2026-12-10', meal: 'desayuno' as const };
+    const { db, tables } = conflicting('saved_meals', {
+      food_logs: [log({ id: 'l1' }), log({ id: 'l2', food_id: MINE })],
+      saved_meals: [{ id: ID, user_id: ME, name: 'Mi desayuno' }],
+    });
+    expect((await createSavedMeal(db, ME, body)).id).toBe(ID);
+    await createSavedMeal(db, ME, body);
+    expect(tables.saved_meal_items.map((i) => i.meal_id)).toEqual([ID, ID]);
+    const foreign = conflicting('saved_meals', {
+      food_logs: [log({ id: 'l1' })],
+      saved_meals: [{ id: ID, user_id: OTHER, name: 'Ajena' }],
+    });
+    await expect(createSavedMeal(foreign.db, ME, body)).rejects.toMatchObject({ status: 409 });
+    expect(foreign.tables.saved_meal_items).toHaveLength(0);
+  });
+
+  test('12 dígitos se guardan y buscan como 13; los ya guardados se encuentran', async () => {
+    expect(barcodeSchema.parse('036000291452')).toBe('0036000291452');
+    expect(barcodeSchema.parse('12345678')).toBe('12345678');
+    expect(foodCreateSchema.parse({ ...input, barcode: '036000291452' }).barcode).toBe('0036000291452');
+    const { db } = fakeDb({ foods: [{ ...input, id: MINE, user_id: ME, barcode: '036000291452' }] });
+    expect((await findOwnByBarcode(db, ME, '0036000291452'))?.id).toBe(MINE);
+  });
+
+  test('sodio sin perder precisión y claves de la biblioteca USDA', () => {
+    const p = toProposal('1', { nutriments: { sodium_100g: 0.0428, sugars_100g: 3 } });
+    expect(p.micronutrients).toEqual({ sodium_mg: 42.8, sugar_g: 3 });
+  });
+
+  test('las porciones se redondean a 2 decimales con mínimo 0.01', () => {
+    const body = { foodId: EGG, logDate: '2026-12-10', meal: 'cena' };
+    expect(logCreateSchema.parse({ ...body, servings: 1.23456 }).servings).toBe(1.23);
+    expect(logCreateSchema.safeParse({ ...body, servings: 0.004 }).success).toBe(false);
+    expect(logPatchSchema.parse({ servings: 0.006 }).servings).toBe(0.01);
+    expect(logPatchSchema.safeParse({ servings: 0.001 }).success).toBe(false);
+  });
+
+  test('respuesta de más de 1 MB: falla; y no sigue redirecciones', async () => {
+    let seen: RequestInit | undefined;
+    const huge = JSON.stringify({ status: 1, product: { product_name: 'x'.repeat(1024 * 1024) } });
+    const result = await lookupBarcode('1', (async (_url: string, init: RequestInit) => {
+      seen = init;
+      return new Response(huge);
+    }) as unknown as typeof fetch);
+    expect(result.kind).toBe('failed');
+    expect(seen?.redirect).toBe('error');
+  });
+
+  test('el recorte no parte caracteres y el resultado se puede guardar', () => {
+    const p = toProposal('1', { product_name: `a${'🍎'.repeat(120)}` });
+    expect(p.name).toBe(`a${'🍎'.repeat(99)}`);
+    expect(foodCreateSchema.safeParse({ ...input, name: p.name }).success).toBe(true);
   });
 });

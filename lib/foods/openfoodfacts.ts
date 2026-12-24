@@ -12,6 +12,7 @@ const FIELDS =
   'code,product_name,product_name_es,brands,nutriments,serving_quantity,serving_size';
 const USER_AGENT = 'Hierro83/1.0 (https://hierro-83.vercel.app)';
 const TIMEOUT_MS = 8000;
+const MAX_BYTES = 1024 * 1024;
 
 const responseSchema = z.object({
   status: z.unknown().optional(),
@@ -44,16 +45,18 @@ export interface FoodProposal {
 
 function text(value: unknown, max: number): string {
   if (typeof value !== 'string') return '';
-  return value
+  const clean = value
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, max)
     .trim();
+  return Array.from(clean).slice(0, max).join('').trim();
 }
 
-/** Número entre 0 y max (acepta cadenas); null si falta o es imposible. */
-function amount(value: unknown, max: number): number | null {
+/**
+ * Número entre 0 y max (acepta cadenas), multiplicado por factor y con dos
+ * decimales; null si falta o es imposible.
+ */
+function amount(value: unknown, max: number, factor = 1): number | null {
   const n =
     typeof value === 'number'
       ? value
@@ -61,7 +64,7 @@ function amount(value: unknown, max: number): number | null {
         ? Number(value.trim().replace(',', '.'))
         : NaN;
   if (!Number.isFinite(n) || n < 0 || n > max) return null;
-  return Math.round(n * 100) / 100;
+  return Math.round(n * factor * 100) / 100;
 }
 
 /** Valores por 100 g. */
@@ -83,13 +86,13 @@ export function toProposal(barcode: string, product: OffProduct): FoodProposal {
   const micronutrients: Record<string, number> = {};
   const extras: Array<[string, string, number]> = [
     ['fiber_g', 'fiber_100g', 1],
-    ['sugars_g', 'sugars_100g', 1],
+    ['sugar_g', 'sugars_100g', 1],
     ['saturated_fat_g', 'saturated-fat_100g', 1],
     ['sodium_mg', 'sodium_100g', 1000],
   ];
   for (const [key, source, factor] of extras) {
-    const value = amount(n[source], 100);
-    if (value !== null) micronutrients[key] = Math.round(value * factor * 100) / 100;
+    const value = amount(n[source], 100, factor);
+    if (value !== null) micronutrients[key] = value;
   }
 
   const grams = amount(product.serving_quantity, 2000);
@@ -122,6 +125,25 @@ export type LookupResult =
   | { kind: 'found' | 'incomplete'; proposal: FoodProposal }
   | { kind: 'not_found' | 'failed' };
 
+/** El cuerpo como texto, o null si pasa de MAX_BYTES (se corta la descarga). */
+async function readCapped(res: Response): Promise<string | null> {
+  const reader = res.body?.getReader();
+  if (!reader) return null;
+  const decoder = new TextDecoder();
+  let body = '';
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return body + decoder.decode();
+    size += value.byteLength;
+    if (size > MAX_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    body += decoder.decode(value, { stream: true });
+  }
+}
+
 export async function lookupBarcode(
   code: string,
   fetcher: typeof fetch = fetch,
@@ -133,11 +155,14 @@ export async function lookupBarcode(
         headers: { 'User-Agent': USER_AGENT },
         signal: AbortSignal.timeout(TIMEOUT_MS),
         cache: 'no-store',
+        redirect: 'error',
       },
     );
     if (res.status === 404) return { kind: 'not_found' };
     if (!res.ok) return { kind: 'failed' };
-    const parsed = responseSchema.safeParse(await res.json());
+    const body = await readCapped(res);
+    if (body === null) return { kind: 'failed' };
+    const parsed = responseSchema.safeParse(JSON.parse(body));
     if (!parsed.success) return { kind: 'failed' };
     const { product, status } = parsed.data;
     if (status === 0 || !product) return { kind: 'not_found' };

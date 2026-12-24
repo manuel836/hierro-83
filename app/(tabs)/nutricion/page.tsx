@@ -153,11 +153,16 @@ export default function NutricionPage() {
   const [error, setError] = useState(false);
   const [actionError, setActionError] = useState('');
   const [editing, setEditing] = useState<Record<string, string>>({});
+  /** Registro cuya corrección no es una cantidad válida. */
+  const [badServings, setBadServings] = useState('');
   const [deleted, setDeleted] = useState<Array<{ id: string; name: string }>>([]);
   const [showTargets, setShowTargets] = useState(false);
   const [version, setVersion] = useState(0);
   const latest = useRef(date);
-  const pending = useRef(new Map<string, string>());
+  /** clientIds de intentos que fallaron, por registro repetible. */
+  const failed = useRef(new Map<string, string[]>());
+  const undoTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const wasToday = useRef(true);
   latest.current = date;
 
   const load = useCallback(async (day: string, silent = false) => {
@@ -199,9 +204,19 @@ export default function NutricionPage() {
   }, []);
 
   useEffect(() => {
+    wasToday.current = date === todayLocal();
     setActionError('');
     void load(date);
   }, [date, load]);
+
+  // La app puede volver al frente al día siguiente sin recargarse.
+  useEffect(() => {
+    function onVisible() {
+      if (document.visibilityState === 'visible' && wasToday.current) setDate(todayLocal());
+    }
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
 
   const refresh = useCallback(async () => {
     setVersion((v) => v + 1);
@@ -225,8 +240,16 @@ export default function NutricionPage() {
     }));
   }, [logs]);
 
-  /** Envía un cambio; avisa si falla y devuelve la respuesta si salió bien. */
-  async function send(url: string, method: string, body?: object): Promise<Response | null> {
+  /**
+   * Envía un cambio; avisa si falla y devuelve la respuesta si salió bien.
+   * La respuesta con el error `expected` también se devuelve, sin avisar.
+   */
+  async function send(
+    url: string,
+    method: string,
+    body?: object,
+    expected?: string,
+  ): Promise<Response | null> {
     setActionError('');
     try {
       const res = await fetch(url, {
@@ -235,6 +258,9 @@ export default function NutricionPage() {
         body: body ? JSON.stringify(body) : undefined,
       });
       if (res.ok) return res;
+      if (expected && ((await res.clone().json()) as { error?: string }).error === expected) {
+        return res;
+      }
     } catch {
       // Sin conexión: mismo aviso que un error del servidor.
     }
@@ -243,19 +269,25 @@ export default function NutricionPage() {
   }
 
   async function handleSelect(food: FoodRow, servings: number) {
-    // Repetir un registro que falló reutiliza su clientId.
+    // Solo un intento ya fallido presta su clientId; uno en curso es otro registro.
     const key = `${date}:${meal}:${food.id}:${servings}`;
-    const clientId = pending.current.get(key) ?? crypto.randomUUID();
-    pending.current.set(key, clientId);
-    const res = await send('/api/nutrition/log', 'POST', {
-      foodId: food.id,
-      logDate: date,
-      meal,
-      servings,
-      clientId,
-    });
-    if (!res) return;
-    pending.current.delete(key);
+    let clientId = failed.current.get(key)?.shift() ?? crypto.randomUUID();
+    const post = (expected?: string) =>
+      send(
+        '/api/nutrition/log',
+        'POST',
+        { foodId: food.id, logDate: date, meal, servings, clientId },
+        expected,
+      );
+    let res = await post('log_deleted');
+    if (res && !res.ok) {
+      clientId = crypto.randomUUID();
+      res = await post();
+    }
+    if (!res) {
+      failed.current.set(key, [...(failed.current.get(key) ?? []), clientId]);
+      return;
+    }
     await refresh();
   }
 
@@ -268,8 +300,13 @@ export default function NutricionPage() {
   }
 
   async function handlePatch(logId: string) {
+    if (editing[logId] === undefined) return;
     const servings = Number(editing[logId]);
-    if (!(servings > 0)) return;
+    if (!(servings >= 0.01 && servings <= 100)) {
+      setBadServings(logId);
+      return;
+    }
+    setBadServings('');
     if (!(await send(`/api/nutrition/log/${logId}`, 'PATCH', { servings }))) return;
     setEditing((prev) => {
       const next = { ...prev };
@@ -282,11 +319,16 @@ export default function NutricionPage() {
   async function handleDelete(log: FoodLogDetail) {
     if (!(await send(`/api/nutrition/log/${log.id}`, 'DELETE'))) return;
     setDeleted((prev) => [...prev, { id: log.id, name: log.foodName }]);
-    setTimeout(() => setDeleted((prev) => prev.filter((d) => d.id !== log.id)), UNDO_MS);
+    undoTimers.current.set(
+      log.id,
+      setTimeout(() => setDeleted((prev) => prev.filter((d) => d.id !== log.id)), UNDO_MS),
+    );
     await refresh();
   }
 
   async function handleUndo(logId: string) {
+    // Sin temporizador, el aviso sigue ahí si la restauración falla.
+    clearTimeout(undoTimers.current.get(logId));
     if (!(await send(`/api/nutrition/log/${logId}/restore`, 'POST'))) return;
     setDeleted((prev) => prev.filter((d) => d.id !== logId));
     await refresh();
@@ -346,6 +388,11 @@ export default function NutricionPage() {
           <p className="text-base text-text">
             No se pudo cargar el diario.
           </p>
+          {actionError && (
+            <p role="alert" className="text-base text-danger">
+              {actionError}
+            </p>
+          )}
           <button
             type="button"
             onClick={() => void load(date)}
@@ -360,6 +407,7 @@ export default function NutricionPage() {
             totals={totals}
             target={target}
             status={status}
+            isToday={date === todayLocal()}
             targetLabel={`${TARGET_LABELS[targetType]}${
               chosen[date]
                 ? ' (elegido por ti)'
@@ -414,7 +462,9 @@ export default function NutricionPage() {
 
           {logs.length === 0 ? (
             <div className="rounded-lg border border-border bg-surface-muted p-4">
-              <p className="text-base text-text">Sin registros hoy</p>
+              <p className="text-base text-text">
+                {date === todayLocal() ? 'Sin registros hoy' : 'Sin registros este día'}
+              </p>
               <p className="text-sm text-muted">
                 Añade tu primera comida para ver tus macros frente a tu
                 objetivo.
@@ -456,12 +506,13 @@ export default function NutricionPage() {
                             min={0.25}
                             step={0.25}
                             value={editing[log.id] ?? log.servings}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              setBadServings('');
                               setEditing((prev) => ({
                                 ...prev,
                                 [log.id]: e.target.value,
-                              }))
-                            }
+                              }));
+                            }}
                             aria-label={`Porciones de ${log.foodName}`}
                             className="h-12 w-24 rounded-md border border-border-input bg-surface px-3 text-base text-text"
                           />
@@ -482,6 +533,11 @@ export default function NutricionPage() {
                           <Trash2 aria-hidden="true" className="h-5 w-5" />
                         </button>
                       </div>
+                      {badServings === log.id && (
+                        <p role="alert" className="mt-2 text-sm text-danger">
+                          Escribe una cantidad entre 0.01 y 100.
+                        </p>
+                      )}
                     </li>
                   ))}
                 </ul>

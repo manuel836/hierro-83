@@ -11,6 +11,7 @@ import {
   listFoods,
   listRecentIds,
 } from '../../../lib/foods/store';
+import { NutritionError } from '../../../lib/nutrition/errors';
 import { localDate } from '../../../lib/nutrition/store';
 
 /**
@@ -79,7 +80,10 @@ export async function POST(request: Request) {
   try {
     const food = await createFood(client, user.id, parsed.data);
     return NextResponse.json({ food }, { status: 201 });
-  } catch {
+  } catch (e) {
+    if (e instanceof NutritionError) {
+      return NextResponse.json({ error: e.code }, { status: e.status });
+    }
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }
 }

@@ -8,6 +8,8 @@ interface MacroBarProps {
   status?: ReturnType<typeof dayStatus>;
   /** Nombre del objetivo en uso (Normal, Entreno, Descanso). */
   targetLabel?: string;
+  /** false al ver otro día: el texto vacío no dice «hoy». */
+  isToday?: boolean;
 }
 
 const STATUS_TEXT: Record<ReturnType<typeof dayStatus>, string> = {
@@ -24,8 +26,16 @@ const STATUS_TEXT: Record<ReturnType<typeof dayStatus>, string> = {
  * registros dice "Sin registros hoy", nunca "0 kcal".
  * Solo clases de tokens de DESIGN.md, sin valores crudos.
  */
-export default function MacroBar({ totals, target, status, targetLabel }: MacroBarProps) {
+export default function MacroBar({
+  totals,
+  target,
+  status,
+  targetLabel,
+  isToday = true,
+}: MacroBarProps) {
   const state = status ?? dayStatus(totals, target);
+  const emptyText = isToday ? STATUS_TEXT.empty : 'Sin registros este día';
+  const stateText = state === 'empty' ? emptyText : STATUS_TEXT[state];
   const rows = [
     { label: 'Proteína', value: totals.proteinG, goal: target.proteinG },
     { label: 'Carbohidratos', value: totals.carbsG, goal: target.carbsG },
@@ -35,7 +45,7 @@ export default function MacroBar({ totals, target, status, targetLabel }: MacroB
   return (
     <div
       role="status"
-      aria-label={`Nutrición del día: ${STATUS_TEXT[state]}`}
+      aria-label={`Nutrición del día: ${stateText}`}
       className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -43,7 +53,7 @@ export default function MacroBar({ totals, target, status, targetLabel }: MacroB
           {totals.kcal} de {target.kcal} kcal
         </span>
         <span className="text-sm font-semibold text-text">
-          {STATUS_TEXT[state]}
+          {stateText}
         </span>
       </div>
       {targetLabel && (
@@ -78,7 +88,7 @@ export default function MacroBar({ totals, target, status, targetLabel }: MacroB
 
       {state === 'empty' && (
         <p className="text-sm text-muted">
-          Sin registros hoy — añade tu primera comida para ver tus macros.
+          {emptyText} — añade tu primera comida para ver tus macros.
         </p>
       )}
     </div>

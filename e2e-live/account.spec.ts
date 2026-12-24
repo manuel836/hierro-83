@@ -287,6 +287,32 @@ test('comer: guardar una comida, repetirla sin duplicar y copiar el día', async
   });
   expect(copied.status(), await copied.text()).toBe(201);
   expect(await day('2026-12-22')).toHaveLength(1);
+  // Sin respuesta del servidor, repetir la petición no crea otra fila.
+  const own = {
+    data: {
+      id: randomUUID(),
+      name: 'Agua de jamaica',
+      serving_g: 100,
+      kcal: 20,
+      protein_g: 0,
+      carbs_g: 5,
+      fat_g: 0,
+      barcode: '036000291452',
+    },
+  };
+  const first = await api.post('/api/foods', own);
+  expect(first.ok(), await first.text()).toBe(true);
+  expect((await api.post('/api/foods', own)).ok()).toBe(true);
+  // El mismo código escrito con 13 dígitos es el mismo producto.
+  const found = await api.get('/api/foods/barcode/0036000291452');
+  expect((await found.json()).food.id).toBe(own.data.id);
+  const twice = {
+    data: { id: randomUUID(), name: 'Otra', date: '2026-12-20', meal: 'desayuno' },
+  };
+  expect((await api.post('/api/meals', twice)).ok()).toBe(true);
+  expect((await api.post('/api/meals', twice)).ok()).toBe(true);
+  const { meals } = await (await api.get('/api/meals')).json();
+  expect(meals).toHaveLength(2);
   const favorite = await api.post(`/api/foods/${foods[0].id}/favorite`);
   expect(favorite.ok(), await favorite.text()).toBe(true);
   expect((await (await api.get('/api/foods')).json()).favoriteIds).toEqual([

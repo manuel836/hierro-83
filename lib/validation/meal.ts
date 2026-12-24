@@ -5,6 +5,8 @@ import { dateParamSchema, mealSchema } from './nutrition';
 const nameSchema = z.string().trim().min(1).max(100);
 
 export const savedMealCreateSchema = z.object({
+  /** Lo genera el cliente: reintentar no duplica. */
+  id: z.string().uuid().optional(),
   name: nameSchema,
   date: dateParamSchema,
   meal: mealSchema,

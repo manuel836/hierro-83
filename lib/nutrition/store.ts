@@ -172,7 +172,11 @@ export async function logFood(
         .eq('client_id', input.clientId)
         .eq('user_id', userId)
         .single();
-      if (saved) return toDetail(saved as FoodLogRow, food.name);
+      if (saved) {
+        // Ese registro se borró: no cuenta como guardado.
+        if ((saved as FoodLogRow).deleted_at) throw new NutritionError(409, 'log_deleted');
+        return toDetail(saved as FoodLogRow, food.name);
+      }
     }
     throw new Error('food_log_create_failed');
   }

@@ -43,7 +43,10 @@ export default function TargetsEditor({ targets, labels, initial, onSaved }: Tar
     carbsG: Number(form.carbsG),
     fatG: Number(form.fatG),
   };
+  // Number('') es 0: un campo vacío no cuenta como cero.
+  const incomplete = Object.values(form).some((v) => v.trim() === '');
   const valid =
+    !incomplete &&
     values.kcal >= 500 &&
     values.kcal <= 10000 &&
     [values.proteinG, values.carbsG, values.fatG].every((n) => n >= 0 && n <= 1000);
@@ -104,8 +107,10 @@ export default function TargetsEditor({ targets, labels, initial, onSaved }: Tar
           </label>
         ))}
       </div>
-      <p className="text-sm text-muted">Tus macros suman {macroKcal(values)} kcal.</p>
-      {macrosMismatch(values) && (
+      {!incomplete && (
+        <p className="text-sm text-muted">Tus macros suman {macroKcal(values)} kcal.</p>
+      )}
+      {!incomplete && macrosMismatch(values) && (
         <p role="alert" className="text-sm text-danger">
           Aviso: difieren más de 5 % de las {values.kcal} kcal del objetivo.
         </p>
@@ -120,7 +125,9 @@ export default function TargetsEditor({ targets, labels, initial, onSaved }: Tar
       </button>
       {!valid && (
         <p className="text-sm text-danger">
-          Las kcal van de 500 a 10000 y cada macro de 0 a 1000 g.
+          {incomplete
+            ? 'Completa los cuatro campos.'
+            : 'Las kcal van de 500 a 10000 y cada macro de 0 a 1000 g.'}
         </p>
       )}
       {message && (

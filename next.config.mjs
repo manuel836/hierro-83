@@ -39,7 +39,7 @@ const nextConfig = {
               "style-src 'self' 'unsafe-inline'",
               `img-src 'self' data: blob:${filesOrigin}`,
               "font-src 'self'",
-              "media-src 'self' blob:",
+              "media-src 'self'",
               `connect-src 'self'${filesOrigin}`,
               "frame-ancestors 'none'",
               "object-src 'none'",

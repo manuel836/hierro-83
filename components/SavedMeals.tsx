@@ -97,7 +97,12 @@ export default function SavedMeals({
 
   async function save() {
     if (!name.trim()) return;
-    if (await send('/api/meals', 'POST', { name: name.trim(), date, meal })) {
+    // Otra comida u otro nombre es otro guardado: no debe devolver el anterior.
+    const key = `save:${date}:${meal}:${name.trim()}`;
+    const id = requests.current.get(key) ?? crypto.randomUUID();
+    requests.current.set(key, id);
+    if (await send('/api/meals', 'POST', { id, name: name.trim(), date, meal })) {
+      requests.current.delete(key);
       setName('');
       setMessage('Comida guardada.');
       await load();

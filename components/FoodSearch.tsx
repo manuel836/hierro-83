@@ -26,6 +26,8 @@ const BROWSE_LIMIT = 30;
 const INPUT = 'h-12 w-full rounded-md border border-border-input bg-surface px-3 text-base text-text';
 
 interface Draft {
+  /** Id del alimento a crear: el mismo al reintentar. */
+  id: string;
   name: string;
   brand: string;
   serving: string;
@@ -37,7 +39,7 @@ interface Draft {
   proposal: FoodProposal | null;
 }
 
-const EMPTY_DRAFT: Draft = {
+const EMPTY_DRAFT: Omit<Draft, 'id'> = {
   name: '',
   brand: '',
   serving: '100',
@@ -52,6 +54,7 @@ const EMPTY_DRAFT: Draft = {
 function draftFrom(proposal: FoodProposal): Draft {
   const show = (n: number | null) => (n === null ? '' : String(n));
   return {
+    id: crypto.randomUUID(),
     name: proposal.name,
     brand: proposal.brand,
     serving: '100',
@@ -124,7 +127,7 @@ export default function FoodSearch({
             : 'Faltan datos de este producto: complétalos con la etiqueta.',
         );
       } else if (res.status === 404) {
-        setDraft({ ...EMPTY_DRAFT, barcode: code });
+        setDraft({ ...EMPTY_DRAFT, id: crypto.randomUUID(), barcode: code });
         setNotice('No encontramos ese producto. Créalo con los datos de la etiqueta.');
       } else {
         throw new Error('lookup_failed');
@@ -150,6 +153,7 @@ export default function FoodSearch({
     setSaving(true);
     const extra = draft.proposal;
     const created = await onCreate({
+      id: draft.id,
       name,
       serving_g: serving,
       kcal,
@@ -377,7 +381,11 @@ export default function FoodSearch({
           type="button"
           onClick={() => {
             setNotice('');
-            setDraft({ ...EMPTY_DRAFT, name: filtered.length === 0 ? query.trim() : '' });
+            setDraft({
+              ...EMPTY_DRAFT,
+              id: crypto.randomUUID(),
+              name: filtered.length === 0 ? query.trim() : '',
+            });
           }}
           className="h-12 rounded-md border border-border-input bg-surface px-5 text-sm font-semibold text-text"
         >

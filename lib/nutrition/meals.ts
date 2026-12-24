@@ -4,7 +4,7 @@ import { chunks, fetchAll } from '../foods/paging';
 import { gramsFor, scaleFoodMacros } from '../foods/search';
 import type { SavedMealCreateInput, SavedMealLogInput } from '../validation/meal';
 import { NutritionError } from './errors';
-import { getFoodsByIds, listDayLogs, logMany } from './store';
+import { getFoodsByIds, listDayLogs, logMany, stableId } from './store';
 import { sumDayTotals, type MacroTotals } from './totals';
 
 export interface SavedMeal {
@@ -88,24 +88,45 @@ export async function createSavedMeal(
   if (logs.length === 0) throw new NutritionError(404, 'meal_empty');
   const { data, error } = await db
     .from('saved_meals')
-    .insert({ user_id: userId, name: input.name })
+    .insert({ ...(input.id && { id: input.id }), user_id: userId, name: input.name })
     .select('id,name')
     .single();
-  if (error || !data) throw new Error('meal_create_failed');
-  const meal = data as { id: string; name: string };
-  const { error: itemsError } = await db.from('saved_meal_items').insert(
-    logs.map((log, position) => ({
-      meal_id: meal.id,
+  let meal = data as { id: string; name: string } | null;
+  const retried = error?.code === '23505' && input.id !== undefined;
+  if (retried) {
+    const { data: own, error: ownError } = await db
+      .from('saved_meals')
+      .select('id,name')
+      .eq('id', input.id!)
+      .eq('user_id', userId)
+      .limit(1);
+    if (ownError) throw new Error('meal_create_failed');
+    meal = ((own ?? []) as Array<{ id: string; name: string }>)[0] ?? null;
+    if (!meal) throw new NutritionError(409, 'id_in_use');
+    if ((await itemsOf(db, [meal.id])).length > 0) return meal;
+  } else if (error || !meal) {
+    throw new Error('meal_create_failed');
+  }
+  // Ids fijos: dos intentos a la vez no duplican los elementos.
+  const rows = [];
+  for (const [position, log] of logs.entries()) {
+    rows.push({
+      id: await stableId(meal!.id, `item:${position}`),
+      meal_id: meal!.id,
       food_id: log.foodId,
       servings: log.servings,
       position,
-    })),
-  );
+    });
+  }
+  const { error: itemsError } = await db
+    .from('saved_meal_items')
+    .upsert(rows, { onConflict: 'id', ignoreDuplicates: true });
   if (itemsError) {
-    await db.from('saved_meals').delete().eq('id', meal.id).eq('user_id', userId);
+    // Una comida de un intento anterior se conserva: reintentar la completa.
+    if (!retried) await db.from('saved_meals').delete().eq('id', meal!.id).eq('user_id', userId);
     throw new Error('meal_create_failed');
   }
-  return meal;
+  return meal!;
 }
 
 export async function renameSavedMeal(

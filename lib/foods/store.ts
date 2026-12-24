@@ -97,7 +97,23 @@ export async function findOwnByBarcode(
     .from('foods')
     .select(FOOD_COLUMNS)
     .eq('user_id', userId)
-    .eq('barcode', barcode)
+    // Los guardados antes de normalizar pueden tener solo 12 dígitos.
+    .in('barcode', /^0\d{12}$/.test(barcode) ? [barcode, barcode.slice(1)] : [barcode])
+    .limit(1);
+  if (error) throw new Error('food_list_failed');
+  return ((data ?? []) as FoodRow[])[0] ?? null;
+}
+
+async function findOwnById(
+  client: FoodStoreClient,
+  userId: string,
+  foodId: string,
+): Promise<FoodRow | null> {
+  const { data, error } = await client
+    .from('foods')
+    .select(FOOD_COLUMNS)
+    .eq('user_id', userId)
+    .eq('id', foodId)
     .limit(1);
   if (error) throw new Error('food_list_failed');
   return ((data ?? []) as FoodRow[])[0] ?? null;
@@ -105,13 +121,14 @@ export async function findOwnByBarcode(
 
 /**
  * Crea un alimento propio: user_id siempre es el de la sesión. Con un
- * código que el usuario ya tiene, devuelve el existente.
+ * código o un id que el usuario ya tiene, devuelve el existente.
  */
 export async function createFood(
   client: FoodStoreClient,
   userId: string,
   input: FoodCreateInput,
 ): Promise<FoodRow> {
+  const { id, ...fields } = input;
   const barcode = input.barcode || null;
   if (barcode) {
     const existing = await findOwnByBarcode(client, userId, barcode);
@@ -120,18 +137,22 @@ export async function createFood(
   const { data, error } = await client
     .from('foods')
     .insert({
+      ...(id && { id }),
       user_id: userId,
       source: barcode ? 'barcode' : 'custom',
-      ...input,
+      ...fields,
       barcode,
     })
     .select(FOOD_COLUMNS)
     .single();
   if (error || !data) {
-    // Otra petición lo creó entre la consulta y el insert (índice único).
-    if (barcode && error?.code === '23505') {
-      const existing = await findOwnByBarcode(client, userId, barcode);
+    // Ya existe: un reintento, u otra petición se adelantó (índice único).
+    if (error?.code === '23505') {
+      const existing =
+        (id ? await findOwnById(client, userId, id) : null) ??
+        (barcode ? await findOwnByBarcode(client, userId, barcode) : null);
       if (existing) return existing;
+      if (id) throw new NutritionError(409, 'id_in_use');
     }
     throw new Error('food_create_failed');
   }

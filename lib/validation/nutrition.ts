@@ -31,17 +31,25 @@ export const dateParamSchema = z
     );
   });
 
+/** Dos decimales, como la columna: los macros cuadran con la porción guardada. */
+const servingsSchema = z
+  .number()
+  .positive()
+  .max(100)
+  .transform((value) => Math.round(value * 100) / 100)
+  .refine((value) => value >= 0.01);
+
 export const logCreateSchema = z.object({
   foodId: z.string().uuid(),
   logDate: dateParamSchema,
   meal: mealSchema,
-  servings: z.number().positive().max(100),
+  servings: servingsSchema,
   clientId: z.string().uuid().optional(),
 });
 
 export const logPatchSchema = z
   .object({
-    servings: z.number().positive().max(100).optional(),
+    servings: servingsSchema.optional(),
     meal: mealSchema.optional(),
   })
   .refine((value) => value.servings !== undefined || value.meal !== undefined);
