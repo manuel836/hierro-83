@@ -236,9 +236,9 @@ export const COOKING: Of<'cooking'> = [
   { value: 'cook', label: 'Cocino o me cocinan', hint: 'Guisos, arroz, frijoles' },
 ];
 export const BUDGETS: Of<'budget'> = [
-  { value: 'tight', label: 'Ajustado', hint: 'Más huevo, frijol, atún y pollo' },
-  { value: 'normal', label: 'Normal' },
-  { value: 'free', label: 'Sin problema', hint: 'También salmón, arrachera y nueces' },
+  { value: 'tight', label: 'Ajustado', hint: 'Pocos productos y proteína barata: huevo, frijol, cerdo, tilapia y atún' },
+  { value: 'normal', label: 'Normal', hint: 'Unos 30 productos por semana' },
+  { value: 'free', label: 'Sin problema', hint: 'La mayor variedad; también salmón, arrachera y nueces' },
 ];
 export const EATING_OUT: Of<'eatingOut'> = [
   { value: 'rarely', label: 'Casi nunca', hint: 'Una vez por semana o menos' },

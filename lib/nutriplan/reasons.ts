@@ -386,7 +386,7 @@ export const OBSTACLE_TIPS: Record<Obstacle, NutriReason> = {
   },
   money: {
     title: 'Proteína que rinde',
-    text: 'Huevo, frijol, lenteja, soya texturizada, atún y muslo de pollo dan mucha proteína por poco dinero.',
+    text: 'Huevo, frijol, lenteja, soya texturizada, sardina, atún, tilapia y lomo de cerdo dan mucha proteína por poco dinero.',
     evidence: [],
   },
 };

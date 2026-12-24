@@ -4,6 +4,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
 import library from '../data/foods-usda.json';
+import { GOOD_BY_FOOD, GOOD_BY_ID } from '../lib/market/goods';
 import { DISHES } from '../lib/nutriplan/dishes';
 import { toAnswers, type Draft } from '../lib/nutriplan/draft';
 import { buildDayMenu, dishOptions, foodOptions, measureOf, type MenuContext } from '../lib/nutriplan/menu';
@@ -244,6 +245,58 @@ describe('casos', () => {
   });
 });
 
+describe('una compra por semana', () => {
+  const week = (over: Draft, start: number): DayMenu[] => {
+    const answers = profile({ cooking: 'cook', ...over });
+    return Array.from({ length: 7 }, (_, i) => buildDayMenu(context(answers, addDays(start + i))));
+  };
+  const starts = Array.from({ length: 12 }, (_, i) => i * 9);
+  const average = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
+  const goodsOf = (menus: DayMenu[]) => new Set(menus.flatMap(slugs).map((s) => GOOD_BY_FOOD.get(s)!.id));
+
+  // Con un sorteo distinto cada día eran 56, con siete carnes.
+  test.each([
+    ['tight', 30, 3],
+    ['normal', 35, 5],
+    ['free', 45, 7],
+  ] as const)('presupuesto %s: la semana sale con %i productos o menos', (budget, goods, meats) => {
+    const weeks = starts.map((start) => [...goodsOf(week({ budget }, start))]);
+    expect(average(weeks.map((w) => w.length))).toBeLessThanOrEqual(goods);
+    const fresh = weeks.map((w) => w.filter((id) => ['carnes', 'pescados'].includes(GOOD_BY_ID.get(id)!.aisle)));
+    expect(average(fresh.map((w) => w.length))).toBeLessThanOrEqual(meats);
+  });
+
+  test('con presupuesto ajustado la proteína de comida y cena es casi siempre barata', () => {
+    const cheap = (budget: NutriAnswers['budget']) => {
+      const mains = starts
+        .flatMap((start) => week({ budget }, start))
+        .flatMap((menu) => menu.meals.filter((m) => m.slot === 'comida' || m.slot === 'cena'))
+        .flatMap((meal) => meal.items.filter((i) => i.role === 'protein').slice(0, 1));
+      return mains.filter((i) => POOL_BY_SLUG.get(i.slug)!.cost === 1).length / mains.length;
+    };
+    expect(cheap('tight')).toBeGreaterThan(0.85);
+    expect(cheap('tight')).toBeGreaterThan(cheap('free') + 0.2);
+  });
+
+  test('atún: una vez al día y no más de cuatro días por semana', () => {
+    for (const budget of ['tight', 'normal', 'free'] as const) {
+      for (const start of starts) {
+        const days = week({ budget }, start).map((m) => slugs(m).filter((s) => s === 'atun-agua-lata').length);
+        expect(Math.max(...days), budget).toBeLessThanOrEqual(1);
+        expect(days.filter(Boolean).length, budget).toBeLessThanOrEqual(4);
+      }
+    }
+  });
+
+  test('la comida no se repite dos días seguidos y en nueve semanas rota', () => {
+    const lunches = starts.slice(0, 7).flatMap((_, i) => week({}, i * 7)).map((m) => m.meals.find((x) => x.slot === 'comida')!.dishId);
+    lunches.forEach((id, i) => i > 0 && expect(id, `día ${i}`).not.toBe(lunches[i - 1]));
+    const times = [...new Set(lunches)].map((id) => lunches.filter((x) => x === id).length);
+    expect(times.length).toBeGreaterThanOrEqual(7);
+    expect(Math.max(...times) / lunches.length).toBeLessThanOrEqual(0.25);
+  });
+});
+
 describe('reglas con perfiles inventados', () => {
   test('nunca sale un alimento prohibido y cada cantidad es válida', async () => {
     let items = 0;
@@ -290,6 +343,15 @@ describe('reglas con perfiles inventados', () => {
     expect(rate).toBeGreaterThanOrEqual(0.97);
     expect(vegan).toBeGreaterThanOrEqual(0.85);
   }, 60_000);
+
+  test('ni con varias alergias se come atún más de cuatro días por semana', async () => {
+    const cases = await fc.sample(ctxArb(['omnivore', 'pescatarian'], true), { numRuns: 250, seed: 11 });
+    for (const c of cases) {
+      const day = Math.round((Date.parse(c.date) - Date.parse(TODAY)) / 86_400_000);
+      const menus = Array.from({ length: 7 }, (_, i) => buildDayMenu({ ...c, date: addDays(day + i) }));
+      expect(menus.filter((m) => slugs(m).includes('atun-agua-lata')).length).toBeLessThanOrEqual(4);
+    }
+  });
 
   test('cetogénica: 50 g de carbohidrato o menos', async () => {
     let seen = 0;

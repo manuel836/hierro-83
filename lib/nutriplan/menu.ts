@@ -3,6 +3,7 @@
  * de cada uno. Puro y determinista: el mismo contexto da el mismo menú.
  */
 import type { NutritionTarget } from '../foods/store';
+import { GOOD_BY_FOOD } from '../market/goods';
 import { DISHES, type Dish, type DishSlot, type MealKind } from './dishes';
 import { slotsFor } from './plan';
 import { fits, handUnit, POOL_BY_SLUG, titleName } from './pool';
@@ -15,6 +16,7 @@ import type {
   MenuOverrides,
   NutriAnswers,
   PoolFood,
+  PoolGroup,
   SlotId,
 } from './types';
 import { VALUES } from './values';
@@ -52,10 +54,57 @@ function hash(text: string): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-/** Número de día. Con menú fijo solo hay dos, según el día de la semana. */
-function dayOf({ answers, date }: MenuContext): number {
+/**
+ * Para comprar una vez por semana y que alcance: `days` días tipo se turnan
+ * (A, B, C, A…) con los productos de una canasta corta, tantos por grupo.
+ */
+const VARIETY: Record<
+  NutriAnswers['budget'],
+  { days: number; basket: Record<PoolGroup, number> }
+> = {
+  tight: {
+    days: 2,
+    basket: { carnes: 2, pescados: 1, lacteos: 3, leguminosas: 2, cereales: 3, frutas: 2, verduras: 5, grasas: 2, extras: 2 },
+  },
+  normal: {
+    days: 3,
+    basket: { carnes: 3, pescados: 1, lacteos: 3, leguminosas: 2, cereales: 4, frutas: 3, verduras: 6, grasas: 3, extras: 2 },
+  },
+  free: {
+    days: 5,
+    basket: { carnes: 4, pescados: 2, lacteos: 4, leguminosas: 3, cereales: 5, frutas: 4, verduras: 8, grasas: 4, extras: 3 },
+  },
+};
+/** Días que un producto conserva su lugar en la canasta; no todos cambian a la vez. */
+const BASKET_DAYS = 35;
+
+/** El contexto con el turno y la canasta ya resueltos. */
+interface Kitchen extends MenuContext {
+  turn: Turn;
+  /** null: ese día se cocina con todo, porque con la canasta no cuadraba. */
+  basket: Set<string> | null;
+}
+
+interface Turn {
+  day: number;
+  /** Qué día tipo toca. */
+  position: number;
+  /** Cuántas veces se ha renovado. */
+  round: number;
+  /** Día en que se estrenó: con la canasta de entonces se queda. */
+  born: number;
+}
+
+/** Cada semana se estrena un día tipo. Con menú fijo hay dos y no cambian. */
+function turnOf({ answers, date }: MenuContext): Turn {
   const day = Math.round(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
-  return answers.method === 'structured' ? new Date(day * 86_400_000).getUTCDay() % 2 : day;
+  if (answers.method === 'structured') {
+    return { day, position: new Date(day * 86_400_000).getUTCDay() % 2, round: 0, born: 0 };
+  }
+  const { days } = VARIETY[answers.budget];
+  const position = day % days;
+  const round = Math.floor((day - 7 * position) / (7 * days));
+  return { day, position, round, born: 7 * (position + days * round) };
 }
 
 const lowSalt = (a: NutriAnswers) => a.lowSodium || a.method === 'dash';
@@ -82,35 +131,87 @@ function soyPenalty({ diet, favorites, budget }: NutriAnswers, slugs: string[]):
   return budget === 'tight' && slugs.includes('soya-texturizada-seca') ? 0.4 : 1;
 }
 
-/** Menor es mejor. Cada alimento tiene su número: quitar uno no baraja el resto. */
-function foodScore(ctx: MenuContext, slot: SlotId, slug: string): number {
-  const { favorites, budget, method } = ctx.answers;
+/** Lo que pesa el precio al llenar la canasta. */
+const PRICE = {
+  tight: { 1: 0, 2: 0.3, 3: 1 },
+  normal: { 1: 0, 2: 0.1, 3: 0.35 },
+  free: { 1: 0, 2: 0, 3: 0 },
+} as const;
+
+/** Qué producto se compra: la pechuga asada y la deshebrada son la misma. */
+const goodOf = (slug: string) => GOOD_BY_FOOD.get(slug)?.id ?? slug;
+/** Costo de cada producto: el de su alimento más barato. */
+const COST = new Map<string, number>();
+for (const { slug, cost } of POOL_BY_SLUG.values()) {
+  COST.set(goodOf(slug), Math.min(cost, COST.get(goodOf(slug)) ?? cost));
+}
+
+/** Lugar en la fila para entrar a la canasta; menor, antes. Cambia cada cinco semanas. */
+function basketScore(answers: NutriAnswers, slug: string, born: number): number {
+  const { favorites, budget } = answers;
   const food = POOL_BY_SLUG.get(slug)!;
-  // Los embutidos, solo de vez en cuando.
-  const processed = food.group === 'carnes' && food.salty ? 0.4 : 0;
-  const price = budget === 'tight' ? { 1: 0, 2: 0.3, 3: 1 }[food.cost] : 0;
-  // En cetogénica, por cada 5 g de carbohidrato de su porción mínima pierde un turno.
-  const carbs =
-    method === 'keto' ? (VALUES.get(slug)!.carbs * food.min * food.unit.grams) / 500 : 0;
+  const good = goodOf(slug);
+  const period = Math.floor((born + Math.floor(hash(good) * BASKET_DAYS)) / BASKET_DAYS);
   return (
-    hash(`${dayOf(ctx)}|${slot}|${slug}`) +
-    price +
-    carbs +
-    processed +
-    soyPenalty(ctx.answers, [slug]) -
+    hash(`${good}|${period}`) +
+    PRICE[budget][food.cost] +
+    // Los embutidos, solo de vez en cuando.
+    (food.group === 'carnes' && food.salty ? 0.4 : 0) +
+    soyPenalty(answers, [slug]) -
     (favorites.includes(slug) ? 0.6 : 0)
   );
 }
 
+/** Los productos con los que se cocina en esos días, elegidos como si no faltara ninguno. */
+function basketOf(answers: NutriAnswers, born: number): Set<string> {
+  const basket = new Set<string>();
+  for (const [group, size] of Object.entries(VARIETY[answers.budget].basket)) {
+    const goods = new Map<string, number>();
+    for (const [slug, food] of POOL_BY_SLUG) {
+      if (food.group !== group || !allowed(slug, answers)) continue;
+      const score = basketScore(answers, slug, born);
+      goods.set(goodOf(slug), Math.min(score, goods.get(goodOf(slug)) ?? Infinity));
+    }
+    const ranked = [...goods].sort(([, x], [, y]) => x - y).slice(0, size);
+    for (const [good] of ranked) basket.add(good);
+  }
+  return basket;
+}
+
 /**
- * Los platillos por turnos, no al azar: así no toca lo mismo dos días seguidos
- * mientras haya otro. Primero los de la forma de comer elegida; los que llevan
- * un alimento favorito tienen dos turnos por vuelta.
+ * El atún trae mercurio: va en un día tipo de cada tres (de dos, si solo hay
+ * dos) y una vez al día, salvo que las alergias no dejen otro platillo.
  */
-function inTurn(ctx: MenuContext, slot: SlotId, dishes: Dish[]): Dish[] {
-  const { method, favorites } = ctx.answers;
+const TUNA = 'atun-agua-lata';
+const offToday = (ctx: Kitchen, slug: string) => slug === TUNA && ctx.turn.position % 3 !== 0;
+
+const inBasket = (ctx: Kitchen, slug: string) =>
+  (ctx.basket?.has(goodOf(slug)) ?? true) && !offToday(ctx, slug);
+
+/** Lo de fuera de la canasta va después de todo lo de adentro. */
+const OUTSIDE = 10;
+
+/** Menor es mejor. Cada alimento tiene su número: quitar uno no baraja el resto. */
+function foodScore(ctx: Kitchen, slot: SlotId, slug: string): number {
+  const { favorites, method, budget } = ctx.answers;
+  const food = POOL_BY_SLUG.get(slug)!;
+  const { position, born } = ctx.turn;
+  // En cetogénica, por cada 5 g de carbohidrato de su porción mínima pierde un turno.
+  const carbs =
+    method === 'keto' ? (VALUES.get(slug)!.carbs * food.min * food.unit.grams) / 500 : 0;
+  const turn = inBasket(ctx, slug)
+    ? hash(`${position}|${born}|${slot}|${slug}`) +
+      (budget === 'tight' ? 0.5 * (food.cost - 1) : 0) -
+      (favorites.includes(slug) ? 0.3 : 0)
+    : OUTSIDE + basketScore(ctx.answers, slug, born);
+  return turn + carbs + (offToday(ctx, slug) ? OUTSIDE : 0);
+}
+
+/** Por grupos: los de la forma de comer elegida, los demás y los de pura soya. */
+function inGroups(answers: NutriAnswers, slot: SlotId, dishes: Dish[]): Dish[][] {
+  const { method } = answers;
   const onlySoy = (dish: Dish) =>
-    dish.slots.some((s) => !s.optional && soyPenalty(ctx.answers, s.foods) === 1);
+    dish.slots.some((s) => !s.optional && soyPenalty(answers, s.foods) === 1);
   // Con la flexible va todo, menos los pensados solo para pocos carbohidratos.
   const lowCarb = (dish: Dish) => dish.suits.every((m) => m === 'keto' || m === 'low-carb');
   const suits = (dish: Dish) =>
@@ -118,19 +219,11 @@ function inTurn(ctx: MenuContext, slot: SlotId, dishes: Dish[]): Dish[] {
   const usual = dishes.filter((dish) => !onlySoy(dish));
   const own = usual.filter(suits);
   // Con menos de tres suyos se aburre: rotan con los demás.
-  const groups =
-    own.length >= 3 ? [own, usual.filter((dish) => !suits(dish))] : [[...own, ...usual]];
-
-  return [...groups, dishes.filter(onlySoy)].flatMap((group) => {
-    const order = [...group].sort((x, y) => hash(`${slot}|${x.id}`) - hash(`${slot}|${y.id}`));
-    const liked = order.filter((d) => d.slots.some((s) => s.foods.some((f) => favorites.includes(f))));
-    const turns = [...order, ...liked];
-    if (!turns.length) return [];
-    const today = dayOf(ctx) % turns.length;
-    // Si el de hoy no alcanza la meta, sigue uno lejano: ni el de ayer ni el de mañana.
-    const next = (today + Math.floor(turns.length / 2)) % turns.length;
-    return [...new Set([turns[today], ...turns.slice(next), ...turns.slice(0, next)])];
-  });
+  const groups = own.length >= 3 ? [own, usual.filter((dish) => !suits(dish))] : [usual];
+  const byHash = (x: Dish, y: Dish) => hash(`${slot}|${x.id}`) - hash(`${slot}|${y.id}`);
+  return [...groups, dishes.filter(onlySoy)]
+    .filter((group) => group.length > 0)
+    .map((group) => [...group].sort(byHash));
 }
 
 const KIND: Record<SlotId, MealKind> = {
@@ -143,15 +236,25 @@ const KIND: Record<SlotId, MealKind> = {
 };
 const PREP = { none: 0, quick: 1, cook: 2 } as const;
 
-/** Como si no faltara ningún alimento. */
-const withEverything = (ctx: MenuContext): MenuContext => ({
+const complete = new WeakMap<NutriAnswers, NutriAnswers>();
+/** Las mismas respuestas, como si no faltara ningún alimento. */
+function nothingMissing(answers: NutriAnswers): NutriAnswers {
+  if (answers.excluded.length + answers.unavailable.length === 0) return answers;
+  const known = complete.get(answers) ?? { ...answers, excluded: [], unavailable: [] };
+  complete.set(answers, known);
+  return known;
+}
+const withEverything = (ctx: Kitchen): Kitchen => ({
   ...ctx,
-  answers: { ...ctx.answers, excluded: [], unavailable: [] },
+  answers: nothingMissing(ctx.answers),
 });
 
-/** Platillos que se pueden preparar en esa comida, los preferidos primero. */
-function dishesFor(ctx: MenuContext, slot: SlotId): Dish[] {
-  const makeable = ({ answers: a }: MenuContext) =>
+/**
+ * Platillos de esa comida por grupos, como si no faltara nada, y los que sí se
+ * pueden armar. Separarlos evita que quitar un alimento mueva los turnos.
+ */
+function dishesFor(ctx: Kitchen, slot: SlotId): { groups: Dish[][]; possible: Dish[] } {
+  const makeable = ({ answers: a }: Kitchen) =>
     DISHES.filter(
       (dish) =>
         dish.at.includes(KIND[slot]) &&
@@ -162,9 +265,8 @@ function dishesFor(ctx: MenuContext, slot: SlotId): Dish[] {
   // Si con lo que puede cocinar no hay nada, se sube un nivel.
   let level: number = PREP[ctx.answers.cooking];
   while (level < 2 && !possible.some((dish) => PREP[dish.prep] <= level)) level += 1;
-  // Los turnos cuentan también lo que hoy no hay: quitar un alimento no los mueve.
   const all = makeable(withEverything(ctx)).filter((dish) => PREP[dish.prep] <= level);
-  return inTurn(ctx, slot, all).filter((dish) => possible.includes(dish));
+  return { groups: inGroups(ctx.answers, slot, all), possible };
 }
 
 // -------------------------------------------------------------- Alimentos
@@ -178,30 +280,37 @@ interface Pick {
 
 /**
  * El alimento de cada lugar que no es opcional (los opcionales los decide
- * solveMeal). `avoid` es la proteína que conviene no repetir.
+ * solveMeal). `avoid`: productos que ya fueron la proteína de otra comida.
  */
-function pickFoods(ctx: MenuContext, slot: SlotId, dish: Dish, avoid?: string): Pick[] {
+function pickFoods(ctx: Kitchen, slot: SlotId, dish: Dish, avoid: Set<string>): Pick[] {
   const picks: Pick[] = [];
   for (const place of dish.slots.filter((s) => !s.optional)) {
-    let options = place.foods.filter(
-      (f) => allowed(f, ctx.answers) && !picks.some((p) => p.food.slug === f),
-    );
-    const isMainProtein = place.role === 'protein' && !picks.some((p) => p.place.role === 'protein');
-    if (isMainProtein && options.some((f) => f !== avoid)) {
-      options = options.filter((f) => f !== avoid);
-    }
+    const options = place.foods
+      .filter((f) => allowed(f, ctx.answers) && !picks.some((p) => p.food.slug === f))
+      .map((f) => ({ f, score: foodScore(ctx, slot, f) }))
+      .sort((x, y) => x.score - y.score)
+      .map(({ f }) => f);
     if (options.length === 0) continue;
-    const scored = options.map((f) => ({ f, score: foodScore(ctx, slot, f) }));
-    const best = scored.reduce((x, y) => (y.score < x.score ? y : x));
-    picks.push({ place, food: POOL_BY_SLUG.get(best.f)! });
+    let slug = options[0];
+    const isMainProtein = place.role === 'protein' && !picks.some((p) => p.place.role === 'protein');
+    if (isMainProtein && avoid.has(goodOf(slug))) {
+      // Se repite antes que comprar otra carne; el atún, nunca.
+      const other = options.find((f) => !avoid.has(goodOf(f)));
+      if (other && (inBasket(ctx, other) || slug === TUNA)) slug = other;
+    }
+    picks.push({ place, food: POOL_BY_SLUG.get(slug)! });
   }
   return picks;
 }
 
-const mainProtein = (picks: Pick[]) => picks.find((p) => p.place.role === 'protein')?.food.slug;
+/** Producto que hace de proteína principal. */
+const mainProtein = (picks: Pick[]): string | undefined => {
+  const slug = picks.find((p) => p.place.role === 'protein')?.food.slug;
+  return slug && goodOf(slug);
+};
 
 /** Aplica los cambios de alimento de esa comida, si caben en el mismo lugar. */
-function swapFoods(ctx: MenuContext, picks: Pick[], swaps: Record<string, string>): Pick[] {
+function swapFoods(ctx: Kitchen, picks: Pick[], swaps: Record<string, string>): Pick[] {
   const result = [...picks];
   result.forEach(({ place, food }, i) => {
     let slug = food.slug;
@@ -356,8 +465,12 @@ function shares(target: NutritionTarget, slots: MealSlot[]) {
   });
 }
 
-/** Cerca de su parte: con 6 % por comida, el día casi siempre queda dentro del 7 %. */
-const fitsGoal = (picks: Pick[], steps: number[], goal: Goal) => {
+/**
+ * Cerca de su parte: con 6 % por comida, el día casi siempre queda dentro del
+ * 7 %. Con canasta, a la proteína se le deja más margen: lo que falte lo ponen
+ * las comidas siguientes.
+ */
+const fitsGoal = (ctx: Kitchen, picks: Pick[], steps: number[], goal: Goal) => {
   let kcal = 0;
   let protein = 0;
   let carbs = 0;
@@ -370,7 +483,7 @@ const fitsGoal = (picks: Pick[], steps: number[], goal: Goal) => {
   });
   return (
     Math.abs(kcal - goal.kcal) <= goal.kcal * 0.06 &&
-    protein >= goal.protein * 0.9 &&
+    protein >= goal.protein * (ctx.basket ? 0.8 : 0.9) &&
     carbs <= goal.maxCarbs
   );
 };
@@ -388,7 +501,7 @@ const limits = ({ answers: a, target }: MenuContext, carbShare: number, sodiumSh
  * primera opción, por preferencia, que ayude. Así quitar una que no sale no
  * cambia nada.
  */
-function solveMeal(ctx: MenuContext, slot: SlotId, dish: Dish, required: Pick[], goal: Goal) {
+function solveMeal(ctx: Kitchen, slot: SlotId, dish: Dish, required: Pick[], goal: Goal) {
   const order = (p: Pick) => dish.slots.indexOf(p.place);
   let best = { picks: required, ...solve(required, goal) };
   for (const place of dish.slots.filter((s) => s.optional)) {
@@ -397,6 +510,8 @@ function solveMeal(ctx: MenuContext, slot: SlotId, dish: Dish, required: Pick[],
       .map((f) => ({ f, score: foodScore(ctx, slot, f) }))
       .sort((x, y) => x.score - y.score);
     for (const { f } of options) {
+      // Por algo que se puede omitir no se compra otro producto, salvo que haga falta.
+      if (!inBasket(ctx, f) && fitsGoal(ctx, best.picks, best.steps, goal)) break;
       const pick = { place, food: POOL_BY_SLUG.get(f)! };
       const picks = [...best.picks, pick].sort((x, y) => order(x) - order(y));
       const result = solve(picks, goal);
@@ -409,57 +524,117 @@ function solveMeal(ctx: MenuContext, slot: SlotId, dish: Dish, required: Pick[],
   return best;
 }
 
-/**
- * El primer platillo, por preferencia, que alcanza su meta; si ninguno, el que
- * más se acerca. Se juzga con la parte de la comida, sin lo que arrastra el
- * día: así un cambio en una comida no voltea los platillos de las demás.
- */
-function chooseDish(
-  ctx: MenuContext,
-  slot: SlotId,
-  dishes: Dish[],
-  goal: Goal,
-  avoid?: string,
-): { dish: Dish; picks: Pick[] } | null {
-  let closest: { dish: Dish; picks: Pick[]; error: number } | null = null;
-  for (const dish of dishes) {
-    const required = pickFoods(ctx, slot, dish, avoid);
-    const { picks, steps, error } = solveMeal(ctx, slot, dish, required, goal);
-    if (fitsGoal(picks, steps, goal)) return { dish, picks };
-    if (!closest || error < closest.error) closest = { dish, picks, error };
-  }
-  return closest;
+const family = (dish: Dish) => dish.id.split('-')[0];
+
+interface Choice {
+  slot: MealSlot;
+  part: ReturnType<typeof shares>[number];
+  dish?: Dish;
+  /** Productos que ya fueron la proteína de una comida anterior. */
+  avoid: ReadonlySet<string>;
 }
 
-const family = (dish: Dish) => dish.id.split('-')[0];
+/**
+ * Los platillos de una comida en orden de preferencia, sin contar lo que falta.
+ * Cada día tipo tiene los suyos, así no toca lo mismo dos días seguidos; entre
+ * los que alcanzan la meta se turnan cada vez que el día tipo se renueva. Los que
+ * llevan un favorito tienen dos turnos por vuelta.
+ */
+function rank(
+  { answers, turn }: Kitchen,
+  [first = [], ...rest]: Dish[][],
+  repeats: (dish: Dish) => number,
+  reaches: (dish: Dish) => boolean,
+  main: (dish: Dish) => string | undefined,
+): Dish[] {
+  const { favorites, budget, method } = answers;
+  const fixed = method === 'structured';
+  const days = fixed ? 2 : VARIETY[budget].days;
+  // Con menos platillos que días tipo, se van alternando.
+  const few = first.length < days;
+  const own = few ? first : first.filter((_, i) => i % days === turn.position);
+  const good = own.filter((dish) => repeats(dish) === 0 && reaches(dish));
+  const cheap = good.filter((dish) => (COST.get(main(dish) ?? '') ?? 1) === 1);
+  const pool = budget === 'tight' && cheap.length > 0 ? cheap : good;
+  const liked = pool.filter((d) => d.slots.some((s) => s.foods.some((f) => favorites.includes(f))));
+  const turns = [...pool, ...liked];
+  const today = (few ? (fixed ? turn.position : turn.day) : turn.round) % Math.max(1, turns.length);
+  const others = [...good, ...own, ...first, ...rest.flat()]
+    .map((dish) => ({ dish, times: repeats(dish) }))
+    .sort((x, y) => x.times - y.times)
+    .map(({ dish }) => dish);
+  return [...new Set([...turns.slice(today), ...turns.slice(0, today), ...others])];
+}
+
+const chosen = new WeakMap<NutriAnswers, Map<string, Choice[]>>();
 
 /**
  * El platillo de cada comida. Se elige como si no faltara ningún alimento: así
  * «No lo tengo» cambia ese alimento y no voltea el menú. Solo se descarta el
- * platillo que ya no se puede armar.
+ * platillo que ya no se puede armar. Se juzga con la parte de cada comida, sin lo
+ * que arrastra el día: un cambio en una no voltea los platillos de las demás.
  */
-function choose(ctx: MenuContext) {
+function choose(ctx: Kitchen): Choice[] {
+  const { kcal, proteinG, carbsG, fatG } = ctx.target;
+  const { position, round, day } = ctx.turn;
+  const known = chosen.get(ctx.answers) ?? new Map<string, Choice[]>();
+  chosen.set(ctx.answers, known);
+  // Un día tipo se repite igual; solo con muy pocos platillos importa el día.
+  const type = [kcal, proteinG, carbsG, fatG, position, round, ctx.basket === null].join('|');
+  const saved = known.get(type) ?? known.get(`${type}|${day}`);
+  if (saved) return saved;
+
   const slots = slotsFor(ctx.answers);
   const parts = shares(ctx.target, slots);
   const full = withEverything(ctx);
   const used = new Set<string>();
-  let lunchProtein: string | undefined;
-  return slots.map((slot, i) => {
+  const proteins = new Set<string>();
+  let daily = false;
+  const choices = slots.map((slot, i): Choice => {
     const goal = { ...parts[i], ...limits(ctx, slot.carbs, 1 / slots.length) };
-    const avoid = slot.id === 'cena' ? lunchProtein : undefined;
-    // Al final, los que repiten familia o, en la cena, la proteína de la comida.
+    const avoid = new Set(proteins);
+    const tried = new Map<Dish, { picks: Pick[]; fits: boolean; error: number }>();
+    const attempt = (dish: Dish) => {
+      const known = tried.get(dish);
+      if (known) return known;
+      const required = pickFoods(full, slot.id, dish, avoid);
+      const { picks, steps, error } = solveMeal(full, slot.id, dish, required, goal);
+      const result = { picks, fits: fitsGoal(full, picks, steps, goal), error };
+      tried.set(dish, result);
+      return result;
+    };
+    const main = (dish: Dish) => mainProtein(pickFoods(full, slot.id, dish, avoid));
     const repeats = (dish: Dish) =>
-      (used.has(family(dish)) ? 2 : 0) +
-      (avoid && mainProtein(pickFoods(full, slot.id, dish, avoid)) === avoid ? 1 : 0);
-    const list = dishesFor(ctx, slot.id)
-      .map((dish) => ({ dish, times: repeats(dish) }))
-      .sort((x, y) => x.times - y.times)
-      .map(({ dish }) => dish);
-    const chosen = chooseDish(full, slot.id, list, goal, avoid);
-    if (chosen) used.add(family(chosen.dish));
-    if (chosen && slot.id === 'comida') lunchProtein = mainProtein(chosen.picks);
-    return { slot, part: parts[i], dish: chosen?.dish };
+      (used.has(family(dish)) ? 2 : 0) + (avoid.has(main(dish) ?? '') ? 1 : 0);
+
+    /** Atún fuera de su día o por segunda vez en el día. */
+    const tooMuchTuna = (dish: Dish) =>
+      mainProtein(pickFoods(ctx, slot.id, dish, avoid)) === goodOf(TUNA) &&
+      (offToday(ctx, TUNA) || avoid.has(goodOf(TUNA)));
+
+    const { groups, possible } = dishesFor(ctx, slot.id);
+    daily ||= (groups[0]?.length ?? 0) < VARIETY[ctx.answers.budget].days;
+    const ranked = rank(full, groups, repeats, (dish) => attempt(dish).fits, main).filter((dish) =>
+      possible.includes(dish),
+    );
+    const safe = ranked.filter((dish) => !tooMuchTuna(dish));
+    const list = safe.length > 0 ? safe : ranked;
+    // Si ninguno alcanza la meta, el que más se acerca.
+    const dish =
+      list.find((d) => attempt(d).fits) ??
+      list.reduce<Dish | undefined>(
+        (best, d) => (best && attempt(best).error <= attempt(d).error ? best : d),
+        undefined,
+      );
+    if (dish) {
+      used.add(family(dish));
+      const protein = mainProtein(attempt(dish).picks);
+      if (protein) proteins.add(protein);
+    }
+    return { slot, part: parts[i], dish, avoid };
   });
+  known.set(daily ? `${type}|${day}` : type, choices);
+  return choices;
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -502,7 +677,21 @@ function titleOf(dish: Dish, foods: { role: FoodRole; slug: string; name: string
   return title.charAt(0).toUpperCase() + title.slice(1);
 }
 
-export function buildDayMenu(ctx: MenuContext): DayMenu {
+/**
+ * La cocina de ese día. La canasta corta manda mientras el día cuadre con ella.
+ * Se juzga sin los cambios de la persona: «No lo tengo» no voltea el menú.
+ */
+function kitchenOf(ctx: MenuContext): Kitchen {
+  const turn = turnOf(ctx);
+  const plain = { ...ctx, answers: nothingMissing(ctx.answers), overrides: undefined };
+  const basket = basketOf(plain.answers, turn.born);
+  const works = cook({ ...plain, turn, basket }).gap === null;
+  return { ...ctx, turn, basket: works ? basket : null };
+}
+
+export const buildDayMenu = (ctx: MenuContext): DayMenu => cook(kitchenOf(ctx));
+
+function cook(ctx: Kitchen): DayMenu {
   const meals: MenuMeal[] = [];
   let fiber = 0;
   let sodium = 0;
@@ -512,17 +701,20 @@ export function buildDayMenu(ctx: MenuContext): DayMenu {
   const choices = choose(ctx);
   let lunchProtein: string | undefined;
 
-  for (const [index, { slot, part, dish: chosen }] of choices.entries()) {
+  for (const [index, { slot, part, dish: planned, avoid: before }] of choices.entries()) {
     due.kcal += part.kcal;
     due.protein += part.protein;
     due.carbs += part.carbs;
     due.fat += part.fat;
     carbShare += slot.carbs;
-    if (!chosen) continue;
+    if (!planned) continue;
 
-    const fixed = dishesFor(ctx, slot.id).find((d) => d.id === ctx.overrides?.dishes?.[slot.id]);
-    const dish = fixed ?? chosen;
-    const own = pickFoods(ctx, slot.id, dish, slot.id === 'cena' ? lunchProtein : undefined);
+    const wanted = ctx.overrides?.dishes?.[slot.id];
+    const fixed = wanted && dishesFor(ctx, slot.id).possible.find((d) => d.id === wanted);
+    const dish = fixed || planned;
+    const avoid = new Set(before);
+    if (slot.id === 'cena' && lunchProtein) avoid.add(lunchProtein);
+    const own = pickFoods(ctx, slot.id, dish, avoid);
     if (slot.id === 'comida') lunchProtein = mainProtein(own);
 
     // La comida compensa lo que faltó o sobró antes, sin deformarse.
@@ -589,17 +781,19 @@ export function dishOptions(
   slot: SlotId,
   limit = 6,
 ): { id: string; title: string }[] {
-  const current = buildDayMenu(ctx).meals.find((m) => m.slot === slot);
-  const choice = choose(ctx).find((c) => c.slot.id === slot);
+  const kitchen = kitchenOf(ctx);
+  const current = cook(kitchen).meals.find((m) => m.slot === slot);
+  const choice = choose(kitchen).find((c) => c.slot.id === slot);
   if (!current || !choice) return [];
   const goal = { ...choice.part, ...limits(ctx, choice.slot.carbs, 1 / ctx.answers.meals) };
-  const lunch = buildDayMenu(ctx).meals.find((m) => m.slot === 'comida');
-  const avoid = slot === 'cena' ? lunch?.items.find((i) => i.role === 'protein')?.slug : undefined;
-  return dishesFor(ctx, slot)
-    .filter((dish) => dish.id !== current.dishId)
+  const { groups, possible } = dishesFor(kitchen, slot);
+  const avoid = new Set(choice.avoid);
+  return groups
+    .flat()
+    .filter((dish) => dish.id !== current.dishId && possible.includes(dish))
     .map((dish) => {
-      const result = solveMeal(ctx, slot, dish, pickFoods(ctx, slot, dish, avoid), goal);
-      return { dish, picks: result.picks, good: fitsGoal(result.picks, result.steps, goal) };
+      const result = solveMeal(kitchen, slot, dish, pickFoods(kitchen, slot, dish, avoid), goal);
+      return { dish, picks: result.picks, good: fitsGoal(kitchen, result.picks, result.steps, goal) };
     })
     // Primero los que alcanzan la meta; el orden entre ellos es el de preferencia.
     .sort((x, y) => Number(y.good) - Number(x.good))
@@ -615,14 +809,15 @@ export function dishOptions(
 
 /** Con qué cambiar un alimento en esa comida (mismo lugar del platillo). */
 export function foodOptions(ctx: MenuContext, slot: SlotId, slug: string): PoolFood[] {
-  const meal = buildDayMenu(ctx).meals.find((m) => m.slot === slot);
+  const kitchen = kitchenOf(ctx);
+  const meal = cook(kitchen).meals.find((m) => m.slot === slot);
   const dish = DISHES.find((d) => d.id === meal?.dishId);
   const role = meal?.items.find((i) => i.slug === slug)?.role;
   const place = dish?.slots.find((s) => s.role === role && s.foods.includes(slug));
   if (!meal || !place) return [];
   return place.foods
     .filter((f) => allowed(f, ctx.answers) && !meal.items.some((i) => i.slug === f))
-    .map((f) => ({ f, score: foodScore(ctx, slot, f) }))
+    .map((f) => ({ f, score: foodScore(kitchen, slot, f) }))
     .sort((x, y) => x.score - y.score)
     .map(({ f }) => POOL_BY_SLUG.get(f)!);
 }
