@@ -6,13 +6,20 @@ import { STORES, STORE_ORDER, type ShoppingPlan, type ShopPrefs, type StoreId } 
 import { pesos, placeName } from '../../lib/market/week';
 import { count } from '../../lib/format';
 
+/** Un solo renglón para todos los avisos: así ninguno empuja la lista. */
+export interface SummaryNote {
+  text: string;
+  warning?: boolean;
+  action?: { label: string; run: () => void };
+}
+
 interface BasketSummaryProps {
   plan: ShoppingPlan;
   prefs: ShopPrefs;
   /** La tienda que se está viendo; null: la recomendada. */
   selected: StoreId | null;
-  /** «Actualizando precios… 10 de 28», mientras llegan los de hoy. */
-  progress: string | null;
+  /** Lo que hay que saber ahora; null: solo si los precios son estimados. */
+  note: SummaryNote | null;
   onSelect: (store: StoreId | null) => void;
 }
 
@@ -31,7 +38,7 @@ function Difference({ amount }: { amount: number }) {
 }
 
 /** Dónde conviene comprar y cuánto se va a pagar. */
-export default function BasketSummary({ plan, prefs, selected, progress, onSelect }: BasketSummaryProps) {
+export default function BasketSummary({ plan, prefs, selected, note, onSelect }: BasketSummaryProps) {
   const chosen = plan.single.find((b) => b.stores[0] === selected);
   const basket = chosen ?? plan.best;
   const empty = basket.choices.length === 0;
@@ -50,8 +57,8 @@ export default function BasketSummary({ plan, prefs, selected, progress, onSelec
     }
     if (prefs.maxStops === 1 || prefs.stores.length === 1) return null;
     return prefs.minSaving > 0
-      ? `Otra parada ahorraría menos de ${pesos(prefs.minSaving)}`
-      : 'Otra parada no ahorraría nada';
+      ? `Otra parada ahorraría menos de ${pesos(prefs.minSaving)} en lo que usas esta semana`
+      : 'Otra parada no ahorraría nada en lo que usas esta semana';
   }
 
   // El alto se reserva: los precios llegan sin empujar la lista.
@@ -76,10 +83,21 @@ export default function BasketSummary({ plan, prefs, selected, progress, onSelec
         </p>
       )}
       {advice() && <p className="text-sm text-text">{advice()}</p>}
-      <p role="status" className="numeric min-h-10 text-sm text-muted">
-        {progress ??
-          (basket.estimated > 0 && 'Precios estimados con otras ciudades: confírmalos en la tienda')}
-      </p>
+      <div role="status" className="flex min-h-11 items-center justify-between gap-2">
+        <p className={`numeric min-w-0 text-sm ${note?.warning ? 'font-semibold text-warning' : 'text-muted'}`}>
+          {note?.text ??
+            (basket.estimated > 0 && 'Precios estimados con otras ciudades: confírmalos en la tienda')}
+        </p>
+        {note?.action && (
+          <button
+            type="button"
+            onClick={note.action.run}
+            className="min-h-11 shrink-0 rounded-md bg-surface px-3 text-sm font-semibold text-accent"
+          >
+            {note.action.label}
+          </button>
+        )}
+      </div>
 
       {chosen && (
         <button

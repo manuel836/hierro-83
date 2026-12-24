@@ -105,6 +105,10 @@ describe('qué oferta conviene', () => {
     const kilo = mine(100, '2026-12-01', { loose: true });
     const tray = mine(300, '2026-12-20', { loose: true, grams: 2000 });
     expect(pick(need(), [kilo, tray])?.offer).toBe(tray);
+    // Una charola nunca pesa igual que la anterior, y sigue siendo la misma compra.
+    const before = mine(300, '2026-11-01', { good: 'pechuga', grams: 2300 });
+    const after = mine(340, '2026-12-24', { good: 'pechuga', grams: 2100 });
+    expect(pick(need('pechuga'), [before, after])?.offer).toBe(after);
     // Otro tamaño es otra presentación y sigue contando.
     const small = mine(20, '2026-12-01', { grams: 500 });
     expect(pick(need('arroz', 500), [today, small])?.offer).toBe(small);

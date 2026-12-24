@@ -3,7 +3,7 @@
 import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import BasketSummary from '../../../../components/market/BasketSummary';
+import BasketSummary, { type SummaryNote } from '../../../../components/market/BasketSummary';
 import GoodRow from '../../../../components/market/GoodRow';
 import GoodSheet from '../../../../components/market/GoodSheet';
 import StorePrefsSheet from '../../../../components/market/StorePrefsSheet';
@@ -14,11 +14,19 @@ import { bulkTips, shoppingPlan } from '../../../../lib/market/basket';
 import { AISLES, GOOD_BY_ID, type Aisle } from '../../../../lib/market/goods';
 import { needsFor } from '../../../../lib/market/needs';
 import type { OwnPrice } from '../../../../lib/market/store';
-import { STORES, STORE_ORDER, type Need, type ShopPrefs, type StoreId } from '../../../../lib/market/types';
+import {
+  STORES,
+  STORE_ORDER,
+  type Basket,
+  type Need,
+  type ShopPrefs,
+  type StoreId,
+} from '../../../../lib/market/types';
 import {
   loadLast,
   loadMarks,
   NO_MARKS,
+  offerLine,
   offerName,
   periodText,
   placeName,
@@ -40,7 +48,6 @@ const PRIMARY =
   'flex h-14 w-full items-center justify-center rounded-md bg-accent px-5 text-base font-semibold text-on-accent';
 const SECONDARY =
   'min-h-12 w-full rounded-md bg-surface-muted px-3 text-base font-semibold text-text';
-const TEXT_BUTTON = 'min-h-11 px-2 text-sm font-semibold text-accent';
 const ARROW =
   'flex h-12 w-11 shrink-0 items-center justify-center text-text disabled:opacity-50';
 const AISLE_ORDER = Object.keys(AISLES) as Aisle[];
@@ -57,6 +64,14 @@ function storage(): DayStorage | null {
 const goodOf = (need: Need) => GOOD_BY_ID.get(need.good)!;
 const byAisle = (a: Need, b: Need) =>
   AISLE_ORDER.indexOf(goodOf(a).aisle) - AISLE_ORDER.indexOf(goodOf(b).aisle);
+
+/** Qué renglones hay, dónde y con qué texto: si no cambia, nada se mueve. */
+const shapeOf = ({ stores, choices, missing }: Basket) =>
+  JSON.stringify([
+    stores,
+    choices.map((c) => [c.need.good, c.offer.store, offerLine(c)]),
+    missing.map((n) => n.good),
+  ]);
 
 /** Con señal débil, a los ocho segundos se sigue con lo guardado. */
 const LOAD_TIMEOUT_MS = 8000;
@@ -135,7 +150,7 @@ export default function ShoppingPage() {
     [plan, start],
   );
   const known = useMemo(() => (last && last.prefs.city === city ? last.offers : {}), [last, city]);
-  const { offers, byGood, progress, missed, retry } = useOffers({
+  const { offers, newer, apply, byGood, progress, missed, retry } = useOffers({
     goods: needs.map((n) => n.good).join(','),
     city,
     today: now,
@@ -152,8 +167,17 @@ export default function ShoppingPage() {
   const marks = marked?.on === now ? marked.marks : now ? loadMarks(storage(), now) : NO_MARKS;
   const shopNeeds = needs.filter((n) => !marks.have[n.good]);
   const allOffers = useMemo(() => [...offers, ...(data?.prices ?? [])], [offers, data?.prices]);
-  const shop = data ? shoppingPlan(shopNeeds, allOffers, data.prefs, now) : null;
-  const basket = shop?.single.find((b) => b.stores[0] === selected) ?? shop?.best;
+  const planWith = (published: typeof offers) =>
+    data && shoppingPlan(shopNeeds, [...published, ...data.prices], data.prefs, now);
+  const shown = (from: typeof shop) => from?.single.find((b) => b.stores[0] === selected) ?? from?.best;
+  const shop = planWith(offers);
+  const basket = shown(shop);
+  const next = newer && shown(planWith(newer));
+  /** Con los precios de hoy algún producto cambiaría de lugar: decide la persona. */
+  const moves = !!next && !!basket && shapeOf(next) !== shapeOf(basket);
+  useEffect(() => {
+    if (newer && !moves) apply();
+  }, [newer, moves, apply]);
   const choices = new Map(basket?.choices.map((c) => [c.need.good, c]));
   const tips = data ? bulkTips(shopNeeds, allOffers, data.prefs, now) : [];
 
@@ -166,6 +190,22 @@ export default function ShoppingPage() {
   const have = needs.filter((n) => marks.have[n.good]);
   const openNeed = needs.find((n) => n.good === openGood);
   const anyMark = needs.some((n) => marks.have[n.good] || marks.done[n.good]);
+
+  function noteFor(): SummaryNote | null {
+    const { saved } = data!;
+    if (saved && saved.why !== 'loading') {
+      const why = saved.why === 'offline' ? 'Sin conexión' : 'No se pudo actualizar';
+      return {
+        text: `${why}: lista del ${shortDate(saved.on)}`,
+        warning: true,
+        action: { label: 'Reintentar', run: () => void load() },
+      };
+    }
+    if (progress) return { text: `Actualizando precios… ${progress.done} de ${progress.total}` };
+    if (moves) return { text: 'Llegaron los precios de hoy', action: { label: 'Actualizar', run: apply } };
+    if (missed) return { text: 'Faltan algunos precios de hoy', action: { label: 'Reintentar', run: retry } };
+    return null;
+  }
 
   function keepMarks(next: Marks) {
     saveMarks(storage(), next);
@@ -263,36 +303,13 @@ export default function ShoppingPage() {
         </div>
       ) : (
         <>
-          {data.saved && data.saved.why !== 'loading' && (
-            <div className="flex flex-wrap items-center justify-between gap-x-2">
-              <p role="status" className="text-sm font-semibold text-warning">
-                {data.saved.why === 'offline' ? 'Sin conexión' : 'No se pudo actualizar'}: lista del{' '}
-                {shortDate(data.saved.on)}
-              </p>
-              <button type="button" onClick={() => void load()} className={TEXT_BUTTON}>
-                Reintentar
-              </button>
-            </div>
-          )}
-
           <BasketSummary
             plan={shop}
             prefs={data.prefs}
             selected={selected}
-            progress={progress && `Actualizando precios… ${progress.done} de ${progress.total}`}
+            note={noteFor()}
             onSelect={setSelected}
           />
-
-          {missed && !progress && (
-            <div className="flex flex-wrap items-center justify-between gap-x-2">
-              <p role="status" className="text-sm text-muted">
-                Faltó actualizar algunos precios: hay de otros días.
-              </p>
-              <button type="button" onClick={retry} className={TEXT_BUTTON}>
-                Reintentar
-              </button>
-            </div>
-          )}
 
           {shopNeeds.length === 0 && (
             <p className={`${CARD} text-base text-text`}>Ya tienes todo lo de esta semana.</p>

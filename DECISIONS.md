@@ -161,9 +161,14 @@ aquí para no reabrirlas sin motivo.
 - **El ahorro anunciado se puede comprobar**: solo cuenta lo que tiene precio en las
   dos opciones. Otra parada entra si además ahorra lo pedido por lo que sí se va a
   usar: una bolsa de chía que dura cinco semanas no es gasto de esta.
-- **Los precios guardados salen al instante** y los de hoy entran juntos al final:
-  PROFECO admite 60 consultas por minuto y a veces no contesta. Lo incompleto nunca
-  pisa un precio completo de otro día.
+- **Los precios guardados salen al instante** y los de hoy se piden por detrás: PROFECO
+  admite 60 consultas por minuto y a veces no contesta. Si solo cambian montos entran
+  solos; si un producto cambiaría de tienda, la app avisa y la persona decide cuándo,
+  para que nada se mueva bajo el dedo. Lo incompleto se junta tienda por tienda y un
+  estimado no reemplaza un precio de su ciudad.
+- **La memoria compartida lleva el periodo en su clave**: al caducar, `unstable_cache`
+  contesta una vez más con lo viejo, y quien compra cada viernes vería siempre los
+  precios del viernes anterior.
 - **Lo marcado dura una compra (seis días)**, no un día: la despensa se revisa el
   viernes y se compra el sábado.
 - **La tienda base cubre casi toda la lista.** El mercado es barato, pero ahí no

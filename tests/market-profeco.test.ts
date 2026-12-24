@@ -168,5 +168,8 @@ describe('en vivo', () => {
     await expect(rowsOf('0901', 'arroz', async () => page)).rejects.toThrow();
     const other = { ok: true, json: async () => ({ mensaje: 'mantenimiento' }) } as unknown as Response;
     await expect(rowsOf('0901', 'arroz', async () => other)).rejects.toThrow();
+    // Un cambio de formato no es «no hay»; una búsqueda sin resultados, sí.
+    await expect(rowsOf('0901', 'arroz', async () => body([{ nombre: 'ARROZ', costo: 20 }]))).rejects.toThrow('profeco_format');
+    expect(await rowsOf('0901', 'arroz', async () => body([]))).toEqual([]);
   });
 });

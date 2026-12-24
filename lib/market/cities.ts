@@ -1,3 +1,14 @@
+import type { Aisle, Good } from './goods';
+
+/** Para estimar: la ciudad con más tiendas y, en frescos, otra con mercado. */
+const REFERENCE = '0901';
+const SECOND = '1601';
+const FRESH: Aisle[] = ['verduras', 'frutas', 'carnes', 'pescados', 'tortilleria'];
+
+/** Otras ciudades que se consultan para estimar un producto. */
+export const referencesFor = (good: Good, city: string | null): string[] =>
+  (FRESH.includes(good.aisle) ? [REFERENCE, SECOND] : [REFERENCE]).filter((code) => code !== city);
+
 /** Ciudades donde PROFECO levanta precios, con su clave. */
 export const CITIES: readonly [code: string, name: string][] = [
   ['1201', 'Acapulco'],

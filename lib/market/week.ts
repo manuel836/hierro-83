@@ -35,6 +35,17 @@ export interface Published {
   offers: Offer[];
 }
 
+/**
+ * Junta una respuesta incompleta con lo que ya se tenía, tienda por tienda. Lo de
+ * su ciudad manda; un estimado de otra no reemplaza un precio de la suya.
+ */
+export function mergeLate(before: Offer[], late: Offer[]): Offer[] {
+  const locals = new Set(before.filter((o) => o.source === 'local').map((o) => o.store));
+  const fresh = late.filter((o) => o.source === 'local' || !locals.has(o.store));
+  const stores = new Set(fresh.map((o) => o.store));
+  return [...fresh, ...before.filter((o) => !stores.has(o.store))];
+}
+
 export interface LastResult {
   /** AAAA-MM-DD en que se guardó. */
   on: string;

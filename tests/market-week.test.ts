@@ -3,6 +3,7 @@ import {
   contentText,
   loadLast,
   loadMarks,
+  mergeLate,
   NO_MARKS,
   offerLine,
   periodText,
@@ -103,6 +104,27 @@ describe('lo marcado en el teléfono', () => {
     expect(() => saveMarks(broken, NO_MARKS)).not.toThrow();
     expect(loadMarks(broken, '2026-12-24')).toEqual(EMPTY);
     expect(loadLast(broken)).toBeNull();
+  });
+});
+
+describe('respuestas incompletas', () => {
+  const at = (store: Offer['store'], price: number, source: Offer['source']): Offer => ({
+    good: 'jitomate', store, label: '', grams: 1000, loose: true, price, seenOn: '2026-12-22', source,
+  });
+
+  test('lo de su ciudad reemplaza al estimado, y no al revés', () => {
+    // Primero solo contestó la otra ciudad; luego la suya, pero falló Morelia.
+    const first = mergeLate([], [at('walmart', 99, 'estimate'), at('mercado', 60, 'estimate')]);
+    const second = mergeLate(first, [at('walmart', 20, 'local')]);
+    expect(second.map((o) => [o.store, o.price])).toEqual([['walmart', 20], ['mercado', 60]]);
+    // Al otro día su ciudad no contesta: el estimado no pisa su precio.
+    const third = mergeLate(second, [at('walmart', 95, 'estimate'), at('mercado', 58, 'estimate')]);
+    expect(third.map((o) => [o.store, o.price])).toEqual([['mercado', 58], ['walmart', 20]]);
+  });
+
+  test('sin nada nuevo queda lo de antes', () => {
+    const before = [at('walmart', 20, 'local')];
+    expect(mergeLate(before, [])).toEqual(before);
   });
 });
 

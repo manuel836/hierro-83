@@ -11,9 +11,15 @@ import {
 
 /**
  * PROFECO admite 60 consultas por minuto: cada respuesta se comparte dos días
- * entre todos. Si falla, esta función lanza y no se guarda nada.
+ * entre todos. Si falla, lanza y no se guarda nada. El periodo va en la clave
+ * porque, al caducar, esta memoria contesta una vez más con lo viejo: a quien
+ * compra cada viernes le saldrían siempre los precios del viernes anterior.
  */
-const sharedRows = unstable_cache(rowsOf, ['profeco'], { revalidate: KEEP_SECONDS });
+const sharedRows = unstable_cache(
+  (_period: number, city: string, search: string) => rowsOf(city, search),
+  ['profeco'],
+  { revalidate: KEEP_SECONDS },
+);
 
 /**
  * Precios publicados de hasta seis productos. `late` son los que PROFECO no
@@ -26,8 +32,9 @@ export async function GET(request: Request) {
   if (!query.success) return invalidInput();
   const { goods, city } = query.data;
   return withUser(async () => {
+    const period = Math.floor(Date.now() / (KEEP_SECONDS * 1000));
     const answers = await Promise.all(
-      goods.map((good) => liveOffers(good, city ?? null, (c, search) => sharedRows(c, search))),
+      goods.map((good) => liveOffers(good, city ?? null, (c, search) => sharedRows(period, c, search))),
     );
     return NextResponse.json({
       offers: answers.flatMap((answer) => answer.offers),

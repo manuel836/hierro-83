@@ -531,7 +531,7 @@ interface Choice {
   part: ReturnType<typeof shares>[number];
   dish?: Dish;
   /** Productos que ya fueron la proteína de una comida anterior. */
-  avoid: ReadonlySet<string>;
+  avoid: Set<string>;
 }
 
 /**
@@ -589,10 +589,18 @@ function choose(ctx: Kitchen): Choice[] {
   const full = withEverything(ctx);
   const used = new Set<string>();
   const proteins = new Set<string>();
+  const tuna = goodOf(TUNA);
+  /** Lo que de verdad se sirve, con lo que falta: la comida y si ya hubo atún. */
+  let lunchProtein: string | undefined;
+  let tunaServed = false;
   let daily = false;
   const choices = slots.map((slot, i): Choice => {
     const goal = { ...parts[i], ...limits(ctx, slot.carbs, 1 / slots.length) };
     const avoid = new Set(proteins);
+    const avoidNow = new Set(proteins);
+    if (slot.id === 'cena' && lunchProtein) avoidNow.add(lunchProtein);
+    if (tunaServed) avoidNow.add(tuna);
+    const served = (dish: Dish) => mainProtein(pickFoods(ctx, slot.id, dish, avoidNow));
     const tried = new Map<Dish, { picks: Pick[]; fits: boolean; error: number }>();
     const attempt = (dish: Dish) => {
       const known = tried.get(dish);
@@ -609,8 +617,7 @@ function choose(ctx: Kitchen): Choice[] {
 
     /** Atún fuera de su día o por segunda vez en el día. */
     const tooMuchTuna = (dish: Dish) =>
-      mainProtein(pickFoods(ctx, slot.id, dish, avoid)) === goodOf(TUNA) &&
-      (offToday(ctx, TUNA) || avoid.has(goodOf(TUNA)));
+      served(dish) === tuna && (offToday(ctx, TUNA) || tunaServed);
 
     const { groups, possible } = dishesFor(ctx, slot.id);
     daily ||= (groups[0]?.length ?? 0) < VARIETY[ctx.answers.budget].days;
@@ -630,8 +637,11 @@ function choose(ctx: Kitchen): Choice[] {
       used.add(family(dish));
       const protein = mainProtein(attempt(dish).picks);
       if (protein) proteins.add(protein);
+      const now = served(dish);
+      if (slot.id === 'comida') lunchProtein = now;
+      tunaServed ||= now === tuna;
     }
-    return { slot, part: parts[i], dish, avoid };
+    return { slot, part: parts[i], dish, avoid: avoidNow };
   });
   known.set(daily ? `${type}|${day}` : type, choices);
   return choices;
@@ -699,9 +709,8 @@ function cook(ctx: Kitchen): DayMenu {
   const due = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
   let carbShare = 0;
   const choices = choose(ctx);
-  let lunchProtein: string | undefined;
 
-  for (const [index, { slot, part, dish: planned, avoid: before }] of choices.entries()) {
+  for (const [index, { slot, part, dish: planned, avoid }] of choices.entries()) {
     due.kcal += part.kcal;
     due.protein += part.protein;
     due.carbs += part.carbs;
@@ -712,10 +721,7 @@ function cook(ctx: Kitchen): DayMenu {
     const wanted = ctx.overrides?.dishes?.[slot.id];
     const fixed = wanted && dishesFor(ctx, slot.id).possible.find((d) => d.id === wanted);
     const dish = fixed || planned;
-    const avoid = new Set(before);
-    if (slot.id === 'cena' && lunchProtein) avoid.add(lunchProtein);
     const own = pickFoods(ctx, slot.id, dish, avoid);
-    if (slot.id === 'comida') lunchProtein = mainProtein(own);
 
     // La comida compensa lo que faltó o sobró antes, sin deformarse.
     const eaten = sum(meals.map((m) => m.macros));
@@ -787,7 +793,7 @@ export function dishOptions(
   if (!current || !choice) return [];
   const goal = { ...choice.part, ...limits(ctx, choice.slot.carbs, 1 / ctx.answers.meals) };
   const { groups, possible } = dishesFor(kitchen, slot);
-  const avoid = new Set(choice.avoid);
+  const { avoid } = choice;
   return groups
     .flat()
     .filter((dish) => dish.id !== current.dishId && possible.includes(dish))

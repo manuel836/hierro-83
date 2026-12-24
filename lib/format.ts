@@ -27,6 +27,6 @@ export function count(n: number, one: string, many: string): string {
 export function parseNumber(text: string): number {
   const clean = text.trim();
   if (clean === '') return NaN;
-  const thousands = /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(clean);
+  const thousands = /^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(clean);
   return Number(thousands ? clean.replaceAll(',', '') : clean.replace(',', '.'));
 }

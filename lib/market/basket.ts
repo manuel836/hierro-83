@@ -43,16 +43,20 @@ const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 const daysBetween = (from: string, to: string) =>
   (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
 
+/** Dos charolas de carne nunca pesan igual: hasta esta diferencia son lo mismo. */
+const SAME_SIZE = 1.25;
+const sameKind = (a: Offer, b: Offer) =>
+  a.loose === b.loose &&
+  (a.loose || Math.max(a.grams, b.grams) <= Math.min(a.grams, b.grams) * SAME_SIZE);
+
 /** De cada presentación, lo último que se anotó: el precio nuevo reemplaza al viejo. */
 function latest(offers: Offer[]): Offer[] {
-  const byKind = new Map<string, Offer>();
-  for (const offer of offers) {
-    const kind = offer.loose ? 'granel' : String(offer.grams);
-    const known = byKind.get(kind);
-    // Del mismo día vale el primero: la lista llega de lo nuevo a lo viejo.
-    if (!known || offer.seenOn > known.seenOn) byKind.set(kind, offer);
+  const kept: Offer[] = [];
+  // Del mismo día vale el primero: la lista llega de lo nuevo a lo viejo.
+  for (const offer of [...offers].sort((a, b) => b.seenOn.localeCompare(a.seenOn))) {
+    if (!kept.some((known) => sameKind(known, offer))) kept.push(offer);
   }
-  return [...byKind.values()];
+  return kept;
 }
 
 /** Ofertas que cuentan de un producto en una tienda: lo anotado hace poco manda. */
