@@ -20,7 +20,9 @@
  *   vinculado al campo (ver lib/validation/set.ts).
  * - El calentamiento nunca alimenta autofill, PRs ni volumen.
  */
+import type { PlannedSet } from '../programs/types';
 import type { DbClient } from '../db/client';
+import type { SessionFeedback } from '../planner/types';
 import { recomputePrs } from '../prs/recompute';
 import { getTemplateDetail } from '../templates/store';
 import type { TemplateDetail } from '../templates/types';
@@ -95,6 +97,8 @@ export interface SetRow {
 }
 
 export interface SessionDetail extends SessionRow {
+  /** Nombre del día, si viene de un programa. */
+  programDayTitle?: string | null;
   sets: SetRow[];
   template?: TemplateDetail | null;
   exercises: SessionExerciseRow[];
@@ -268,6 +272,7 @@ async function listPreviousSets(
       .filter((row) => row.id !== sessionId)
       .map((row) => [row.id as string, String(row.started_at)]),
   );
+  const doneBy = new Map<string, SetRow[]>();
   await Promise.all(
     exerciseIds.map(async (exerciseId) => {
       const { data: rows, error: setsError } = await client
@@ -283,18 +288,44 @@ async function listPreviousSets(
         .filter((row) => !row.deleted_at)
         .map(toSetRow)
         .filter((set) => startedAt.has(set.session_id));
-      if (done.length === 0) return;
-      const latest = done.reduce((best, set) =>
-        startedAt.get(set.session_id)! > startedAt.get(best.session_id)!
-          ? set
-          : best,
-      ).session_id;
-      found.set(
-        exerciseId,
-        done.filter((set) => set.session_id === latest).sort(bySetOrder),
-      );
+      if (done.length > 0) doneBy.set(exerciseId, done);
     }),
   );
+  // Las 3 últimas de cada ejercicio: una descarga no es referencia para
+  // progresar, porque ahí se pidió hacer menos.
+  const recent = new Map(
+    [...doneBy].map(([exerciseId, done]) => [
+      exerciseId,
+      [...new Set(done.map((set) => set.session_id))]
+        .sort((x, y) => startedAt.get(y)!.localeCompare(startedAt.get(x)!))
+        .slice(0, 3),
+    ]),
+  );
+  const ids = [...new Set([...recent.values()].flat())];
+  if (ids.length === 0) return found;
+  const { data: plans, error: plansError } = await client
+    .from('session_exercises')
+    .select('session_id,exercise_id,planned_sets')
+    .in('session_id', ids);
+  if (plansError) throw new ApiError(500, 'server_error');
+  const deloads = new Set(
+    ((plans ?? []) as Record<string, unknown>[])
+      .filter((row) =>
+        ((row.planned_sets ?? []) as PlannedSet[]).some((set) => set.deload),
+      )
+      .map((row) => `${row.session_id}:${row.exercise_id}`),
+  );
+  for (const [exerciseId, sessions] of recent) {
+    const latest =
+      sessions.find((id) => !deloads.has(`${id}:${exerciseId}`)) ?? sessions[0];
+    found.set(
+      exerciseId,
+      doneBy
+        .get(exerciseId)!
+        .filter((set) => set.session_id === latest)
+        .sort(bySetOrder),
+    );
+  }
   return found;
 }
 
@@ -435,7 +466,25 @@ export async function getSession(
       rir: last.rir,
     };
   }
-  return { ...session, sets, template, exercises, previous, lastSets, coachNote };
+  let programDayTitle: string | null = null;
+  if (session.program_day_id) {
+    // Solo es el nombre: si falla, la pantalla usa uno genérico.
+    const { data } = await client
+      .from('program_days')
+      .select('title')
+      .eq('id', session.program_day_id);
+    programDayTitle = ((data ?? []) as { title?: string }[])[0]?.title || null;
+  }
+  return {
+    ...session,
+    sets,
+    template,
+    exercises,
+    previous,
+    lastSets,
+    coachNote,
+    programDayTitle,
+  };
 }
 
 /** Cuenta las series del usuario (todas sus sesiones). */
@@ -936,4 +985,26 @@ export async function discardSession(
     await rebuildPrs(client, userId, exerciseId);
   }
   return session;
+}
+
+/** Guarda cómo se sintió un entreno propio y terminado. */
+export async function saveSessionFeedback(
+  client: SessionStoreClient,
+  userId: string,
+  id: string,
+  feedback: SessionFeedback,
+): Promise<void> {
+  const session = await loadSession(client, userId, id);
+  if (session.status !== 'completed') throw new ApiError(409, 'session_not_finished');
+  // En su propia tabla: el coach lee las sesiones, pero no las molestias.
+  const { error } = await client.from('session_feedback').upsert(
+    {
+      session_id: id,
+      user_id: userId,
+      feedback,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'session_id' },
+  );
+  if (error) throw new ApiError(500, 'server_error');
 }

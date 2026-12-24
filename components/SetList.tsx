@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import type { SetRow as StoreSetRow } from '../lib/sessions/store';
 import { kindFields, SET_KINDS, type SetKind } from './SetRow';
 import { loadText } from '../lib/sessions/load';
@@ -27,15 +27,13 @@ const inputClass =
   'h-12 w-full rounded-md border border-border-input bg-surface px-2 text-base text-text';
 const badgeClass =
   'rounded-full bg-surface-muted px-2 py-1 text-xs font-medium text-muted';
-const iconClass =
-  'flex h-12 w-10 shrink-0 items-center justify-center rounded-md bg-surface-muted text-text';
 
 function kindOf(set: StoreSetRow): SetKind {
   if (set.is_warmup) return 'warmup';
   return set.set_type ?? 'normal';
 }
 
-/** Series guardadas de un ejercicio, con corrección y borrado. */
+/** Series guardadas de un ejercicio; al tocar una se corrige o se borra. */
 export default function SetList({
   sets,
   exerciseName,
@@ -70,7 +68,7 @@ export default function SetList({
   const numbers = new Map<string, number>();
 
   return (
-    <ul className="flex flex-col gap-1">
+    <ul className="flex flex-col divide-y divide-border">
       {sets.map((s) => {
         // Cada lado lleva su propia cuenta, como la fila de captura.
         const n = (numbers.get(s.side) ?? 0) + 1;
@@ -92,7 +90,7 @@ export default function SetList({
           return (
             <li
               key={s.client_id}
-              className="flex flex-col gap-2 rounded-md border border-border p-2"
+              className="flex flex-col gap-2 rounded-md bg-surface-muted p-2"
             >
               <p className="text-sm font-semibold text-text">Editar {name}</p>
               <div className="flex gap-2">
@@ -131,7 +129,7 @@ export default function SetList({
                 <button
                   type="button"
                   onClick={() => setEditing(null)}
-                  className="h-12 flex-1 rounded-md bg-surface-muted text-sm font-semibold text-text"
+                  className="h-12 flex-1 rounded-md bg-surface text-sm font-semibold text-text"
                 >
                   Cancelar
                 </button>
@@ -144,51 +142,59 @@ export default function SetList({
                   Guardar cambios
                 </button>
               </div>
+              <button
+                type="button"
+                onClick={() => onDelete(s)}
+                aria-label={`Borrar ${name}`}
+                className="flex h-12 items-center justify-center gap-2 text-sm font-semibold text-danger"
+              >
+                <Trash2 aria-hidden="true" size={18} />
+                Borrar serie
+              </button>
             </li>
           );
         }
 
-        return (
-          <li key={s.client_id} className="flex items-center gap-2">
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
-              <span className="text-base text-text">
-                Serie {n}: {loadText(s.weight_kg)} × {s.reps}
-                {s.rir != null ? ` · RIR ${s.rir}` : ''}
-                {sideLabel ? ` · ${sideLabel}` : ''}
+        const summary = `${loadText(s.weight_kg)} × ${s.reps}${
+          s.rir != null ? ` · RIR ${s.rir}` : ''
+        }`;
+        const content = (
+          <>
+            <span className="numeric min-w-0 flex-1 text-base text-text">
+              Serie {n}: {summary}
+              {sideLabel ? ` · ${sideLabel}` : ''}
+            </span>
+            {s.is_warmup && <span className={badgeClass}>Calentamiento</span>}
+            {!s.is_warmup && s.set_type === 'drop' && (
+              <span className={badgeClass}>Dropset</span>
+            )}
+            {!s.is_warmup && s.set_type === 'failure' && (
+              <span className={badgeClass}>Al fallo</span>
+            )}
+            {s.is_pr && (
+              <span className="rounded-full border border-success px-2 py-1 text-xs font-semibold text-success">
+                PR
               </span>
-              {s.is_warmup && <span className={badgeClass}>Calentamiento</span>}
-              {!s.is_warmup && s.set_type === 'drop' && (
-                <span className={badgeClass}>Dropset</span>
-              )}
-              {!s.is_warmup && s.set_type === 'failure' && (
-                <span className={badgeClass}>Al fallo</span>
-              )}
-              {s.is_pr && (
-                <span className="rounded-full border border-success px-2 py-1 text-xs font-semibold text-success">
-                  PR
-                </span>
-              )}
-              {!s.id && <span className={badgeClass}>Por sincronizar</span>}
-            </div>
-            {editable && s.id && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => startEdit(s)}
-                  aria-label={`Editar ${name}`}
-                  className={iconClass}
-                >
-                  <Pencil aria-hidden="true" size={18} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDelete(s)}
-                  aria-label={`Borrar ${name}`}
-                  className={iconClass}
-                >
-                  <Trash2 aria-hidden="true" size={18} />
-                </button>
-              </>
+            )}
+            {!s.id && <span className={badgeClass}>Por sincronizar</span>}
+          </>
+        );
+        const rowClass =
+          'flex min-h-12 w-full flex-wrap items-center gap-2 py-1 text-left';
+
+        return (
+          <li key={s.client_id}>
+            {editable && s.id ? (
+              <button
+                type="button"
+                onClick={() => startEdit(s)}
+                aria-label={`Editar ${name}: ${summary}`}
+                className={rowClass}
+              >
+                {content}
+              </button>
+            ) : (
+              <div className={rowClass}>{content}</div>
             )}
           </li>
         );

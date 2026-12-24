@@ -178,11 +178,11 @@ export default function FoodSearch({
     const favorite = food.id ? favoriteIds.includes(food.id) : false;
     const nameId = `food-${food.id ?? food.name}`;
     return (
-      <li key={food.id ?? food.name} className="flex items-stretch gap-2">
+      <li key={food.id ?? food.name} className="flex items-center gap-2 border-t border-border">
         <button
           type="button"
           onClick={() => setSelected(food)}
-          className="flex min-w-0 flex-1 flex-col gap-1 rounded-lg border border-border bg-surface p-4 text-left"
+          className="flex min-h-[3.5rem] min-w-0 flex-1 flex-col justify-center py-2 text-left"
         >
           <span className="break-words text-base font-semibold text-text">{food.name}</span>
           <span className="text-sm text-muted">
@@ -199,7 +199,7 @@ export default function FoodSearch({
             aria-describedby={nameId}
             aria-pressed={favorite}
             onClick={() => onToggleFavorite(food.id!)}
-            className="flex w-12 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-accent"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md text-accent"
           >
             <Star aria-hidden="true" className="h-5 w-5" fill={favorite ? 'currentColor' : 'none'} />
             <span id={nameId} className="sr-only">
@@ -215,16 +215,16 @@ export default function FoodSearch({
     if (query !== '' || list.length === 0) return null;
     return (
       <div>
-        <h3 className="text-sm font-semibold text-text">{title}</h3>
-        <ul className="mt-2 flex flex-col gap-2">{list.map(row)}</ul>
+        <h3 className="pb-1 text-sm font-semibold text-muted">{title}</h3>
+        <ul className="flex flex-col">{list.map(row)}</ul>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4">
+    <div className="flex flex-col gap-4">
       <label className="flex flex-col gap-2">
-        <span className="text-sm font-semibold text-text">Buscar alimento</span>
+        <span className="sr-only">Buscar alimento</span>
         <input
           type="search"
           value={query}
@@ -238,7 +238,7 @@ export default function FoodSearch({
       <button
         type="button"
         onClick={() => setScanning(true)}
-        className="flex h-12 items-center justify-center gap-2 rounded-md border border-border-input bg-surface px-5 text-sm font-semibold text-text"
+        className="flex h-12 shrink-0 items-center justify-center gap-2 rounded-md bg-surface-muted px-5 text-sm font-semibold text-text"
       >
         <ScanBarcode aria-hidden="true" className="h-5 w-5" />
         Escanear código de barras
@@ -259,7 +259,7 @@ export default function FoodSearch({
       )}
 
       {draft && (
-        <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">
+        <div className="flex flex-col gap-3 border-t border-border pt-4">
           <h3 className="text-lg font-semibold text-text">Crear alimento propio</h3>
           <p className="text-sm text-muted">
             {notice || 'Solo lo verás tú. Se guarda con tu usuario, no en la base compartida.'}
@@ -348,7 +348,7 @@ export default function FoodSearch({
                 setNotice('');
                 setDraftError('');
               }}
-              className="h-12 rounded-md bg-surface px-5 text-sm font-semibold text-text"
+              className="h-12 rounded-md bg-surface-muted px-5 text-sm font-semibold text-text"
             >
               Cancelar
             </button>
@@ -364,11 +364,11 @@ export default function FoodSearch({
           Escribe para buscar entre {foods.length} alimentos.
         </p>
       ) : filtered.length === 0 ? (
-        <div className="rounded-lg border border-border bg-surface-muted p-4">
+        <div className="rounded-md bg-surface-muted p-4">
           <p className="text-base text-text">No encontrado — crear alimento propio.</p>
         </div>
       ) : (
-        <ul className="flex flex-col gap-2">{filtered.slice(0, MAX_RESULTS).map(row)}</ul>
+        <ul className="flex flex-col">{filtered.slice(0, MAX_RESULTS).map(row)}</ul>
       )}
       {query.trim() !== '' && filtered.length > MAX_RESULTS && (
         <p className="text-sm text-muted">
@@ -387,7 +387,7 @@ export default function FoodSearch({
               name: filtered.length === 0 ? query.trim() : '',
             });
           }}
-          className="h-12 rounded-md border border-border-input bg-surface px-5 text-sm font-semibold text-text"
+          className="h-12 shrink-0 text-sm font-semibold text-accent"
         >
           Crear alimento propio
         </button>
@@ -404,6 +404,7 @@ export default function FoodSearch({
           onConfirm={(servings) => {
             onSelect(selected, servings);
             setSelected(null);
+            setQuery('');
           }}
         />
       )}

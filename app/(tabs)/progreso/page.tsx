@@ -26,6 +26,20 @@ const METRICS: MeasurementMetric[] = [
   'cuello',
 ];
 
+const TABS = [
+  ['fuerza', 'Fuerza'],
+  ['volumen', 'Volumen'],
+  ['cuerpo', 'Cuerpo'],
+] as const;
+type Tab = (typeof TABS)[number][0];
+const TAB_KEY = 'hierro83-progreso-pestana';
+
+const CARD = 'flex flex-col gap-3 rounded-lg border border-border bg-surface p-4';
+const FIELD = 'h-12 w-full min-w-0 rounded-md border border-border-input bg-surface px-3 text-base text-text';
+const PRIMARY =
+  'h-14 rounded-md bg-accent px-5 text-base font-semibold text-on-accent disabled:opacity-50';
+const SUMMARY = 'flex h-12 cursor-pointer items-center text-sm font-semibold text-accent';
+
 const SIDES: PhotoSide[] = ['front', 'side', 'back'];
 const SIDE_LABELS: Record<PhotoSide, string> = {
   front: 'Frente',
@@ -59,8 +73,8 @@ interface ProgressResponse {
  * pesaje no es cero y no cuenta en la media de 7 días. La
  * creatina se registra como hábito local del día, con el aviso
  * de +0.5–2 kg de agua al inicio. Las fotos se suben a Storage
- * y se leen con URLs firmadas de 15 min. Aviso visible: esta
- * app no es consejo médico.
+ * y se leen con URLs firmadas de 15 min. Al final, el aviso de
+ * que esta app no es consejo médico.
  */
 export default function ProgresoPage() {
   const [data, setData] = useState<ProgressResponse | null>(null);
@@ -78,6 +92,25 @@ export default function ProgresoPage() {
   const [photoError, setPhotoError] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [creatineToday, setCreatineToday] = useState(false);
+  const [tab, setTab] = useState<Tab>('fuerza');
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(TAB_KEY);
+      if (TABS.some(([id]) => id === saved)) setTab(saved as Tab);
+    } catch {
+      // Sin almacenamiento local: se abre en Fuerza.
+    }
+  }, []);
+
+  function chooseTab(value: Tab) {
+    setTab(value);
+    try {
+      window.localStorage.setItem(TAB_KEY, value);
+    } catch {
+      // Sin almacenamiento local: la elección solo dura esta visita.
+    }
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -248,58 +281,67 @@ export default function ProgresoPage() {
     .map((p, i) => `${xFor(i).toFixed(1)},${yFor(p.weightKg).toFixed(1)}`)
     .join(' ');
 
+  const dataState = loading ? (
+    <div role="status">
+      <span className="sr-only">Cargando…</span>
+      <div className="h-64 animate-pulse rounded-lg bg-surface-muted" />
+    </div>
+  ) : error ? (
+    <div className={CARD}>
+      <p className="text-base text-text">No se pudo cargar el progreso.</p>
+      <button type="button" onClick={() => void load()} className={PRIMARY}>
+        Reintentar
+      </button>
+    </div>
+  ) : null;
+
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-6">
-      <h1 className="text-3xl font-bold text-text">Progreso</h1>
+    <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
+      <h1 className="text-3xl font-extrabold text-text">Progreso</h1>
 
-      <p className="rounded-lg border border-border bg-surface-muted p-4 text-sm text-muted">
-        Esta app no es consejo médico: registra y muestra tu progreso,
-        no diagnostica ni prescribe. Si tienes dudas de salud renal o
-        de presión arterial, consúltalas con tu médico.
-      </p>
-
-      <StrengthStats />
-
-      {loading ? (
-        <p className="text-base text-muted">Cargando progreso…</p>
-      ) : error ? (
-        <div className="rounded-lg border border-border bg-surface p-4">
-          <p className="text-base text-text">
-            No se pudo cargar el progreso.
-          </p>
+      <div role="tablist" aria-label="Secciones de progreso" className="grid grid-cols-3 gap-1 rounded-md bg-surface-muted p-1">
+        {TABS.map(([id, label]) => (
           <button
+            key={id}
             type="button"
-            onClick={() => void load()}
-            className="mt-2 h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => chooseTab(id)}
+            className={`h-11 rounded-md text-sm font-semibold ${
+              tab === id ? 'bg-surface text-accent' : 'text-muted'
+            }`}
           >
-            Reintentar
+            {label}
           </button>
-        </div>
-      ) : (
-        <>
-          <section
-            aria-label="Peso"
-            className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4"
-          >
-            <h2 className="text-xl font-semibold text-text">
-              Peso: {START_WEIGHT_KG} → {GOAL_WEIGHT_KG} kg
-            </h2>
-            {latest === null ? (
-              <p className="text-base text-muted">
-                Sin pesajes aún — registra tu primer peso.
-              </p>
-            ) : (
-              <>
-                <p className="text-xl font-bold text-text">
-                  {latest.weightKg.toFixed(1)} kg · {progressPct}% hacia la
-                  meta
-                </p>
-                <p className="text-sm text-muted">
-                  Media 7 días:{' '}
-                  {data?.mean7 === null || data?.mean7 === undefined
-                    ? 'sin pesajes en los últimos 7 días'
-                    : `${data.mean7.toFixed(1)} kg (media de ${data.daysCounted} días con pesaje)`}
-                </p>
+        ))}
+      </div>
+
+      <StrengthStats view={tab === 'fuerza' ? 'strength' : tab === 'volumen' ? 'volume' : null} />
+
+      {tab === 'fuerza' &&
+        (dataState ?? <ProgressChart title="Récords personales" prs={prs} />)}
+
+      {tab === 'cuerpo' &&
+        (dataState ?? (
+          <>
+            <section aria-label="Peso" className={CARD}>
+              <h2 className="text-lg font-bold text-text">
+                Peso: {START_WEIGHT_KG} → {GOAL_WEIGHT_KG} kg
+              </h2>
+              {latest === null ? (
+                <p className="text-base text-muted">Sin pesajes aún — registra tu primer peso.</p>
+              ) : (
+                <>
+                  <p className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="numeric text-4xl text-text">{latest.weightKg.toFixed(1)} kg</span>
+                    <span className="text-sm font-semibold text-text">{progressPct}% hacia la meta</span>
+                  </p>
+                  <p className="text-sm text-muted">
+                    Media 7 días:{' '}
+                    {data?.mean7 === null || data?.mean7 === undefined
+                      ? 'sin pesajes en los últimos 7 días'
+                      : `${data.mean7.toFixed(1)} kg (media de ${data.daysCounted} días con pesaje)`}
+                  </p>
                 <svg
                   viewBox={`0 0 ${W} ${H}`}
                   role="img"
@@ -341,39 +383,38 @@ export default function ProgresoPage() {
                     {domain.max} kg
                   </text>
                 </svg>
-                <p className="text-sm text-muted">
-                  El eje va de {domain.min} a {domain.max} kg: nunca empieza
-                  en cero, para no exagerar la bajada.
-                </p>
-              </>
-            )}
+                  <p className="text-xs text-muted">
+                    El eje va de {domain.min} a {domain.max} kg: nunca empieza en cero, para no
+                    exagerar la bajada.
+                  </p>
+                </>
+              )}
 
-            <div className="flex flex-col gap-2">
-              <label htmlFor="peso-fecha" className="text-sm font-semibold text-text">
-                Fecha del pesaje
-              </label>
-              <input
-                id="peso-fecha"
-                type="date"
-                value={weightDate}
-                onChange={(e) => setWeightDate(e.target.value)}
-                className="h-12 rounded-md border border-border-input bg-surface px-3 text-base text-text"
-              />
-              <label htmlFor="peso-kg" className="text-sm font-semibold text-text">
-                Peso (kg)
-              </label>
-              <input
-                id="peso-kg"
-                type="number"
-                inputMode="decimal"
-                min={30}
-                max={300}
-                step={0.1}
-                value={weight}
-                onChange={(e) => setWeight(e.target.value)}
-                placeholder="89.8"
-                className="h-12 rounded-md border border-border-input bg-surface px-3 text-base text-text"
-              />
+              <div className="grid grid-cols-2 gap-2">
+                <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-text">
+                  Peso (kg)
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={30}
+                    max={300}
+                    step={0.1}
+                    value={weight}
+                    onChange={(e) => setWeight(e.target.value)}
+                    placeholder="89.8"
+                    className={FIELD}
+                  />
+                </label>
+                <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-text">
+                  Fecha del pesaje
+                  <input
+                    type="date"
+                    value={weightDate}
+                    onChange={(e) => setWeightDate(e.target.value)}
+                    className={FIELD}
+                  />
+                </label>
+              </div>
               {weightError && (
                 <p role="alert" className="text-sm text-danger">
                   {weightError}
@@ -383,170 +424,162 @@ export default function ProgresoPage() {
                 type="button"
                 onClick={() => void saveWeight()}
                 disabled={savingWeight}
-                className="h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent disabled:opacity-50"
+                className={PRIMARY}
               >
                 {savingWeight ? 'Guardando…' : 'Registrar peso'}
               </button>
-              <p className="text-sm text-muted">
-                Pesarse dos veces el mismo día actualiza el registro, no
-                crea otro.
+              <p className="text-xs text-muted">
+                Pesarse dos veces el mismo día actualiza el registro, no crea otro.
               </p>
-            </div>
 
-            <label className="flex items-start gap-2 text-base text-text">
-              <input
-                type="checkbox"
-                checked={creatineToday}
-                onChange={(e) => toggleCreatine(e.target.checked)}
-                className="mt-1 h-5 w-5 accent-accent"
-              />
-              <span>
-                Creatina 5 g hoy
-                <span className="block text-sm text-muted">
-                  La creatina puede subir la báscula +0.5–2 kg de agua al
-                  inicio: eso no es grasa.
+              <label className="flex items-start gap-3 border-t border-border pt-3 text-base text-text">
+                <input
+                  type="checkbox"
+                  checked={creatineToday}
+                  onChange={(e) => toggleCreatine(e.target.checked)}
+                  className="mt-1 h-5 w-5 shrink-0 accent-accent"
+                />
+                <span>
+                  Creatina 5 g hoy
+                  <span className="block text-sm text-muted">
+                    La creatina puede subir la báscula +0.5–2 kg de agua al inicio: eso no es grasa.
+                  </span>
                 </span>
-              </span>
-            </label>
-          </section>
-
-          <ProgressChart title="Récords personales" prs={prs} />
-
-          <section
-            aria-label="Medidas"
-            className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4"
-          >
-            <h2 className="text-xl font-semibold text-text">Medidas</h2>
-            {latestByMetric.size === 0 ? (
-              <p className="text-base text-muted">
-                Sin medidas aún — registra tu primera medida.
-              </p>
-            ) : (
-              <ul className="flex flex-col gap-1">
-                {[...latestByMetric.values()].map((m) => (
-                  <li key={m.metric} className="text-base text-text">
-                    {m.metric}: {m.valueCm} cm · {m.logDate}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="flex flex-col gap-2">
-              <label htmlFor="medida-metrica" className="text-sm font-semibold text-text">
-                Medida
               </label>
-              <select
-                id="medida-metrica"
-                value={metric}
-                onChange={(e) => setMetric(e.target.value as MeasurementMetric)}
-                className="h-12 rounded-md border border-border-input bg-surface px-3 text-base text-text"
-              >
-                {METRICS.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-              <label htmlFor="medida-cm" className="text-sm font-semibold text-text">
-                Valor (cm)
-              </label>
-              <input
-                id="medida-cm"
-                type="number"
-                inputMode="decimal"
-                min={10}
-                max={300}
-                step={0.1}
-                value={metricValue}
-                onChange={(e) => setMetricValue(e.target.value)}
-                placeholder="85"
-                className="h-12 rounded-md border border-border-input bg-surface px-3 text-base text-text"
-              />
-              {metricError && (
-                <p role="alert" className="text-sm text-danger">
-                  {metricError}
-                </p>
+            </section>
+
+            <section aria-label="Medidas" className={CARD}>
+              <h2 className="text-lg font-bold text-text">Medidas</h2>
+              {latestByMetric.size === 0 ? (
+                <p className="text-base text-muted">Sin medidas aún — registra tu primera medida.</p>
+              ) : (
+                <ul className="flex flex-col divide-y divide-border">
+                  {[...latestByMetric.values()].map((m) => (
+                    <li key={m.metric} className="flex items-center gap-3 py-2">
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-base capitalize text-text">{m.metric}</span>
+                        <span className="block text-sm text-muted">{m.logDate}</span>
+                      </span>
+                      <span className="numeric shrink-0 text-lg text-text">{m.valueCm} cm</span>
+                    </li>
+                  ))}
+                </ul>
               )}
-              <button
-                type="button"
-                onClick={() => void saveMeasurement()}
-                className="h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent"
-              >
-                Registrar medida
-              </button>
-            </div>
-          </section>
-
-          <section
-            aria-label="Fotos de progreso"
-            className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4"
-          >
-            <h2 className="text-xl font-semibold text-text">
-              Fotos de progreso
-            </h2>
-            {(data?.photos ?? []).length === 0 ? (
-              <p className="text-base text-muted">
-                Sin fotos aún — sube tu primera foto de progreso.
-              </p>
-            ) : (
-              <ul className="flex flex-col gap-3">
-                {(data?.photos ?? []).map((photo) => (
-                  <li key={photo.id ?? photo.storagePath} className="flex flex-col gap-1">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={photo.signedUrl}
-                      alt={`Foto de progreso ${SIDE_LABELS[photo.side]} del ${photo.logDate}`}
-                      className="w-full rounded-lg border border-border"
-                    />
-                    <p className="text-sm text-muted">
-                      {SIDE_LABELS[photo.side]} · {photo.logDate}
+              <details>
+                <summary className={SUMMARY}>Añadir una medida</summary>
+                <div className="flex flex-col gap-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-text">
+                      Medida
+                      <select
+                        value={metric}
+                        onChange={(e) => setMetric(e.target.value as MeasurementMetric)}
+                        className={`${FIELD} capitalize`}
+                      >
+                        {METRICS.map((m) => (
+                          <option key={m} value={m}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-text">
+                      Valor (cm)
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min={10}
+                        max={300}
+                        step={0.1}
+                        value={metricValue}
+                        onChange={(e) => setMetricValue(e.target.value)}
+                        placeholder="85"
+                        className={FIELD}
+                      />
+                    </label>
+                  </div>
+                  {metricError && (
+                    <p role="alert" className="text-sm text-danger">
+                      {metricError}
                     </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className="text-sm text-muted">
-              Las fotos se guardan en Storage y se ven con URLs firmadas de
-              15 minutos.
-            </p>
-            <div className="flex flex-col gap-2">
-              <label htmlFor="foto-lado" className="text-sm font-semibold text-text">
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void saveMeasurement()}
+                    className="h-12 rounded-md bg-surface-muted px-5 text-sm font-semibold text-text"
+                  >
+                    Registrar medida
+                  </button>
+                </div>
+              </details>
+            </section>
+
+            <section aria-label="Fotos de progreso" className={CARD}>
+              <h2 className="text-lg font-bold text-text">Fotos de progreso</h2>
+              {(data?.photos ?? []).length === 0 ? (
+                <p className="text-base text-muted">
+                  Sin fotos aún — sube tu primera foto de progreso.
+                </p>
+              ) : (
+                <ul className="grid grid-cols-2 gap-2">
+                  {(data?.photos ?? []).map((photo) => (
+                    <li key={photo.id ?? photo.storagePath} className="flex flex-col gap-1">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={photo.signedUrl}
+                        alt={`Foto de progreso ${SIDE_LABELS[photo.side]} del ${photo.logDate}`}
+                        className="w-full rounded-md bg-surface-muted"
+                      />
+                      <p className="text-xs text-muted">
+                        {SIDE_LABELS[photo.side]} · {photo.logDate}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <label className="flex flex-col gap-1 text-sm font-semibold text-text">
                 Lado
+                <select
+                  value={photoSide}
+                  onChange={(e) => setPhotoSide(e.target.value as PhotoSide)}
+                  className={FIELD}
+                >
+                  {SIDES.map((side) => (
+                    <option key={side} value={side}>
+                      {SIDE_LABELS[side]}
+                    </option>
+                  ))}
+                </select>
               </label>
-              <select
-                id="foto-lado"
-                value={photoSide}
-                onChange={(e) => setPhotoSide(e.target.value as PhotoSide)}
-                className="h-12 rounded-md border border-border-input bg-surface px-3 text-base text-text"
-              >
-                {SIDES.map((s) => (
-                  <option key={s} value={s}>
-                    {SIDE_LABELS[s]}
-                  </option>
-                ))}
-              </select>
-              <label htmlFor="foto-archivo" className="text-sm font-semibold text-text">
+              <label className="flex flex-col gap-1 text-sm font-semibold text-text">
                 Foto (JPG/PNG, hasta 5 MB)
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png"
+                  disabled={uploadingPhoto}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void uploadPhoto(file);
+                  }}
+                  className="w-full min-w-0 text-base font-normal text-text file:mr-3 file:h-12 file:rounded-md file:border-0 file:bg-surface-muted file:px-4 file:text-sm file:font-semibold file:text-text"
+                />
               </label>
-              <input
-                id="foto-archivo"
-                type="file"
-                accept="image/jpeg,image/png"
-                disabled={uploadingPhoto}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) void uploadPhoto(file);
-                }}
-                className="text-base text-text"
-              />
               {photoError && (
                 <p role="alert" className="text-sm text-danger">
                   {photoError}
                 </p>
               )}
-            </div>
-          </section>
-        </>
-      )}
+              <p className="text-xs text-muted">
+                Las fotos se guardan en Storage y se ven con URLs firmadas de 15 minutos.
+              </p>
+            </section>
+          </>
+        ))}
+
+      <p className="text-xs text-muted">
+        Esta app no es consejo médico: registra y muestra tu progreso, no diagnostica ni prescribe.
+        Si tienes dudas de salud renal o de presión arterial, consúltalas con tu médico.
+      </p>
     </main>
   );
 }

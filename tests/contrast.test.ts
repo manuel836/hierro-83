@@ -7,20 +7,26 @@
  * Objetivo: >= 4.5:1 texto de cuerpo, >= 3.0:1 borde de input.
  */
 import { describe, expect, test } from 'vitest';
-import fs from 'node:fs';
-import path from 'node:path';
-
-const ROOT = path.resolve(__dirname, '..');
+import { readDesignTokens } from './design-tokens';
 
 /** Pares a verificar: [primer plano, fondo, ratio mínimo]. */
 const PAIRS: Array<[string, string, number]> = [
   ['text', 'bg', 4.5],
   ['text', 'surface', 4.5],
+  ['text', 'surface-muted', 4.5],
+  ['text', 'accent-soft', 4.5],
   ['text-muted', 'bg', 4.5],
   ['text-muted', 'surface', 4.5],
+  ['text-muted', 'surface-muted', 4.5],
+  ['text-muted', 'accent-soft', 4.5],
   ['on-accent', 'accent', 4.5],
+  ['on-accent', 'danger', 4.5],
+  ['accent', 'bg', 4.5],
   ['accent', 'surface', 4.5],
+  ['accent', 'surface-muted', 4.5],
+  ['accent', 'accent-soft', 4.5],
   ['success', 'surface', 4.5],
+  ['warning', 'surface', 4.5],
   ['danger', 'surface', 4.5],
   ['border-input', 'surface', 3.0],
 ];
@@ -49,24 +55,9 @@ export function contrastRatio(fg: string, bg: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/** Extrae el bloque `colors:` del frontmatter YAML de DESIGN.md. */
-export function readDesignTokens(): Record<string, string> {
-  const md = fs.readFileSync(path.join(ROOT, 'DESIGN.md'), 'utf8');
-  const frontmatter = md.match(/^---\n([\s\S]*?)\n---/);
-  if (!frontmatter) throw new Error('DESIGN.md sin frontmatter');
-  const colorsBlock = frontmatter[1].match(/^colors:\n((?:  .*\n)+)/m);
-  if (!colorsBlock) throw new Error('DESIGN.md sin bloque colors:');
-  const tokens: Record<string, string> = {};
-  for (const line of colorsBlock[1].trim().split('\n')) {
-    const m = line.match(/^\s*([\w-]+):\s*"?(#[0-9A-Fa-f]{6})"?\s*$/);
-    if (m) tokens[m[1]] = m[2];
-  }
-  return tokens;
-}
-
-describe('contraste WCAG AA (tokens de DESIGN.md)', () => {
+describe.each(['colors', 'colors-dark'])('contraste WCAG AA (%s de DESIGN.md)', (block) => {
   test.each(PAIRS)('%s sobre %s >= %s:1', (fgName, bgName, min) => {
-    const tokens = readDesignTokens();
+    const tokens = readDesignTokens(block);
     const ratio = contrastRatio(tokens[fgName], tokens[bgName]);
     expect(
       ratio,

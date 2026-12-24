@@ -4,13 +4,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ExerciseThumb from '../../../../components/ExerciseThumb';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { MoreVertical } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Flag,
+  MoreVertical,
+  Plus,
+} from 'lucide-react';
 import CalculatorSheet from '../../../../components/CalculatorSheet';
 import ExerciseSheet from '../../../../components/ExerciseSheet';
 import RestTimer from '../../../../components/RestTimer';
+import SessionFeedbackCard from '../../../../components/SessionFeedbackCard';
 import SessionSummary from '../../../../components/SessionSummary';
 import SetList, { type SetPatch } from '../../../../components/SetList';
 import SetRow from '../../../../components/SetRow';
+import SwapExerciseSheet from '../../../../components/SwapExerciseSheet';
 import WarmupPlan from '../../../../components/WarmupPlan';
 import type {
   PreviousSet,
@@ -20,7 +29,14 @@ import type {
   SetRow as StoreSetRow,
 } from '../../../../lib/sessions/store';
 import type { PlannedSet } from '../../../../lib/programs/types';
-import { suggestNext } from '../../../../lib/sessions/suggest';
+import {
+  exerciseProgress,
+  prefillSet,
+  sessionProgress,
+  weightStep,
+} from '../../../../lib/sessions/planned';
+import type { SwapReason } from '../../../../lib/exercises/alternatives';
+import type { ExerciseRow } from '../../../../lib/exercises/search';
 import { forgetQueuedSet, saveSetOffline } from '../../../../lib/sync/queue';
 import { allowsNoLoad, loadText } from '../../../../lib/sessions/load';
 
@@ -81,12 +97,12 @@ function Elapsed({ from, to }: { from: string; to?: string | null }) {
   const minutes = Math.floor((total % 3600) / 60);
   const seconds = String(total % 60).padStart(2, '0');
   return (
-    <p className="text-sm text-muted">
-      Tiempo transcurrido:{' '}
+    <span className="numeric">
+      <span className="sr-only">Tiempo transcurrido: </span>
       {hours > 0
         ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}`
         : `${minutes}:${seconds}`}
-    </p>
+    </span>
   );
 }
 
@@ -146,7 +162,7 @@ export default function SessionPage() {
   const [session, setSession] = useState<SessionDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  const [summary, setSummary] = useState<StoreSessionSummary | null>(null);
+  const [result, setResult] = useState<StoreSessionSummary | null>(null);
   const [timer, setTimer] = useState<{ at: number; rest: number | null } | null>(
     null,
   );
@@ -155,8 +171,17 @@ export default function SessionPage() {
   const [fieldError, setFieldError] = useState({ key: '', text: '' });
   const [notice, setNotice] = useState('');
   const [menu, setMenu] = useState<string | null>(null);
-  /** 'add', el id del ejercicio a cambiar, o null (panel cerrado). */
-  const [picking, setPicking] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  /** Ejercicio que se está cambiando. */
+  const [swap, setSwap] = useState<{
+    id: string;
+    reason: SwapReason;
+    chosen: ExerciseRow | null;
+    searching: boolean;
+  } | null>(null);
+  const [info, setInfo] = useState('');
+  /** Ejercicios que la persona abrió o plegó a mano. */
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   const fetchSession = useCallback(async () => {
     const res = await fetch(`/api/sessions/${sessionId}`);
@@ -254,34 +279,22 @@ export default function SessionPage() {
     return session?.lastSets[exerciseId] ?? null;
   }
 
-  function suggestionFor(exercise: SessionExerciseRow, side: Side) {
-    // El programa manda: la siguiente serie prevista, con su peso.
-    const planned = exercise.planned_sets ?? [];
-    if (planned.length > 0) {
-      const done = setsOf(exercise.exercise_id, side).filter(
-        (s) => !s.is_warmup,
-      ).length;
-      const next = planned[done];
-      if (!next?.weightKg) return null;
-      return {
-        weightKg: next.weightKg,
-        reps: next.reps,
-        reason: `Serie ${done + 1} de ${planned.length} del programa${
-          next.amrap ? ': todas las repeticiones buenas que puedas' : ''
-        }`,
-      };
-    }
-    return suggestNext({
-      previous: (session?.previous?.[exercise.exercise_id] ?? []).filter(
-        (s) => s.side === side,
-      ),
+  function prefillFor(exercise: SessionExerciseRow, side: Side) {
+    return prefillSet({
+      planned: exercise.planned_sets,
       target: {
         repMin: exercise.target_rep_min,
         repMax: exercise.target_rep_max,
         rir: exercise.target_rir,
       },
+      today: setsOf(exercise.exercise_id, side),
+      previous: (session?.previous?.[exercise.exercise_id] ?? []).filter(
+        (s) => s.side === side,
+      ),
+      lastSet: session?.lastSets[exercise.exercise_id] ?? null,
       equipment: exercise.equipment ?? [],
       name: exercise.exercise_name,
+      bodyweight: allowsNoLoad(exercise.equipment),
     });
   }
 
@@ -304,7 +317,15 @@ export default function SessionPage() {
         setTimer({ at: Date.now(), rest: exercise.target_rest_s ?? null });
       }
     };
-    const append = (set: StoreSetRow) =>
+    const append = (set: StoreSetRow) => {
+      // Al completarse, el ejercicio se pliega aunque se hubiera abierto a mano.
+      const before = session!.sets;
+      if (
+        !exerciseProgress(exercise, before).complete &&
+        exerciseProgress(exercise, [...before, set]).complete
+      ) {
+        setExpanded(({ [exercise.exercise_id]: _, ...rest }) => rest);
+      }
       setSession((prev) =>
         prev
           ? {
@@ -316,6 +337,7 @@ export default function SessionPage() {
             }
           : prev,
       );
+    };
     try {
       const res = await fetch(`/api/sessions/${sessionId}/sets`, {
         method: 'POST',
@@ -473,17 +495,65 @@ export default function SessionPage() {
     if (await change(`/exercises/${exerciseId}`, 'DELETE')) await refresh();
   }
 
-  async function handlePick(exerciseId: string) {
-    const target = picking;
-    setPicking(null);
-    if (!target) return;
-    const ok =
-      target === 'add'
-        ? await change('/exercises', 'POST', { exerciseId })
-        : await change(`/exercises/${target}`, 'PATCH', {
-            replaceWith: exerciseId,
-          });
-    if (ok) await refresh();
+  async function handleAdd(exerciseId: string) {
+    setAdding(false);
+    if (await change('/exercises', 'POST', { exerciseId })) await refresh();
+  }
+
+  function openSwap(id: string, reason: SwapReason) {
+    setMenu(null);
+    setInfo('');
+    setSwap({ id, reason, chosen: null, searching: false });
+  }
+
+  function chooseSwap(exercise: ExerciseRow) {
+    if (!swap) return;
+    if (session?.program_day_id) {
+      setSwap({ ...swap, chosen: exercise, searching: false });
+    } else {
+      void applySwap(exercise, false);
+    }
+  }
+
+  async function applySwap(exercise: ExerciseRow, everywhere: boolean) {
+    if (!swap) return;
+    const { id: fromId, reason } = swap;
+    const toId = exercise.id!;
+    setSwap(null);
+    // Con series hechas, el original se queda con ellas y el nuevo se suma.
+    const keep = setsOf(fromId).length > 0;
+    const ok = keep
+      ? await change('/exercises', 'POST', { exerciseId: toId })
+      : await change(`/exercises/${fromId}`, 'PATCH', { replaceWith: toId });
+    if (!ok) return;
+    setExpanded((prev) => ({
+      ...prev,
+      ...(keep ? { [fromId]: false } : {}),
+      [toId]: true,
+    }));
+    await refresh();
+    if (!everywhere) return;
+    try {
+      const res = await fetch('/api/programs/swap', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          programDayId: session!.program_day_id,
+          fromExerciseId: fromId,
+          toExerciseId: toId,
+          reason,
+        }),
+      });
+      if (!res.ok) throw new Error('program_swap_failed');
+      const { changedDays } = (await res.json()) as { changedDays: number };
+      setInfo(
+        `Cambiado también en tu programa (${changedDays} ${changedDays === 1 ? 'día' : 'días'}).`,
+      );
+    } catch {
+      setNotice(
+        'Hoy quedó cambiado, pero no se pudo cambiar en todo tu programa.',
+      );
+    }
   }
 
   async function handlePauseResume() {
@@ -506,7 +576,10 @@ export default function SessionPage() {
         summary: StoreSessionSummary;
       };
       setSession((prev) => (prev ? { ...prev, ...body.session } : prev));
-      setSummary(body.summary);
+      setResult(body.summary);
+      // Trae los récords ya recalculados.
+      void refresh();
+      window.scrollTo({ top: 0 });
     } catch {
       setNotice('No se pudo terminar la sesión.');
     }
@@ -526,7 +599,12 @@ export default function SessionPage() {
   if (loading) {
     return (
       <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
-        <p className="text-base text-muted">Cargando sesión…</p>
+        <div role="status" className="flex flex-col gap-4">
+          <span className="sr-only">Cargando…</span>
+          <div className="h-20 animate-pulse rounded-lg bg-surface-muted" />
+          <div className="h-80 animate-pulse rounded-lg bg-surface-muted" />
+          <div className="h-20 animate-pulse rounded-lg bg-surface-muted" />
+        </div>
       </main>
     );
   }
@@ -551,7 +629,32 @@ export default function SessionPage() {
     );
   }
 
-  const exerciseIds = groups.flatMap((g) => g.items.map((e) => e.exercise_id));
+  const summary = result && {
+    ...result,
+    prCount: session.sets.filter((s) => s.is_pr && !s.is_warmup).length,
+  };
+  const exercisesInOrder = groups.flatMap((g) => g.items);
+  const exerciseIds = exercisesInOrder.map((e) => e.exercise_id);
+  const progress = sessionProgress(exercisesInOrder, session.sets);
+  const allDone = progress.total > 0 && progress.done >= progress.total;
+  const complete = (exercise: SessionExerciseRow) =>
+    exerciseProgress(exercise, session.sets).complete;
+  // Abierto queda el primer incompleto; en superserie, sus compañeros también.
+  // Con todo hecho, el de la última serie: se ve guardada y cabe otra.
+  const pending = groups.find((g) => g.items.some((e) => !complete(e)));
+  const lastSet = session.sets[session.sets.length - 1];
+  const current =
+    pending ??
+    groups.find((g) => g.items.some((e) => e.exercise_id === lastSet?.exercise_id));
+
+  function isOpen(exercise: SessionExerciseRow) {
+    return (
+      expanded[exercise.exercise_id] ??
+      (!open ||
+        ((!pending || !complete(exercise)) &&
+          Boolean(current?.items.includes(exercise))))
+    );
+  }
 
   function exerciseCard(
     exercise: SessionExerciseRow,
@@ -563,8 +666,74 @@ export default function SessionPage() {
     const rows: Side[] = exercise.unilateral ? ['left', 'right'] : ['both'];
     const previous = session!.previous?.[id] ?? [];
     const target = targetText(exercise);
+    const plan = exercise.planned_sets?.length
+      ? `Programa: ${plannedText(exercise.planned_sets)}`
+      : target && `Objetivo: ${target}`;
+    const { done, target: total, complete: finished } = exerciseProgress(
+      exercise,
+      session!.sets,
+    );
+    const shown = isOpen(exercise);
+    const toggle = () => setExpanded((prev) => ({ ...prev, [id]: !shown }));
+
+    if (!shown) {
+      return (
+        <section
+          key={id}
+          aria-label={name}
+          className="rounded-lg border border-border bg-surface px-4"
+        >
+          <button
+            type="button"
+            onClick={toggle}
+            aria-expanded={false}
+            className="flex min-h-14 w-full items-center gap-3 py-2 text-left"
+          >
+            {finished ? (
+              <Check
+                aria-label="Completado"
+                className="h-5 w-5 shrink-0 text-success"
+              />
+            ) : (
+              <ChevronRight
+                aria-hidden="true"
+                className="h-5 w-5 shrink-0 text-muted"
+              />
+            )}
+            <span className="min-w-0 flex-1">
+              <span
+                className={`block break-words text-base font-semibold text-text ${finished ? 'truncate' : ''}`}
+              >
+                {name}
+              </span>
+              {finished ? (
+                <span className="block truncate text-sm text-muted">
+                  {previousText(
+                    saved
+                      .filter((set) => !set.is_warmup)
+                      .map((set) => ({
+                        weightKg: set.weight_kg,
+                        reps: set.reps,
+                        rir: set.rir ?? null,
+                        side: set.side,
+                        setType: set.set_type ?? 'normal',
+                      })),
+                  )}
+                </span>
+              ) : (
+                plan && <span className="block text-sm text-muted">{plan}</span>
+              )}
+            </span>
+            <span className="numeric shrink-0 text-sm text-muted">
+              {total ? `${done}/${total}` : done}
+            </span>
+          </button>
+        </section>
+      );
+    }
+
     const workKg =
-      suggestionFor(exercise, rows[0])?.weightKg ??
+      prefillFor(exercise, rows[0]).weightKg ??
       lastSetOf(id, rows[0])?.weightKg ??
       null;
     return (
@@ -576,13 +745,25 @@ export default function SessionPage() {
         <div className="flex items-center gap-2">
           <Link
             href={`/ejercicios/${id}`}
-            className="flex min-h-12 min-w-0 flex-1 items-center gap-3"
+            aria-label={`Ver ${name}`}
+            className="shrink-0"
           >
             <ExerciseThumb src={exercise.imageUrl} />
-            <h2 className="min-w-0 break-words text-lg font-semibold text-text">
+          </Link>
+          <button
+            type="button"
+            onClick={toggle}
+            aria-expanded={true}
+            className="flex min-h-12 min-w-0 flex-1 items-center gap-1 text-left"
+          >
+            <h2 className="min-w-0 flex-1 break-words text-lg font-bold text-text">
               {name}
             </h2>
-          </Link>
+            <ChevronDown
+              aria-hidden="true"
+              className="h-5 w-5 shrink-0 text-muted"
+            />
+          </button>
           {open && (
             <button
               type="button"
@@ -600,12 +781,8 @@ export default function SessionPage() {
             <div className="flex gap-2">
               <button
                 type="button"
-                disabled={saved.length > 0}
-                onClick={() => {
-                  setMenu(null);
-                  setPicking(id);
-                }}
-                className="h-12 flex-1 rounded-md bg-surface text-sm font-semibold text-text disabled:opacity-50"
+                onClick={() => openSwap(id, 'dislike')}
+                className="h-12 flex-1 rounded-md bg-surface text-sm font-semibold text-text"
               >
                 Cambiar
               </button>
@@ -618,28 +795,72 @@ export default function SessionPage() {
                 Quitar
               </button>
             </div>
+            <button
+              type="button"
+              onClick={() => openSwap(id, 'unavailable')}
+              className="h-12 rounded-md bg-surface text-sm font-semibold text-text"
+            >
+              No está en mi gym
+            </button>
             {saved.length > 0 && (
               <p className="text-sm text-muted">
-                Tiene series: bórralas para cambiarlo o quitarlo.
+                Tiene series: al cambiarlo se quedan aquí y el nuevo se añade.
+                Para quitarlo, bórralas.
               </p>
             )}
           </div>
         )}
-        {exercise.planned_sets && exercise.planned_sets.length > 0 ? (
-          <p className="text-sm text-muted">
-            Programa: {plannedText(exercise.planned_sets)}
-          </p>
-        ) : (
-          target && <p className="text-sm text-muted">Objetivo: {target}</p>
-        )}
-        {exercise.notes && (
-          <p className="text-sm text-muted">{exercise.notes}</p>
+        {plan && <p className="text-sm text-muted">{plan}</p>}
+        {open && (
+          <button
+            type="button"
+            onClick={() => openSwap(id, 'unavailable')}
+            className="min-h-11 self-start text-sm font-medium text-accent"
+          >
+            ¿No está en tu gym?
+          </button>
         )}
         {previous.length > 0 && (
           <p className="text-sm text-muted">
             Anterior: {previousText(previous)}
           </p>
         )}
+        {exercise.notes && (
+          <p className="whitespace-pre-line rounded-md bg-surface-muted p-2 text-sm text-text">
+            {exercise.notes}
+          </p>
+        )}
+
+        {saved.length === 0 ? (
+          <p className="text-sm text-muted">Sin series aún</p>
+        ) : (
+          <SetList
+            sets={saved}
+            exerciseName={name}
+            editable={session!.status !== 'abandoned'}
+            onUpdate={handleUpdateSet}
+            onDelete={(set) => void handleDeleteSet(set)}
+          />
+        )}
+
+        {open &&
+          rows.map((side) => (
+            <SetRow
+              key={side}
+              setNumber={setsOf(id, side).length + 1}
+              exerciseName={name}
+              side={side}
+              lastSet={lastSetOf(id, side)}
+              prefill={prefillFor(exercise, side)}
+              step={weightStep(exercise.equipment ?? [])}
+              bodyweight={allowsNoLoad(exercise.equipment)}
+              disabled={saving}
+              fieldError={
+                fieldError.key === `${id}:${side}` ? fieldError.text : undefined
+              }
+              onSave={(value) => handleSaveSet(exercise, value, startRest)}
+            />
+          ))}
 
         {open && exercise.equipment?.includes('barra') && (
           <WarmupPlan
@@ -664,61 +885,49 @@ export default function SessionPage() {
             }
           />
         )}
-
-        {saved.length === 0 ? (
-          <p className="text-base text-muted">Sin series aún</p>
-        ) : (
-          <SetList
-            sets={saved}
-            exerciseName={name}
-            editable={session!.status !== 'abandoned'}
-            onUpdate={handleUpdateSet}
-            onDelete={(set) => void handleDeleteSet(set)}
-          />
-        )}
-
-        {open &&
-          rows.map((side) => (
-            <SetRow
-              key={side}
-              setNumber={setsOf(id, side).length + 1}
-              exerciseName={name}
-              side={side}
-              lastSet={lastSetOf(id, side)}
-              suggestion={suggestionFor(exercise, side)}
-              bodyweight={allowsNoLoad(exercise.equipment)}
-              disabled={saving}
-              fieldError={
-                fieldError.key === `${id}:${side}` ? fieldError.text : undefined
-              }
-              onSave={(value) => handleSaveSet(exercise, value, startRest)}
-            />
-          ))}
       </section>
     );
   }
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="min-w-0 text-2xl font-bold text-text">
+      <div className="flex flex-col gap-2">
+        <h1 className="min-w-0 break-words text-3xl font-extrabold text-text">
           {session.template?.name ??
+            session.programDayTitle ??
             (session.program_day_id ? 'Entreno del programa' : 'Entreno libre')}
         </h1>
-        <span className="shrink-0 rounded-full bg-surface-muted px-2 py-1 text-xs font-medium text-muted">
-          {session.status === 'active'
-            ? 'En curso'
-            : session.status === 'paused'
-              ? 'En pausa'
-              : session.status === 'abandoned'
-                ? 'Descartada'
-                : 'Terminada'}
-        </span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+          <span className="rounded-full bg-surface-muted px-2 py-1 text-xs font-medium">
+            {session.status === 'active'
+              ? 'En curso'
+              : session.status === 'paused'
+                ? 'En pausa'
+                : session.status === 'abandoned'
+                  ? 'Descartada'
+                  : 'Terminada'}
+          </span>
+          {session.started_at && (
+            <Elapsed from={session.started_at} to={session.ended_at} />
+          )}
+          {progress.total > 0 && (
+            <span className="ml-auto">
+              {progress.done} de {progress.total} series
+            </span>
+          )}
+        </div>
+        {progress.total > 0 && (
+          <div
+            aria-hidden="true"
+            className="h-1.5 rounded-full bg-surface-muted"
+          >
+            <div
+              className="h-full rounded-full bg-accent"
+              style={{ width: `${(progress.done / progress.total) * 100}%` }}
+            />
+          </div>
+        )}
       </div>
-
-      {session.started_at && (
-        <Elapsed from={session.started_at} to={session.ended_at} />
-      )}
 
       {notice && (
         <p role="alert" className="text-base text-danger">
@@ -726,8 +935,14 @@ export default function SessionPage() {
         </p>
       )}
 
-      {session.coachNote && (
-        <section className="rounded-lg border border-border bg-surface p-4">
+      {info && (
+        <p aria-live="polite" className="text-base text-success">
+          {info}
+        </p>
+      )}
+
+      {session.coachNote && !summary && (
+        <section className="rounded-lg bg-accent-soft p-4">
           <h2 className="text-base font-semibold text-text">
             Nota de tu coach
           </h2>
@@ -736,7 +951,16 @@ export default function SessionPage() {
       )}
 
       {summary ? (
-        <SessionSummary summary={summary} />
+        <>
+          <SessionSummary summary={summary} />
+          <SessionFeedbackCard sessionId={sessionId} />
+          <Link
+            href="/entreno"
+            className="flex h-12 items-center justify-center rounded-md text-base font-semibold text-accent"
+          >
+            Volver a Entreno
+          </Link>
+        </>
       ) : (
         <>
           {open && (
@@ -747,7 +971,7 @@ export default function SessionPage() {
           )}
 
           {groups.length === 0 && (
-            <div className="rounded-lg border border-border bg-surface-muted p-4">
+            <div className="rounded-lg bg-surface-muted p-4">
               <p className="text-base text-text">Sin series aún</p>
               {open && (
                 <p className="text-sm text-muted">
@@ -781,39 +1005,45 @@ export default function SessionPage() {
             <div className="flex flex-col gap-2">
               <button
                 type="button"
-                onClick={() => setPicking('add')}
-                className="h-12 rounded-md border border-border-input bg-surface px-5 text-sm font-semibold text-text"
+                onClick={() => setAdding(true)}
+                className="flex h-12 items-center justify-center gap-2 rounded-md bg-surface-muted px-5 text-sm font-semibold text-text"
               >
+                <Plus aria-hidden="true" size={18} />
                 Añadir ejercicio
               </button>
-              <button
-                type="button"
-                onClick={() => setShowCalculators((v) => !v)}
-                className="h-12 rounded-md bg-surface px-5 text-sm font-semibold text-text"
-              >
-                {showCalculators ? 'Ocultar calculadoras' : 'Calculadoras'}
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCalculators((v) => !v)}
+                  className="h-12 min-w-0 flex-1 rounded-md text-sm font-semibold text-accent"
+                >
+                  {showCalculators ? 'Ocultar calculadoras' : 'Calculadoras'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handlePauseResume()}
+                  className="h-12 min-w-0 flex-1 rounded-md text-sm font-semibold text-accent"
+                >
+                  {session.status === 'paused' ? 'Reanudar' : 'Pausar'}
+                </button>
+              </div>
               {showCalculators && (
                 <CalculatorSheet
                   onClose={() => setShowCalculators(false)}
                 />
               )}
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handlePauseResume()}
-                  className="h-12 flex-1 rounded-md bg-surface px-5 text-sm font-semibold text-text"
-                >
-                  {session.status === 'paused' ? 'Reanudar' : 'Pausar'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleFinish()}
-                  className="h-12 flex-1 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent"
-                >
-                  Terminar sesión
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => void handleFinish()}
+                className={`flex h-14 items-center justify-center gap-2 rounded-md px-5 text-base font-semibold ${
+                  allDone
+                    ? 'bg-accent text-on-accent'
+                    : 'border border-border-input bg-surface text-text'
+                }`}
+              >
+                <Flag aria-hidden="true" size={20} />
+                Terminar sesión
+              </button>
               <button
                 type="button"
                 onClick={() => void handleDiscard()}
@@ -826,12 +1056,31 @@ export default function SessionPage() {
         </>
       )}
 
-      <ExerciseSheet
-        open={picking !== null}
-        title={picking === 'add' ? 'Añadir ejercicio' : 'Cambiar ejercicio'}
+      <SwapExerciseSheet
+        open={swap !== null && !swap.searching}
+        exerciseId={swap?.id ?? ''}
+        reason={swap?.reason ?? 'dislike'}
         excludeIds={exerciseIds}
-        onClose={() => setPicking(null)}
-        onSelect={(exercise) => void handlePick(exercise.id!)}
+        chosen={swap?.chosen ?? null}
+        onClose={() => setSwap(null)}
+        onSelect={chooseSwap}
+        onScope={(everywhere) =>
+          swap?.chosen && void applySwap(swap.chosen, everywhere)
+        }
+        onSearch={() => setSwap((s) => s && { ...s, searching: true })}
+      />
+
+      <ExerciseSheet
+        open={adding || Boolean(swap?.searching)}
+        title={adding ? 'Añadir ejercicio' : 'Cambiar ejercicio'}
+        excludeIds={exerciseIds}
+        onClose={() => {
+          setAdding(false);
+          setSwap(null);
+        }}
+        onSelect={(exercise) =>
+          adding ? void handleAdd(exercise.id!) : chooseSwap(exercise)
+        }
       />
     </main>
   );

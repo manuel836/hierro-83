@@ -46,7 +46,7 @@ export default function EntrarPage() {
         : await post('/api/auth/verify-code', { email, code });
     if (!failure && step === 'code') {
       // Carga completa: la cabecera y las pantallas releen la sesión.
-      window.location.assign('/entreno');
+      window.location.assign('/hoy');
       return;
     }
     if (failure) setError(failure);
@@ -55,11 +55,24 @@ export default function EntrarPage() {
   }
 
   const inputClass =
-    'h-12 rounded-md border border-border-input bg-surface px-3 text-base text-text';
+    'h-12 w-full min-w-0 rounded-md border border-border-input bg-surface px-3 text-base text-text';
 
   return (
-    <main className="mx-auto flex w-full max-w-md flex-col gap-4 p-4">
-      <h1 className="text-2xl font-bold text-text">Entrar</h1>
+    <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
+      <div className="flex flex-col items-center gap-3 py-6 text-center">
+        <span
+          aria-hidden="true"
+          className="numeric flex h-24 w-24 items-center justify-center rounded-lg bg-accent text-5xl text-on-accent"
+        >
+          83
+        </span>
+        <h1 className="text-3xl font-extrabold text-text">Hierro 83</h1>
+        <p className="text-base text-muted">
+          {step === 'email'
+            ? 'Qué bueno verte. Tu entreno, tu comida y tu progreso en un solo lugar.'
+            : 'Ya casi: escribe el código que te llegó.'}
+        </p>
+      </div>
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}
@@ -67,7 +80,7 @@ export default function EntrarPage() {
       )}
       <form
         onSubmit={(event) => void handleSubmit(event)}
-        className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4"
+        className="flex flex-col gap-3"
       >
         {step === 'email' ? (
           <label className="flex flex-col gap-1 text-sm font-medium text-text">
@@ -99,7 +112,7 @@ export default function EntrarPage() {
                 autoFocus
                 value={code}
                 onChange={(event) => setCode(event.target.value)}
-                className={inputClass}
+                className="numeric h-16 w-full min-w-0 rounded-md border border-border-input bg-surface px-3 text-center text-3xl tracking-[0.3em] text-text"
               />
             </label>
           </>
@@ -107,7 +120,7 @@ export default function EntrarPage() {
         <button
           type="submit"
           disabled={busy}
-          className="h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent disabled:opacity-50"
+          className="h-14 rounded-md bg-accent px-5 text-base font-semibold text-on-accent disabled:opacity-50"
         >
           {step === 'email'
             ? busy
@@ -126,7 +139,7 @@ export default function EntrarPage() {
               setCode('');
               setError(null);
             }}
-            className="h-12 rounded-md bg-surface-muted px-5 text-sm font-semibold text-text disabled:opacity-50"
+            className="min-h-[3rem] px-3 text-sm font-semibold text-accent disabled:opacity-50"
           >
             Usar otro correo o pedir otro código
           </button>

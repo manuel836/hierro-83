@@ -1,1 +1,30 @@
-{"background_color":"#F8FAFC","description":"Cada serie cuenta, también sin cobertura. Entreno, nutrición y coaching para un powerlifter.","display":"standalone","icons":[{"purpose":"any","sizes":"192x192","src":"/icons/icon-192.png","type":"image/png"},{"purpose":"any","sizes":"512x512","src":"/icons/icon-512.png","type":"image/png"},{"purpose":"any","sizes":"any","src":"/icons/icon.svg","type":"image/svg+xml"}],"name":"Hierro 83","scope":"/","short_name":"Hierro 83","start_url":"/","theme_color":"#F8FAFC"}
+{
+  "background_color": "#F4F4F6",
+  "description": "Tu entreno, tu comida y tu progreso, también sin cobertura.",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "/icons/icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "/icons/icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "any",
+      "src": "/icons/icon.svg",
+      "type": "image/svg+xml"
+    }
+  ],
+  "name": "Hierro 83",
+  "scope": "/",
+  "short_name": "Hierro 83",
+  "start_url": "/hoy",
+  "theme_color": "#F4F4F6"
+}

@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { monthGrid } from '../lib/stats/calendar';
 
 const WEEKDAYS = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'];
@@ -41,7 +41,7 @@ export default function TrainingCalendar({
 }: TrainingCalendarProps) {
   const days = new Set(trained);
   const arrow =
-    'flex h-12 w-12 items-center justify-center rounded-md border border-border-input text-text disabled:opacity-50';
+    'flex h-12 w-12 items-center justify-center rounded-md bg-surface-muted text-text disabled:opacity-40';
 
   return (
     <section
@@ -52,7 +52,7 @@ export default function TrainingCalendar({
         <button type="button" aria-label="Mes anterior" onClick={() => onMonth(-1)} className={arrow}>
           <ChevronLeft aria-hidden="true" className="h-5 w-5" />
         </button>
-        <h2 aria-live="polite" className="text-base font-semibold text-text first-letter:uppercase">
+        <h2 aria-live="polite" className="text-lg font-bold text-text first-letter:uppercase">
           {monthLabel(month)}
         </h2>
         <button
@@ -85,23 +85,27 @@ export default function TrainingCalendar({
                 aria-pressed={active}
                 aria-current={date === today ? 'date' : undefined}
                 aria-label={`${dayLabel(date)}, ${done ? 'entrenado' : 'sin entreno'}`}
-                className={`flex h-12 flex-col items-center justify-center rounded-md border text-base ${
-                  active
-                    ? 'border-accent bg-accent font-semibold text-on-accent'
-                    : date === today
-                      ? 'border-border-input text-text'
-                      : 'border-transparent text-text'
-                }`}
+                className="flex h-12 items-center justify-center"
               >
-                <span>{Number(date.slice(8))}</span>
-                <span aria-hidden="true" className="h-3 text-xs font-bold leading-3">
-                  {done ? '●' : ''}
+                <span
+                  className={`flex h-9 w-9 flex-col items-center justify-center rounded-full text-sm font-semibold ${
+                    done
+                      ? 'bg-accent text-on-accent'
+                      : date === today
+                        ? 'border-2 border-accent text-text'
+                        : 'text-text'
+                  } ${active ? 'ring-2 ring-text' : ''}`}
+                >
+                  <span className="leading-4">{Number(date.slice(8))}</span>
+                  {done && <Check aria-hidden="true" className="h-3 w-3" />}
                 </span>
               </button>
             );
           })}
       </div>
-      <p className="text-sm text-muted">● día con entreno. Toca un día para filtrar la lista.</p>
+      <p className="px-2 pb-1 text-xs text-muted">
+        Los días con palomita tienen entreno. Toca un día para filtrar la lista.
+      </p>
     </section>
   );
 }

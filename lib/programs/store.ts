@@ -12,6 +12,7 @@ import {
   mergeExercises,
   PROGRAMS,
   toTrainingMax,
+  type ProgramDayPlan,
   type ProgramDefinition,
 } from './catalog';
 import {
@@ -72,7 +73,7 @@ const DAY_COLUMNS = 'id,program_id,week,day,title,prescription';
 const BATCH = 150;
 const E1RM_DAYS = 120;
 
-function batches<T>(items: T[]): T[][] {
+export function batches<T>(items: T[]): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < items.length; i += BATCH) out.push(items.slice(i, i + BATCH));
   return out;
@@ -91,7 +92,7 @@ function toProgram(row: Row): ProgramInfo {
   };
 }
 
-async function listRows(client: DbClient, userId: string): Promise<ProgramInfo[]> {
+export async function listRows(client: DbClient, userId: string): Promise<ProgramInfo[]> {
   const { data, error } = await client
     .from('programs')
     .select(PROGRAM_COLUMNS)
@@ -101,7 +102,7 @@ async function listRows(client: DbClient, userId: string): Promise<ProgramInfo[]
   return ((data ?? []) as Row[]).map(toProgram);
 }
 
-async function loadProgram(
+export async function loadProgram(
   client: DbClient,
   userId: string,
   id: string,
@@ -126,7 +127,7 @@ function toPrescription(value: unknown): PrescribedExercise[] {
 }
 
 /** Días del programa, en orden, con el estado según sus sesiones. */
-async function listDays(
+export async function listDays(
   client: DbClient,
   userId: string,
   programId: string,
@@ -254,9 +255,14 @@ export async function getMaxes(
   if (error) throw new ApiError(500, 'server_error');
   const sessions = new Set(((data ?? []) as Row[]).map((row) => row.id as string));
   if (sessions.size === 0) return out;
-  const ids = await libraryIds(client, [...MAIN_LIFTS]);
-  for (const lift of MAIN_LIFTS) {
-    const exerciseId = ids.get(lift);
+  // El sumo es un peso muerto de competencia: cuenta la mejor marca.
+  const sources: [MainLift, string][] = [
+    ...MAIN_LIFTS.map((lift): [MainLift, string] => [lift, lift]),
+    ['deadlift', 'sumo-deadlift'],
+  ];
+  const ids = await libraryIds(client, sources.map(([, slug]) => slug));
+  for (const [lift, slug] of sources) {
+    const exerciseId = ids.get(slug);
     if (!exerciseId) continue;
     const { data: sets, error: setsError } = await client
       .from('sets')
@@ -298,31 +304,38 @@ function assertMaxes(definition: ProgramDefinition, maxes: Maxes) {
   }
 }
 
+export interface NewProgram {
+  slug: string;
+  name: string;
+  weeks: number;
+  config: ProgramConfig;
+  startedOn: string;
+  days: ProgramDayPlan[];
+}
+
 /** Crea el programa y todos sus días; si algo falla no deja nada. */
-async function insertProgram(
+export async function insertProgram(
   client: DbClient,
   userId: string,
-  definition: ProgramDefinition,
-  config: ProgramConfig,
-  startedOn: string,
+  input: NewProgram,
 ): Promise<ProgramInfo> {
   const { data, error } = await client
     .from('programs')
     .insert({
       user_id: userId,
       coach_id: null,
-      name: definition.name,
-      slug: definition.slug,
-      weeks: definition.weeks,
+      name: input.name,
+      slug: input.slug,
+      weeks: input.weeks,
       status: 'active',
-      started_on: startedOn,
-      config,
+      started_on: input.startedOn,
+      config: input.config,
     })
     .select(PROGRAM_COLUMNS)
     .single();
   if (error || !data) throw new ApiError(500, 'server_error');
   const program = toProgram(data as Row);
-  const rows = definition.build(config).map((plan) => ({
+  const rows = input.days.map((plan) => ({
     program_id: program.id,
     week: plan.week,
     day: plan.day,
@@ -341,6 +354,19 @@ async function insertProgram(
   return program;
 }
 
+const fromDefinition = (
+  definition: ProgramDefinition,
+  config: ProgramConfig,
+  startedOn: string,
+): NewProgram => ({
+  slug: definition.slug,
+  name: definition.name,
+  weeks: definition.weeks,
+  config,
+  startedOn,
+  days: definition.build(config),
+});
+
 export async function createProgram(
   client: DbClient,
   userId: string,
@@ -353,13 +379,15 @@ export async function createProgram(
   return insertProgram(
     client,
     userId,
-    definition,
-    {
-      trainingMax: toTrainingMax(definition, input.maxes),
-      roundTo: input.roundTo,
-      cycle: 1,
-    },
-    input.startedOn,
+    fromDefinition(
+      definition,
+      {
+        trainingMax: toTrainingMax(definition, input.maxes),
+        roundTo: input.roundTo,
+        cycle: 1,
+      },
+      input.startedOn,
+    ),
   );
 }
 
@@ -474,7 +502,7 @@ export async function startProgramDay(
   return { sessionId };
 }
 
-async function setStatus(
+export async function setStatus(
   client: DbClient,
   userId: string,
   id: string,
@@ -604,9 +632,11 @@ export async function createNextCycle(
     return await insertProgram(
       client,
       userId,
-      definition,
-      { trainingMax: maxes, roundTo: config.roundTo, cycle: config.cycle + 1 },
-      startedOn,
+      fromDefinition(
+        definition,
+        { trainingMax: maxes, roundTo: config.roundTo, cycle: config.cycle + 1 },
+        startedOn,
+      ),
     );
   } catch (e) {
     if (wasActive) await setStatus(client, userId, id, 'active');

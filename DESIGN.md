@@ -2,31 +2,46 @@
 name: Hierro 83
 description: "Cada serie cuenta, también sin cobertura. Entreno, nutrición y coaching para un powerlifter."
 colors:
-  bg: "#F8FAFC"
+  bg: "#F4F4F6"
   surface: "#FFFFFF"
-  surface-muted: "#F1F5F9"
-  border: "#E2E8F0"
-  border-input: "#64748B"
-  text: "#0F172A"
-  text-muted: "#475569"
-  accent: "#92400E"
+  surface-muted: "#ECECF0"
+  border: "#E1E1E7"
+  border-input: "#74747F"
+  text: "#17171B"
+  text-muted: "#53535E"
+  accent: "#BA3C0A"
   on-accent: "#FFFFFF"
+  accent-soft: "#FFEFE4"
   danger: "#B91C1C"
-  success: "#166534"
-  warning: "#92400E"
+  success: "#15703A"
+  warning: "#8A5A00"
+colors-dark:
+  bg: "#0C0C0F"
+  surface: "#18181C"
+  surface-muted: "#25252B"
+  border: "#303038"
+  border-input: "#8B8B97"
+  text: "#F5F5F7"
+  text-muted: "#B5B5C0"
+  accent: "#FF8A4C"
+  on-accent: "#1D0D04"
+  accent-soft: "#3B2013"
+  danger: "#FF9C9C"
+  success: "#6EE09A"
+  warning: "#FFC861"
 typography:
   display:
-    fontFamily: "Inter, system-ui, sans-serif"
+    fontFamily: "Archivo, Inter, system-ui, sans-serif"
     fontSize: "36px"
     fontWeight: 700
     lineHeight: "44px"
   headline:
-    fontFamily: "Inter, system-ui, sans-serif"
+    fontFamily: "Archivo, Inter, system-ui, sans-serif"
     fontSize: "28px"
     fontWeight: 700
     lineHeight: "36px"
   title:
-    fontFamily: "Inter, system-ui, sans-serif"
+    fontFamily: "Archivo, Inter, system-ui, sans-serif"
     fontSize: "20px"
     fontWeight: 600
     lineHeight: "28px"
@@ -51,14 +66,14 @@ typography:
     fontWeight: 500
     lineHeight: "16px"
   numeric:
-    fontFamily: "Inter, system-ui, sans-serif"
+    fontFamily: "Archivo, Inter, system-ui, sans-serif"
     fontSize: "20px"
     fontWeight: 700
     lineHeight: "28px"
 rounded:
-  sm: "6px"
-  md: "10px"
-  lg: "16px"
+  sm: "8px"
+  md: "14px"
+  lg: "22px"
   full: "999px"
 spacing:
   "4": "4px"
@@ -148,163 +163,59 @@ components:
 Fuente: `replica/recon.md` (componentes y pantallas S09–S21),
 `PRODUCT.md`, `replica/architecture.md`. El frontmatter es
 normativo; la prosa explica dónde y por qué se usa cada token.
-Contraste: objetivo AA (4.5:1 cuerpo, 3:1 grande/bordes/foco).
-**No verificado aún con herramienta** — la verificación con
-`npm run contrast` (o equivalente) es tarea del build (T0), antes
-de declarar el diseño terminado. Los valores se eligieron para
-pasar AA por construcción (acento oscuro, texto casi negro sobre
-fondo claro), pero nadie afirma 23/23 hasta medirlo.
+Contraste AA verificado con `npm run contrast` en los dos temas.
 
 ## Overview
 
-**Creative North Star: "El disco no miente"** — PROPUESTA, no
-confirmada por Manuel. Una barra cargada no admite adornos: el
-número es el número. El sistema es una herramienta de gimnasio
-antes que un escaparate: fondo frío de pizarra, un solo acento
-ámbar oscuro como el hierro caliente, números grandes y legibles
-con las manos ocupadas, y nada que sobre. La expresión vive en los
-detalles (una serie autocompletada, un PR que se marca, una barra
-de macros que llega a verde), nunca en decoración.
+Actualizado el 24 dic 2026. Moderna, amigable y rápida con una mano en el
+gimnasio: cada pantalla responde una pregunta, tiene una sola acción
+principal y guarda lo ocasional en menús o paneles.
 
-La densidad es alta donde toca (SetRow: peso, reps, RIR en una
-fila) y despejada donde decide (Hoy: una sola idea por tarjeta).
-No hay degradados, ni vidrio, ni animación de desplazamiento, ni
-tarjetas dentro de tarjetas. La tipografía es una sola familia,
-Inter, con una escala numérica propia para pesos y reps. El color
-es frío y contenido: fondo pizarra claro, superficies blancas,
-bordes gris azulado y un único acento.
-
-**Key Characteristics:**
-- Pizarra fría y plana, con un solo acento ámbar oscuro.
-- Una sola familia tipográfica + escala numérica para pesos/reps.
-- Herramienta de gimnasio antes que escaparate (modo Operate):
-  objetivos táctiles grandes, 4 toques por flujo.
-- Estados completos y anunciados: carga, vacío, error, éxito,
-  offline y deshabilitado. Sin conexión no es un error.
+**Rasgos:**
+- Gris neutro y un solo acento naranja brasa, en tema claro y oscuro.
+- Cifras grandes en Archivo; texto en Inter.
+- Tarjetas de 22 px de radio, sin tarjetas dentro de tarjetas.
+- Estados completos: carga, vacío, error, éxito, sin conexión.
 - Tokens o nada: cero valores hex en el código de la app.
 
 ## Colors
 
-### Primary
-- **Hierro caliente** (#92400E): acciones primarias, serie
-  seleccionada, enlaces y foco. Ámbar oscuro, distinto del verde
-  de Tracked (que aquí es solo semántica de "en verde", nunca
-  marca) y distinto del terracota #9A3412 de Mesa Libre. Elegido
-  oscuro a propósito para pasar AA sobre blanco como texto y
-  como fondo con texto blanco.
-  Texto sobre el acento: blanco (#FFFFFF).
+Los valores están en el encabezado: `colors` (claro) y `colors-dark`
+(oscuro). `app/globals.css` los copia y `tests/foundation.test.ts` comprueba
+que coincidan. `npm run contrast` verifica AA en los dos temas.
 
-### Neutral
-- **Pizarra** (#F8FAFC): fondo de página. Frío, no blanco puro.
-- **Superficie** (#FFFFFF): tarjetas, formularios, modales y
-  cabecera.
-- **Superficie atenuada** (#F1F5F9): paneles, estados vacíos,
-  hover de botones secundarios y fondo de badges.
-- **Borde** (#E2E8F0): bordes de tarjetas y divisores.
-- **Borde de input** (#64748B): bordes de campos. Un campo debe
-  leerse como campo; el valor se eligió oscuro para el piso 3:1
-  de bordes, a verificar con herramienta.
-- **Tinta** (#0F172A): encabezados y cuerpo de texto.
-- **Tinta atenuada** (#475569): texto secundario y leyendas.
+- **accent**: la acción principal, lo seleccionado, enlaces y foco.
+- **accent-soft**: fondo de UNA sección destacada por pantalla o de una
+  opción elegida.
+- **danger / success / warning**: siempre con texto o icono, nunca solo color.
 
-### Semantic
-- **Peligro** (#B91C1C): cancelar, borrar y errores. El error
-  nunca es solo color: lleva icono y texto.
-- **Éxito** (#166534): confirmación y "en verde" (en objetivo).
-  Semántica, no marca: el verde nunca es el color de marca.
-- **Aviso** (#92400E, mismo que el acento): advertencias y
-  "por encima / por debajo" cuando el desvío importa. El aviso
-  siempre lleva texto, no solo color.
-
-### Named Rules
-**The One Accent Rule.** El acento aparece solo donde hay una
-acción o una selección: botón primario, chip seleccionado, enlace,
-foco. Nunca como fondo de sección, nunca como decoración, nunca
-en dos lugares que compitan en la misma pantalla.
+El tema sigue al teléfono; en Ajustes se puede fijar (`lib/theme.ts`).
 
 ## Typography
 
-**Display Font:** Inter (con system-ui, sans-serif)
-**Body Font:** Inter (con system-ui, sans-serif)
-**Label/Mono Font:** Inter; no hay una familia mono distinta.
-
-**Character:** una sola familia, sin serif de display ni segunda
-voz. La jerarquía se construye con tamaño y peso, no con fuentes.
-Los números de entreno (peso, reps) usan la escala `numeric`
-(700, 20px/28px) para leerse a distancia, con las manos ocupadas.
-Inter se carga con `next/font/google` (subconjunto latin,
-`display: swap`, autoalojada en el build; sin petición externa en
-ejecución).
-
-### Hierarchy
-- **Display** (700, 36px/44px): hero de Hoy (S09), "Hoy: 90.0 kg,
-  2,506 de 2,600 kcal" — el día de un vistazo, no un eslogan.
-- **Headline** (700, 28px/36px): títulos de página y nombre de
-  la sesión.
-- **Title** (600, 20px/28px): títulos de tarjeta y de sección.
-- **Numeric** (700, 20px/28px): peso, reps y RIR en SetRow;
-  totales de macros.
-- **Body** (400, 16px/24px): cuerpo y campos de formulario.
-- **Body small** (400, 14px/20px): texto secundario y toasts.
-- **Label** (600, 14px/20px): botones, etiquetas de campo y chips.
-- **Caption** (500, 12px/16px): leyendas y "última vez: 100 kg × 6".
-
-### Named Rules
-**The One Family Rule.** Inter es la única familia del sistema.
-Nada de serif editorial, nada de mono decorativa, nada de una
-segunda fuente para "dar carácter". El carácter lo dan el tamaño,
-el peso y el espacio.
+Archivo para títulos y cifras (`font-display`, `numeric`), Inter para lo
+demás. Título de página 30 px extra negrita; de tarjeta, 18 px negrita; texto
+16 px; apoyo 14 px. Los campos nunca bajan de 16 px, para que iOS no acerque la
+pantalla.
 
 ## Layout
 
-PWA móvil primero. Columna centrada de 480px como máximo en
-móvil (la pantalla de registro es de una mano), 720px en tableta
-y 1200px en escritorio para el panel de coach (S18). Padding
-lateral 16px en móvil, 24px en escritorio. Navegación inferior
-fija en móvil (Hoy / Entreno / Nutrición / Progreso / Ajustes),
-5 pestañas, 56px de alto, iconos Lucide + texto. La cabecera
-mide 56px, es fija (sticky) y lleva la marca en texto, el estado
-de sync (online / offline / "3 por sincronizar") y el avatar.
-El panel de coach es de 2 columnas en escritorio — lista de
-clientes a la izquierda, revisión de sesión a la derecha — y de
-1 columna en móvil.
-
-El ritmo vertical sigue una base de 4px, con pasos de 4, 8, 12,
-16, 24, 32, 48 y 64px. Los bloques de sección se separan
-24–32px; los elementos dentro de una tarjeta, 8–16px. Los
-formularios son de una columna; el formulario de registro de
-comida tiene un máximo de 480px.
-
-**En el gimnasio:** SetRow mide 48px de alto mínimo; los campos
-numéricos usan `inputmode="decimal"` y teclado numérico; el
-temporizador es visible sin desplazar; nada exige un gesto
-(deslizar, mantener) como única vía.
+Una columna de 448 px como máximo. Cabecera de 56 px y menú inferior flotante
+(Hoy, Entreno, Nutrición, Progreso, Ajustes); el contenido deja 128 px libres
+abajo. Una barra fija propia va por encima del menú:
+`bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-[11]`. Todo cabe a 320 px.
+Zona táctil mínima: 44 px; 48 en el entreno; 56 la acción principal.
 
 ## Elevation & Depth
 
-Plano por defecto; la sombra solo responde a un estado.
-
-### Shadow Vocabulary
-- **Sombra pequeña** (`0 1px 2px rgba(0,0,0,0.06)`): descanso
-  de las tarjetas y del buscador compacto.
-- **Sombra media** (`0 4px 12px rgba(0,0,0,0.08)`): hover de
-  tarjeta, hero de Hoy y toasts en escritorio.
-- **Sombra grande** (`0 12px 32px rgba(0,0,0,0.12)`): modales
-  y bottom sheets.
-
-### Named Rules
-**The Flat-By-Default Rule.** Las superficies son planas en
-reposo. La sombra aparece solo como respuesta a un estado (hover,
-modal abierto, toast visible). Nada flota sin motivo.
+Plano: se separa con espacio, borde fino o `surface-muted`. Solo el menú
+flotante y los paneles llevan sombra. Al tocar, los botones se encogen un poco;
+con «reducir movimiento» no hay animación.
 
 ## Shapes
 
-Esquinas suaves y constantes: 6px detalles pequeños, 10px botones
-e inputs, 16px tarjetas, modales y buscador, 999px (píldora)
-para chips y badges. Bordes de 1px en color borde; los inputs
-usan el borde de input, más oscuro. No hay recortes, ni formas
-orgánicas, ni geometría decorativa: la forma del sistema es el
-rectángulo redondeado y la píldora.
+8 px detalles, 14 px botones y campos, 22 px tarjetas y paneles, píldora para
+filtros y etiquetas.
 
 ## Components
 

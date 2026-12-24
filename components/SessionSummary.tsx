@@ -3,7 +3,8 @@ import type { SessionSummary } from '../lib/sessions/store';
 import { loadText } from '../lib/sessions/load';
 
 interface SessionSummaryProps {
-  summary: SessionSummary;
+  /** prCount: series de este entreno marcadas como récord. */
+  summary: SessionSummary & { prCount?: number };
 }
 
 /**
@@ -16,15 +17,29 @@ interface SessionSummaryProps {
  * El estado es texto, nunca solo color. Solo clases de tokens.
  */
 export default function SessionSummary({ summary }: SessionSummaryProps) {
+  const figure = 'numeric block break-words text-3xl text-text';
   return (
     <section
       aria-label="Resumen de sesión"
-      className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4"
+      className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4"
     >
-      <h2 className="text-xl font-semibold text-text">Resumen de sesión</h2>
-      <p className="text-base text-text">
-        {summary.totalSets} series · {summary.totalVolumeKg} kg de volumen
-        {summary.durationMin != null ? ` · ${summary.durationMin} min` : ''}
+      <h2 className="text-lg font-bold text-text">Resumen de sesión</h2>
+      <p className="grid grid-cols-2 gap-3 text-sm text-muted">
+        <span>
+          <span className={figure}>{summary.totalSets}</span> series
+        </span>
+        <span className="sr-only"> · </span>
+        <span>
+          <span className={figure}>{summary.totalVolumeKg}</span> kg de volumen
+        </span>
+        {summary.durationMin != null && (
+          <span>
+            <span className={figure}>{summary.durationMin}</span> min
+          </span>
+        )}
+        <span>
+          <span className={figure}>{summary.prCount ?? 0}</span> PR
+        </span>
       </p>
       {summary.perExercise.length === 0 ? (
         <p className="text-base text-muted">
@@ -41,7 +56,10 @@ export default function SessionSummary({ summary }: SessionSummaryProps) {
               ? benchPressDisclaimer(row.exerciseName)
               : null;
             return (
-              <li key={row.exerciseId} className="flex flex-col gap-1">
+              <li
+                key={row.exerciseId}
+                className="flex flex-col gap-1 border-t border-border pt-3"
+              >
                 <p className="text-base text-text">
                   {row.exerciseName ?? row.exerciseId}:{' '}
                   {loadText(row.bestSet.weightKg)} × {row.bestSet.reps}

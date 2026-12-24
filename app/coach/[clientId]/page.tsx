@@ -253,7 +253,7 @@ export default function CoachClientPage(
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
-      <h1 className="text-2xl font-bold text-text">
+      <h1 className="break-words text-3xl font-extrabold text-text">
         {overview?.client.name ?? 'Cliente'}
       </h1>
       {loading && <p className="text-sm text-muted">Cargando…</p>}
@@ -265,7 +265,7 @@ export default function CoachClientPage(
       {overview && (
         <>
           <section className="rounded-lg border border-border bg-surface p-4">
-            <h2 className="text-base font-semibold text-text">
+            <h2 className="text-lg font-bold text-text">
               Sesiones recientes
             </h2>
             {overview.sessions.length === 0 ? (
@@ -284,7 +284,7 @@ export default function CoachClientPage(
           </section>
 
           <section className="rounded-lg border border-border bg-surface p-4">
-            <h2 className="text-base font-semibold text-text">Peso</h2>
+            <h2 className="text-lg font-bold text-text">Peso</h2>
             {overview.weightLogs.length === 0 ? (
               <p className="mt-1 text-sm text-muted">Sin pesajes todavía.</p>
             ) : (
@@ -298,7 +298,7 @@ export default function CoachClientPage(
           </section>
 
           <section className="rounded-lg border border-border bg-surface p-4">
-            <h2 className="text-base font-semibold text-text">Nutrición</h2>
+            <h2 className="text-lg font-bold text-text">Nutrición</h2>
             {overview.nutritionTargets.length === 0 ? (
               <p className="mt-1 text-sm text-muted">Sin objetivos todavía.</p>
             ) : (
@@ -323,7 +323,7 @@ export default function CoachClientPage(
           </section>
 
           <section className="rounded-lg border border-border bg-surface p-4">
-            <h2 className="text-base font-semibold text-text">Asignar</h2>
+            <h2 className="text-lg font-bold text-text">Asignar</h2>
             <label className="mt-3 block text-sm font-semibold text-text">
               Programa
               <input
@@ -399,7 +399,7 @@ export default function CoachClientPage(
           </section>
 
           <section className="rounded-lg border border-border bg-surface p-4">
-            <h2 className="text-base font-semibold text-text">
+            <h2 className="text-lg font-bold text-text">
               Revisión de sesión
             </h2>
             {overview.sessions.length === 0 ? (
@@ -464,7 +464,7 @@ export default function CoachClientPage(
           </section>
 
           <section className="rounded-lg border border-border bg-surface p-4">
-            <h2 className="text-base font-semibold text-text">Check-ins</h2>
+            <h2 className="text-lg font-bold text-text">Check-ins</h2>
             {checkIns.length === 0 ? (
               <p className="mt-1 text-sm text-muted">
                 Sin check-ins todavía.
@@ -506,7 +506,7 @@ export default function CoachClientPage(
           </section>
 
           <section className="rounded-lg border border-border bg-surface p-4">
-            <h2 className="text-base font-semibold text-text">Mensajes</h2>
+            <h2 className="text-lg font-bold text-text">Mensajes</h2>
             {messages.length === 0 ? (
               <p className="mt-1 text-sm text-muted">Sin mensajes todavía.</p>
             ) : (

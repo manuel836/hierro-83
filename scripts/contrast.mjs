@@ -20,11 +20,20 @@ const ROOT = path.resolve(
 const PAIRS = [
   ['text', 'bg', 4.5],
   ['text', 'surface', 4.5],
+  ['text', 'surface-muted', 4.5],
+  ['text', 'accent-soft', 4.5],
   ['text-muted', 'bg', 4.5],
   ['text-muted', 'surface', 4.5],
+  ['text-muted', 'surface-muted', 4.5],
+  ['text-muted', 'accent-soft', 4.5],
   ['on-accent', 'accent', 4.5],
+  ['on-accent', 'danger', 4.5],
+  ['accent', 'bg', 4.5],
   ['accent', 'surface', 4.5],
+  ['accent', 'surface-muted', 4.5],
+  ['accent', 'accent-soft', 4.5],
   ['success', 'surface', 4.5],
+  ['warning', 'surface', 4.5],
   ['danger', 'surface', 4.5],
   ['border-input', 'surface', 3.0],
 ];
@@ -53,12 +62,14 @@ function contrastRatio(fg, bg) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-function readDesignTokens() {
+function readDesignTokens(block) {
   const md = fs.readFileSync(path.join(ROOT, 'DESIGN.md'), 'utf8');
   const frontmatter = md.match(/^---\n([\s\S]*?)\n---/);
   if (!frontmatter) throw new Error('DESIGN.md sin frontmatter');
-  const colorsBlock = frontmatter[1].match(/^colors:\n((?:  .*\n)+)/m);
-  if (!colorsBlock) throw new Error('DESIGN.md sin bloque colors:');
+  const colorsBlock = frontmatter[1].match(
+    new RegExp(`^${block}:\\n((?:  .*\\n)+)`, 'm'),
+  );
+  if (!colorsBlock) throw new Error(`DESIGN.md sin bloque ${block}:`);
   const tokens = {};
   for (const line of colorsBlock[1].trim().split('\n')) {
     const m = line.match(/^\s*([\w-]+):\s*"?(#[0-9A-Fa-f]{6})"?\s*$/);
@@ -67,15 +78,18 @@ function readDesignTokens() {
   return tokens;
 }
 
-const tokens = readDesignTokens();
 let failed = 0;
-for (const [fgName, bgName, min] of PAIRS) {
-  const ratio = contrastRatio(tokens[fgName], tokens[bgName]);
-  const ok = ratio >= min;
-  if (!ok) failed += 1;
-  console.log(
-    `${fgName} (${tokens[fgName]}) sobre ${bgName} (${tokens[bgName]}): ${ratio.toFixed(2)}:1 — ${ok ? 'PASS' : 'FAIL'} (mínimo ${min}:1)`,
-  );
+for (const block of ['colors', 'colors-dark']) {
+  const tokens = readDesignTokens(block);
+  console.log(`\n${block}`);
+  for (const [fgName, bgName, min] of PAIRS) {
+    const ratio = contrastRatio(tokens[fgName], tokens[bgName]);
+    const ok = ratio >= min;
+    if (!ok) failed += 1;
+    console.log(
+      `${fgName} (${tokens[fgName]}) sobre ${bgName} (${tokens[bgName]}): ${ratio.toFixed(2)}:1 — ${ok ? 'PASS' : 'FAIL'} (mínimo ${min}:1)`,
+    );
+  }
 }
 
 if (failed > 0) {

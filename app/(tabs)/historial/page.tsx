@@ -2,9 +2,16 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { ChevronRight } from 'lucide-react';
 import TrainingCalendar, { dayLabel } from '../../../components/TrainingCalendar';
 import type { HistorySession } from '../../../lib/history/store';
 import { shiftMonth, toLocalDate } from '../../../lib/stats/calendar';
+
+function monthShort(date: string): string {
+  return new Intl.DateTimeFormat('es-MX', { month: 'short', timeZone: 'UTC' }).format(
+    new Date(`${date}T00:00:00Z`),
+  );
+}
 
 /** Historial de entrenos: calendario del mes, racha y lista. */
 export default function HistorialPage() {
@@ -46,18 +53,19 @@ export default function HistorialPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
-      <h1 className="text-2xl font-bold text-text">Historial</h1>
+      <h1 className="text-3xl font-extrabold text-text">Historial</h1>
 
       {loaded && (
         <dl className="grid grid-cols-2 gap-2">
           <div className="rounded-lg border border-border bg-surface p-4">
             <dt className="text-sm text-muted">Entrenos del mes</dt>
-            <dd className="text-2xl font-bold text-text">{sessions.length}</dd>
+            <dd className="numeric text-3xl text-text">{sessions.length}</dd>
           </div>
           <div className="rounded-lg border border-border bg-surface p-4">
             <dt className="text-sm text-muted">Racha</dt>
-            <dd className="text-2xl font-bold text-text">
-              {loaded.streakWeeks} {loaded.streakWeeks === 1 ? 'semana' : 'semanas'}
+            <dd className="text-sm text-muted">
+              <span className="numeric text-3xl text-text">{loaded.streakWeeks}</span>{' '}
+              {loaded.streakWeeks === 1 ? 'semana' : 'semanas'}
             </dd>
           </div>
         </dl>
@@ -79,7 +87,7 @@ export default function HistorialPage() {
         <button
           type="button"
           onClick={() => setSelected(null)}
-          className="h-12 rounded-md border border-border-input text-sm font-semibold text-text"
+          className="h-12 rounded-md bg-surface-muted text-sm font-semibold text-text"
         >
           Ver todo el mes
         </button>
@@ -91,40 +99,69 @@ export default function HistorialPage() {
           <button
             type="button"
             onClick={() => setAttempt((n) => n + 1)}
-            className="mt-3 h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent"
+            className="mt-3 h-12 rounded-md bg-surface-muted px-5 text-sm font-semibold text-text"
           >
             Reintentar
           </button>
         </div>
       ) : !loaded ? (
-        <p className="text-base text-muted">Cargando historial…</p>
+        <div role="status" className="flex flex-col gap-3">
+          <span className="sr-only">Cargando historial…</span>
+          <div className="h-20 animate-pulse rounded-lg bg-surface-muted" />
+          <div className="h-20 animate-pulse rounded-lg bg-surface-muted" />
+        </div>
       ) : visible.length === 0 ? (
-        <div className="rounded-lg border border-border bg-surface-muted p-4">
+        <div className="rounded-lg bg-surface-muted p-4">
           <p className="text-base text-text">
             {selected ? 'Sin entrenos ese día' : 'Sin entrenos este mes'}
           </p>
-          <p className="text-sm text-muted">
-            Aquí aparecen las sesiones que terminas.
-          </p>
+          <p className="text-sm text-muted">Aquí aparecen las sesiones que terminas.</p>
+          <Link
+            href="/entreno"
+            className="flex h-12 w-fit items-center text-sm font-semibold text-accent"
+          >
+            Ir a entrenar
+          </Link>
         </div>
       ) : (
-        <ul className="flex flex-col gap-3">
+        <ul className="divide-y divide-border rounded-lg border border-border bg-surface px-4">
           {visible.map((s) => (
             <li key={s.id}>
-              <Link
-                href={`/historial/${s.id}`}
-                className="flex flex-col gap-1 rounded-lg border border-border bg-surface p-4"
-              >
-                <span className="break-words text-base font-semibold text-text">{s.name}</span>
-                <span className="text-sm text-muted first-letter:uppercase">{dayLabel(s.date)}</span>
-                <span className="text-sm text-text">
-                  {s.totalSets} series · {s.volumeKg.toLocaleString('es-MX')} kg
-                  {s.durationMin !== null && ` · ${s.durationMin} min`}
-                  {s.prCount > 0 && ` · ${s.prCount} PR`}
+              <Link href={`/historial/${s.id}`} className="flex items-center gap-3 py-3">
+                <span
+                  aria-label={dayLabel(s.date)}
+                  role="img"
+                  className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-md bg-surface-muted"
+                >
+                  <span className="numeric text-lg leading-5 text-text">
+                    {Number(s.date.slice(8))}
+                  </span>
+                  <span className="text-xs text-muted">{monthShort(s.date)}</span>
                 </span>
-                {s.exercises.length > 0 && (
-                  <span className="break-words text-sm text-muted">{s.exercises.join(', ')}</span>
-                )}
+                <span className="min-w-0 flex-1 break-words">
+                  <span className="block text-base font-bold text-text">{s.name}</span>
+                  <span className="block text-sm text-muted">
+                    <span className="numeric text-text">{s.totalSets}</span>{' '}
+                    {s.totalSets === 1 ? 'serie' : 'series'} ·{' '}
+                    <span className="numeric text-text">
+                      {s.volumeKg.toLocaleString('es-MX')}
+                    </span>{' '}
+                    kg
+                    {s.durationMin !== null && (
+                      <>
+                        {' · '}
+                        <span className="numeric text-text">{s.durationMin}</span> min
+                      </>
+                    )}
+                    {s.prCount > 0 && ` · ${s.prCount} PR`}
+                  </span>
+                  {s.exercises.length > 0 && (
+                    <span className="line-clamp-2 text-sm text-muted">
+                      {s.exercises.join(', ')}
+                    </span>
+                  )}
+                </span>
+                <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-muted" />
               </Link>
             </li>
           ))}

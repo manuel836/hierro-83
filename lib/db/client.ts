@@ -5,4 +5,4 @@ import type { PostgrestClient } from '@supabase/postgrest-js';
  * constructor de consultas de PostgREST, el protocolo del Data API
  * de Neon. Las rutas pasan getServerClient(); las pruebas, uno falso.
  */
-export type DbClient = Pick<PostgrestClient, 'from'>;
+export type DbClient = Pick<PostgrestClient, 'from' | 'rpc'>;

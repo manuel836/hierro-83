@@ -60,7 +60,15 @@ describe('volumen', () => {
   });
 
   test('niveles', () => {
-    expect([9.5, 10, 20, 20.5].map(volumeLevel)).toEqual(['bajo', 'en rango', 'en rango', 'alto']);
+    expect([0, 3.5, 4, 10, 10.5, 18, 18.5].map(volumeLevel)).toEqual([
+      'bajo el mínimo',
+      'bajo el mínimo',
+      'eficiente',
+      'eficiente',
+      'alto',
+      'alto',
+      'muy alto',
+    ]);
   });
 });
 

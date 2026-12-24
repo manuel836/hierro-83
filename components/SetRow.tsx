@@ -1,8 +1,9 @@
 'use client';
 
-import { useId, useState } from 'react';
-import type { Suggestion } from '../lib/sessions/suggest';
+import { Check, Minus, Plus } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
 import { loadText } from '../lib/sessions/load';
+import { stepValue, type Prefill } from '../lib/sessions/planned';
 
 export type SetKind = 'normal' | 'warmup' | 'drop' | 'failure';
 
@@ -24,11 +25,7 @@ export function kindFields(kind: SetKind): {
   };
 }
 
-export interface SetRowValue {
-  weightKg: string;
-  reps: string;
-  rir: string;
-}
+const RIR_HELP_KEY = 'hierro83:rir-help';
 
 export interface SetRowProps {
   /** Número de serie dentro del ejercicio (1, 2, 3…). */
@@ -37,20 +34,20 @@ export interface SetRowProps {
   exerciseName: string;
   /** Lado, para ejercicios unilaterales (dos filas independientes). */
   side?: 'both' | 'left' | 'right';
-  /** Última vez registrada: se muestra como pista y autocompleta al tocar. */
+  /** Última vez registrada: se muestra como pista y se copia al tocarla. */
   lastSet?: { weightKg: number; reps: number; rir: number | null } | null;
-  /** Serie de calentamiento: no cuenta para PRs ni volumen. */
-  isWarmup?: boolean;
-  /** Marcar visualmente como PR (el PR es un hecho de la BD, T4; aquí solo se muestra). */
+  /** Con lo que se rellenan los campos que la persona no ha tocado. */
+  prefill: Prefill;
+  /** Salto de los botones de peso, en kg. */
+  step: number;
+  /** El PR es un hecho de la base; aquí solo se muestra. */
   isPr?: boolean;
   /** Error de campo, p. ej. peso 0 o reps 0 rechazados por la API. */
   fieldError?: string;
-  /** Propuesta de peso y reps; solo rellena al tocar «Usar». */
-  suggestion?: Suggestion | null;
   disabled?: boolean;
   /** Se puede hacer sin carga: el peso vacío vale 0. */
   bodyweight?: boolean;
-  /** false si no se guardó: el botón no dirá «Guardada». */
+  /** false si no se guardó: lo escrito se conserva. */
   onSave: (value: {
     weightKg: number;
     reps: number;
@@ -61,61 +58,60 @@ export interface SetRowProps {
   }) => void | Promise<boolean>;
 }
 
+const UNTOUCHED = { weight: null, reps: null, rir: null } as {
+  weight: string | null;
+  reps: string | null;
+  rir: string | null;
+};
+
+const text = (value: number | null) => (value != null ? String(value) : '');
+
 /**
- * SetRow — una serie: peso × reps × RIR (S10, T3).
- * Fila de 48 px mínimo (h-12), superficie, borde, radio md. El
- * botón va debajo de los campos: en un teléfono no caben juntos.
- * Variante bilateral (una fila) y unilateral (dos filas:
- * izquierda / derecha, independientes). Estados: default
- * (vacío, con la última vez en caption), filled, autofilled,
- * PR (borde éxito + badge "¡Nuevo PR!" con texto, nunca solo
- * color), warmup (badge "Calentamiento", excluido de PRs y
- * volumen). Tocar el número de serie autocompleta peso/reps/
- * RIR desde la última sesión; confirmar guarda y arranca el
- * temporizador. Peso 0 o reps 0 no se guardan y muestran error
- * vinculado al campo. Solo clases de tokens de DESIGN.md.
+ * SetRow — la siguiente serie, ya rellena: si nadie toca nada,
+ * «Guardar serie» registra lo sugerido. Nada se guarda solo.
  */
 export default function SetRow({
   setNumber,
   exerciseName,
   side = 'both',
   lastSet = null,
-  isWarmup = false,
+  prefill,
+  step,
   isPr = false,
   fieldError,
-  suggestion = null,
   disabled = false,
   bodyweight = false,
   onSave,
 }: SetRowProps) {
-  const [weightKg, setWeightKg] = useState('');
-  const [reps, setReps] = useState('');
-  const [rir, setRir] = useState('');
-  const [saved, setSaved] = useState(false);
-  const [kind, setKind] = useState<SetKind>(isWarmup ? 'warmup' : 'normal');
+  const [typed, setTyped] = useState(UNTOUCHED);
+  const [kind, setKind] = useState<SetKind>('normal');
+  const [rirHelp, setRirHelp] = useState(false);
   const errorId = useId();
+  const helpId = useId();
 
+  useEffect(() => {
+    try {
+      setRirHelp(!window.localStorage.getItem(RIR_HELP_KEY));
+    } catch {
+      setRirHelp(true);
+    }
+  }, []);
+
+  const weightKg = typed.weight ?? text(prefill.weightKg);
+  const reps = typed.reps ?? text(prefill.reps);
+  // Vacío se guarda como null: el RIR es un dato medido.
+  const rir = typed.rir ?? '';
   const sideLabel =
     side === 'left' ? 'Izquierda' : side === 'right' ? 'Derecha' : null;
+  const label = `serie ${setNumber} de ${exerciseName}`;
   const lastText = lastSet
     ? `última vez: ${loadText(lastSet.weightKg)} × ${lastSet.reps}${
         lastSet.rir != null ? ` · RIR ${lastSet.rir}` : ''
       }`
     : null;
 
-  function autofill() {
-    if (!lastSet) return;
-    setWeightKg(String(lastSet.weightKg));
-    setReps(String(lastSet.reps));
-    setRir(lastSet.rir != null ? String(lastSet.rir) : '');
-    setSaved(false);
-  }
-
-  function applySuggestion() {
-    if (!suggestion) return;
-    setWeightKg(String(suggestion.weightKg));
-    setReps(String(suggestion.reps));
-    setSaved(false);
+  function write(field: keyof typeof UNTOUCHED, value: string) {
+    setTyped((t) => ({ ...t, [field]: value }));
   }
 
   async function handleSave() {
@@ -130,170 +126,198 @@ export default function SetRow({
       ...kindFields(kind),
     });
     if (ok === false) return;
-    setSaved(true);
-    setKind((k) => (k === 'drop' || k === 'failure' ? 'normal' : k));
+    setRirHelp(false);
+    try {
+      window.localStorage.setItem(RIR_HELP_KEY, '1');
+    } catch {
+      // Sin almacenamiento la ayuda vuelve a salir; no pasa nada.
+    }
+    // En el calentamiento la sugerencia es del peso de trabajo: se queda lo escrito.
+    if (kind === 'warmup') return;
+    // Con red lenta ya pudo escribir la serie siguiente: eso no se borra.
+    setTyped((now) => (now === typed ? UNTOUCHED : now));
+    setKind('normal');
   }
 
-  const inputClass =
-    'h-12 w-full rounded-md border border-border-input bg-surface px-2 text-base text-text';
+  const inputClass = (suggested: boolean) =>
+    `numeric h-14 w-full min-w-0 rounded-md border px-1 text-center text-2xl text-text placeholder:text-lg placeholder:font-medium placeholder:text-muted ${
+      suggested
+        ? 'border-dashed border-accent bg-accent-soft'
+        : 'border-border-input bg-surface'
+    }`;
+  const stepClass =
+    'flex h-12 w-full items-center justify-center rounded-md bg-surface-muted text-text';
+
+  const fields = [
+    {
+      key: 'weight' as const,
+      title: bodyweight ? 'Lastre (kg)' : 'Peso (kg)',
+      aria: `Peso en kg, ${label}`,
+      value: weightKg,
+      delta: step,
+      what: 'peso',
+    },
+    {
+      key: 'reps' as const,
+      title: 'Reps',
+      aria: `Repeticiones, ${label}`,
+      value: reps,
+      delta: 1,
+      what: 'repeticiones',
+    },
+    {
+      key: 'rir' as const,
+      title: 'RIR',
+      aria: `RIR, ${label}`,
+      value: rir,
+      delta: 0,
+      what: 'RIR',
+    },
+  ];
+  const suggested = (key: keyof typeof UNTOUCHED, value: string) =>
+    typed[key] === null && value !== '';
 
   return (
-    <div
-      className={`flex min-h-12 flex-col gap-2 rounded-md border bg-surface p-2 ${
-        isPr ? 'border-success' : 'border-border'
-      }`}
-    >
-      <div className="flex min-h-12 items-end gap-2">
-        <button
-          type="button"
-          onClick={autofill}
-          disabled={!lastSet}
-          title={lastText ?? 'Sin registro anterior'}
-          aria-label={`Serie ${setNumber}${
-            sideLabel ? `, ${sideLabel}` : ''
-          }: autocompletar con la última vez`}
-          className="flex h-12 w-10 shrink-0 items-center justify-center rounded-md bg-surface-muted text-base font-bold text-text disabled:opacity-50"
-        >
-          {setNumber}
-        </button>
-
-        <label className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-xs font-medium text-muted">
-            {bodyweight ? 'Lastre (kg)' : 'Peso (kg)'}
-          </span>
-          <input
-            type="number"
-            inputMode="decimal"
-            min={0}
-            step={0.5}
-            value={weightKg}
-            onChange={(e) => {
-              setWeightKg(e.target.value);
-              setSaved(false);
-            }}
-            placeholder={lastSet ? String(lastSet.weightKg) : '0'}
-            aria-label={`Peso en kg, serie ${setNumber} de ${exerciseName}`}
-            aria-invalid={Boolean(fieldError)}
-            aria-describedby={fieldError ? errorId : undefined}
-            className={inputClass}
-          />
-        </label>
-
-        <label className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-xs font-medium text-muted">Reps</span>
-          <input
-            type="number"
-            inputMode="decimal"
-            min={0}
-            step={1}
-            value={reps}
-            onChange={(e) => {
-              setReps(e.target.value);
-              setSaved(false);
-            }}
-            placeholder={lastSet ? String(lastSet.reps) : '0'}
-            aria-label={`Repeticiones, serie ${setNumber} de ${exerciseName}`}
-            aria-invalid={Boolean(fieldError)}
-            aria-describedby={fieldError ? errorId : undefined}
-            className={inputClass}
-          />
-        </label>
-
-        <label className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-xs font-medium text-muted">RIR</span>
-          <input
-            type="number"
-            inputMode="decimal"
-            min={0}
-            max={10}
-            step={1}
-            value={rir}
-            onChange={(e) => {
-              setRir(e.target.value);
-              setSaved(false);
-            }}
-            placeholder={lastSet?.rir != null ? String(lastSet.rir) : '—'}
-            aria-label={`RIR, serie ${setNumber} de ${exerciseName}`}
-            className={inputClass}
-          />
-        </label>
+    <div className="flex flex-col gap-2 border-t border-border pt-3">
+      {sideLabel && (
+        <p className="text-sm font-semibold text-text">{sideLabel}</p>
+      )}
+      {isPr && <p className="text-sm font-semibold text-success">¡Nuevo PR!</p>}
+      <div className="grid grid-cols-3 gap-2">
+        {fields.map((field) => (
+          <div key={field.key} className="flex min-w-0 flex-col gap-1">
+            <span
+              aria-hidden="true"
+              className="text-center text-xs font-medium text-muted"
+            >
+              {field.title}
+            </span>
+            {field.delta > 0 ? (
+              <button
+                type="button"
+                onClick={() =>
+                  write(field.key, stepValue(field.value, field.delta))
+                }
+                aria-label={`Subir ${field.what}, ${label}${sideLabel ? `, ${sideLabel}` : ''}`}
+                className={stepClass}
+              >
+                <Plus aria-hidden="true" size={22} />
+              </button>
+            ) : (
+              <span aria-hidden="true" className="h-12" />
+            )}
+            <input
+              type="number"
+              inputMode="decimal"
+              min={0}
+              max={field.key === 'rir' ? 10 : undefined}
+              step="any"
+              value={field.value}
+              onChange={(e) => write(field.key, e.target.value)}
+              onFocus={(e) => e.target.select()}
+              placeholder={
+                field.key === 'rir' && prefill.rir != null
+                  ? `¿${prefill.rir}?`
+                  : '—'
+              }
+              aria-label={field.aria}
+              aria-invalid={Boolean(fieldError)}
+              aria-describedby={
+                fieldError
+                  ? errorId
+                  : field.key === 'rir' && rirHelp
+                    ? helpId
+                    : undefined
+              }
+              className={inputClass(suggested(field.key, field.value))}
+            />
+            {field.delta > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  write(field.key, stepValue(field.value, -field.delta))
+                }
+                aria-label={`Bajar ${field.what}, ${label}${sideLabel ? `, ${sideLabel}` : ''}`}
+                className={stepClass}
+              >
+                <Minus aria-hidden="true" size={22} />
+              </button>
+            )}
+          </div>
+        ))}
       </div>
 
-      {suggestion && (
-        <div className="flex items-center gap-2 rounded-md bg-surface-muted p-2">
-          <p className="min-w-0 flex-1 text-sm text-text">
-            <span className="font-semibold">
-              Sugerencia: {loadText(suggestion.weightKg)} × {suggestion.reps}
-            </span>
-            <span className="block text-muted">{suggestion.reason}</span>
-          </p>
-          <button
-            type="button"
-            onClick={applySuggestion}
-            aria-label={`Usar la sugerencia en ${exerciseName}${
-              sideLabel ? `, ${sideLabel}` : ''
-            }`}
-            className="h-12 shrink-0 rounded-md bg-surface px-4 text-sm font-semibold text-text"
-          >
-            Usar
-          </button>
-        </div>
+      {rirHelp && (
+        <p id={helpId} className="text-right text-xs text-muted">
+          RIR: repeticiones que te quedaban
+        </p>
       )}
 
-      <label className="flex items-center gap-2">
-        <span className="shrink-0 text-xs font-medium text-muted">
-          Tipo de serie
-        </span>
-        <select
-          value={kind}
-          onChange={(e) => {
-            setKind(e.target.value as SetKind);
-            setSaved(false);
-          }}
-          className={inputClass}
-        >
-          {SET_KINDS.map((k) => (
-            <option key={k.value} value={k.value}>
-              {k.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      {prefill.reason && (
+        <p className="text-sm text-muted">
+          {prefill.weightKg != null && (
+            <span className="font-semibold text-accent">Sugerido · </span>
+          )}
+          {prefill.reason}
+        </p>
+      )}
+
+      {fieldError && (
+        <p id={errorId} role="alert" className="text-sm text-danger">
+          {fieldError}
+        </p>
+      )}
 
       <button
         type="button"
         onClick={() => void handleSave()}
         disabled={disabled || (weightKg === '' && !bodyweight) || reps === ''}
-        className="h-12 w-full rounded-md bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-50"
+        className="flex h-14 w-full items-center justify-center gap-2 rounded-md bg-accent px-4 text-base font-semibold text-on-accent disabled:opacity-50"
       >
-        {saved ? 'Guardada' : 'Guardar serie'}
+        <Check aria-hidden="true" size={20} />
+        Guardar serie
       </button>
 
-      <div className="flex flex-wrap items-center gap-2 px-1">
-        {sideLabel && (
-          <span className="rounded-full bg-surface-muted px-2 py-1 text-xs font-medium text-muted">
-            {sideLabel}
-          </span>
-        )}
-        {kind === 'warmup' && (
-          <span className="rounded-full bg-surface-muted px-2 py-1 text-xs font-medium text-muted">
-            Calentamiento
-          </span>
-        )}
-        {isPr && (
-          <span className="rounded-full bg-surface-muted px-2 py-1 text-xs font-medium text-success">
-            ¡Nuevo PR!
-          </span>
-        )}
-        {lastText && (
-          <span className="text-xs font-medium text-muted">{lastText}</span>
-        )}
-        {fieldError && (
-          <p id={errorId} role="alert" className="text-sm text-danger">
-            {fieldError}
-          </p>
-        )}
-      </div>
+      {lastSet && (
+        <button
+          type="button"
+          onClick={() =>
+            setTyped({
+              weight: String(lastSet.weightKg),
+              reps: String(lastSet.reps),
+              rir: null,
+            })
+          }
+          aria-label={`Serie ${setNumber}${
+            sideLabel ? `, ${sideLabel}` : ''
+          }: autocompletar con la última vez`}
+          className="min-h-12 text-sm font-medium text-accent"
+        >
+          {lastText}
+        </button>
+      )}
+
+      <details>
+        <summary className="flex h-12 cursor-pointer items-center text-sm font-medium text-muted">
+          Más opciones
+          {kind !== 'normal' &&
+            ` · ${SET_KINDS.find((k) => k.value === kind)!.label}`}
+        </summary>
+        <label className="flex items-center gap-2">
+          <span className="shrink-0 text-sm text-muted">Tipo de serie</span>
+          <select
+            value={kind}
+            onChange={(e) => setKind(e.target.value as SetKind)}
+            className="h-12 w-full min-w-0 rounded-md border border-border-input bg-surface px-2 text-base text-text"
+          >
+            {SET_KINDS.map((k) => (
+              <option key={k.value} value={k.value}>
+                {k.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </details>
     </div>
   );
 }

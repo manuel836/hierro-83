@@ -1,0 +1,174 @@
+/**
+ * Lo que la pantalla del entreno propone y cuenta. Puro, sin red.
+ */
+import type { PlannedSet } from '../programs/types';
+import { suggestNext, type SuggestInput } from './suggest';
+
+export interface Prefill {
+  /** null: sin historial, la persona elige el peso. */
+  weightKg: number | null;
+  reps: number | null;
+  /** Solo pista: el RIR se mide, no se rellena. */
+  rir: number | null;
+  reason: string | null;
+}
+
+type Done = {
+  weight_kg: number;
+  reps: number;
+  is_warmup: boolean;
+  set_type?: 'normal' | 'drop' | 'failure';
+  side: 'both' | 'left' | 'right';
+};
+
+export interface PrefillInput {
+  planned?: PlannedSet[];
+  target: SuggestInput['target'];
+  /** Series de hoy del mismo ejercicio y lado. */
+  today: Done[];
+  /** Series de la vez anterior del mismo lado. */
+  previous: SuggestInput['previous'];
+  lastSet: { weightKg: number; reps: number } | null;
+  equipment: string[];
+  name?: string;
+  bodyweight: boolean;
+}
+
+function chooseWeight(reps: number, rir: number | null): string {
+  return rir != null
+    ? `Elige un peso con el que llegues a ${reps} reps dejando ${rir} en reserva`
+    : `Elige un peso con el que llegues a ${reps} reps con buena técnica`;
+}
+
+/** Con qué se rellena la siguiente serie. */
+export function prefillSet({
+  planned = [],
+  target,
+  today,
+  previous,
+  lastSet,
+  equipment,
+  name,
+  bodyweight,
+}: PrefillInput): Prefill {
+  const work = today.filter((s) => !s.is_warmup);
+  const next = planned[work.length];
+  const rir = next?.rir ?? target.rir ?? null;
+  const ofPlan = next
+    ? `Serie ${work.length + 1} de ${planned.length} del programa`
+    : null;
+
+  if (next && next.weightKg != null) {
+    return {
+      weightKg: next.weightKg,
+      reps: next.reps,
+      rir,
+      reason: `${ofPlan}${next.amrap ? ': todas las repeticiones buenas que puedas' : ''}`,
+    };
+  }
+
+  // Un dropset baja el peso a propósito: no marca la serie que sigue.
+  const last = work.filter((s) => s.set_type !== 'drop').at(-1);
+  if (next?.deload) {
+    const before = previous.filter((s) => s.setType !== 'drop').map((s) => s.weightKg);
+    const known = [
+      ...(before.length ? [Math.max(...before)] : []),
+      ...(last ? [last.weight_kg] : []),
+    ];
+    return {
+      weightKg: known.length ? Math.min(...known) : (lastSet?.weightKg ?? null),
+      reps: next.reps,
+      rir,
+      reason: 'Semana de descarga: mismo peso, menos repeticiones',
+    };
+  }
+  if (last) {
+    return {
+      weightKg: last.weight_kg,
+      reps: next?.reps ?? last.reps,
+      rir,
+      reason: 'Como tu serie anterior de hoy.',
+    };
+  }
+
+  const range = next
+    ? { repMin: next.reps, repMax: next.repsMax ?? next.reps, rir }
+    : target;
+  const suggestion = suggestNext({ previous, target: range, equipment, name });
+  if (suggestion) {
+    return {
+      weightKg: suggestion.weightKg,
+      reps: suggestion.reps,
+      rir,
+      reason: ofPlan ? `${ofPlan}. ${suggestion.reason}` : suggestion.reason,
+    };
+  }
+
+  if (lastSet) {
+    return {
+      weightKg: lastSet.weightKg,
+      reps: next?.reps ?? lastSet.reps,
+      rir,
+      reason: 'Lo mismo que la última vez.',
+    };
+  }
+
+  const reps = next?.reps ?? target.repMin ?? null;
+  return {
+    weightKg: null,
+    reps,
+    rir,
+    reason: reps != null && !bodyweight ? chooseWeight(reps, rir) : null,
+  };
+}
+
+/** Salto de los botones de peso: las mancuernas suben de a 1 kg. */
+export function weightStep(equipment: string[]): number {
+  return equipment.includes('mancuernas') ? 1 : 2.5;
+}
+
+/** El texto de un campo tras pulsar − o +; nunca baja de 0. */
+export function stepValue(value: string, delta: number): string {
+  const current = Number(value);
+  const base = Number.isFinite(current) ? current : 0;
+  return String(Math.max(0, Math.round((base + delta) * 100) / 100));
+}
+
+export interface ProgressExercise {
+  exercise_id: string;
+  unilateral?: boolean;
+  target_sets?: number | null;
+  planned_sets?: PlannedSet[];
+}
+
+type Logged = Pick<Done, 'is_warmup' | 'side'> & { exercise_id: string };
+
+/** Series hechas y previstas de un ejercicio; un par izquierda y derecha es una. */
+export function exerciseProgress(exercise: ProgressExercise, sets: Logged[]) {
+  const work = sets.filter(
+    (s) => s.exercise_id === exercise.exercise_id && !s.is_warmup,
+  );
+  const count = (side: Done['side']) =>
+    work.filter((s) => s.side === side).length;
+  const target = exercise.planned_sets?.length || exercise.target_sets || 0;
+  const pairs = (target > 0 ? Math.min : Math.max)(
+    count('left'),
+    count('right'),
+  );
+  const done = count('both') + (exercise.unilateral ? pairs : 0);
+  return { done, target, complete: target > 0 && done >= target };
+}
+
+/** Avance del entreno; las series de más no cuentan dos veces. */
+export function sessionProgress(exercises: ProgressExercise[], sets: Logged[]) {
+  let done = 0;
+  let total = 0;
+  for (const exercise of exercises) {
+    const progress = exerciseProgress(exercise, sets);
+    done += progress.target
+      ? Math.min(progress.done, progress.target)
+      : progress.done;
+    total += progress.target || progress.done;
+  }
+  return { done, total };
+}

@@ -22,10 +22,17 @@ const REGIONS: Record<MuscleGroup, string[]> = {
   pantorrillas: ['calves', 'left-soleus', 'right-soleus'],
 };
 
-const LEVELS: VolumeLevel[] = ['bajo', 'en rango', 'alto'];
+const LEVELS: VolumeLevel[] = ['bajo el mínimo', 'eficiente', 'alto', 'muy alto'];
+const RANGES: Record<VolumeLevel, string> = {
+  'bajo el mínimo': 'menos de 4',
+  eficiente: '4 a 10',
+  alto: 'más de 10 a 18',
+  'muy alto': 'más de 18',
+};
 const COLORS = [
-  'color-mix(in srgb, var(--color-accent) 35%, var(--color-surface))',
-  'color-mix(in srgb, var(--color-accent) 65%, var(--color-surface))',
+  'color-mix(in srgb, var(--color-accent) 25%, var(--color-surface))',
+  'color-mix(in srgb, var(--color-accent) 50%, var(--color-surface))',
+  'color-mix(in srgb, var(--color-accent) 75%, var(--color-surface))',
   'var(--color-accent)',
 ];
 const VIEWS = [
@@ -35,8 +42,17 @@ const VIEWS = [
 
 const format = (n: number) => n.toLocaleString('es-MX');
 
-/** Mapa del cuerpo y barras con las series de una semana por grupo. */
-export default function BodyMap({ groups }: { groups: WeeklySets['groups'] }) {
+/**
+ * Mapa del cuerpo y barras con las series de una semana por grupo. Una
+ * semana sin terminar (`current`) no se clasifica.
+ */
+export default function BodyMap({
+  groups,
+  current = false,
+}: {
+  groups: WeeklySets['groups'];
+  current?: boolean;
+}) {
   const front = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLDivElement>(null);
 
@@ -75,9 +91,11 @@ export default function BodyMap({ groups }: { groups: WeeklySets['groups'] }) {
     (a, b) => b.sets - a.sets,
   );
   const max = Math.max(20, ...rows.map((r) => r.sets));
+  const trained = rows.filter((r) => r.sets > 0);
+  const untrained = rows.filter((r) => r.sets === 0);
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4">
       <div className="grid grid-cols-2 gap-4">
         {VIEWS.map(({ type, label }, i) => (
           <figure key={type} className="flex flex-col items-center gap-1">
@@ -86,25 +104,28 @@ export default function BodyMap({ groups }: { groups: WeeklySets['groups'] }) {
           </figure>
         ))}
       </div>
-      <ul aria-label="Intensidad del color" className="flex flex-wrap gap-3">
+      <ul aria-label="Intensidad del color" className="grid grid-cols-2 gap-2">
         {LEVELS.map((level, i) => (
-          <li key={level} className="flex items-center gap-1 text-sm text-muted">
+          <li key={level} className="flex items-start gap-2 text-xs text-muted">
             <span
               aria-hidden="true"
-              className="h-3 w-3 rounded-sm"
+              className="mt-0.5 h-3 w-3 shrink-0 rounded-sm"
               style={{ backgroundColor: COLORS[i] }}
             />
-            {level}
+            <span>
+              {level} ({RANGES[level]})
+            </span>
           </li>
         ))}
       </ul>
-      <ul aria-label="Series por grupo muscular" className="flex flex-col gap-2">
-        {rows.map(({ group, sets }) => (
+      <ul aria-label="Series por grupo muscular" className="flex flex-col gap-3">
+        {trained.map(({ group, sets }) => (
           <li key={group} className="flex flex-col gap-1">
             <p className="flex justify-between gap-2 text-sm text-text">
               <span className="capitalize">{group}</span>
-              <span>
-                {format(sets)} {sets === 1 ? 'serie' : 'series'} · {volumeLevel(sets)}
+              <span className="text-right tabular-nums">
+                {format(sets)} {sets === 1 ? 'serie' : 'series'}
+                {!current && ` · ${volumeLevel(sets)}`}
               </span>
             </p>
             <div aria-hidden="true" className="h-2 w-full rounded-full bg-surface-muted">
@@ -113,9 +134,23 @@ export default function BodyMap({ groups }: { groups: WeeklySets['groups'] }) {
           </li>
         ))}
       </ul>
+      {untrained.length > 0 && (
+        <details>
+          <summary className="flex h-12 cursor-pointer items-center text-sm font-semibold text-muted">
+            Sin series ({untrained.length})
+          </summary>
+          <ul className="flex flex-col gap-1">
+            {untrained.map(({ group }) => (
+              <li key={group} className="text-sm capitalize text-muted">
+                {group}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       <p className="text-sm text-muted">
-        Orientación general, no consejo médico: menos de 10 series por semana es «bajo», de 10 a 20
-        «en rango» y más de 20 «alto». Un músculo secundario cuenta media serie.
+        Cuenta 1 la serie del músculo principal y media la del que ayuda. Más series ayudan cada vez
+        menos (Pelland et al., 2026).
       </p>
     </div>
   );

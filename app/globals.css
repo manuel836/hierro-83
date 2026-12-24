@@ -1,22 +1,58 @@
 /**
- * Tokens Hierro 83 — DESIGN.md (frontmatter, normativo).
- * Ruling del coordinador: el hex SOLO vive en este :root y en
- * tailwind.config.ts (apuntando a var()). Nada de hex fuera de aquí
- * en app/, components/ ni lib/.
+ * Tokens de DESIGN.md (frontmatter, normativo). El hex solo vive aquí;
+ * tailwind.config.ts apunta a estas variables.
  */
 :root {
-  --color-bg: #F8FAFC;
+  color-scheme: light;
+  --color-bg: #F4F4F6;
   --color-surface: #FFFFFF;
-  --color-surface-muted: #F1F5F9;
-  --color-border: #E2E8F0;
-  --color-border-input: #64748B;
-  --color-text: #0F172A;
-  --color-text-muted: #475569;
-  --color-accent: #92400E;
+  --color-surface-muted: #ECECF0;
+  --color-border: #E1E1E7;
+  --color-border-input: #74747F;
+  --color-text: #17171B;
+  --color-text-muted: #53535E;
+  --color-accent: #BA3C0A;
   --color-on-accent: #FFFFFF;
+  --color-accent-soft: #FFEFE4;
   --color-danger: #B91C1C;
-  --color-success: #166534;
-  --color-warning: #92400E;
+  --color-success: #15703A;
+  --color-warning: #8A5A00;
+}
+
+/* Oscuro: por el teléfono, salvo que en Ajustes se elija otro. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --color-bg: #0C0C0F;
+    --color-surface: #18181C;
+    --color-surface-muted: #25252B;
+    --color-border: #303038;
+    --color-border-input: #8B8B97;
+    --color-text: #F5F5F7;
+    --color-text-muted: #B5B5C0;
+    --color-accent: #FF8A4C;
+    --color-on-accent: #1D0D04;
+    --color-accent-soft: #3B2013;
+    --color-danger: #FF9C9C;
+    --color-success: #6EE09A;
+    --color-warning: #FFC861;
+  }
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg: #0C0C0F;
+  --color-surface: #18181C;
+  --color-surface-muted: #25252B;
+  --color-border: #303038;
+  --color-border-input: #8B8B97;
+  --color-text: #F5F5F7;
+  --color-text-muted: #B5B5C0;
+  --color-accent: #FF8A4C;
+  --color-on-accent: #1D0D04;
+  --color-accent-soft: #3B2013;
+  --color-danger: #FF9C9C;
+  --color-success: #6EE09A;
+  --color-warning: #FFC861;
 }
 
 @tailwind base;
@@ -26,5 +62,65 @@
 @layer base {
   body {
     @apply bg-bg font-sans text-text antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  h1,
+  h2 {
+    @apply font-display;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  input,
+  select,
+  textarea {
+    @apply bg-surface text-text;
+  }
+  /* Las flechas del navegador descentran la cifra y no se usan al tocar. */
+  input[type='number'] {
+    appearance: textfield;
+  }
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  button,
+  a,
+  summary {
+    touch-action: manipulation;
+    transition:
+      transform 120ms ease-out,
+      background-color 150ms ease-out,
+      opacity 150ms ease-out;
+  }
+  button:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+    button:active:not(:disabled) {
+      transform: none;
+    }
+  }
+}
+
+@layer utilities {
+  /* Cifras grandes: mismo ancho por dígito, para que no bailen. */
+  .numeric {
+    @apply font-display font-bold;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
   }
 }

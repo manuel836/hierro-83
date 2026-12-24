@@ -43,11 +43,15 @@ export default function EditarRutinaPage(
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
-      <h1 className="text-2xl font-bold text-text">Editar rutina</h1>
+      <h1 className="text-3xl font-extrabold text-text">Editar rutina</h1>
       {draft ? (
         <RoutineEditor initial={draft} templateId={params.id} />
       ) : status === 'loading' ? (
-        <p className="text-base text-muted">Cargando rutina…</p>
+        <div role="status" className="flex flex-col gap-4">
+          <span className="sr-only">Cargando rutina…</span>
+          <div className="h-12 animate-pulse rounded-lg bg-surface-muted" />
+          <div className="h-48 animate-pulse rounded-lg bg-surface-muted" />
+        </div>
       ) : (
         <div className="rounded-lg border border-border bg-surface p-4">
           <p role="alert" className="text-base text-text">

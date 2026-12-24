@@ -51,11 +51,12 @@ export default function FoodPortion({ food, onConfirm, onClose }: FoodPortionPro
 
   return (
     <div className="fixed inset-0 z-20 flex items-end justify-center">
+      <div aria-hidden="true" onClick={onClose} className="absolute inset-0 bg-bg opacity-80" />
       <div
         role="dialog"
         aria-modal="true"
         aria-label={food.name}
-        className="flex max-h-full w-full max-w-md flex-col gap-3 overflow-y-auto rounded-lg border border-border bg-surface p-4"
+        className="relative flex max-h-full w-full max-w-md flex-col gap-3 overflow-y-auto rounded-t-lg border border-border bg-surface px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-lg"
       >
         <div>
           <h3 className="break-words text-lg font-semibold text-text">{food.name}</h3>
@@ -74,7 +75,7 @@ export default function FoodPortion({ food, onConfirm, onClose }: FoodPortionPro
               className={
                 choice === u.id
                   ? 'min-h-[3rem] rounded-md bg-accent px-3 text-sm font-semibold text-on-accent'
-                  : 'min-h-[3rem] rounded-md border border-border-input bg-surface px-3 text-sm font-semibold text-text'
+                  : 'min-h-[3rem] rounded-md bg-surface-muted px-3 text-sm font-semibold text-text'
               }
             >
               {u.label}
@@ -112,14 +113,14 @@ export default function FoodPortion({ food, onConfirm, onClose }: FoodPortionPro
             type="button"
             disabled={servings === null}
             onClick={() => servings !== null && onConfirm(servings)}
-            className="h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent disabled:opacity-50"
+            className="h-14 flex-1 rounded-md bg-accent px-5 text-base font-semibold text-on-accent disabled:opacity-50"
           >
             {choice === 'servings' ? `Añadir ${servings ?? ''} ${servings === 1 ? 'porción' : 'porciones'}` : `Añadir ${grams} g`}
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="h-12 rounded-md bg-surface px-5 text-sm font-semibold text-text"
+            className="h-14 rounded-md bg-surface-muted px-5 text-sm font-semibold text-text"
           >
             Cancelar
           </button>

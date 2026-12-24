@@ -1,3 +1,5 @@
+import { ChevronDown } from 'lucide-react';
+import ProgressRing from './ProgressRing';
 import { dayStatus, macroPercent, type MacroTotals } from '../lib/nutrition/totals';
 import type { NutritionTarget } from '../lib/foods/store';
 
@@ -10,6 +12,8 @@ interface MacroBarProps {
   targetLabel?: string;
   /** false al ver otro día: el texto vacío no dice «hoy». */
   isToday?: boolean;
+  /** Abre el panel del objetivo desde el renglón «Objetivo: …». */
+  onTargetPress?: () => void;
 }
 
 const STATUS_TEXT: Record<ReturnType<typeof dayStatus>, string> = {
@@ -32,6 +36,7 @@ export default function MacroBar({
   status,
   targetLabel,
   isToday = true,
+  onTargetPress,
 }: MacroBarProps) {
   const state = status ?? dayStatus(totals, target);
   const emptyText = isToday ? STATUS_TEXT.empty : 'Sin registros este día';
@@ -42,34 +47,36 @@ export default function MacroBar({
     { label: 'Grasa', value: totals.fatG, goal: target.fatG },
   ];
 
+  const left = Math.round(target.kcal - totals.kcal);
+
   return (
-    <div
-      role="status"
-      aria-label={`Nutrición del día: ${stateText}`}
-      className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4"
-    >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="text-xl font-bold text-text">
-          {totals.kcal} de {target.kcal} kcal
-        </span>
-        <span className="text-sm font-semibold text-text">
-          {stateText}
-        </span>
+    <div className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4">
+      <div className="flex items-center gap-4">
+        <ProgressRing value={totals.kcal / target.kcal} label={`${Math.round(totals.kcal)} de ${target.kcal} kcal`}>
+          <span className="numeric text-xl leading-none text-text">{Math.abs(left)}</span>
+          <span className="text-xs text-muted">{left >= 0 ? 'kcal faltan' : 'kcal de más'}</span>
+        </ProgressRing>
+        <div role="status" aria-label={`Nutrición del día: ${stateText}`} className="min-w-0 flex-1">
+          <p className="text-sm text-muted">
+            <span className="numeric text-2xl text-text">{totals.kcal}</span> de {target.kcal} kcal
+          </p>
+          <p className="text-sm font-semibold text-text">{stateText}</p>
+          {state === 'empty' && (
+            <p className="text-sm text-muted">Añade tu primera comida para ver tus macros.</p>
+          )}
+        </div>
       </div>
-      {targetLabel && (
-        <p className="text-sm text-muted">Objetivo en uso: {targetLabel}</p>
-      )}
 
       {rows.map((row) => (
         <div key={row.label} className="flex flex-col gap-1">
           <div className="flex items-baseline justify-between gap-2">
-            <span className="text-sm font-semibold text-text">{row.label}</span>
-            <span className="text-sm text-muted">
+            <span className="text-sm text-muted">{row.label}</span>
+            <span className="text-sm font-semibold tabular-nums text-text">
               {row.value} g / {row.goal} g
             </span>
           </div>
           <div
-            className="h-2 w-full overflow-hidden rounded-full bg-surface-muted"
+            className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted"
             role="progressbar"
             aria-label={`${row.label}: ${row.value} de ${row.goal} gramos`}
             aria-valuenow={row.value}
@@ -77,19 +84,22 @@ export default function MacroBar({
             aria-valuemax={row.goal}
           >
             <div
-              className={
-                state === 'on-target' ? 'h-full bg-success' : 'h-full bg-accent'
-              }
+              className={state === 'on-target' ? 'h-full bg-success' : 'h-full bg-accent'}
               style={{ width: `${macroPercent(row.value, row.goal)}%` }}
             />
           </div>
         </div>
       ))}
 
-      {state === 'empty' && (
-        <p className="text-sm text-muted">
-          {emptyText} — añade tu primera comida para ver tus macros.
-        </p>
+      {targetLabel && (
+        <button
+          type="button"
+          onClick={onTargetPress}
+          className="-mb-3 flex h-12 items-center justify-center gap-1 border-t border-border text-sm font-semibold text-accent"
+        >
+          Objetivo: {targetLabel}
+          <ChevronDown aria-hidden="true" className="h-4 w-4" />
+        </button>
       )}
     </div>
   );

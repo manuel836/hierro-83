@@ -27,10 +27,22 @@ export default function LineChart({ title, points }: { title: string; points: Li
   const first = points[0];
   const last = points[points.length - 1];
 
+  const change = Math.round((last.kg - first.kg) * 10) / 10;
+
   return (
     <figure className="flex flex-col gap-1">
-      <figcaption className="text-base font-semibold text-text">
-        {title}: {last.kg} kg
+      <figcaption className="flex flex-col">
+        <span className="text-sm text-muted">{title}</span>
+        <span className="flex flex-wrap items-baseline justify-between gap-2">
+          <span className="numeric text-2xl text-text">{last.kg} kg</span>
+          <span className="text-sm font-semibold text-text">
+            {points.length === 1
+              ? 'Primer registro'
+              : change === 0
+                ? `Sin cambio desde el ${shortDate(first.date)}`
+                : `${change > 0 ? '+' : '−'}${Math.abs(change)} kg desde el ${shortDate(first.date)}`}
+          </span>
+        </span>
       </figcaption>
       <svg
         viewBox={`0 0 ${W} ${H}`}
@@ -54,7 +66,7 @@ export default function LineChart({ title, points }: { title: string; points: Li
         {points.length > 1 && ` – ${shortDate(last.date)}`}
       </p>
       <details>
-        <summary className="flex h-12 cursor-pointer items-center text-sm font-semibold text-text">
+        <summary className="flex h-12 cursor-pointer items-center text-sm font-semibold text-accent">
           Ver valores
         </summary>
         <ul className="flex flex-col gap-1">
