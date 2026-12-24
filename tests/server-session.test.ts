@@ -10,7 +10,7 @@ import { isOwnPath } from '../lib/storage/s3';
 
 const jar = new Map<string, string>();
 vi.mock('next/headers', () => ({
-  cookies: () => ({
+  cookies: async () => ({
     get: (name: string) =>
       jar.has(name) ? { name, value: jar.get(name)! } : undefined,
     set: (name: string, value: string) => void jar.set(name, value),

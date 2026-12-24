@@ -10,10 +10,8 @@ import { coachClientIdSchema } from '../../../../../lib/validation/coach';
  * relación activa → 403 `forbidden`; cliente inexistente
  * → 404 `not_found`; id no-uuid → 400 `invalid_input`.
  */
-export async function GET(
-  _request: Request,
-  { params }: { params: { id: string } },
-) {
+export async function GET(_request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   if (!coachClientIdSchema.safeParse(params.id).success) {
     return NextResponse.json({ error: 'invalid_input' }, { status: 400 });
   }

@@ -3,7 +3,7 @@ import { foodIdSchema } from '../../../../../lib/validation/food';
 import { setFavorite } from '../../../../../lib/foods/store';
 import { invalidInput, withUser } from '../../../../../lib/nutrition/route';
 
-type Context = { params: { id: string } };
+type Context = { params: Promise<{ id: string }> };
 
 async function toggle(rawId: string, favorite: boolean) {
   const id = foodIdSchema.safeParse(rawId);
@@ -14,10 +14,12 @@ async function toggle(rawId: string, favorite: boolean) {
   });
 }
 
-export async function POST(_request: Request, { params }: Context) {
+export async function POST(_request: Request, props: Context) {
+  const params = await props.params;
   return toggle(params.id, true);
 }
 
-export async function DELETE(_request: Request, { params }: Context) {
+export async function DELETE(_request: Request, props: Context) {
+  const params = await props.params;
   return toggle(params.id, false);
 }

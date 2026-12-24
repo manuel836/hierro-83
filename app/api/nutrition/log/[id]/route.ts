@@ -22,10 +22,8 @@ const paramsSchema = z.object({ id: logIdParamSchema });
  * quedan como estaban. Solo el propio registro: si no es suyo
  * o no existe, 404 genérico.
  */
-export async function PATCH(
-  request: Request,
-  { params }: { params: { id: string } },
-) {
+export async function PATCH(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const parsedParams = paramsSchema.safeParse(params);
   if (!parsedParams.success) {
     return NextResponse.json({ error: 'invalid_input' }, { status: 400 });
@@ -66,10 +64,8 @@ export async function PATCH(
 }
 
 /** DELETE /api/nutrition/log/[id] — borrado suave (se puede deshacer). */
-export async function DELETE(
-  _request: Request,
-  { params }: { params: { id: string } },
-) {
+export async function DELETE(_request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const parsedParams = paramsSchema.safeParse(params);
   if (!parsedParams.success) return invalidInput();
   return withUser(async (client, userId) => {

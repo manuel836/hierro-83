@@ -7,10 +7,8 @@ import {
 } from '../../../../../lib/validation/program';
 
 /** POST /api/programs/[id]/finish — terminar o archivar el programa. */
-export async function POST(
-  request: Request,
-  { params }: { params: { id: string } },
-) {
+export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const ids = programIdSchema.safeParse(params);
   const body: unknown = await request.json().catch(() => null);
   const parsed = programFinishSchema.safeParse(body);

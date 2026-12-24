@@ -1,5 +1,4 @@
 import { PostgrestClient } from '@supabase/postgrest-js';
-import { cookies } from 'next/headers';
 import { getSession, type Session } from '../auth/session';
 import { userStorage } from '../storage/s3';
 
@@ -12,8 +11,6 @@ import { userStorage } from '../storage/s3';
  * sin sesión, cualquier consulta lanza.
  */
 export function getServerClient(known?: Session) {
-  // cookies() va primero: marca la ruta como dinámica en el build.
-  cookies();
   const url = process.env.NEON_DATA_API_URL;
   if (!url || !process.env.NEON_AUTH_BASE_URL) {
     throw new Error(

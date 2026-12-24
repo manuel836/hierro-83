@@ -12,10 +12,8 @@ const paramsSchema = z.object({ id: z.string().uuid() });
  * (totales, volumen y mejor serie por ejercicio con delta).
  * Terminar dos veces → 409.
  */
-export async function POST(
-  request: Request,
-  { params }: { params: { id: string } },
-) {
+export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const paramsParsed = paramsSchema.safeParse(params);
   if (!paramsParsed.success) {
     return NextResponse.json({ error: 'invalid_input' }, { status: 400 });

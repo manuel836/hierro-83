@@ -57,21 +57,23 @@ const cookieOptions = (maxAge: number) => ({
 });
 
 /** Copia a nuestra cookie la sesión que Neon Auth crea o renueva. */
-function storeUpstreamSession(res: Response): string | null {
+async function storeUpstreamSession(res: Response): Promise<string | null> {
+  const jar = await cookies();
   for (const header of res.headers.getSetCookie()) {
     if (!header.startsWith(`${UPSTREAM_COOKIE}=`)) continue;
     const value = header.slice(UPSTREAM_COOKIE.length + 1).split(';')[0];
     const maxAge = Number(/max-age=(\d+)/i.exec(header)?.[1] ?? 0);
     if (!value || maxAge <= 0) return null;
-    cookies().set(SESSION_COOKIE, value, cookieOptions(maxAge));
+    jar.set(SESSION_COOKIE, value, cookieOptions(maxAge));
     return value;
   }
   return null;
 }
 
-function clearSession(): void {
-  cookies().delete(SESSION_COOKIE);
-  cookies().delete(TOKEN_COOKIE);
+async function clearSession(): Promise<void> {
+  const jar = await cookies();
+  jar.delete(SESSION_COOKIE);
+  jar.delete(TOKEN_COOKIE);
 }
 
 let jwks: { url: string; keys: ReturnType<typeof createRemoteJWKSet> } | null =
@@ -120,7 +122,7 @@ async function refresh(session: string): Promise<Session | null> {
   }
   const body: unknown = res.ok ? await res.json() : null;
   if (!body) return null;
-  storeUpstreamSession(res);
+  await storeUpstreamSession(res);
   let token = res.headers.get('set-auth-jwt');
   if (!token) {
     const tokenRes = await callAuth('/token', { session });
@@ -130,7 +132,9 @@ async function refresh(session: string): Promise<Session | null> {
   const verified = await verifyToken(token);
   if (!verified) throw new Error('Neon Auth entregó un JWT no válido');
   const maxAge = verified.exp - Math.floor(Date.now() / 1000) - 30;
-  if (maxAge > 0) cookies().set(TOKEN_COOKIE, token, cookieOptions(maxAge));
+  if (maxAge > 0) {
+    (await cookies()).set(TOKEN_COOKIE, token, cookieOptions(maxAge));
+  }
   return { user: verified.user, token };
 }
 
@@ -139,13 +143,14 @@ async function refresh(session: string): Promise<Session | null> {
  * Auth lanza: «sin sesión» y «no se pudo comprobar» no son lo mismo.
  */
 export async function getSession(): Promise<Session | null> {
-  const token = cookies().get(TOKEN_COOKIE)?.value;
-  const session = cookies().get(SESSION_COOKIE)?.value;
+  const jar = await cookies();
+  const token = jar.get(TOKEN_COOKIE)?.value;
+  const session = jar.get(SESSION_COOKIE)?.value;
   if (!session) return null;
   const verified = token ? await verifyToken(token) : null;
   if (verified) return { user: verified.user, token: verified.token };
   const refreshed = await refresh(session);
-  if (!refreshed) clearSession();
+  if (!refreshed) await clearSession();
   return refreshed;
 }
 
@@ -173,8 +178,8 @@ export async function verifyCode(
     throw new Error(`Neon Auth respondió ${res.status} ${code ?? ''}`);
   }
   // Un token de una cuenta anterior no debe sobrevivir al cambio.
-  cookies().delete(TOKEN_COOKIE);
-  const session = storeUpstreamSession(res);
+  (await cookies()).delete(TOKEN_COOKIE);
+  const session = await storeUpstreamSession(res);
   const created = session ? await refresh(session) : null;
   if (!created) throw new Error('Neon Auth no abrió la sesión');
   return created;
@@ -182,8 +187,8 @@ export async function verifyCode(
 
 /** Cierra la sesión, aquí o en todos los dispositivos, y borra las cookies. */
 export async function signOut(scope: 'local' | 'all' = 'local'): Promise<void> {
-  const session = cookies().get(SESSION_COOKIE)?.value;
-  clearSession();
+  const session = (await cookies()).get(SESSION_COOKIE)?.value;
+  await clearSession();
   if (!session) return;
   const path = scope === 'all' ? '/revoke-sessions' : '/sign-out';
   try {

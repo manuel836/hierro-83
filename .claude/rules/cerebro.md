@@ -2,7 +2,7 @@
 
 Hechos comprobados que ahorran trabajo la próxima vez. Máximo 80 renglones: al agregar, fusiona o borra lo viejo. Sin contraseñas, claves ni datos personales. El repositorio es público.
 
-Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 14 (App Router), TypeScript, Tailwind, Neon y Dexie. «Tracked» es la app original cuya funcionalidad replica, sin copiar marca, textos, datos ni código. Comprobado el 2026-12-24.
+Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App Router), React 19, TypeScript, Tailwind, Neon y Dexie. «Tracked» es la app original cuya funcionalidad replica, sin copiar marca, textos, datos ni código. Comprobado el 2026-12-24.
 
 ## Mapa: dónde está cada cosa
 
@@ -55,6 +55,7 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 14 (App
 - En una función `SECURITY DEFINER`, no uses `auth.uid()` ni `auth.jwt()`: en una conexión nueva a Neon cargan su extensión y borran los claims (falla solo la primera llamada; en local no se ve). Lee antes `request.jwt.claims`, como 0004.
 - Desde la nube, el puerto 5432 está cerrado: para llegar a Neon usa su conector o `@neondatabase/serverless` por WebSocket.
 - Neon guarda cifrados los códigos de acceso: para probar la app contra Neon real hace falta que entre el usuario. `NEXT_PUBLIC_APP_URL` se fija al compilar.
+- En Next 16, `cookies()` y `params` son promesas: usa `await` (en páginas de cliente, `use(props.params)`). Su documentación viene en `node_modules/next/dist/docs/`. En zod 4, `z.record` pide clave y valor.
 - Neon Auth rechaza con `INVALID_ORIGIN` si `NEXT_PUBLIC_APP_URL` no es dominio de confianza.
 - En un insert múltiple por PostgREST todas las filas deben llevar las mismas claves: la que falte llega como null.
 - `food_logs` y `sets` tienen `deleted_at`: toda lectura nueva debe filtrarlo.
@@ -73,7 +74,6 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 14 (App
 - Neon: proyecto `hierro-83` en `aws-us-east-1`, plan gratuito. Migraciones 0001 a 0006 y bibliotecas cargadas (2026-12-24). El registro con contraseña está desactivado a propósito: la app solo usa código. La vista previa de Vercel usa la misma base que producción.
 - Borrar en Vercel las variables `NEXT_PUBLIC_SUPABASE_*`, que ya nada lee.
 - Sin conexión solo se guardan series. `saveFoodLogOffline`, `saveWeightLogOffline` y `applyPulledChanges` no se usan en pantalla.
-- `npm audit --omit=dev`: 1 crítica (`next` 14.2.18) y 2 altas (`postcss`, `zod`).
 - No hay límite de peticiones en la API, aunque `replica/architecture.md` lo especifica.
 - Cardio, página Hoy, pantalla de check-ins; editar y borrar alimentos propios solo existe en la API.
 - Sin probar contra Neon real: coach, importar Strong, subir vídeos. Sin probar en un iPhone: el escáner (en Chromium funciona).

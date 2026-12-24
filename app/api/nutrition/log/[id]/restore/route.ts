@@ -5,7 +5,8 @@ import { NutritionError } from '../../../../../../lib/nutrition/errors';
 import { invalidInput, withUser } from '../../../../../../lib/nutrition/route';
 
 /** POST /api/nutrition/log/[id]/restore — deshacer un borrado. */
-export async function POST(_request: Request, { params }: { params: { id: string } }) {
+export async function POST(_request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const id = logIdParamSchema.safeParse(params.id);
   if (!id.success) return invalidInput();
   return withUser(async (client, userId) => {

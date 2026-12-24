@@ -10,10 +10,8 @@ import {
  * GET /api/exercises/[id] — ficha e historial propio.
  * Un ejercicio que no es visible responde 404, sin distinguir el motivo.
  */
-export async function GET(
-  _request: Request,
-  { params }: { params: { id: string } },
-) {
+export async function GET(_request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   let client;
   try {
     client = getServerClient();

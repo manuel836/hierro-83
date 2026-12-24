@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, use } from 'react';
 import { ArrowLeft, Trophy } from 'lucide-react';
 import { MUSCLES } from '../../../../lib/exercises/muscles';
 import { benchPressDisclaimer } from '../../../../lib/prs/brzycki';
@@ -35,7 +35,8 @@ function muscleNames(ids: string[] | undefined): string {
 }
 
 /** Ficha de un ejercicio con el historial propio. */
-export default function EjercicioPage({ params }: { params: { id: string } }) {
+export default function EjercicioPage(props: { params: Promise<{ id: string }> }) {
+  const params = use(props.params);
   const [data, setData] = useState<{
     exercise: ExerciseDetail;
     history: ExerciseHistory;

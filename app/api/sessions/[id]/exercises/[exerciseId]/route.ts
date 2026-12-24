@@ -15,8 +15,9 @@ const paramsSchema = z.object({
  */
 export async function DELETE(
   _request: Request,
-  { params }: { params: { id: string; exerciseId: string } },
+  props: { params: Promise<{ id: string; exerciseId: string }> }
 ) {
+  const params = await props.params;
   const paramsParsed = paramsSchema.safeParse(params);
   if (!paramsParsed.success) {
     return NextResponse.json({ error: 'invalid_input' }, { status: 400 });
@@ -57,8 +58,9 @@ export async function DELETE(
  */
 export async function PATCH(
   request: Request,
-  { params }: { params: { id: string; exerciseId: string } },
+  props: { params: Promise<{ id: string; exerciseId: string }> }
 ) {
+  const params = await props.params;
   const paramsParsed = paramsSchema.safeParse(params);
   if (!paramsParsed.success) {
     return NextResponse.json({ error: 'invalid_input' }, { status: 400 });

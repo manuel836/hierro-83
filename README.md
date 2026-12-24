@@ -21,7 +21,7 @@ Nombre, paleta, textos y datos semilla son propios.
 
 ## Stack
 
-- **Next.js 14** (App Router) + **TypeScript** + **Tailwind CSS**
+- **Next.js 16** (App Router), **React 19** + **TypeScript** + **Tailwind CSS**
 - **Neon**: Postgres con RLS en todas las tablas, acceso con código por
   correo, Data API (PostgREST) y archivos privados compatibles con S3
 - **Dexie (IndexedDB)** — offline-first: el store local es primero y
