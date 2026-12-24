@@ -24,7 +24,12 @@ en tu equipo (README, «Probar en tu equipo»).
 - [ ] Añadir el dominio de producción a los de confianza:
       `npx neon@latest neon-auth domain add https://hierro-83.vercel.app`.
       Si no, el envío del código falla con `INVALID_ORIGIN`.
-- [ ] Comprobar en la base: 23 tablas en `public`, todas con RLS.
+- [ ] Comprobar en la base: 27 tablas en `public`, todas con RLS.
+- [ ] Biblioteca, en este orden: `npm run db:foods`; clonar
+      https://github.com/sergei-argutin/exercise-dataset fuera del
+      proyecto; comprobar que el bucket `exercise-images` es de lectura
+      pública; `npm run db:exercises -- <carpeta>`. Sin ella, los programas
+      no pueden empezar un día.
 
 El correo compartido de Neon tiene un límite bajo de envíos y sirve para
 uso personal. Para más usuarios hace falta un proveedor SMTP propio.

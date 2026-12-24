@@ -19,6 +19,8 @@ export interface RestTimerProps {
   startSignal: number | null;
   /** Duración por defecto en segundos (180 = 3 min). */
   defaultSeconds?: number;
+  /** Descanso del ejercicio recién registrado; se aplica al arrancar. */
+  restSeconds?: number | null;
   onFinished?: () => void;
 }
 
@@ -38,6 +40,7 @@ export interface RestTimerProps {
 export default function RestTimer({
   startSignal,
   defaultSeconds = 180,
+  restSeconds = null,
   onFinished,
 }: RestTimerProps) {
   const [durationSeconds, setDurationSeconds] = useState(defaultSeconds);
@@ -51,7 +54,10 @@ export default function RestTimer({
   // Arranca solo al registrar una serie (cambio de startSignal).
   useEffect(() => {
     if (startSignal == null) return;
-    setEndAt(Date.now() + durationSeconds * 1000);
+    const next = restSeconds ?? durationSeconds;
+    setDurationSeconds(next);
+    setRemainingMs(null);
+    setEndAt(Date.now() + next * 1000);
     setPaused(false);
     setFinished(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps

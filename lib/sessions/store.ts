@@ -27,16 +27,36 @@ import type { TemplateDetail } from '../templates/types';
 import {
   setCreateSchema,
   type FinishInput,
+  setUpdateSchema,
   type PauseInput,
   type SessionCreateInput,
   type SetCreateInput,
+  type SetUpdateInput,
 } from '../validation/set';
+import {
+  copyTemplateExercises,
+  describeExercises,
+  listSessionExerciseRows,
+  listTemplateExerciseRows,
+  type SessionExerciseRow,
+} from './exercises';
+
+export type { SessionExerciseRow } from './exercises';
 
 /** Mínimo que el store necesita del cliente de datos. */
 export type SessionStoreClient = DbClient;
 
 export type SessionStatus = 'active' | 'paused' | 'completed' | 'abandoned';
 export type SetSide = 'both' | 'left' | 'right';
+export type SetType = 'normal' | 'drop' | 'failure';
+
+export interface PreviousSet {
+  weightKg: number;
+  reps: number;
+  rir: number | null;
+  side: SetSide;
+  setType: SetType;
+}
 
 export interface SessionRow {
   id?: string;
@@ -66,6 +86,7 @@ export interface SetRow {
   reps: number;
   rir?: number | null;
   is_warmup: boolean;
+  set_type?: SetType;
   notes?: string;
   video_url?: string | null;
   is_pr?: boolean;
@@ -76,7 +97,13 @@ export interface SetRow {
 export interface SessionDetail extends SessionRow {
   sets: SetRow[];
   template?: TemplateDetail | null;
-  /** Última serie efectiva por ejercicio (de la sesión anterior). */
+  exercises: SessionExerciseRow[];
+  /**
+   * Series efectivas por ejercicio en la última sesión terminada
+   * que lo incluye, sea cual sea la plantilla.
+   */
+  previous: Record<string, PreviousSet[]>;
+  /** Última serie efectiva por ejercicio (de `previous`). */
   lastSets: Record<
     string,
     { weightKg: number; reps: number; rir: number | null }
@@ -139,7 +166,7 @@ export class ApiError extends Error {
 const SESSION_COLUMNS =
   'id,client_id,user_id,template_id,program_day_id,started_at,ended_at,status,notes,survey_pre,survey_post';
 const SET_COLUMNS =
-  'id,client_id,session_id,user_id,exercise_id,set_index,side,weight_kg,reps,rir,is_warmup,notes,is_pr';
+  'id,client_id,session_id,user_id,exercise_id,set_index,side,weight_kg,reps,rir,is_warmup,set_type,notes,is_pr,created_at,deleted_at';
 
 /** De fila de BD (snake_case) a fila del store (camelCase). */
 function toSetRow(row: Record<string, unknown>): SetRow {
@@ -155,6 +182,7 @@ function toSetRow(row: Record<string, unknown>): SetRow {
     reps: row.reps as number,
     rir: (row.rir as number | null) ?? null,
     is_warmup: Boolean(row.is_warmup),
+    set_type: (row.set_type as SetType) ?? 'normal',
     notes: (row.notes as string) ?? '',
     video_url: (row.video_url as string | null) ?? null,
     is_pr: Boolean(row.is_pr),
@@ -206,36 +234,92 @@ async function listSessionSets(
     .eq('session_id', sessionId)
     .order('set_index');
   if (error) throw new ApiError(500, 'server_error');
-  return ((data ?? []) as Record<string, unknown>[]).map(toSetRow);
+  return ((data ?? []) as Record<string, unknown>[])
+    .filter((row) => !row.deleted_at)
+    .map(toSetRow)
+    .sort(bySetOrder);
 }
 
-/**
- * Última sesión terminada antes que `session` (misma plantilla
- * si la tiene). null sin historial previo.
- */
-async function findPreviousCompletedSession(
+function bySetOrder(a: SetRow, b: SetRow): number {
+  return (
+    a.set_index - b.set_index ||
+    (a.created_at ?? '').localeCompare(b.created_at ?? '')
+  );
+}
+
+/** Series efectivas de la última sesión terminada, por ejercicio. */
+async function listPreviousSets(
   client: SessionStoreClient,
   userId: string,
-  session: SessionRow,
-): Promise<SessionRow | null> {
+  sessionId: string,
+  exerciseIds: string[],
+): Promise<Map<string, SetRow[]>> {
+  const found = new Map<string, SetRow[]>();
+  if (exerciseIds.length === 0) return found;
   const { data, error } = await client
     .from('workout_sessions')
-    .select('id,client_id,user_id,template_id,started_at,ended_at,status')
+    .select('id,started_at')
     .eq('user_id', userId)
     .eq('status', 'completed')
     .order('started_at', { ascending: false });
   if (error) throw new ApiError(500, 'server_error');
-  const rows = ((data ?? []) as Record<string, unknown>[])
-    .filter((row) => row.id !== session.id)
-    .filter(
-      (row) =>
-        !session.template_id || row.template_id === session.template_id,
-    )
-    .sort((a, b) =>
-      String(b.started_at).localeCompare(String(a.started_at)),
-    );
-  const row = rows[0];
-  return row ? toSessionRow(row) : null;
+  const startedAt = new Map(
+    ((data ?? []) as Record<string, unknown>[])
+      .filter((row) => row.id !== sessionId)
+      .map((row) => [row.id as string, String(row.started_at)]),
+  );
+  await Promise.all(
+    exerciseIds.map(async (exerciseId) => {
+      const { data: rows, error: setsError } = await client
+        .from('sets')
+        .select(SET_COLUMNS)
+        .eq('user_id', userId)
+        .eq('exercise_id', exerciseId)
+        .eq('is_warmup', false)
+        .order('created_at', { ascending: false })
+        .limit(200);
+      if (setsError) throw new ApiError(500, 'server_error');
+      const done = ((rows ?? []) as Record<string, unknown>[])
+        .filter((row) => !row.deleted_at)
+        .map(toSetRow)
+        .filter((set) => startedAt.has(set.session_id));
+      if (done.length === 0) return;
+      const latest = done.reduce((best, set) =>
+        startedAt.get(set.session_id)! > startedAt.get(best.session_id)!
+          ? set
+          : best,
+      ).session_id;
+      found.set(
+        exerciseId,
+        done.filter((set) => set.session_id === latest).sort(bySetOrder),
+      );
+    }),
+  );
+  return found;
+}
+
+/** La fila de una sesión propia; si no es suya, 404. */
+async function loadSession(
+  client: SessionStoreClient,
+  userId: string,
+  id: string,
+): Promise<SessionRow> {
+  const { data, error } = await client
+    .from('workout_sessions')
+    .select(SESSION_COLUMNS)
+    .eq('id', id)
+    .eq('user_id', userId)
+    .single();
+  if (error || !data) throw new ApiError(404, 'session_not_found');
+  return toSessionRow(data as Record<string, unknown>);
+}
+
+/**
+ * ¿Sin filas significa «usar la plantilla»? No si el usuario quitó
+ * todos los ejercicios: se anota en survey_pre para que no reaparezcan.
+ */
+function usesTemplatePlan(session: SessionRow): boolean {
+  return Boolean(session.template_id) && !session.survey_pre?.sin_ejercicios;
 }
 
 /** Empieza una sesión. 409 si ya hay una en curso (activa o pausada). */
@@ -266,7 +350,20 @@ export async function startSession(
     .select(SESSION_COLUMNS)
     .single();
   if (error || !data) throw new ApiError(500, 'server_error');
-  return toSessionRow(data as Record<string, unknown>);
+  const session = toSessionRow(data as Record<string, unknown>);
+  if (input.templateId) {
+    try {
+      await copyTemplateExercises(client, session.id!, input.templateId);
+    } catch {
+      await client
+        .from('workout_sessions')
+        .delete()
+        .eq('id', session.id!)
+        .eq('user_id', userId);
+      throw new ApiError(500, 'server_error');
+    }
+  }
+  return session;
 }
 
 /** Una sesión propia con sus series y su plantilla; si no es suya, 404. */
@@ -275,14 +372,7 @@ export async function getSession(
   userId: string,
   id: string,
 ): Promise<SessionDetail> {
-  const { data, error } = await client
-    .from('workout_sessions')
-    .select(SESSION_COLUMNS)
-    .eq('id', id)
-    .eq('user_id', userId)
-    .single();
-  if (error || !data) throw new ApiError(404, 'session_not_found');
-  const session = toSessionRow(data as Record<string, unknown>);
+  const session = await loadSession(client, userId, id);
   const sets = await listSessionSets(client, session.id!);
   // T11: nota del coach para la siguiente sesión, de la última
   // revisión del cliente. Sin revisiones, null. Si la consulta
@@ -309,32 +399,43 @@ export async function getSession(
       template = null;
     }
   }
-  // Última serie efectiva por ejercicio, de la sesión anterior:
-  // es lo que autocompleta la primera serie de cada ejercicio.
-  const lastSets: SessionDetail['lastSets'] = {};
-  const previous = await findPreviousCompletedSession(client, userId, session);
-  if (previous) {
-    const prevSets = await listSessionSets(client, previous.id!);
-    const byExercise = new Map<string, SetRow>();
-    for (const s of prevSets) {
-      if (s.is_warmup) continue;
-      const current = byExercise.get(s.exercise_id);
-      if (
-        !current ||
-        (s.created_at ?? '') >= (current.created_at ?? '')
-      ) {
-        byExercise.set(s.exercise_id, s);
-      }
-    }
-    for (const [exerciseId, s] of byExercise) {
-      lastSets[exerciseId] = {
-        weightKg: s.weight_kg,
-        reps: s.reps,
-        rir: s.rir ?? null,
-      };
-    }
+  let plan = await listSessionExerciseRows(client, session.id!);
+  if (plan.length === 0 && usesTemplatePlan(session)) {
+    plan = await listTemplateExerciseRows(client, session.template_id!);
   }
-  return { ...session, sets, template, lastSets, coachNote };
+  // Una serie nunca queda oculta porque su ejercicio no esté en la lista.
+  const planned = new Set(plan.map((r) => r.exercise_id));
+  for (const set of sets) {
+    if (planned.has(set.exercise_id)) continue;
+    planned.add(set.exercise_id);
+    plan.push({
+      exercise_id: set.exercise_id,
+      position: plan.length ? plan[plan.length - 1].position + 1 : 0,
+    });
+  }
+  const exercises = await describeExercises(client, plan);
+  const previousSets = await listPreviousSets(client, userId, session.id!, [
+    ...planned,
+  ]);
+  // La última serie de la vez anterior autocompleta la primera.
+  const previous: SessionDetail['previous'] = {};
+  const lastSets: SessionDetail['lastSets'] = {};
+  for (const [exerciseId, list] of previousSets) {
+    previous[exerciseId] = list.map((s) => ({
+      weightKg: s.weight_kg,
+      reps: s.reps,
+      rir: s.rir ?? null,
+      side: s.side,
+      setType: s.set_type ?? 'normal',
+    }));
+    const last = previous[exerciseId][list.length - 1];
+    lastSets[exerciseId] = {
+      weightKg: last.weightKg,
+      reps: last.reps,
+      rir: last.rir,
+    };
+  }
+  return { ...session, sets, template, exercises, previous, lastSets, coachNote };
 }
 
 /** Cuenta las series del usuario (todas sus sesiones). */
@@ -367,7 +468,7 @@ export async function saveSet(
   }
   const value = parsed.data;
 
-  const session = await getSession(client, userId, sessionId);
+  const session = await loadSession(client, userId, sessionId);
   if (session.status !== 'active') {
     throw new ApiError(409, 'session_not_active');
   }
@@ -396,6 +497,7 @@ export async function saveSet(
       reps: value.reps,
       rir: value.rir ?? null,
       is_warmup: value.isWarmup,
+      set_type: value.setType,
       notes: value.notes ?? '',
       is_pr: false,
     })
@@ -408,8 +510,10 @@ export async function saveSet(
   if (!value.isWarmup) {
     try {
       await recomputePrs(client, userId, value.exerciseId);
-    } catch {
-      throw new ApiError(500, 'server_error');
+    } catch (error) {
+      // La serie ya está guardada: un 500 haría repetirla. El récord se
+      // rehace con la siguiente serie.
+      console.error('recompute_prs_failed', error);
     }
   }
   return { set: saved, deduped: false };
@@ -425,7 +529,7 @@ export async function pauseSession(
   id: string,
   input: PauseInput,
 ): Promise<SessionRow> {
-  const session = await getSession(client, userId, id);
+  const session = await loadSession(client, userId, id);
   const target: SessionStatus =
     input.action === 'pause' ? 'paused' : 'active';
   const allowedFrom: SessionStatus =
@@ -460,7 +564,7 @@ function bestOf(sets: SetRow[]): BestSet | null {
 /**
  * Resumen de una sesión vs la anterior (puro, testeable).
  * `current` son las series de esta sesión; `previous`, las de
- * la última sesión terminada antes que esta. El calentamiento
+ * la última vez de cada ejercicio. El calentamiento
  * no cuenta en volumen, totales ni mejores.
  */
 export function summarizeSession(
@@ -508,7 +612,7 @@ export function summarizeSession(
 
 /**
  * Termina una sesión propia activa o pausada y devuelve el
- * resumen vs la última sesión terminada antes que esta.
+ * resumen vs la última vez de cada ejercicio.
  */
 export async function finishSession(
   client: SessionStoreClient,
@@ -536,22 +640,21 @@ export async function finishSession(
   if (error || !data) throw new ApiError(500, 'server_error');
   const done = toSessionRow(data as Record<string, unknown>);
 
-  // Última sesión terminada antes que esta (misma plantilla si la hay).
-  const previous = await findPreviousCompletedSession(client, userId, done);
-  let previousSets: SetRow[] = [];
-  if (previous) {
-    previousSets = await listSessionSets(client, previous.id!);
-  }
-  const names = new Map<string, string>();
-  for (const s of [...session.sets, ...previousSets]) {
-    names.set(s.exercise_id, s.exercise_id);
-  }
-  // Nombres legibles desde la plantilla, cuando la hay.
-  if (done.template_id && session.template) {
-    for (const ex of session.template.exercises) {
-      names.set(ex.exercise_id, ex.exercise_name ?? ex.exercise_id);
-    }
-  }
+  const previousSets = Object.entries(session.previous).flatMap(
+    ([exerciseId, list]) =>
+      list.map((p) => ({
+        exercise_id: exerciseId,
+        weight_kg: p.weightKg,
+        reps: p.reps,
+        is_warmup: false,
+      })),
+  );
+  const names = new Map<string, string>(
+    session.exercises.map((ex) => [
+      ex.exercise_id,
+      ex.exercise_name ?? ex.exercise_id,
+    ]),
+  );
   const summary = summarizeSession(session.sets, previousSets, names);
   const started = Date.parse(done.started_at);
   const ended = Date.parse(endedAt);
@@ -585,4 +688,252 @@ export async function autofillFor(
   if (!row) return null;
   const set = toSetRow(row);
   return { weightKg: set.weight_kg, reps: set.reps, rir: set.rir ?? null };
+}
+
+/** Sesión propia en curso (activa o pausada). */
+async function loadOpenSession(
+  client: SessionStoreClient,
+  userId: string,
+  id: string,
+): Promise<SessionRow> {
+  const session = await loadSession(client, userId, id);
+  if (session.status !== 'active' && session.status !== 'paused') {
+    throw new ApiError(409, 'session_finished');
+  }
+  return session;
+}
+
+/** Filas de la sesión; en una sesión antigua copia antes la plantilla. */
+async function ensureSessionExercises(
+  client: SessionStoreClient,
+  session: SessionRow,
+): Promise<SessionExerciseRow[]> {
+  const rows = await listSessionExerciseRows(client, session.id!);
+  if (rows.length > 0 || !usesTemplatePlan(session)) return rows;
+  await copyTemplateExercises(client, session.id!, session.template_id!);
+  return listSessionExerciseRows(client, session.id!);
+}
+
+async function assertExerciseExists(
+  client: SessionStoreClient,
+  exerciseId: string,
+): Promise<void> {
+  const { data, error } = await client
+    .from('exercises')
+    .select('id')
+    .eq('id', exerciseId);
+  if (error) throw new ApiError(500, 'server_error');
+  if ((data ?? []).length === 0) {
+    throw new ApiError(404, 'exercise_not_found');
+  }
+}
+
+/** Fila de un ejercicio que se puede quitar o cambiar (sin series). */
+async function loadEditableExercise(
+  client: SessionStoreClient,
+  userId: string,
+  sessionId: string,
+  exerciseId: string,
+): Promise<{ session: SessionRow; rows: SessionExerciseRow[] }> {
+  const session = await loadOpenSession(client, userId, sessionId);
+  const rows = await ensureSessionExercises(client, session);
+  if (!rows.some((r) => r.exercise_id === exerciseId)) {
+    throw new ApiError(404, 'exercise_not_in_session');
+  }
+  const sets = await listSessionSets(client, sessionId);
+  if (sets.some((s) => s.exercise_id === exerciseId)) {
+    throw new ApiError(409, 'has_sets');
+  }
+  return { session, rows };
+}
+
+/** Añade un ejercicio al final de la sesión. */
+export async function addSessionExercise(
+  client: SessionStoreClient,
+  userId: string,
+  sessionId: string,
+  exerciseId: string,
+): Promise<SessionExerciseRow> {
+  const session = await loadOpenSession(client, userId, sessionId);
+  const rows = await ensureSessionExercises(client, session);
+  if (rows.some((r) => r.exercise_id === exerciseId)) {
+    throw new ApiError(409, 'already_added');
+  }
+  await assertExerciseExists(client, exerciseId);
+  const row = {
+    session_id: sessionId,
+    exercise_id: exerciseId,
+    position: rows.reduce((max, r) => Math.max(max, r.position + 1), 0),
+  };
+  const { error } = await client.from('session_exercises').insert(row);
+  if (error) throw new ApiError(500, 'server_error');
+  return row;
+}
+
+export async function removeSessionExercise(
+  client: SessionStoreClient,
+  userId: string,
+  sessionId: string,
+  exerciseId: string,
+): Promise<void> {
+  const { session, rows } = await loadEditableExercise(
+    client,
+    userId,
+    sessionId,
+    exerciseId,
+  );
+  if (rows.length === 1 && session.template_id) {
+    const { error } = await client
+      .from('workout_sessions')
+      .update({
+        survey_pre: { ...session.survey_pre, sin_ejercicios: true },
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', sessionId)
+      .eq('user_id', userId);
+    if (error) throw new ApiError(500, 'server_error');
+  }
+  const { error } = await client
+    .from('session_exercises')
+    .delete()
+    .eq('session_id', sessionId)
+    .eq('exercise_id', exerciseId);
+  if (error) throw new ApiError(500, 'server_error');
+}
+
+/** Cambia un ejercicio por otro conservando posición y objetivos. */
+export async function replaceSessionExercise(
+  client: SessionStoreClient,
+  userId: string,
+  sessionId: string,
+  exerciseId: string,
+  replaceWith: string,
+): Promise<void> {
+  const { rows } = await loadEditableExercise(
+    client,
+    userId,
+    sessionId,
+    exerciseId,
+  );
+  if (rows.some((r) => r.exercise_id === replaceWith)) {
+    throw new ApiError(409, 'already_added');
+  }
+  await assertExerciseExists(client, replaceWith);
+  const { error } = await client
+    .from('session_exercises')
+    // Los pesos previstos eran del ejercicio anterior: no valen para este.
+    .update({ exercise_id: replaceWith, planned_sets: [] })
+    .eq('session_id', sessionId)
+    .eq('exercise_id', exerciseId);
+  if (error) throw new ApiError(500, 'server_error');
+}
+
+/** Una serie propia de una sesión que aún admite correcciones. */
+async function loadCorrectableSet(
+  client: SessionStoreClient,
+  userId: string,
+  sessionId: string,
+  setId: string,
+): Promise<SetRow> {
+  const session = await loadSession(client, userId, sessionId);
+  if (session.status === 'abandoned') {
+    throw new ApiError(409, 'session_finished');
+  }
+  const sets = await listSessionSets(client, sessionId);
+  const set = sets.find((s) => s.id === setId && s.user_id === userId);
+  if (!set) throw new ApiError(404, 'set_not_found');
+  return set;
+}
+
+async function rebuildPrs(
+  client: SessionStoreClient,
+  userId: string,
+  exerciseId: string,
+): Promise<void> {
+  try {
+    await recomputePrs(client, userId, exerciseId);
+  } catch {
+    throw new ApiError(500, 'server_error');
+  }
+}
+
+export async function updateSet(
+  client: SessionStoreClient,
+  userId: string,
+  sessionId: string,
+  setId: string,
+  input: SetUpdateInput,
+): Promise<SetRow> {
+  const parsed = setUpdateSchema.safeParse(input);
+  if (!parsed.success) {
+    throw new ApiError(400, 'invalid_input', parsed.error.flatten().fieldErrors);
+  }
+  const value = parsed.data;
+  const before = await loadCorrectableSet(client, userId, sessionId, setId);
+  const patch: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  };
+  if (value.weightKg !== undefined) patch.weight_kg = value.weightKg;
+  if (value.reps !== undefined) patch.reps = value.reps;
+  if (value.rir !== undefined) patch.rir = value.rir;
+  if (value.isWarmup !== undefined) patch.is_warmup = value.isWarmup;
+  if (value.setType !== undefined) patch.set_type = value.setType;
+  if (value.notes !== undefined) patch.notes = value.notes;
+  const { data, error } = await client
+    .from('sets')
+    .update(patch)
+    .eq('id', setId)
+    .eq('user_id', userId)
+    .select(SET_COLUMNS)
+    .single();
+  if (error || !data) throw new ApiError(500, 'server_error');
+  const saved = toSetRow(data as Record<string, unknown>);
+  await rebuildPrs(client, userId, before.exercise_id);
+  return saved;
+}
+
+export async function deleteSet(
+  client: SessionStoreClient,
+  userId: string,
+  sessionId: string,
+  setId: string,
+): Promise<void> {
+  const before = await loadCorrectableSet(client, userId, sessionId, setId);
+  const { error } = await client
+    .from('sets')
+    .delete()
+    .eq('id', setId)
+    .eq('user_id', userId);
+  if (error) throw new ApiError(500, 'server_error');
+  await rebuildPrs(client, userId, before.exercise_id);
+}
+
+/**
+ * Descarta un entreno en curso: queda 'abandoned', sin borrar nada.
+ * Repetirlo rehace los récords, por si la primera vez se cortó.
+ */
+export async function discardSession(
+  client: SessionStoreClient,
+  userId: string,
+  id: string,
+): Promise<SessionRow> {
+  let session = await loadSession(client, userId, id);
+  if (session.status === 'completed') throw new ApiError(409, 'session_finished');
+  if (session.status !== 'abandoned') {
+    const endedAt = new Date().toISOString();
+    const { data, error } = await client
+      .from('workout_sessions')
+      .update({ status: 'abandoned', ended_at: endedAt, updated_at: endedAt })
+      .eq('id', id)
+      .eq('user_id', userId)
+      .select(SESSION_COLUMNS)
+      .single();
+    if (error || !data) throw new ApiError(500, 'server_error');
+    session = toSessionRow(data as Record<string, unknown>);
+  }
+  const sets = await listSessionSets(client, id);
+  for (const exerciseId of new Set(sets.map((set) => set.exercise_id))) {
+    await rebuildPrs(client, userId, exerciseId);
+  }
+  return session;
 }

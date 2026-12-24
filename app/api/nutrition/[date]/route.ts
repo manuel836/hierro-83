@@ -1,15 +1,15 @@
 import { NextResponse } from 'next/server';
 import { getServerClient } from '../../../../lib/db/server';
 import { dateParamSchema } from '../../../../lib/validation/nutrition';
-import { listDayLogs } from '../../../../lib/nutrition/store';
+import { listDayLogs, suggestDayType } from '../../../../lib/nutrition/store';
 import { dayStatus, sumDayTotals } from '../../../../lib/nutrition/totals';
-import { getTarget } from '../../../../lib/foods/store';
+import { getTargets } from '../../../../lib/foods/store';
 
 /**
  * GET /api/nutrition/[date] — diario de un día (S14, F02).
  * Devuelve los registros con el nombre del alimento, los
- * totales del día, el objetivo y el estado (under / on-target /
- * over / empty). Un día sin registros es empty, nunca 0 kcal
+ * totales del día, el objetivo del tipo de día que toca (dayType) y
+ * el estado (under / on-target / over / empty). Un día sin registros es empty, nunca 0 kcal
  * como estado: los totales sí son cero, el estado dice que no
  * hay registros. Errores genéricos: el cliente solo ve el
  * código tipado.
@@ -40,9 +40,13 @@ export async function GET(
   try {
     const logs = await listDayLogs(client, user.id, date);
     const totals = sumDayTotals(logs);
-    const target = await getTarget(client, user.id, 'default');
+    const [targets, dayType] = await Promise.all([
+      getTargets(client, user.id),
+      suggestDayType(client, user.id, date),
+    ]);
+    const target = targets[dayType];
     const status = dayStatus(totals, target);
-    return NextResponse.json({ date, logs, totals, target, status });
+    return NextResponse.json({ date, logs, totals, target, status, dayType });
   } catch {
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }

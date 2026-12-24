@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getServerClient } from '../../../../lib/db/server';
 import { logCreateSchema } from '../../../../lib/validation/nutrition';
+import { NutritionError } from '../../../../lib/nutrition/errors';
 import { logFood } from '../../../../lib/nutrition/store';
 
 /**
@@ -33,6 +34,9 @@ export async function POST(request: Request) {
     const log = await logFood(client, user.id, parsed.data);
     return NextResponse.json({ log }, { status: 201 });
   } catch (e) {
+    if (e instanceof NutritionError) {
+      return NextResponse.json({ error: e.code }, { status: e.status });
+    }
     if (e instanceof Error && e.message === 'food_not_found') {
       return NextResponse.json({ error: 'not_found' }, { status: 404 });
     }

@@ -132,6 +132,10 @@ function fakeDb(seed: Record<string, Row[]>, userId: string | null) {
         updatePatch = patch;
         return api;
       },
+      is: (col: string, val: unknown) => {
+        filters.push((r) => (r[col] ?? null) === val);
+        return api;
+      },
       eq: (col: string, val: unknown) => {
         filters.push((r) => r[col] === val);
         return api;

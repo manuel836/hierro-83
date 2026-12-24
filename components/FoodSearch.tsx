@@ -1,31 +1,83 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import {
-  scaleFoodMacros,
-  searchFoods,
-  type FoodRow,
-} from '../lib/foods/search';
+import { useCallback, useMemo, useState } from 'react';
+import { ScanBarcode, Star } from 'lucide-react';
+import BarcodeScanner from './BarcodeScanner';
+import FoodPortion from './FoodPortion';
+import { searchFoods, type FoodRow } from '../lib/foods/search';
+import type { FoodProposal } from '../lib/foods/openfoodfacts';
 import type { FoodCreateInput } from '../lib/validation/food';
 
 interface FoodSearchProps {
   foods: FoodRow[];
-  /** Ids de alimentos usados hace poco (los pasa la pantalla). */
+  /** Ids de alimentos usados hace poco, ya ordenados. */
   recentIds?: string[];
   /** Ids marcados como favoritos (los pasa la pantalla). */
   favoriteIds?: string[];
   onSelect: (food: FoodRow, servings: number) => void;
-  onCreate?: (input: FoodCreateInput) => void;
+  /** Devuelve el alimento creado, o null si no se pudo. */
+  onCreate?: (input: FoodCreateInput) => Promise<FoodRow | null>;
   onToggleFavorite?: (foodId: string) => void;
 }
 
+const MAX_RESULTS = 50;
+/** Con más alimentos que estos, la lista aparece al escribir. */
+const BROWSE_LIMIT = 30;
+const INPUT = 'h-12 w-full rounded-md border border-border-input bg-surface px-3 text-base text-text';
+
+interface Draft {
+  /** Id del alimento a crear: el mismo al reintentar. */
+  id: string;
+  name: string;
+  brand: string;
+  serving: string;
+  kcal: string;
+  protein: string;
+  carbs: string;
+  fat: string;
+  barcode: string | null;
+  proposal: FoodProposal | null;
+}
+
+const EMPTY_DRAFT: Omit<Draft, 'id'> = {
+  name: '',
+  brand: '',
+  serving: '100',
+  kcal: '',
+  protein: '',
+  carbs: '',
+  fat: '',
+  barcode: null,
+  proposal: null,
+};
+
+function draftFrom(proposal: FoodProposal): Draft {
+  const show = (n: number | null) => (n === null ? '' : String(n));
+  return {
+    id: crypto.randomUUID(),
+    name: proposal.name,
+    brand: proposal.brand,
+    serving: '100',
+    kcal: show(proposal.kcal),
+    protein: show(proposal.protein_g),
+    carbs: show(proposal.carbs_g),
+    fat: show(proposal.fat_g),
+    barcode: proposal.barcode,
+    proposal,
+  };
+}
+
+const NUMBER_FIELDS = [
+  ['kcal', 'Kcal'],
+  ['protein', 'Proteína (g)'],
+  ['carbs', 'Carbohidratos (g)'],
+  ['fat', 'Grasa (g)'],
+] as const;
+
 /**
  * FoodSearch — buscador de alimentos (S15, T5).
- * Buscador + recientes/favoritos + porción con macros recalculados
- * antes de guardar + "no encontrado → crear propio". Solo clases
- * de tokens de DESIGN.md, sin valores crudos. Estados: default,
- * no-results ("No encontrado — crear alimento propio"), custom
- * (formulario de alimento propio), recientes/favoritos.
+ * Buscador, código de barras, recientes/favoritos, elección de porción
+ * y "no encontrado → crear propio". Solo clases de tokens.
  */
 export default function FoodSearch({
   foods,
@@ -36,302 +88,324 @@ export default function FoodSearch({
   onToggleFavorite,
 }: FoodSearchProps) {
   const [query, setQuery] = useState('');
-  const [servings, setServings] = useState(1);
   const [selected, setSelected] = useState<FoodRow | null>(null);
-  const [showCreate, setShowCreate] = useState(false);
-  const [customName, setCustomName] = useState('');
-  const [customServing, setCustomServing] = useState('100');
-  const [customKcal, setCustomKcal] = useState('');
-  const [customProtein, setCustomProtein] = useState('');
-  const [customCarbs, setCustomCarbs] = useState('');
-  const [customFat, setCustomFat] = useState('');
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [looking, setLooking] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [failedCode, setFailedCode] = useState('');
+  const [draftError, setDraftError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const closePortion = useCallback(() => setSelected(null), []);
 
-  const filtered = useMemo(
-    () => searchFoods(foods, { q: query }),
-    [foods, query],
-  );
+  const filtered = useMemo(() => searchFoods(foods, { q: query }), [foods, query]);
+  const byId = useMemo(() => new Map(foods.map((f) => [f.id, f])), [foods]);
+  const pickIds = (ids: string[]) =>
+    ids.flatMap((id) => {
+      const food = byId.get(id);
+      return food ? [food] : [];
+    });
+  const favorites = pickIds(favoriteIds);
+  const recent = pickIds(recentIds).filter((f) => !favoriteIds.includes(f.id!));
 
-  const recent = useMemo(
-    () => foods.filter((f) => f.id && recentIds.includes(f.id)),
-    [foods, recentIds],
-  );
-  const favorites = useMemo(
-    () => foods.filter((f) => f.id && favoriteIds.includes(f.id)),
-    [foods, favoriteIds],
-  );
-
-  const scaled = selected ? scaleFoodMacros(selected, servings) : null;
-
-  function pick(food: FoodRow) {
-    setSelected(food);
-    setServings(1);
+  async function lookup(code: string) {
+    setScanning(false);
+    setNotice('');
+    setFailedCode('');
+    setDraft(null);
+    setLooking(true);
+    try {
+      const res = await fetch(`/api/foods/barcode/${code}`);
+      const body = (await res.json()) as { food?: FoodRow; proposal?: FoodProposal };
+      if (body.food) {
+        setSelected(body.food);
+      } else if (body.proposal) {
+        setDraft(draftFrom(body.proposal));
+        setNotice(
+          res.ok
+            ? 'Revisa los valores por 100 g con la etiqueta y guarda.'
+            : 'Faltan datos de este producto: complétalos con la etiqueta.',
+        );
+      } else if (res.status === 404) {
+        setDraft({ ...EMPTY_DRAFT, id: crypto.randomUUID(), barcode: code });
+        setNotice('No encontramos ese producto. Créalo con los datos de la etiqueta.');
+      } else {
+        throw new Error('lookup_failed');
+      }
+    } catch {
+      setFailedCode(code);
+    } finally {
+      setLooking(false);
+    }
   }
 
-  function confirmSelection() {
-    if (!selected) return;
-    onSelect(selected, servings);
-    setSelected(null);
-    setServings(1);
-  }
-
-  function createCustom() {
-    if (!onCreate) return;
-    const name = customName.trim();
-    const serving = Number(customServing);
-    const kcal = Number(customKcal);
-    const protein = Number(customProtein);
-    const carbs = Number(customCarbs);
-    const fat = Number(customFat);
-    if (!name || !(serving > 0) || [kcal, protein, carbs, fat].some((n) => Number.isNaN(n) || n < 0)) {
+  async function saveDraft() {
+    if (!draft || !onCreate) return;
+    const name = draft.name.trim();
+    const serving = Number(draft.serving);
+    const values = [draft.kcal, draft.protein, draft.carbs, draft.fat];
+    const [kcal, protein, carbs, fat] = values.map(Number);
+    if (!name || !(serving > 0) || values.some((v) => v.trim() === '' || !(Number(v) >= 0))) {
+      setDraftError('Completa el nombre, la porción y los cuatro valores.');
       return;
     }
-    onCreate({
+    setDraftError('');
+    setSaving(true);
+    const extra = draft.proposal;
+    const created = await onCreate({
+      id: draft.id,
       name,
       serving_g: serving,
       kcal,
       protein_g: protein,
       carbs_g: carbs,
       fat_g: fat,
+      ...(draft.brand.trim() && { brand: draft.brand.trim() }),
+      ...(draft.barcode && { barcode: draft.barcode }),
+      ...(extra && { portions: extra.portions, micronutrients: extra.micronutrients }),
     });
-    setCustomName('');
-    setCustomServing('100');
-    setCustomKcal('');
-    setCustomProtein('');
-    setCustomCarbs('');
-    setCustomFat('');
-    setShowCreate(false);
+    setSaving(false);
+    if (!created) {
+      setDraftError('No se pudo guardar. Inténtalo otra vez.');
+      return;
+    }
+    setDraft(null);
+    setNotice('');
+    setSelected(created);
+  }
+
+  function row(food: FoodRow) {
+    const favorite = food.id ? favoriteIds.includes(food.id) : false;
+    const nameId = `food-${food.id ?? food.name}`;
+    return (
+      <li key={food.id ?? food.name} className="flex items-stretch gap-2">
+        <button
+          type="button"
+          onClick={() => setSelected(food)}
+          className="flex min-w-0 flex-1 flex-col gap-1 rounded-lg border border-border bg-surface p-4 text-left"
+        >
+          <span className="break-words text-base font-semibold text-text">{food.name}</span>
+          <span className="text-sm text-muted">
+            {food.brand ? `${food.brand} · ` : ''}
+            {food.serving_g} g · {food.kcal} kcal · P {food.protein_g} g · C {food.carbs_g} g · G{' '}
+            {food.fat_g} g
+          </span>
+        </button>
+        {food.id && onToggleFavorite && (
+          // El nombre del alimento va como descripción para no duplicar el del botón de la fila.
+          <button
+            type="button"
+            aria-label="Favorito"
+            aria-describedby={nameId}
+            aria-pressed={favorite}
+            onClick={() => onToggleFavorite(food.id!)}
+            className="flex w-12 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-accent"
+          >
+            <Star aria-hidden="true" className="h-5 w-5" fill={favorite ? 'currentColor' : 'none'} />
+            <span id={nameId} className="sr-only">
+              {food.name}
+            </span>
+          </button>
+        )}
+      </li>
+    );
+  }
+
+  function group(title: string, list: FoodRow[]) {
+    if (query !== '' || list.length === 0) return null;
+    return (
+      <div>
+        <h3 className="text-sm font-semibold text-text">{title}</h3>
+        <ul className="mt-2 flex flex-col gap-2">{list.map(row)}</ul>
+      </div>
+    );
   }
 
   return (
-    <div className="flex flex-col gap-4 bg-surface p-4">
+    <div className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4">
       <label className="flex flex-col gap-2">
         <span className="text-sm font-semibold text-text">Buscar alimento</span>
         <input
           type="search"
           value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setSelected(null);
-          }}
+          onChange={(e) => setQuery(e.target.value)}
           placeholder="Buscar alimento"
           aria-label="Buscar alimento"
-          className="h-12 rounded-md border border-border-input bg-surface px-3 text-base text-text"
+          className={INPUT}
         />
       </label>
 
-      {query === '' && favorites.length > 0 && (
-        <div>
-          <h3 className="text-sm font-semibold text-text">Favoritos</h3>
-          <ul className="mt-2 flex flex-col gap-2">
-            {favorites.map((food) => (
-              <li key={food.id ?? food.name}>
-                <button
-                  type="button"
-                  onClick={() => pick(food)}
-                  className="flex w-full flex-col gap-1 rounded-lg border border-border bg-surface p-4 text-left"
-                >
-                  <span className="text-base font-semibold text-text">{food.name}</span>
-                  <span className="text-sm text-muted">
-                    {food.serving_g} g · {food.kcal} kcal · P {food.protein_g} g · C{' '}
-                    {food.carbs_g} g · G {food.fat_g} g
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+      <button
+        type="button"
+        onClick={() => setScanning(true)}
+        className="flex h-12 items-center justify-center gap-2 rounded-md border border-border-input bg-surface px-5 text-sm font-semibold text-text"
+      >
+        <ScanBarcode aria-hidden="true" className="h-5 w-5" />
+        Escanear código de barras
+      </button>
+
+      {looking && <p className="text-sm text-muted">Buscando el producto…</p>}
+      {failedCode && (
+        <div role="alert" className="flex flex-col gap-2">
+          <p className="text-base text-text">No se pudo consultar el código {failedCode}.</p>
+          <button
+            type="button"
+            onClick={() => void lookup(failedCode)}
+            className="h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent"
+          >
+            Reintentar
+          </button>
         </div>
       )}
 
-      {query === '' && recent.length > 0 && (
-        <div>
-          <h3 className="text-sm font-semibold text-text">Recientes</h3>
-          <ul className="mt-2 flex flex-col gap-2">
-            {recent.map((food) => (
-              <li key={food.id ?? food.name}>
-                <button
-                  type="button"
-                  onClick={() => pick(food)}
-                  className="flex w-full flex-col gap-1 rounded-lg border border-border bg-surface p-4 text-left"
-                >
-                  <span className="text-base font-semibold text-text">{food.name}</span>
-                  <span className="text-sm text-muted">
-                    {food.serving_g} g · {food.kcal} kcal · P {food.protein_g} g · C{' '}
-                    {food.carbs_g} g · G {food.fat_g} g
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {filtered.length === 0 ? (
-        <div className="rounded-lg border border-border bg-surface-muted p-4">
-          <p className="text-base text-text">
-            No encontrado — crear alimento propio.
-          </p>
-          <div className="mt-3">
-            <button
-              type="button"
-              onClick={() => setShowCreate(true)}
-              className="h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent"
-            >
-              Crear alimento propio
-            </button>
-          </div>
-        </div>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {filtered.map((food) => (
-            <li key={food.id ?? food.name}>
-              <button
-                type="button"
-                onClick={() => pick(food)}
-                className="flex w-full flex-col gap-1 rounded-lg border border-border bg-surface p-4 text-left"
-              >
-                <span className="text-base font-semibold text-text">{food.name}</span>
-                <span className="text-sm text-muted">
-                  {food.serving_g} g · {food.kcal} kcal · P {food.protein_g} g · C{' '}
-                  {food.carbs_g} g · G {food.fat_g} g
-                </span>
-                {food.id && onToggleFavorite && (
-                  <span className="text-sm text-accent">
-                    {favoriteIds.includes(food.id) ? 'En favoritos' : 'Añadir a favoritos'}
-                  </span>
-                )}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {selected && scaled && (
-        <div className="rounded-lg border border-border bg-surface p-4">
-          <h3 className="text-lg font-semibold text-text">{selected.name}</h3>
-          <label className="mt-3 flex flex-col gap-2">
-            <span className="text-sm font-semibold text-text">Porciones</span>
-            <input
-              type="number"
-              inputMode="decimal"
-              min={0.25}
-              step={0.25}
-              value={servings}
-              onChange={(e) => setServings(Math.max(0.25, Number(e.target.value) || 0.25))}
-              aria-label="Porciones"
-              className="h-12 rounded-md border border-border-input bg-surface px-3 text-base text-text"
-            />
-          </label>
-          <p className="mt-3 text-base text-text">
-            {scaled.kcal} kcal · P {scaled.proteinG} g · C {scaled.carbsG} g · G{' '}
-            {scaled.fatG} g
-          </p>
-          <p className="text-sm text-muted">
-            Porción: {selected.serving_g} g · {servings} porciones
-          </p>
-          <div className="mt-4 flex gap-2">
-            <button
-              type="button"
-              onClick={confirmSelection}
-              className="h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent"
-            >
-              Añadir {servings} porciones
-            </button>
-            <button
-              type="button"
-              onClick={() => setSelected(null)}
-              className="h-12 rounded-md bg-surface px-5 text-sm font-semibold text-text"
-            >
-              Cancelar
-            </button>
-          </div>
-        </div>
-      )}
-
-      {showCreate && (
-        <div className="rounded-lg border border-border bg-surface p-4">
+      {draft && (
+        <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">
           <h3 className="text-lg font-semibold text-text">Crear alimento propio</h3>
           <p className="text-sm text-muted">
-            Solo lo verás tú. Se guarda con tu usuario, no en la base compartida.
+            {notice || 'Solo lo verás tú. Se guarda con tu usuario, no en la base compartida.'}
           </p>
-          <label className="mt-3 flex flex-col gap-2">
-            <span className="text-sm font-semibold text-text">Nombre</span>
-            <input
-              type="text"
-              value={customName}
-              onChange={(e) => setCustomName(e.target.value)}
-              placeholder="Nombre del alimento"
-              className="h-12 rounded-md border border-border-input bg-surface px-3 text-base text-text"
-            />
-          </label>
-          <label className="mt-3 flex flex-col gap-2">
+          {draft.barcode && <p className="text-sm text-muted">Código: {draft.barcode}</p>}
+          {draft.proposal && (
+            <p className="text-sm text-muted">
+              Datos de{' '}
+              <a
+                href={`https://world.openfoodfacts.org/product/${draft.proposal.barcode}`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-accent underline"
+              >
+                Open Food Facts
+              </a>
+              , disponibles bajo la{' '}
+              <a
+                href="https://opendatacommons.org/licenses/odbl/1-0/"
+                target="_blank"
+                rel="noreferrer"
+                className="text-accent underline"
+              >
+                Open Database License
+              </a>
+            </p>
+          )}
+          {(['name', 'brand'] as const).map((key) => (
+            <label key={key} className="flex flex-col gap-2">
+              <span className="text-sm font-semibold text-text">
+                {key === 'name' ? 'Nombre' : 'Marca (opcional)'}
+              </span>
+              <input
+                type="text"
+                value={draft[key]}
+                maxLength={key === 'name' ? 100 : 120}
+                onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+                className={INPUT}
+              />
+            </label>
+          ))}
+          <label className="flex flex-col gap-2">
             <span className="text-sm font-semibold text-text">Porción (g)</span>
             <input
               type="number"
               inputMode="decimal"
-              value={customServing}
-              onChange={(e) => setCustomServing(e.target.value)}
-              className="h-12 rounded-md border border-border-input bg-surface px-3 text-base text-text"
+              value={draft.serving}
+              // Los valores de Open Food Facts son por 100 g.
+              readOnly={draft.proposal !== null}
+              onChange={(e) => setDraft({ ...draft, serving: e.target.value })}
+              className={INPUT}
             />
           </label>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <label className="flex flex-col gap-2">
-              <span className="text-sm font-semibold text-text">Kcal</span>
-              <input
-                type="number"
-                inputMode="decimal"
-                value={customKcal}
-                onChange={(e) => setCustomKcal(e.target.value)}
-                className="h-12 rounded-md border border-border-input bg-surface px-3 text-base text-text"
-              />
-            </label>
-            <label className="flex flex-col gap-2">
-              <span className="text-sm font-semibold text-text">Proteína (g)</span>
-              <input
-                type="number"
-                inputMode="decimal"
-                value={customProtein}
-                onChange={(e) => setCustomProtein(e.target.value)}
-                className="h-12 rounded-md border border-border-input bg-surface px-3 text-base text-text"
-              />
-            </label>
-            <label className="flex flex-col gap-2">
-              <span className="text-sm font-semibold text-text">Carbohidratos (g)</span>
-              <input
-                type="number"
-                inputMode="decimal"
-                value={customCarbs}
-                onChange={(e) => setCustomCarbs(e.target.value)}
-                className="h-12 rounded-md border border-border-input bg-surface px-3 text-base text-text"
-              />
-            </label>
-            <label className="flex flex-col gap-2">
-              <span className="text-sm font-semibold text-text">Grasa (g)</span>
-              <input
-                type="number"
-                inputMode="decimal"
-                value={customFat}
-                onChange={(e) => setCustomFat(e.target.value)}
-                className="h-12 rounded-md border border-border-input bg-surface px-3 text-base text-text"
-              />
-            </label>
+          <div className="grid grid-cols-2 gap-2">
+            {NUMBER_FIELDS.map(([key, label]) => (
+              <label key={key} className="flex flex-col justify-end gap-2">
+                <span className="text-sm font-semibold text-text">{label}</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  value={draft[key]}
+                  onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+                  className={INPUT}
+                />
+              </label>
+            ))}
           </div>
-          <div className="mt-4 flex gap-2">
+          {draftError && (
+            <p role="alert" className="text-sm text-danger">
+              {draftError}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={createCustom}
-              className="h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent"
+              disabled={saving}
+              onClick={() => void saveDraft()}
+              className="h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent disabled:opacity-50"
             >
-              Crear alimento propio
+              Guardar alimento
             </button>
             <button
               type="button"
-              onClick={() => setShowCreate(false)}
+              onClick={() => {
+                setDraft(null);
+                setNotice('');
+                setDraftError('');
+              }}
               className="h-12 rounded-md bg-surface px-5 text-sm font-semibold text-text"
             >
               Cancelar
             </button>
           </div>
         </div>
+      )}
+
+      {group('Favoritos', favorites)}
+      {group('Recientes', recent)}
+
+      {query.trim() === '' && foods.length > BROWSE_LIMIT ? (
+        <p className="text-sm text-muted">
+          Escribe para buscar entre {foods.length} alimentos.
+        </p>
+      ) : filtered.length === 0 ? (
+        <div className="rounded-lg border border-border bg-surface-muted p-4">
+          <p className="text-base text-text">No encontrado — crear alimento propio.</p>
+        </div>
+      ) : (
+        <ul className="flex flex-col gap-2">{filtered.slice(0, MAX_RESULTS).map(row)}</ul>
+      )}
+      {query.trim() !== '' && filtered.length > MAX_RESULTS && (
+        <p className="text-sm text-muted">
+          Se muestran {MAX_RESULTS} de {filtered.length}. Escribe para acotar.
+        </p>
+      )}
+
+      {onCreate && !draft && (
+        <button
+          type="button"
+          onClick={() => {
+            setNotice('');
+            setDraft({
+              ...EMPTY_DRAFT,
+              id: crypto.randomUUID(),
+              name: filtered.length === 0 ? query.trim() : '',
+            });
+          }}
+          className="h-12 rounded-md border border-border-input bg-surface px-5 text-sm font-semibold text-text"
+        >
+          Crear alimento propio
+        </button>
+      )}
+
+      {scanning && (
+        <BarcodeScanner onCode={(code) => void lookup(code)} onClose={() => setScanning(false)} />
+      )}
+      {selected && (
+        <FoodPortion
+          key={selected.id ?? selected.name}
+          food={selected}
+          onClose={closePortion}
+          onConfirm={(servings) => {
+            onSelect(selected, servings);
+            setSelected(null);
+          }}
+        />
       )}
     </div>
   );

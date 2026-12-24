@@ -1,0 +1,34 @@
+/** Tipos de los programas de fuerza (columnas jsonb de la migración 0006). */
+
+/** Levantamientos con máximo de entrenamiento: slugs de la biblioteca. */
+export const MAIN_LIFTS = ['squat', 'bench-press', 'deadlift', 'ohp'] as const;
+export type MainLift = (typeof MAIN_LIFTS)[number];
+
+/** Una serie prevista. weightKg null = peso libre, guiado por el RIR. */
+export interface PlannedSet {
+  reps: number;
+  repsMax?: number | null;
+  weightKg: number | null;
+  /** Porcentaje del máximo de entrenamiento, para mostrarlo. */
+  pct?: number | null;
+  rir?: number | null;
+  /** «+»: tantas repeticiones buenas como se pueda. */
+  amrap?: boolean;
+}
+
+export interface PrescribedExercise {
+  slug: string;
+  name: string;
+  sets: PlannedSet[];
+  restS: number;
+  notes?: string;
+}
+
+/** programs.config */
+export interface ProgramConfig {
+  /** Máximo de entrenamiento por levantamiento, en kg. */
+  trainingMax: Partial<Record<MainLift, number>>;
+  /** Incremento mínimo de carga, en kg. */
+  roundTo: number;
+  cycle: number;
+}

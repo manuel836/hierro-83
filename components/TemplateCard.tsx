@@ -1,6 +1,8 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
+import { supersetBlocks, supersetLabel } from '../lib/templates/draft';
 import {
   exerciseCountText,
   formatTemplateExercise,
@@ -19,7 +21,7 @@ interface TemplateCardProps {
  * TemplateCard — tarjeta de plantilla (S12, T2).
  * Nombre, carpeta, nº de ejercicios o "Sin ejercicios" (estado
  * empty, nunca un error), ejercicios con objetivos, y acciones:
- * empezar, duplicar y borrar con confirmación en dos pasos
+ * empezar, editar, duplicar y borrar con confirmación en dos pasos
  * ("Borrar" -> "Confirmar borrado" + "Cancelar"). Solo clases
  * de tokens de DESIGN.md, sin valores crudos.
  */
@@ -34,6 +36,12 @@ export default function TemplateCard({
   const sorted = [...template.exercises].sort(
     (a, b) => a.position - b.position,
   );
+
+  let supersets = 0;
+  const blocks = supersetBlocks(sorted).map((block) => ({
+    block,
+    label: block.length > 1 ? supersetLabel(supersets++) : null,
+  }));
 
   function handleDelete() {
     if (!onDelete || !template.id) return;
@@ -68,12 +76,26 @@ export default function TemplateCard({
         </p>
       ) : (
         <ul className="flex flex-col gap-2">
-          {sorted.map((exercise) => (
+          {blocks.map(({ block, label }) => (
             <li
-              key={exercise.id ?? exercise.exercise_id}
-              className="text-base text-text"
+              key={block[0].id ?? block[0].exercise_id}
+              className={
+                label
+                  ? 'flex flex-col gap-1 rounded-md border border-border bg-surface-muted p-2'
+                  : undefined
+              }
             >
-              {formatTemplateExercise(exercise)}
+              {label && (
+                <p className="text-xs font-semibold text-muted">{label}</p>
+              )}
+              {block.map((exercise) => (
+                <p
+                  key={exercise.id ?? exercise.exercise_id}
+                  className="break-words text-base text-text"
+                >
+                  {formatTemplateExercise(exercise)}
+                </p>
+              ))}
             </li>
           ))}
         </ul>
@@ -89,6 +111,14 @@ export default function TemplateCard({
             Empezar
           </button>
         )}
+        {template.id && (
+          <Link
+            href={`/entreno/rutinas/${template.id}`}
+            className="flex h-12 items-center rounded-md border border-border bg-surface px-5 text-sm font-semibold text-text"
+          >
+            Editar
+          </Link>
+        )}
         {onDuplicate && template.id && (
           <button
             type="button"
@@ -103,7 +133,11 @@ export default function TemplateCard({
             <button
               type="button"
               onClick={handleDelete}
-              className="h-12 rounded-md bg-danger px-5 text-sm font-semibold text-on-accent"
+              className={`h-12 rounded-md px-5 text-sm font-semibold ${
+                confirmingDelete
+                  ? 'bg-danger text-on-accent'
+                  : 'bg-surface text-danger'
+              }`}
             >
               {confirmingDelete ? 'Confirmar borrado' : 'Borrar'}
             </button>

@@ -31,23 +31,43 @@ export const dateParamSchema = z
     );
   });
 
+/** Dos decimales, como la columna: los macros cuadran con la porción guardada. */
+const servingsSchema = z
+  .number()
+  .positive()
+  .max(100)
+  .transform((value) => Math.round(value * 100) / 100)
+  .refine((value) => value >= 0.01);
+
 export const logCreateSchema = z.object({
   foodId: z.string().uuid(),
   logDate: dateParamSchema,
   meal: mealSchema,
-  servings: z.number().positive().max(100),
+  servings: servingsSchema,
   clientId: z.string().uuid().optional(),
 });
 
 export const logPatchSchema = z
   .object({
-    servings: z.number().positive().max(100).optional(),
+    servings: servingsSchema.optional(),
     meal: mealSchema.optional(),
   })
   .refine((value) => value.servings !== undefined || value.meal !== undefined);
 
 export const logIdParamSchema = z.string().uuid();
 
+export const copySchema = z
+  .object({
+    fromDate: dateParamSchema,
+    toDate: dateParamSchema,
+    meal: mealSchema.optional(),
+    requestId: z.string().uuid().optional(),
+  })
+  .refine((value) => value.fromDate !== value.toDate);
+
+export const summaryQuerySchema = z.object({ date: dateParamSchema });
+
 export type Meal = z.infer<typeof mealSchema>;
 export type LogCreateInput = z.infer<typeof logCreateSchema>;
 export type LogPatchInput = z.infer<typeof logPatchSchema>;
+export type CopyInput = z.infer<typeof copySchema>;

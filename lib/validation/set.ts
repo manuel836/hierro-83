@@ -23,11 +23,14 @@ export const setCreateSchema = z
     reps: z.number().int().min(0).max(1000),
     rir: z.number().int().min(0).max(10).nullable().optional(),
     isWarmup: z.boolean().default(false),
+    setType: z.enum(['normal', 'drop', 'failure']).default('normal'),
     notes: z.string().max(500).default(''),
+    /** Ejercicio sin carga: solo entonces se admite 0 kg. */
+    bodyweight: z.boolean().default(false),
     clientId: z.string().uuid(),
   })
   .superRefine((v, ctx) => {
-    if (v.weightKg <= 0) {
+    if (v.weightKg <= 0 && !v.bodyweight) {
       ctx.addIssue({
         code: 'custom',
         path: ['weightKg'],
@@ -42,6 +45,38 @@ export const setCreateSchema = z
       });
     }
   });
+
+/** Corrección de una serie: solo los campos que cambian. */
+export const setUpdateSchema = z
+  .object({
+    weightKg: z.number().min(0).max(1000).optional(),
+    bodyweight: z.boolean().optional(),
+    reps: z
+      .number()
+      .int()
+      .gt(0, 'Las repeticiones deben ser mayores que 0')
+      .max(1000)
+      .optional(),
+    rir: z.number().int().min(0).max(10).nullable().optional(),
+    isWarmup: z.boolean().optional(),
+    setType: z.enum(['normal', 'drop', 'failure']).optional(),
+    notes: z.string().max(500).optional(),
+  })
+  .refine((v) =>
+    Object.entries(v).some(([k, value]) => k !== 'bodyweight' && value !== undefined),
+  )
+  .refine((v) => v.weightKg !== 0 || v.bodyweight === true, {
+    path: ['weightKg'],
+    message: 'El peso debe ser mayor que 0 kg',
+  });
+
+export const sessionExerciseSchema = z.object({
+  exerciseId: z.string().uuid(),
+});
+
+export const exerciseReplaceSchema = z.object({
+  replaceWith: z.string().uuid(),
+});
 
 export const sessionCreateSchema = z.object({
   templateId: z.string().uuid().optional(),
@@ -62,6 +97,7 @@ export const finishSchema = z.object({
  * salida, donde esos campos son obligatorios.
  */
 export type SetCreateInput = z.input<typeof setCreateSchema>;
+export type SetUpdateInput = z.input<typeof setUpdateSchema>;
 export type SessionCreateInput = z.input<typeof sessionCreateSchema>;
 export type PauseInput = z.input<typeof pauseSchema>;
 export type FinishInput = z.input<typeof finishSchema>;

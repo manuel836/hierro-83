@@ -50,7 +50,10 @@ export async function GET(request: Request) {
     if (gym === 'infinity') {
       found = filterByGymEquipment(found, INFINITY_GYM_EQUIPMENT);
     }
-    return NextResponse.json({ exercises: found, gym: INFINITY_GYM_NAME });
+    return NextResponse.json(
+      { exercises: found, gym: INFINITY_GYM_NAME },
+      { headers: { 'Cache-Control': 'private, max-age=300', Vary: 'Cookie' } },
+    );
   } catch {
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }

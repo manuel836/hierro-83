@@ -2,31 +2,32 @@
 
 Hechos comprobados que ahorran trabajo la próxima vez. Máximo 80 renglones: al agregar, fusiona o borra lo viejo. Sin contraseñas, claves ni datos personales. El repositorio es público.
 
-Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 14 (App Router), TypeScript, Tailwind, Neon y Dexie. «Tracked» es la app original cuya funcionalidad replica, sin copiar marca, textos, datos ni código. Comprobado el 2026-12-23.
+Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 14 (App Router), TypeScript, Tailwind, Neon y Dexie. «Tracked» es la app original cuya funcionalidad replica, sin copiar marca, textos, datos ni código. Comprobado el 2026-12-24.
 
 ## Mapa: dónde está cada cosa
 
-- Pantallas: `app/(tabs)/{entreno,nutricion,progreso,ajustes}`, `app/coach`. `/` redirige a `/entreno`. Acceso con código por correo en `/entrar`. Menú inferior en `components/TabBar.tsx`; no hay enlace a `/coach`.
+- Pantallas: `app/(tabs)/{entreno,nutricion,progreso,ajustes,ejercicios,historial,programas}`, `app/coach`. `/` redirige a `/entreno`. Acceso con código por correo en `/entrar`. Menú inferior en `components/TabBar.tsx`; no hay enlace a `/coach`.
 - API: `app/api/**/route.ts` valida con `lib/validation/*` (zod) y llama a un store de `lib/*/store.ts`. Los stores reciben el cliente de datos (`lib/db/client.ts`) como parámetro; las pruebas pasan uno falso.
 - Neon: sesión en `lib/auth/session.ts`, cliente por petición en `lib/db/server.ts`, archivos en `lib/storage/s3.ts`, servicios en `neon.ts`.
 - Sin conexión: `lib/db/dexie.ts` (tablas locales), `lib/sync/queue.ts` (cola, push, pull, conflictos), `components/SyncBadgeLive.tsx`, `public/sw.js`.
-- Entreno: `lib/sessions/store.ts`, `lib/templates/`, `lib/exercises/`; PRs y 1RM en `lib/prs/`; calculadoras en `lib/calculators/`; videos en `lib/video/`.
-- Nutrición: `lib/nutrition/`, `lib/foods/`. Peso: `lib/weight/`. Agua y sueño: `lib/wellbeing/`.
+- Entreno: `lib/sessions/` (`suggest` peso, `warmup` calentamiento, `load` series sin lastre), `lib/templates/`, `lib/exercises/`, `lib/history/`, `lib/stats/`; programas de fuerza en `lib/programs/` (`catalog.ts` los define); PRs y 1RM en `lib/prs/`; calculadoras en `lib/calculators/`; videos en `lib/video/`.
+- Nutrición: `lib/nutrition/`, `lib/foods/` (`openfoodfacts.ts`, códigos de barras). Peso: `lib/weight/`. Agua y sueño: `lib/wellbeing/`.
 - Coach: `lib/coach/{store,review,checkins,messages}.ts`.
 - `lib/import/strong.ts`: importa el CSV de Strong, y también exporta, borra la cuenta (`deleteMe`) y maneja el perfil.
-- Base de datos: `db/migrations/` (0001 tablas y RLS, 0002 semilla, 0003 permisos y perfil, 0004 primer acceso); las aplica `scripts/migrate.mjs`.
+- Base de datos: `db/migrations/` (0001 tablas y RLS, 0002 semilla, 0003 permisos y perfil, 0004 primer acceso, 0005 biblioteca y sesiones, 0006 nutrición y programas); las aplica `scripts/migrate.mjs`.
 - Diseño: los tokens del encabezado de `DESIGN.md` son la fuente; `scripts/contrast.mjs` los lee.
 - Documentos: `PRODUCT.md` (alcance), `DECISIONS.md` (porqués), `replica/bugs.md` (errores), `replica/features.csv` (paridad), `docs/deploy-checklist.md` (despliegue).
 
 ## Comandos que funcionan
 
 - Instalar: `npm ci`.
-- Pruebas: `npm test` (359 en 16 archivos, 8 s). Una sola: `npx vitest run tests/sync.test.ts`.
+- Pruebas: `npm test` (unas 485 en 24 archivos, 10 s). Una sola: `npx vitest run tests/sync.test.ts`.
 - Tipos: `npx tsc --noEmit`. No hay script de lint ni de typecheck, ni CI.
 - Compilar: `npm run build` (funciona sin variables de entorno). Contraste: `npm run contrast`.
 - E2E: `npx playwright test --trace off` (7 pruebas, 17 s). Levanta `next dev` en el puerto 3000 y simula `/api/*`, así que no prueba el backend.
-- E2E reales: `npm run dev:backend` (Docker, `dev/backend/`) y, con sus valores en el entorno, `npx playwright test -c playwright.live.config.ts` (11 pruebas, 40 s, incluye permisos; apaga antes cualquier servidor en el puerto 3000 o probarás código viejo). Úsalas al tocar API, base o sesión: hallan fallas que las simuladas ocultan. Correos en http://127.0.0.1:54324.
+- E2E reales: `npm run dev:backend` (Docker, `dev/backend/`) y, con sus valores en el entorno, `npx playwright test -c playwright.live.config.ts` (15 pruebas, 55 s, incluye permisos; la de programas se salta sin la biblioteca; apaga antes cualquier servidor en el puerto 3000 o probarás código viejo). Úsalas al tocar API, base o sesión: hallan fallas que las simuladas ocultan. Correos en http://127.0.0.1:54324.
 - Migrar: `npm run db:migrate` con `DATABASE_URL`.
+- Bibliotecas: `npm run db:foods` (USDA; `data/foods-usda.json` lo genera `scripts/build-foods.mjs`, no lo edites a mano) y `npm run db:exercises -- <carpeta>` (clon de `sergei-argutin/exercise-dataset`). Repetibles.
 - Variables: `.env.local.example`.
 
 ## Decisiones y su porqué
@@ -34,7 +35,10 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 14 (App
 - Guardar primero en local; `client_id` evita duplicados al reintentar. El peso usa (usuario, día) porque su tabla no tiene `client_id`.
 - Un cambio vacío o más viejo nunca pisa al servidor: se marca como conflicto, para no perder series en silencio.
 - Una sesión en curso por usuario; una pausada también bloquea otra nueva (409).
-- `sets.is_pr` es la verdad del PR y la mantiene `recomputePrs`, no la pantalla. El calentamiento no cuenta para PRs, volumen ni autollenado.
+- `recomputePrs` deja `sets.is_pr` y `personal_records` como digan las series de hoy (sube y baja). No cuentan calentamiento, 0 kg ni entrenos descartados.
+- La sesión lleva su copia de los ejercicios (`session_exercises`); al cambiar uno se vacía `planned_sets`, que eran pesos de otro ejercicio.
+- `programs.config.trainingMax` es el 90 % del 1RM solo en 5/3/1; en los demás, el 1RM estimado.
+- RepDB permite usar sus datos e imágenes en la app con crédito visible, pero no republicarlos: jamás en este repositorio. Open Food Facts exige su crédito junto al producto.
 - Un día sin registro es vacío, no cero: queda fuera de las medias.
 - La banca se muestra siempre como 1RM estimado, nunca de competencia.
 - Nadie puede ser su propio coach (`coach_is_not_client`). Al borrar un coach, sus revisiones se conservan sin autor.
@@ -42,7 +46,7 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 14 (App
 - Neon y no Supabase: la cuenta de Supabase del usuario está reservada para otro proyecto. `@supabase/postgrest-js` es solo el cliente del protocolo. Porqués en `DECISIONS.md`.
 - El vínculo de coaching lo crea el cliente (RLS), nunca el coach.
 - Fechas en UTC; la fecha local usa America/Mexico_City.
-- No agregar funciones que el usuario no pidió. Programas periodizados (F04) van en v1.5.
+- No agregar funciones que el usuario no pidió.
 
 ## Trampas: síntoma, causa y solución
 
@@ -50,7 +54,11 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 14 (App
 - El Data API de Neon no ve tablas nuevas hasta pulsar «Refresh schema cache» en la consola.
 - En una función `SECURITY DEFINER`, no uses `auth.uid()` ni `auth.jwt()`: en una conexión nueva a Neon cargan su extensión y borran los claims (falla solo la primera llamada; en local no se ve). Lee antes `request.jwt.claims`, como 0004.
 - Desde la nube, el puerto 5432 está cerrado: para llegar a Neon usa su conector o `@neondatabase/serverless` por WebSocket.
+- Neon guarda cifrados los códigos de acceso: para probar la app contra Neon real hace falta que entre el usuario. `NEXT_PUBLIC_APP_URL` se fija al compilar.
 - Neon Auth rechaza con `INVALID_ORIGIN` si `NEXT_PUBLIC_APP_URL` no es dominio de confianza.
+- En un insert múltiple por PostgREST todas las filas deben llevar las mismas claves: la que falte llega como null.
+- `food_logs` y `sets` tienen `deleted_at`: toda lectura nueva debe filtrarlo.
+- Al actualizar `barcode-detector`, vuelve a copiar su WASM a `public/zxing_reader.wasm`.
 - `coach_id` nulo o de otro lo rechaza RLS en un update; la base lo anula al borrar el perfil.
 - En la nube, Docker viene apagado: arráncalo con `dockerd`. Un hook desvía a tmux los comandos que contienen `npm run dev`: usa `node dev/backend/start.mjs` y `npx next dev`.
 - Lo que cabe en escritorio se rompe en el teléfono, que es donde se usa: revisa cada pantalla a 375 px. Cada página trae su `<main>` y su margen; `app/layout.tsx` no añade otro.
@@ -62,11 +70,10 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 14 (App
 
 ## Pendientes
 
-- Neon: proyecto `hierro-83` en `aws-us-east-1`, plan gratuito, con migraciones 0001 a 0004 (2026-12-23). El registro con contraseña está desactivado a propósito: la app solo usa código. La vista previa de Vercel usa la misma base que producción.
+- Neon: proyecto `hierro-83` en `aws-us-east-1`, plan gratuito. Migraciones 0001 a 0006 y bibliotecas cargadas (2026-12-24). El registro con contraseña está desactivado a propósito: la app solo usa código. La vista previa de Vercel usa la misma base que producción.
 - Borrar en Vercel las variables `NEXT_PUBLIC_SUPABASE_*`, que ya nada lee.
-- Crear plantillas desde la app.
-- Conectar lo que falta sin conexión: solo las series se guardan así. `saveFoodLogOffline`, `saveWeightLogOffline` y `applyPulledChanges` no se usan en pantalla.
+- Sin conexión solo se guardan series. `saveFoodLogOffline`, `saveWeightLogOffline` y `applyPulledChanges` no se usan en pantalla.
 - `npm audit --omit=dev`: 1 crítica (`next` 14.2.18) y 2 altas (`postcss`, `zod`).
 - No hay límite de peticiones en la API, aunque `replica/architecture.md` lo especifica.
-- v1.5: cardio, historial y calendario, F04, página Hoy, pantalla de check-ins.
-- Comprobado contra Neon real: permisos, entreno, récord, foto, exportar y borrar. Entrar con código, confirmado por el usuario. Falta: coach, importar Strong y subir vídeos.
+- Cardio, página Hoy, pantalla de check-ins; editar y borrar alimentos propios solo existe en la API.
+- Sin probar contra Neon real: coach, importar Strong, subir vídeos. Sin probar en un iPhone: el escáner (en Chromium funciona).

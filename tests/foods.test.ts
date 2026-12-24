@@ -415,8 +415,11 @@ describe('validación zod en el borde', () => {
 });
 
 describe('FoodSearch (S15)', () => {
+  // La elección de porción vive en FoodPortion, que FoodSearch abre.
   const src = () =>
-    fs.readFileSync(path.join(ROOT, 'components', 'FoodSearch.tsx'), 'utf8');
+    ['FoodSearch.tsx', 'FoodPortion.tsx']
+      .map((file) => fs.readFileSync(path.join(ROOT, 'components', file), 'utf8'))
+      .join('\n');
 
   test('tiene buscador, porción con recálculo, recientes/favoritos y crear propio', () => {
     expect(src()).toContain('Buscar alimento');

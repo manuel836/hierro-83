@@ -370,7 +370,7 @@ rectángulo redondeado y la píldora.
   guardar; guardar no pierde los nutrientes al corregir la
   porción.
 
-### ExercisePicker (S11)
+### ExerciseList y ExerciseSheet (S11)
 - **Style:** lista con buscador + filtros por músculo y equipo
   (chips), ejercicio personalizado como primera acción de
   "no encontrado".

@@ -5,7 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createServer } from 'node:http';
-import { CreateBucketCommand, S3Client } from '@aws-sdk/client-s3';
+import { CreateBucketCommand, PutBucketPolicyCommand, S3Client } from '@aws-sdk/client-s3';
 import { betterAuth } from 'better-auth';
 import { getMigrations } from 'better-auth/db/migration';
 import { toNodeHandler } from 'better-auth/node';
@@ -41,6 +41,24 @@ const s3 = new S3Client({
 for (const Bucket of ['progress-photos', 'set-videos']) {
   await s3.send(new CreateBucketCommand({ Bucket }));
 }
+// Como `public_read` en Neon: las ilustraciones se ven sin firma.
+await s3.send(new CreateBucketCommand({ Bucket: 'exercise-images' }));
+await s3.send(
+  new PutBucketPolicyCommand({
+    Bucket: 'exercise-images',
+    Policy: JSON.stringify({
+      Version: '2012-10-17',
+      Statement: [
+        {
+          Effect: 'Allow',
+          Principal: '*',
+          Action: 's3:GetObject',
+          Resource: 'arn:aws:s3:::exercise-images/*',
+        },
+      ],
+    }),
+  }),
+);
 
 const auth = betterAuth({
   baseURL: AUTH,

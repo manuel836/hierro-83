@@ -60,16 +60,23 @@ npm test           # tests unitarios (Vitest)
 npx playwright test  # tests E2E (API simulada)
 npx playwright test -c playwright.live.config.ts  # E2E contra el backend local
 npm run db:migrate # aplica las migraciones que falten
+npm run db:foods   # carga los alimentos comunes de USDA
+npm run db:exercises -- <carpeta>  # carga la biblioteca de RepDB (clónala aparte)
 npm run contrast   # contraste AA de la paleta
 ```
 
 ## Qué registra
 
-- **Entreno:** sesiones con series peso/reps/RIR, plantillas y carpetas,
-  biblioteca de ejercicios, temporizador de descanso, PRs y 1RM estimado
+- **Entreno:** sesiones con series peso/reps/RIR, dropsets y superseries,
+  rutinas propias, entreno libre, peso sugerido y calentamiento,
+  biblioteca ilustrada, temporizador de descanso, historial con
+  calendario, series por músculo, PRs y 1RM estimado
   (Brzycki, solo reps 1–10; la banca se presenta como estimado, sin pausa
   controlada — no es 1RM de competencia).
-- **Nutrición:** diario con totales en tiempo real frente a los objetivos
+- **Programas de fuerza:** 5/3/1, lineal 5×5, GZCLP, powerlifting de 12
+  semanas y ondulado, con los pesos calculados desde tus máximos.
+- **Nutrición:** código de barras, favoritos, comidas guardadas y copiar
+  un día; diario con totales en tiempo real frente a los objetivos
   2,600 kcal / 200 g proteína / 270 g carbohidratos / 80 g grasas
   (día de descanso: 2,335 / 200 / 215 / 75).
 - **Progreso:** tendencia de peso 90 → 83 kg con medias que excluyen los
@@ -86,10 +93,22 @@ npm run contrast   # contraste AA de la paleta
 - Un día sin registros no se cuenta como cero en las medias.
 - La app no es consejo médico: el plan de nutrición es educativo.
 
+## Datos de terceros
+
+- Ejercicios e ilustraciones: Exercise data by
+  [RepDB (repdb.co)](https://repdb.co). Su licencia permite usarlos en la
+  app con crédito, no republicarlos: por eso no están en este repositorio.
+- Alimentos comunes (`data/foods-usda.json`): U.S. Department of
+  Agriculture, FoodData Central (dominio público, CC0).
+- Productos por código de barras: [Open Food Facts](https://openfoodfacts.org),
+  bajo la Open Database License. Se consulta un producto por escaneo.
+- Mapa muscular: `body-highlighter` (MIT). Lector: `barcode-detector` (MIT).
+
 ## Estado
 
 v1 cerrada el 14 dic 2026 (paridad ponderada 58.4% frente a Tracked,
 must 81.6%; Vitest 337/337, Playwright 6/6, contraste 9/9 AA).
-Pendientes de v1.5: cardio + historial, programas periodizados (F04),
-página Hoy, crear plantillas desde la app, UI de check-ins, empezar sesión offline y
+Después (24 dic 2026): biblioteca ilustrada, rutinas propias, historial,
+estadísticas, programas de fuerza y nutrición ampliada.
+Pendientes: cardio, página Hoy, UI de check-ins, empezar sesión offline y
 hábitos con sync.

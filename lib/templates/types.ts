@@ -15,6 +15,9 @@ export interface TemplateExerciseInput {
   target_rep_max?: number;
   target_rir?: number;
   target_rest_s?: number;
+  /** Mismo número = superserie. */
+  superset?: number | null;
+  notes?: string;
 }
 
 export interface TemplateExerciseRow {
@@ -29,6 +32,11 @@ export interface TemplateExerciseRow {
   target_rep_max?: number | null;
   target_rir?: number | null;
   target_rest_s?: number | null;
+  /** Mismo número = superserie. */
+  superset?: number | null;
+  notes?: string;
+  /** Ilustración; la añade la API. */
+  imageUrl?: string | null;
 }
 
 export interface TemplateRow {

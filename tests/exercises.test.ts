@@ -8,8 +8,6 @@
  * propio solo lo ve su dueño; la semilla la ven todos.
  */
 import { describe, expect, test } from 'vitest';
-import fs from 'node:fs';
-import path from 'node:path';
 import {
   INFINITY_GYM_EQUIPMENT,
   SEED_EXERCISES,
@@ -29,8 +27,6 @@ import {
   listExercises,
   type ExerciseStoreClient,
 } from '../lib/exercises/store';
-
-const ROOT = path.resolve(__dirname, '..');
 
 /** Ejercicio propio de otro usuario: no debe verse nunca. */
 const OTHER_USER_EXERCISE: ExerciseRow = {
@@ -294,28 +290,6 @@ describe('store con cliente de datos falso (patrón T0, cliente inyectable)', ()
     expect(fake.calls).toContain('from:exercises');
     expect(fake.calls).toContain('insert');
     expect(created.user_id).toBe('usuario-manuel');
-  });
-});
-
-describe('ExercisePicker (S11)', () => {
-  const src = () =>
-    fs.readFileSync(path.join(ROOT, 'components', 'ExercisePicker.tsx'), 'utf8');
-
-  test('tiene buscador, filtros por músculo y equipo, y crear propio', () => {
-    expect(src()).toContain('Buscar ejercicio');
-    expect(src()).toContain('Crear ejercicio propio');
-    expect(src()).toContain('Sin ejercicios con ese filtro');
-    expect(src()).toContain('limpiar filtros');
-  });
-
-  test('usa solo clases de tokens, sin hex crudo', () => {
-    expect(src()).not.toMatch(/#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\b/);
-    expect(src()).toContain('bg-surface');
-    expect(src()).toContain('text-muted');
-  });
-
-  test('filtra por el equipo del gimnasio activo', () => {
-    expect(src()).toContain('Infinity Gym');
   });
 });
 

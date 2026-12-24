@@ -5,6 +5,7 @@
  * y los tests las verifican sin navegador. Una plantilla sin
  * ejercicios muestra "Sin ejercicios", nunca un error.
  */
+import { supersetBlocks, supersetLabel } from './draft';
 import type { TemplateDetail, TemplateExerciseRow } from './types';
 
 /** "Sin ejercicios" | "1 ejercicio" | "N ejercicios". */
@@ -52,8 +53,12 @@ export function templateSummary(template: TemplateDetail): string {
   const sorted = [...template.exercises].sort(
     (a, b) => a.position - b.position,
   );
-  for (const exercise of sorted) {
-    lines.push(formatTemplateExercise(exercise));
+  let supersets = 0;
+  for (const block of supersetBlocks(sorted)) {
+    if (block.length > 1) lines.push(`${supersetLabel(supersets++)}:`);
+    for (const exercise of block) {
+      lines.push(formatTemplateExercise(exercise));
+    }
   }
   return lines.join('\n');
 }
