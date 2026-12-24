@@ -1,7 +1,5 @@
 'use client';
 
-'use client';
-
 import { Apple, ChartLine, Dumbbell, House, Settings } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';

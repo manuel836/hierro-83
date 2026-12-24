@@ -154,7 +154,7 @@ test('F02: buscar pollo, añadir 2 porciones y corregir a 1', async ({
   await page.goto('/nutricion');
   await expect(page.getByRole('heading', { name: 'Nutrición' })).toBeVisible();
   await expect(page.getByText('Sin registros hoy').first()).toBeVisible();
-  await expect(page.getByText('0 de 2600 kcal')).toBeVisible();
+  await expect(page.getByText('0 de 2,600 kcal')).toBeVisible();
 
   // 2. Buscar pollo y elegir la pechuga.
   await page.getByRole('button', { name: 'Añadir comida' }).click();
@@ -167,14 +167,14 @@ test('F02: buscar pollo, añadir 2 porciones y corregir a 1', async ({
     .first()
     .click();
 
-  // 3. 2 porciones y añadir: totales 312.8 kcal, proteína 62 g.
+  // 3. 2 porciones y añadir: totales 313 kcal (312.8 redondeado), proteína 62 g.
   await page.getByLabel('Porciones', { exact: true }).fill('2');
   await page.getByRole('button', { name: 'Añadir 2 porciones' }).click();
-  await expect(page.getByText('312.8 de 2600 kcal')).toBeVisible();
+  await expect(page.getByText('313 de 2,600 kcal')).toBeVisible();
   await expect(page.getByText('62 g / 200 g')).toBeVisible();
   const row = page.getByRole('button', { name: /^Pechuga de pollo cocida/ });
   await expect(row).toContainText('2 porciones');
-  await expect(row).toContainText('312.8 kcal');
+  await expect(row).toContainText('313 kcal');
   await expect(page.getByText('Sin registros hoy').first()).toBeHidden();
 
   // 4. Corregir la porción a 1: los macros se recalculan (31 g).
@@ -183,8 +183,8 @@ test('F02: buscar pollo, añadir 2 porciones y corregir a 1', async ({
     .getByLabel('Porciones de Pechuga de pollo cocida')
     .fill('1');
   await page.getByRole('button', { name: 'Corregir' }).click();
-  await expect(page.getByText('156.4 de 2600 kcal')).toBeVisible();
+  await expect(page.getByText('156 de 2,600 kcal')).toBeVisible();
   await expect(page.getByText('31 g / 200 g')).toBeVisible();
   await expect(row).toContainText('1 porción');
-  await expect(row).toContainText('156.4 kcal');
+  await expect(row).toContainText('156 kcal');
 });

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { num } from '../lib/format';
 import type { SavedMeal } from '../lib/nutrition/meals';
 import type { Meal } from '../lib/validation/nutrition';
 
@@ -165,10 +166,10 @@ export default function SavedMeals({
                       <div className="min-w-0 flex-1">
                         <p className="break-words text-base font-semibold text-text">{saved.name}</p>
                         <p className="break-words text-sm text-muted">
-                          {saved.items.map((i) => `${i.foodName} ${i.grams} g`).join(', ')}
+                          {saved.items.map((i) => `${i.foodName} ${num(i.grams)} g`).join(', ')}
                         </p>
                       </div>
-                      <span className="numeric shrink-0 text-base text-text">{saved.totals.kcal} kcal</span>
+                      <span className="numeric shrink-0 text-base text-text">{num(saved.totals.kcal, 0)} kcal</span>
                     </div>
                     <button
                         type="button"

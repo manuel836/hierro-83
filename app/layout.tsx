@@ -4,7 +4,7 @@ import Link from 'next/link';
 import AccountLink from '../components/AccountLink';
 import SyncBadgeLive from '../components/SyncBadgeLive';
 import TabBar from '../components/TabBar';
-import { THEME_SCRIPT } from '../lib/theme';
+import { BOOT_SCRIPT } from '../lib/theme';
 import './globals.css';
 
 const inter = Inter({
@@ -50,7 +50,7 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />
       </head>
       <body>
         <header className="sticky top-0 z-10 bg-bg pt-[env(safe-area-inset-top)]">

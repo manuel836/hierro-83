@@ -213,12 +213,10 @@ por encima, tupper (comida 2), día de entreno / día de descanso.
   "Registra la serie. Descansa. Supera la última vez." Sin
   superlativos, sin testimonios inventados, sin benchmarks contra
   otras apps.
-- **Acento Hierro caliente:** `#92400E` (ámbar oscuro). Distinto
-  del verde de Tracked (que aquí solo es semántica de "en verde",
-  no marca) y distinto del terracota `#9A3412` de Mesa Libre.
-  Historia y contraste en DESIGN.md.
-- **Tipografía:** Inter, fuente abierta, con fallback
-  `system-ui, sans-serif`. Sin fuente licenciada del original.
+- **Acento:** un solo naranja brasa; sus valores para claro y oscuro están
+  en DESIGN.md. Nunca el verde de Tracked como color de marca.
+- **Tipografía:** Archivo para títulos y cifras, Inter para lo demás; las
+  dos son abiertas. Sin fuente licenciada del original.
 - **Iconos:** Lucide, dibujados; nunca emoji ni glifos Unicode
   como iconos.
 - **Marca visual:** la marca se presenta como texto ("Hierro 83"

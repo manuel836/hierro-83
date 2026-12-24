@@ -32,6 +32,15 @@ const ANSWER_LABELS: Array<{
   { key: 'stress', label: 'Estrés', format: (v) => `${v} / 5` },
 ];
 
+/** «2026-12-24» → «24 dic». */
+function shortDate(date: string): string {
+  return new Intl.DateTimeFormat('es-MX', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T00:00:00Z`));
+}
+
 export function checkInStatusText(status: CheckInStatus): string {
   return checkInStatusLabel(status);
 }
@@ -44,7 +53,7 @@ export default function CheckInCard({ checkIn }: CheckInCardProps) {
     <article className="rounded-lg border border-border bg-surface p-4">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-base font-semibold text-text">
-          Check-in · {checkIn.dueDate}
+          Check-in · {shortDate(checkIn.dueDate)}
         </h3>
         <span className="rounded-full bg-surface-muted px-2 py-1 text-xs font-medium text-muted">
           {checkInStatusLabel(checkIn.status)}

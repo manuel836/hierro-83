@@ -2,6 +2,7 @@
 
 import { Shuffle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { count } from '../../lib/format';
 import { TIER_LABELS } from '../../lib/planner/labels';
 import { buildPlan } from '../../lib/planner/plan';
 import { alternativesFor } from '../../lib/planner/pool';
@@ -147,8 +148,8 @@ export default function Proposal({ answers, today, heading, onChange, onDone }: 
               <li key={l.lift} className="flex items-center justify-between gap-3">
                 <span className="text-base text-text">{LIFT_LABELS[l.lift]}</span>
                 <span className="text-sm text-muted">
-                  {l.sets} series pesadas en {l.sessions}{' '}
-                  {l.sessions === 1 ? 'sesión' : 'sesiones'}
+                  {count(l.sets, 'serie pesada', 'series pesadas')} en{' '}
+                  {count(l.sessions, 'sesión', 'sesiones')}
                 </span>
               </li>
             ))}
@@ -223,9 +224,7 @@ export default function Proposal({ answers, today, heading, onChange, onDone }: 
                 : WEEKDAYS[answers.weekdays[day.day - 1]]}{' '}
               · {day.title}
               <span className="block text-sm font-normal text-muted">
-                {day.exercises.length === 1
-                  ? '1 ejercicio'
-                  : `${day.exercises.length} ejercicios`}
+                {count(day.exercises.length, 'ejercicio', 'ejercicios')}
               </span>
             </summary>
             <ul className="mt-2 flex flex-col">

@@ -5,6 +5,7 @@ import { ChevronDown, Download, LogOut, Upload, UserRound } from 'lucide-react';
 import ThemePicker from '../../../components/ThemePicker';
 import { db, localSyncQueue } from '../../../lib/db/dexie';
 import { syncNowViaApi } from '../../../lib/sync/queue';
+import { count, num } from '../../../lib/format';
 
 /**
  * Página de ajustes (S21, T9): perfil (unidades, idioma),
@@ -352,12 +353,12 @@ export default function AjustesPage() {
                 ))}
               </div>
             </div>
-            <label className="flex items-start gap-2 text-sm text-text">
+            <label className="flex min-h-12 items-center gap-2 text-sm text-text">
               <input
                 type="checkbox"
                 checked={csvConfirmed}
                 onChange={(e) => setCsvConfirmed(e.target.checked)}
-                className="mt-1 h-5 w-5 shrink-0"
+                className="h-5 w-5 shrink-0"
               />
               Confirmo que los pesos del archivo están en {csvUnit === 'kg' ? 'kilogramos' : 'libras'}.
             </label>
@@ -373,10 +374,10 @@ export default function AjustesPage() {
           {summary && (
             <div className="rounded-md bg-surface-muted p-3">
               <p className="text-sm font-semibold text-text">
-                Importación terminada: {summary.sessions} sesiones,{' '}
-                {summary.sets} series
+                Importación terminada: {count(summary.sessions, 'sesión', 'sesiones')},{' '}
+                {count(summary.sets, 'serie', 'series')}
                 {summary.skipped > 0 &&
-                  `, ${summary.skipped} ya importadas (sin duplicar)`}
+                  `, ${num(summary.skipped)} ya ${summary.skipped === 1 ? 'importada' : 'importadas'} (sin duplicar)`}
                 .
               </p>
               {summary.unmatched.length > 0 && (
@@ -471,12 +472,12 @@ export default function AjustesPage() {
               programas y datos de coaching. No se puede deshacer.
               Exporta tus datos antes si quieres conservarlos.
             </p>
-            <label className="flex items-start gap-2 text-sm text-text">
+            <label className="flex min-h-12 items-center gap-2 text-sm text-text">
               <input
                 type="checkbox"
                 checked={deleteConfirmed}
                 onChange={(e) => setDeleteConfirmed(e.target.checked)}
-                className="mt-1 h-5 w-5"
+                className="h-5 w-5 shrink-0"
               />
               Entiendo que se borran todos mis datos y no se puede
               deshacer.

@@ -539,7 +539,7 @@ describe('página de entreno (S12)', () => {
 
   test('lista plantillas con TemplateCard y estado vacío', () => {
     expect(src()).toContain('Entreno');
-    expect(src()).toContain('Sin plantillas');
+    expect(src()).toContain('Sin rutinas aún');
     expect(src()).toContain('TemplateCard');
   });
 });

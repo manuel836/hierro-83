@@ -162,7 +162,7 @@ test('F07: revisar sesión, crear check-in, mensajear y ver la nota en S10', asy
     .fill('2026-12-15');
   await page.getByRole('button', { name: 'Crear check-in' }).click();
   await expect(page.getByText('Check-in creado.')).toBeVisible();
-  await expect(page.getByText('Check-in · 2026-12-15')).toBeVisible();
+  await expect(page.getByText('Check-in · 15 dic')).toBeVisible();
   await expect(page.getByText('Pendiente').first()).toBeVisible();
 
   // 4. Mensaje del coach al cliente.

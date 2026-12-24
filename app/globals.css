@@ -100,6 +100,14 @@
   button:active:not(:disabled) {
     transform: scale(0.97);
   }
+  /* En iPhone, mantener presionado un botón seleccionaba su texto. */
+  button,
+  summary,
+  nav a {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
   @media (prefers-reduced-motion: reduce) {
     *,
     ::before,

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   gramsFor,
   scaleFoodMacros,
@@ -8,6 +8,7 @@ import {
   type FoodRow,
   type PortionUnit,
 } from '../lib/foods/search';
+import { useDialog } from './useDialog';
 
 interface FoodPortionProps {
   food: FoodRow;
@@ -33,13 +34,9 @@ export default function FoodPortion({ food, onConfirm, onClose }: FoodPortionPro
   const scaled = servings === null ? null : scaleFoodMacros(food, servings);
   const grams = servings === null ? 0 : gramsFor(servings, servingG);
 
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose();
-    }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  // El foco va al panel y no a la cantidad, para no abrir el teclado.
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialog(true, panelRef, onClose);
 
   const units = [
     { id: 'servings' as const, label: 'Porciones' },
@@ -53,10 +50,12 @@ export default function FoodPortion({ food, onConfirm, onClose }: FoodPortionPro
     <div className="fixed inset-0 z-20 flex items-end justify-center">
       <div aria-hidden="true" onClick={onClose} className="absolute inset-0 bg-bg opacity-80" />
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={food.name}
-        className="relative flex max-h-full w-full max-w-md flex-col gap-3 overflow-y-auto rounded-t-lg border border-border bg-surface px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-lg"
+        className="relative flex max-h-full w-full max-w-md flex-col gap-3 overflow-y-auto overscroll-contain rounded-t-lg border border-border bg-surface px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-lg focus:outline-none"
       >
         <div>
           <h3 className="break-words text-lg font-semibold text-text">{food.name}</h3>
@@ -106,7 +105,7 @@ export default function FoodPortion({ food, onConfirm, onClose }: FoodPortionPro
             </p>
           </div>
         ) : (
-          <p className="text-sm text-danger">Escribe una cantidad válida (hasta 100 porciones).</p>
+          <p role="alert" className="text-sm text-danger">Escribe una cantidad válida (hasta 100 porciones).</p>
         )}
         <div className="flex flex-wrap gap-2">
           <button
@@ -115,7 +114,11 @@ export default function FoodPortion({ food, onConfirm, onClose }: FoodPortionPro
             onClick={() => servings !== null && onConfirm(servings)}
             className="h-14 flex-1 rounded-md bg-accent px-5 text-base font-semibold text-on-accent disabled:opacity-50"
           >
-            {choice === 'servings' ? `Añadir ${servings ?? ''} ${servings === 1 ? 'porción' : 'porciones'}` : `Añadir ${grams} g`}
+            {servings === null
+              ? 'Añadir'
+              : choice === 'servings'
+                ? `Añadir ${servings} ${servings === 1 ? 'porción' : 'porciones'}`
+                : `Añadir ${grams} g`}
           </button>
           <button
             type="button"

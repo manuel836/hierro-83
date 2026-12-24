@@ -176,7 +176,7 @@ test('F01: empezar desde una plantilla, guardar una serie y terminar', async ({
   await expect(
     page.getByRole('heading', { name: 'Día A — Sentadilla' }),
   ).toBeVisible();
-  await expect(page.getByText('Sin series aún').first()).toBeVisible();
+  await expect(page.getByText(/^Serie 1 de \d+$/).first()).toBeVisible();
   await expect(page.getByText('última vez: 100 kg × 5 · RIR 2')).toBeVisible();
 
   // En un teléfono los campos caben lado a lado, sin encimarse, y el
@@ -219,6 +219,6 @@ test('F01: empezar desde una plantilla, guardar una serie y terminar', async ({
   // 5. Terminar y ver el resumen vs la última vez.
   await page.getByRole('button', { name: 'Terminar sesión' }).click();
   await expect(page.getByText('Resumen de sesión')).toBeVisible();
-  await expect(page.getByText(/1 series · 500 kg de volumen/)).toBeVisible();
+  await expect(page.getByText(/1 serie · 500 kg de volumen/)).toBeVisible();
   await expect(page.getByText(/última vez: 100 kg × 5/)).toBeVisible();
 });

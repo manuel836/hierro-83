@@ -6,9 +6,11 @@ import FoodSearch from '../../../components/FoodSearch';
 import MacroBar from '../../../components/MacroBar';
 import SavedMeals from '../../../components/SavedMeals';
 import TargetsEditor from '../../../components/TargetsEditor';
+import { useDialog } from '../../../components/useDialog';
 import { gramsFor, type FoodRow } from '../../../lib/foods/search';
 import type { NutritionTarget, TargetsByDay } from '../../../lib/foods/store';
 import type { FoodLogDetail, WeekSummary } from '../../../lib/nutrition/store';
+import { count, macros, num } from '../../../lib/format';
 import { dayStatus, type MacroTotals } from '../../../lib/nutrition/totals';
 import type { Meal } from '../../../lib/validation/nutrition';
 import type { AppliesTo, FoodCreateInput } from '../../../lib/validation/food';
@@ -91,22 +93,14 @@ function Sheet({
   children: React.ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
-  const close = useRef(onClose);
-  close.current = onClose;
-
-  useEffect(() => {
-    if (!open) return;
-    function onKey(e: KeyboardEvent) {
-      // Con la porción o el escáner abiertos, Escape cierra solo ese.
-      if (e.key === 'Escape' && !panel.current?.querySelector('[role="dialog"]')) close.current();
-    }
-    window.addEventListener('keydown', onKey);
-    const target =
+  useDialog(
+    open,
+    panel,
+    onClose,
+    () =>
       panel.current?.querySelector<HTMLElement>('input[type="search"]') ??
-      panel.current?.querySelector<HTMLElement>('button');
-    target?.focus();
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+      panel.current?.querySelector<HTMLElement>('button'),
+  );
 
   return (
     <div className={`fixed inset-0 z-20 items-end justify-center ${open ? 'flex' : 'hidden'}`}>
@@ -183,10 +177,12 @@ function WeeklySummary({ date, version }: { date: string; version: number }) {
       ) : (
         <>
           <p className="text-base text-text">
-            {Math.round(week.mean.kcal)} kcal · P {Math.round(week.mean.proteinG)} g al día
+            {num(week.mean.kcal, 0)} kcal · P {num(week.mean.proteinG, 0)} g al día
           </p>
           <p className="text-sm text-muted">
-            Días con registro contados: {week.daysCounted} (máximo 7).
+            {week.daysCounted === 1
+              ? 'De tu último día con registro.'
+              : `De tus últimos ${week.daysCounted} días con registro.`}
           </p>
         </>
       )}
@@ -429,7 +425,7 @@ export default function NutricionPage() {
 
   function gramsLabel(log: FoodLogDetail): string {
     const food = foods.find((f) => f.id === log.foodId);
-    return food ? ` · ${gramsFor(log.servings, Number(food.serving_g))} g` : '';
+    return food ? ` · ${num(gramsFor(log.servings, Number(food.serving_g)))} g` : '';
   }
 
   const isToday = date === todayLocal();
@@ -533,7 +529,7 @@ export default function NutricionPage() {
                     <h2 className="min-w-0 flex-1 text-base font-bold text-text">{MEAL_LABELS[m]}</h2>
                     {mealLogs.length > 0 && (
                       <span className="text-sm tabular-nums text-muted">
-                        {Math.round(mealLogs.reduce((sum, l) => sum + l.kcal, 0))} kcal
+                        {num(mealLogs.reduce((sum, l) => sum + l.kcal, 0), 0)} kcal
                       </span>
                     )}
                     <button
@@ -565,12 +561,12 @@ export default function NutricionPage() {
                           >
                             <span className="min-w-0 flex-1">
                               <span className="block break-words text-base text-text">{log.foodName}</span>
-                              <span className="block truncate text-sm text-muted">
-                                {log.servings} {log.servings === 1 ? 'porción' : 'porciones'}
-                                {gramsLabel(log)} · P {log.proteinG} g · C {log.carbsG} g · G {log.fatG} g
+                              <span className="block break-words text-sm text-muted">
+                                {count(log.servings, 'porción', 'porciones')}
+                                {gramsLabel(log)} · {macros(log)}
                               </span>
                             </span>
-                            <span className="numeric shrink-0 text-base text-text">{log.kcal} kcal</span>
+                            <span className="numeric shrink-0 text-base text-text">{num(log.kcal, 0)} kcal</span>
                           </button>
                         </li>
                       ))}
@@ -689,8 +685,7 @@ export default function NutricionPage() {
           {logOpen && (
             <Sheet open label={logOpen.foodName} onClose={() => setOpenLog('')}>
               <p className="text-sm text-muted">
-                {logOpen.kcal} kcal{gramsLabel(logOpen)} · P {logOpen.proteinG} g · C {logOpen.carbsG} g ·
-                G {logOpen.fatG} g
+                {num(logOpen.kcal, 0)} kcal{gramsLabel(logOpen)} · {macros(logOpen)}
               </p>
               <label className="flex flex-col gap-2">
                 <span className="text-sm font-semibold text-text">Porciones</span>

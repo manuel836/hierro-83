@@ -464,7 +464,7 @@ describe('SessionSummary (S09, S10)', () => {
     expect(src()).toContain('Resumen de sesión');
     expect(src()).toContain('1RM estimado');
     expect(src()).toContain('Brzycki');
-    expect(src()).toContain('Primera vez con esta plantilla');
+    expect(src()).toContain('Primera vez con esta rutina');
     expect(src()).toContain('sin comparación');
   });
   test('la banca lleva el aviso de sin pausa controlada', () => {

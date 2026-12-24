@@ -14,6 +14,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import ReviewBanner from '../../../components/planner/ReviewBanner';
 import ProgressRing from '../../../components/ProgressRing';
+import { count, num } from '../../../lib/format';
 import { requestDayStart } from '../../../lib/programs/client';
 import type { TodaySummary } from '../../../lib/today/store';
 
@@ -254,7 +255,7 @@ export default function HoyPage() {
       <Link href="/historial" aria-label="Ver historial" className={`${CARD} flex flex-col gap-3`}>
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-base font-bold text-text">
-            {done === 1 ? '1 entreno esta semana' : `${done} entrenos esta semana`}
+            {count(done, 'entreno', 'entrenos')} esta semana
           </h2>
           {today.streakWeeks > 1 && (
             <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-accent">
@@ -281,7 +282,7 @@ export default function HoyPage() {
                   }`}
                 >
                   {day.trained ? (
-                    <Check aria-label={`Día ${Number(day.date.slice(8))}: entrenaste`} className="h-4 w-4" />
+                    <Check role="img" aria-label={`Día ${Number(day.date.slice(8))}: entrenaste`} className="h-4 w-4" />
                   ) : (
                     Number(day.date.slice(8))
                   )}
@@ -302,27 +303,27 @@ export default function HoyPage() {
         </div>
         {nutrition.status === 'empty' ? (
           <p className="text-base text-muted">
-            Sin registros hoy. Tu objetivo es {nutrition.target.kcal} kcal y{' '}
-            {nutrition.target.proteinG} g de proteína.
+            Sin registros hoy. Tu objetivo es {num(nutrition.target.kcal, 0)} kcal y{' '}
+            {num(nutrition.target.proteinG, 0)} g de proteína.
           </p>
         ) : (
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center justify-center gap-4">
             <ProgressRing
               value={nutrition.totals.kcal / nutrition.target.kcal}
-              label={`${Math.round(nutrition.totals.kcal)} de ${nutrition.target.kcal} kcal`}
+              label={`${num(nutrition.totals.kcal, 0)} de ${num(nutrition.target.kcal, 0)} kcal`}
             >
-              <span className="numeric text-xl leading-none">{Math.abs(left)}</span>
+              <span className="numeric text-xl leading-none">{num(Math.abs(left), 0)}</span>
               <span className="text-xs text-muted">
                 {left >= 0 ? 'kcal faltan' : 'kcal de más'}
               </span>
             </ProgressRing>
-            <dl className="flex min-w-0 flex-1 flex-col gap-2">
+            <dl className="flex min-w-[7.5rem] flex-1 flex-col gap-2">
               {macros.map((m) => (
                 <div key={m.label} className="flex flex-col gap-1">
-                  <div className="flex justify-between gap-2 text-sm">
-                    <dt className="text-muted">{m.label}</dt>
+                  <div className="flex min-w-0 flex-wrap justify-between gap-x-2 text-sm">
+                    <dt className="min-w-0 text-muted">{m.label}</dt>
                     <dd className="whitespace-nowrap font-semibold tabular-nums text-text">
-                      {Math.round(m.value)} / {m.goal} g
+                      {num(m.value, 0)} / {num(m.goal, 0)} g
                     </dd>
                   </div>
                   <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-surface-muted">

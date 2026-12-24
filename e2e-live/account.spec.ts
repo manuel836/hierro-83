@@ -5,46 +5,8 @@
  */
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
-import {
-  expect,
-  test,
-  type APIResponse,
-  type Browser,
-  type Page,
-} from '@playwright/test';
-
-const MAILPIT = process.env.MAILPIT_URL ?? 'http://127.0.0.1:54324';
-
-async function signIn(page: Page, email: string) {
-  const inbox = async () =>
-    (await (
-      await fetch(`${MAILPIT}/api/v1/search?query=to:${email}`)
-    ).json()) as { messages: { ID: string }[] };
-  const before = (await inbox()).messages.length;
-  await page.goto('/entrar');
-  await page.getByLabel('Correo').fill(email);
-  await page.getByRole('button', { name: 'Enviarme un código' }).click();
-  await expect(page.getByLabel('Código')).toBeVisible();
-  let code = '';
-  await expect(async () => {
-    const { messages } = await inbox();
-    expect(messages.length).toBeGreaterThan(before);
-    const mail = (await (
-      await fetch(`${MAILPIT}/api/v1/message/${messages[0].ID}`)
-    ).json()) as { Text: string };
-    code = /\d{6}/.exec(mail.Text)![0];
-  }).toPass({ timeout: 15_000 });
-  await page.getByLabel('Código').fill(code);
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page).toHaveURL(/\/hoy$/);
-}
-
-async function newAccount(browser: Browser) {
-  const page = await (await browser.newContext()).newPage();
-  const email = `prueba-${randomUUID()}@example.com`;
-  await signIn(page, email);
-  return { page, email };
-}
+import { expect, test, type APIResponse } from '@playwright/test';
+import { newAccount, signIn } from './cuenta';
 
 test('sin sesión la API responde 401 y la cabecera ofrece entrar', async ({
   page,
@@ -105,7 +67,7 @@ test('una cuenta guarda sus datos y otra no los ve', async ({ browser }) => {
   await page.getByRole('button', { name: 'Guardar serie' }).click();
   await expect(page.getByText('Serie 1: 100 kg × 5 · RIR 2')).toBeVisible();
   await page.getByRole('button', { name: 'Terminar sesión' }).click();
-  await expect(page.getByText(/1 series · 500 kg de volumen/)).toBeVisible();
+  await expect(page.getByText(/1 serie · 500 kg de volumen/)).toBeVisible();
   const prs = await json(await api.get('/api/progress/prs'));
   expect(JSON.stringify(prs)).toContain(exercises[0].id);
 
@@ -120,7 +82,7 @@ test('una cuenta guarda sus datos y otra no los ve', async ({ browser }) => {
   await page.getByRole('button', { name: 'Añadir 2 porciones' }).click();
   const row = page.getByRole('button', { name: /^Pechuga de pollo cocida/ });
   await expect(row).toContainText('2 porciones');
-  await expect(row).toContainText('312.8 kcal');
+  await expect(row).toContainText('313 kcal');
 
   await json(
     await api.post('/api/weight', {

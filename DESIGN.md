@@ -220,45 +220,38 @@ filtros y etiquetas.
 ## Components
 
 ### Buttons
-- **Shape:** radio md (10px); alturas 40px (sm), 48px (md, por
-  defecto, táctil de gimnasio) y 56px (lg, "Empezar entreno").
-- **Primary:** fondo acento, texto blanco; hover oscurece al 90%,
-  activo al acento pleno, deshabilitado al 50%.
-- **Secondary:** fondo superficie, texto tinta, borde de input;
-  hover a superficie atenuada.
-- **Ghost:** fondo transparente, texto acento; hover a superficie
-  atenuada.
-- **Danger:** fondo peligro, texto blanco.
-- **Hover / Focus:** transición de color de 150 ms; foco visible
-  con anillo de 2px en acento. Mientras carga, la etiqueta se
-  mantiene para lectores de pantalla; un botón deshabilitado no
-  es enfocable cuando la acción no puede ejecutarse.
+- **Shape:** radio md (14 px); alto de 48 px, 56 px la acción principal y
+  44 px como mínimo en lo secundario.
+- **Primary:** fondo acento, texto `on-accent`; una por pantalla.
+- **Secondary:** fondo superficie atenuada, texto tinta.
+- **Ghost:** sin fondo, texto acento.
+- **Danger:** texto o borde peligro; el borrado siempre se confirma.
+- **States:** al tocar se encoge a 0.97; no hay estados `hover`. Foco visible
+  con anillo de 2 px en acento. Deshabilitado al 50 %. Mientras guarda, la
+  etiqueta dice qué pasa («Guardando…») sin cambiar de tamaño.
 
 ### SetRow (S10, el componente central)
-- **Shape:** fila de 48px mínimo, superficie, borde, radio md.
-  Tres campos numéricos en línea: peso (kg), reps, RIR.
-  Variante bilateral (una fila) y unilateral (dos filas:
-  izquierda / derecha, independientes).
-- **States:** default (vacío, placeholder con la última vez en
-  caption), filled, autofilled (fondo superficie atenuada +
-  texto "última vez" hasta confirmar), PR (borde éxito + badge
-  "¡Nuevo PR!" con texto, nunca solo color), warmup (badge
-  "Calentamiento", excluido de PRs y de volumen).
-- **Behavior:** tocar el número de serie autocompleta peso/reps/
-  RIR desde la última sesión; confirmar guarda y arranca el
-  temporizador; peso 0 o reps 0 no se guardan y muestran error
-  vinculado al campo. Campos reales con `inputmode="decimal"`.
+- **Shape:** renglón de estado («Serie 2 de 4 · 3–6 reps · RIR 2» y, a la
+  derecha, la última guardada), tres campos de 56 px con botones de 48 px para
+  subir y bajar, y «Guardar serie» de 56 px. Unilateral: dos filas
+  independientes, izquierda y derecha.
+- **States:** sugerido (borde punteado y fondo `accent-soft`), escrito, error
+  vinculado al campo, guardando, PR con texto. Al guardar, el botón dice
+  «Serie guardada» en verde durante un segundo: confirma bajo el dedo y evita
+  que un doble toque guarde dos. El calentamiento no lleva número ni cuenta
+  para récords o volumen.
+- **Behavior:** «Guardar serie» se ve sin deslizar en un iPhone de 390 × 844 y
+  no cambia de lugar entre series: lo guardado crece debajo. Peso 0 o reps 0
+  no se guardan, salvo ejercicios sin carga.
 
 ### RestTimer (S10)
-- **Style:** círculo de cuenta atrás (120px) + chips rápidos
-  (30 s, 1 min, 2 min, 3 min, 5 min) + botones ±15 s.
-- **States:** running (círculo + segundos restantes en numeric),
-  paused, finished (toast + vibración si el dispositivo lo
-  permite, nunca solo sonido), background (sigue en la tarjeta
-  LiveTrainingCard de Hoy).
-- **Behavior:** arranca solo al registrar una serie; se puede
-  ajustar sobre la marcha sin perder el lugar; no bloquea el
-  registro de la siguiente serie.
+- **Style:** una sola barra bajo el título con dos caras del mismo alto: el
+  entreno (tiempo, series hechas y botón «Descanso») o el descanso (cuenta
+  atrás, ±15 s y «Saltar»), con su avance debajo.
+- **States:** en marcha, en pausa, terminado (texto y vibración si el teléfono
+  la permite, nunca solo sonido). Al descansar queda fija bajo la cabecera.
+- **Behavior:** arranca solo al registrar una serie y no empuja la pantalla;
+  al tocar el tiempo salen las duraciones rápidas (30 s a 5 min) y la pausa.
 
 ### MacroBar (S09, S14)
 - **Style:** barra apilada por macro (proteína / carbohidratos /
@@ -325,7 +318,7 @@ filtros y etiquetas.
   comparación con la última vez por ejercicio ("↑ +2.5 kg" con
   texto, no solo flecha/color).
 - **States:** filled; sin historial previo: "Primera vez con
-  esta plantilla — sin comparación".
+  esta rutina — sin comparación".
 
 ### CalculatorSheet (S10)
 - **Style:** bottom sheet con 4 calculadoras: discos, %1RM,
@@ -350,11 +343,12 @@ filtros y etiquetas.
 - **Disabled:** atenuado, no enfocable.
 
 ### Modal / BottomSheet
-- **Style:** superficie, radio lg, sombra grande, máximo 480px
-  y a pantalla completa en móvil.
-- **Behavior:** foco atrapado, Escape cierra, botón de cerrar
-  con etiqueta, fondo inerte; el botón de guardar no queda fuera
-  de la vista en pantallas pequeñas.
+- **Style:** sale de abajo, radio lg arriba, máximo 448 px de ancho y 94 %
+  del alto.
+- **Behavior:** el de `components/useDialog.ts`: lleva el foco adentro, no lo
+  deja salir, lo devuelve al cerrar, cierra con Escape y detiene el fondo.
+  Con dos abiertos, solo atiende el de arriba. El botón de guardar no queda
+  fuera de la vista en pantallas pequeñas.
 
 ### Toast
 - **Style:** fondo tinta, texto superficie, radio md, sombra
@@ -369,7 +363,7 @@ filtros y etiquetas.
   El estado es texto, no solo color.
 
 ### Motion
-Mínimo y funcional: 150 ms hover/foco, 200 ms modal/toast.
+Mínimo y funcional: 120–150 ms al tocar, 200 ms en paneles.
 El temporizador es la única animación continua, y se detiene
 con `prefers-reduced-motion` (muestra solo el número, sin
 animación de círculo). No hay animación de desplazamiento ni
@@ -382,7 +376,7 @@ degradados animados.
 | S09 Hoy | Sin entreno ni comidas hoy | Esqueleto | Día completo | Reintentar | Banner "Sin conexión — guardado local" + nº por sincronizar |
 | S10 Sesión | Sin series aún | Esqueleto | Series registradas | Campo inválido vinculado | Todo registrable; sync en cola |
 | S11 Ejercicios | Sin ejercicios con filtro | Esqueleto | Lista + filtros | Búsqueda sin resultados → crear | Lista local completa |
-| S12 Plantillas | Sin plantillas | Esqueleto | Lista + carpetas | — | Lista local completa |
+| S12 Rutinas | Sin rutinas aún | Esqueleto | Lista + carpetas | — | Lista local completa |
 | S14 Diario | Sin comidas hoy (no 0 kcal) | Esqueleto | Totales + desglose | — | Registro local; totales locales |
 | S15 Buscar alimento | Sin búsqueda | Esqueleto | Resultados | No encontrado → crear propio | Búsqueda local; escáner manual |
 | S16 Progreso | Sin pesajes / sin PRs | Esqueleto | Gráficas + PRs | — | Gráficas con datos locales |
