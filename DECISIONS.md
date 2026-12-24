@@ -146,6 +146,43 @@ aquí para no reabrirlas sin motivo.
   se había leído como taza entera («1/3 taza» de proteína en polvo valía
   97 g en vez de 32 g). Una prueba vigila que no vuelva a pasar.
 
+## Lista del súper y canasta semanal (24 dic 2026)
+
+- **Precios de PROFECO y los que anota la persona.** Son datos abiertos, con
+  crédito visible. No se recorren los sitios de las tiendas: piden a los robots
+  no usar su buscador. Sam's no publica; entra con precios anotados.
+- **Fuera de sus 38 ciudades se estima** con Ciudad de México y Morelia, y la
+  pantalla lo dice. La misma cadena cobra casi igual entre ciudades (mediana 1.00
+  en 68 productos frescos; ocho de cada diez entre 0.89 y 1.13).
+- **«Mercado» es mercado público, no Central de Abasto**: por lo mismo, la central
+  cobra 21 % menos, y mezclarlas pintaba el mercado mejor de lo que es. Contra el
+  súper, el mercado público sale 21 a 27 % más barato en verdura, 10 a 16 % en
+  fruta y 23 a 42 % más caro en carne (precios del 22 dic 2026).
+- **El ahorro anunciado se puede comprobar**: solo cuenta lo que tiene precio en las
+  dos opciones. Otra parada entra si además ahorra lo pedido por lo que sí se va a
+  usar: una bolsa de chía que dura cinco semanas no es gasto de esta.
+- **Los precios guardados salen al instante** y los de hoy entran juntos al final:
+  PROFECO admite 60 consultas por minuto y a veces no contesta. Lo incompleto nunca
+  pisa un precio completo de otro día.
+- **Lo marcado dura una compra (seis días)**, no un día: la despensa se revisa el
+  viernes y se compra el sábado.
+- **La tienda base cubre casi toda la lista.** El mercado es barato, pero ahí no
+  está ni la leche ni la avena: entra como segunda parada.
+- **Calidad-precio**: se descartan imitaciones, atún con soya, aceite en aerosol y
+  cortes que no son; entre sucursales cuenta el precio de en medio.
+- **El menú se piensa para una compra por semana.** Con un sorteo distinto cada día
+  pedía 56 productos y siete carnes para una persona, y el presupuesto ajustado no
+  ahorraba. Ahora dos, tres o cinco días tipo (según el presupuesto) se alternan,
+  cada semana se estrena uno y los productos salen de una canasta corta: unos 33,
+  o 28 con presupuesto ajustado. Si un día no cuadra así, se arma con todo.
+- **El costo de cada alimento sale de precios reales**: 30 g de proteína cuestan 10
+  pesos en huevo o sardina, 14 a 17 en tilapia, atún o cerdo, 22 en pollo y 33 a 35
+  en res.
+- **Atún una vez al día y solo en uno de los días tipo**, por el mercurio, salvo que las
+  alergias no dejen otro platillo.
+- **Ninguna página escribe la fecha al compilar** (`components/useToday.ts`): se compila
+  un día y se abre otro, y React rehacía la pantalla.
+
 ## Aprendizajes
 
 - **Verificación antes de completar, siempre.** Ningún "hecho"
