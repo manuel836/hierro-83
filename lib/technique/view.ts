@@ -1,0 +1,164 @@
+/** Cuentas de la pantalla del análisis por video: acercamiento, recorte y textos. Puro. */
+
+import type { Lift, Progress, TechniqueErrorCode } from './types';
+
+/** Cómo cae la imagen de trabajo en el lienzo: pantalla = imagen × scale + (x, y). */
+export interface View {
+  width: number;
+  height: number;
+  scale: number;
+  x: number;
+  y: number;
+}
+
+/** El disco marcado: centro y alto del anillo, en pixeles de trabajo. */
+export interface Mark {
+  cx: number;
+  cy: number;
+  ry: number;
+  /** Ancho que halló el ajuste automático; al mover la marca se vuelve a medir. */
+  rx?: number;
+}
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface Size {
+  width: number;
+  height: number;
+}
+
+const MIN_RY = 0.015;
+const MAX_RY = 0.3;
+const MIN_TRIM = 1;
+const MAX_TRIM = 90;
+
+const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+
+/** La imagen completa, centrada en la vista. */
+export function fit(viewW: number, viewH: number, imgW: number, imgH: number): View {
+  const scale = Math.min(viewW / imgW, viewH / imgH);
+  return {
+    width: viewW,
+    height: viewH,
+    scale,
+    x: (viewW - imgW * scale) / 2,
+    y: (viewH - imgH * scale) / 2,
+  };
+}
+
+/** El punto (cx, cy) al centro, con `ry` del tamaño del anillo. */
+export function zoomTo(view: View, cx: number, cy: number, ry: number, ringRadius: number): View {
+  const scale = ringRadius / ry;
+  return { ...view, scale, x: view.width / 2 - cx * scale, y: view.height / 2 - cy * scale };
+}
+
+export function toImage(view: View, px: number, py: number): Point {
+  return { x: (px - view.x) / view.scale, y: (py - view.y) / view.scale };
+}
+
+/** `side` es el lado largo de la imagen. */
+export function clampRy(ry: number, side: number): number {
+  return clamp(ry, MIN_RY * side, MAX_RY * side);
+}
+
+export function markAt(point: Point, ry: number, image: Size): Mark {
+  return {
+    cx: clamp(point.x, 0, image.width),
+    cy: clamp(point.y, 0, image.height),
+    ry: clampRy(ry, Math.max(image.width, image.height)),
+  };
+}
+
+/**
+ * Mueve y acerca el video bajo el anillo, que no se mueve: lo que estaba en
+ * `from` queda en `to`, y `factor` mayor que 1 acerca.
+ */
+export function moveMark(
+  view: View,
+  mark: Mark,
+  ringRadius: number,
+  from: Point,
+  to: Point,
+  factor: number,
+  image: Size,
+): Mark {
+  const anchor = toImage(zoomTo(view, mark.cx, mark.cy, mark.ry, ringRadius), from.x, from.y);
+  const ry = clampRy(mark.ry / factor, Math.max(image.width, image.height));
+  const scale = ringRadius / ry;
+  const center = {
+    x: anchor.x - (to.x - view.width / 2) / scale,
+    y: anchor.y - (to.y - view.height / 2) / scale,
+  };
+  return markAt(center, ry, image);
+}
+
+/** Posición del control «Acercar», de 0 a 100: cada paso acerca la misma proporción. */
+export function zoomOfRy(ry: number, side: number): number {
+  const position = Math.log(clampRy(ry, side) / (MAX_RY * side)) / Math.log(MIN_RY / MAX_RY);
+  return Math.round(position * 100);
+}
+
+export function ryOfZoom(zoom: number, side: number): number {
+  return clampRy(MAX_RY * side * (MIN_RY / MAX_RY) ** (zoom / 100), side);
+}
+
+const tenth = (value: number) => Math.round(value * 10) / 10;
+
+/** Último segundo que se puede elegir: hacia abajo, para no pedir un cuadro que no existe. */
+export function trimEnd(duration: number): number {
+  return Math.floor(duration * 10) / 10;
+}
+
+/** El extremo que se mueve manda; el otro lo sigue para dejar entre 1 y 90 s. */
+export function trim(
+  range: { from: number; to: number },
+  edge: 'from' | 'to',
+  value: number,
+  duration: number,
+): { from: number; to: number } {
+  const end = trimEnd(duration);
+  const min = Math.min(MIN_TRIM, end);
+  if (edge === 'from') {
+    const from = tenth(clamp(value, 0, end - min));
+    return { from, to: tenth(clamp(range.to, from + min, Math.min(end, from + MAX_TRIM))) };
+  }
+  const to = tenth(clamp(value, min, end));
+  return { from: tenth(clamp(range.from, Math.max(0, to - MAX_TRIM), to - min)), to };
+}
+
+/** 75.34 → «1:15.3». */
+export function clock(seconds: number): string {
+  const tenths = Math.round(seconds * 10);
+  const rest = ((tenths % 600) / 10).toFixed(1).padStart(4, '0');
+  return `${Math.floor(tenths / 600)}:${rest}`;
+}
+
+const SLUG: Record<Lift, string> = {
+  squat: 'sentadilla',
+  bench: 'banca',
+  deadlift: 'peso-muerto',
+};
+
+export function videoName(lift: Lift, date: string, type: string): string {
+  return `${SLUG[lift]}-${date}.${type.includes('webm') ? 'webm' : 'mp4'}`;
+}
+
+export function workTitle(stage: Progress['stage']): string {
+  return stage === 'track' ? 'Siguiendo la barra…' : 'Armando tu video…';
+}
+
+export function errorText(code: TechniqueErrorCode): string {
+  switch (code) {
+    case 'codec':
+      return 'Tu teléfono no puede leer este formato. Graba en Ajustes → Cámara → Formatos → Más compatible.';
+    case 'unreadable':
+      return 'No pude abrir ese archivo. Prueba con otro video.';
+    case 'no_video':
+      return 'Ese archivo no tiene video.';
+    default:
+      return 'Algo falló al analizar el video. Inténtalo de nuevo.';
+  }
+}

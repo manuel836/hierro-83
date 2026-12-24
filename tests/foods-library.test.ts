@@ -40,7 +40,15 @@ const CATEGORIES = [
 // cocoa es casi 60 % carbohidrato y fibra poco digeribles, y USDA le aplica
 // factores propios muy por debajo de 4/4/9. A la proteína de soya aislada le
 // asigna 3.47 kcal/g en lugar de 4.
-const NOT_ATWATER = ['cerveza', 'cerveza-light', 'vino-tinto', 'destilado', 'cocoa', 'proteina-soya'];
+const NOT_ATWATER = [
+  'cerveza',
+  'cerveza-light',
+  'vino-tinto',
+  'destilado',
+  'margarita',
+  'cocoa',
+  'proteina-soya',
+];
 
 describe('biblioteca de alimentos de USDA', () => {
   it('tiene al menos 220 filas', () => {

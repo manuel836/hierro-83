@@ -4,6 +4,7 @@ import { ArrowLeft, Check } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { answeredSteps, applyCase, type Understood } from '../../lib/ai/understood';
 import { num } from '../../lib/format';
 import {
   fromAnswers,
@@ -29,6 +30,7 @@ import {
 import { COUNTING_NOTE, START_ERRORS } from '../../lib/nutriplan/safety';
 import type { NutriStart } from '../../lib/nutriplan/store';
 import { todayLocal } from '../../lib/programs/format';
+import CaseTeller from '../ai/CaseTeller';
 import OptionList, { type Option } from '../planner/OptionList';
 import FoodPicks from './FoodPicks';
 import * as O from './options';
@@ -57,6 +59,8 @@ interface Saved {
   draft: Draft;
   /** Hasta dónde iba. */
   step: StepId;
+  /** Pasos que ya contó con sus palabras. */
+  told?: StepId[];
 }
 
 function readSaved(): Saved | null {
@@ -165,6 +169,7 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
     if (resume) return saved.draft.sex ? 'safety' : 'sex';
     return saved.step === 'counting' ? 'safety' : saved.step;
   });
+  const [told, setTold] = useState<StepId[]>(saved?.told ?? []);
   const [marked, setMarked] = useState<string[]>([]);
   const [errors, setErrors] = useState<Errors>({});
   const [blocked, setBlocked] = useState<string | null>(null);
@@ -179,11 +184,11 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
     if (!touched.current) return;
     const { gentle: _gentle, lowSodium: _lowSodium, counting: _counting, ...kept } = draft;
     try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify({ draft: kept, step: resume ?? step }));
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ draft: kept, step: resume ?? step, told }));
     } catch {
       // Sin almacenamiento, el borrador vive en la página.
     }
-  }, [draft, step, resume]);
+  }, [draft, step, resume, told]);
 
   useEffect(() => {
     if (!moved.current) return;
@@ -207,10 +212,21 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
     setFull(false);
     setStep(id);
   };
-  const go = (delta: number, next: Draft = draft) => {
+  const go = (delta: number, next: Draft = draft, skip: StepId[] = told) => {
     const list = stepsFor(next);
     const at = list.findIndex((s) => s.id === step);
-    const target = list[Math.min(list.length - 1, Math.max(0, at + delta))].id;
+    let to = Math.min(list.length - 1, Math.max(0, at + delta));
+    // Solo al avanzar: hacia atrás se ven todos para poder corregirlos.
+    while (
+      delta > 0 &&
+      to < list.length - 1 &&
+      skip.includes(list[to].id) &&
+      list[to].id !== 'safety' &&
+      list[to].id !== 'counting'
+    ) {
+      to += 1;
+    }
+    const target = list[to].id;
     if (resume && step === 'counting' && delta > 0) {
       setResume(null);
       show(list.some((s) => s.id === resume) ? resume : target);
@@ -225,6 +241,18 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
     if (patch.goal && patch.goal !== draft.goal) setResume(null);
     setDraft(next);
     go(1, next);
+  };
+  /** Lo que aceptó de su caso: se anota y se salta lo ya contestado. */
+  const accept = (items: Understood[]) => {
+    const next = applyCase(draft, items);
+    const skip = answeredSteps(items) as StepId[];
+    // Lo que cambió hay que confirmarlo en su pantalla: ya no se brinca a donde iba.
+    setResume(null);
+    touched.current = true;
+    setDraft(next);
+    setTold(skip);
+    // Si quitó el objetivo, se queda aquí para elegirlo.
+    if (skip.includes('goal')) go(1, next, skip);
   };
 
   const question = step === 'plan' ? null : O.QUESTIONS[step];
@@ -437,7 +465,12 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
   const content = () => {
     switch (step) {
       case 'goal':
-        return single('goal', O.GOALS);
+        return (
+          <>
+            {single('goal', O.GOALS)}
+            <CaseTeller kind="comida" onAccept={accept} />
+          </>
+        );
       case 'sex':
         return single('sex', O.SEXES);
       case 'safety':

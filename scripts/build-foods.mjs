@@ -7,6 +7,7 @@
  *   Descargar y descomprimir en una carpeta fuera del repositorio:
  *   https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_json_2018-04.zip
  *   https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_foundation_food_json_2025-04-24.zip
+ *   https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_survey_food_json_2024-10-31.zip
  *   node scripts/build-foods.mjs <carpeta con los .json>
  */
 import fs from 'node:fs';
@@ -24,15 +25,15 @@ export const SELECTION = {
     [2727574, 'res-sirloin-crudo', 'Res, sirloin (top sirloin), crudo', []],
     [168634, 'res-sirloin-magro-asado', 'Res, sirloin magro, asado', []],
     [2646172, 'res-rib-eye-crudo', 'Res, rib eye, crudo', []],
-    [169557, 'res-rib-eye-asado', 'Res, rib eye con grasa, asado', [['1 bistec', 'steak (yield from 295 g raw meat)']]],
+    [169557, 'res-rib-eye-asado', 'Res, rib eye con grasa, asado', [['1 corte entero', 'steak (yield from 295 g raw meat)']]],
     [2646175, 'res-falda-crudo', 'Res, falda (flank steak), cruda', []],
-    [168611, 'res-falda-asado', 'Res, falda (flank steak) magra, asada', [['1 bistec', 'steak']]],
+    [168611, 'res-falda-asado', 'Res, falda (flank steak) magra, asada', [['1 corte entero', 'steak']]],
     [168744, 'res-arrachera-inside-asada', 'Res, arrachera (inside skirt) magra, asada', []],
     [168620, 'res-t-bone-asado', 'Res, T-bone magro, asado', [['1 pieza', 'steak']]],
     [171813, 'res-new-york-asado', 'Res, New York (top loin) magro, asado', []],
     [171811, 'res-filete-asado', 'Res, filete (tenderloin) magro, asado', []],
     [2646173, 'res-pulpa-bola-crudo', 'Res, pulpa (top round), cruda', []],
-    [168649, 'res-pulpa-bola-asada', 'Res, pulpa (top round) magra, asada', [['1 bistec', 'steak']]],
+    [168649, 'res-pulpa-bola-asada', 'Res, pulpa (top round) magra, asada', [['1 corte entero', 'steak']]],
     [170633, 'res-cuete-horneado', 'Res, cuete (eye of round) magro, horneado', []],
     [170210, 'res-pecho-cocido', 'Res, pecho (brisket) magro, cocido a fuego lento', [['1 pieza', 'steak (yield from 418g raw meat)']]],
     [170215, 'res-diezmillo-cocido', 'Res, diezmillo (chuck) magro, cocido a fuego lento', []],
@@ -72,10 +73,29 @@ export const SELECTION = {
     [171098, 'pavo-pechuga-cruda', 'Pechuga de pavo sin piel, cruda', []],
     [171496, 'pavo-pechuga-asada', 'Pechuga de pavo sin piel, horneada', []],
     [171506, 'pavo-molido-cocido', 'Pavo molido, cocido', []],
+    // Platillos y presentaciones de FNDDS.
+    [2705864, 'carnitas', 'Carnitas de cerdo', [['1 taza', '1 cup']]],
+    [2706089, 'milanesa-pollo', 'Milanesa de pollo empanizada', [['1 milanesa', '1 fillet']]],
+    [2705842, 'milanesa-res', 'Milanesa de res empanizada', [['1 milanesa delgada', '1 thin'], ['1 milanesa', '1 regular']]],
+    [2705876, 'milanesa-cerdo', 'Milanesa de cerdo empanizada', [['1 milanesa', '1 steak, any size']]],
+    [2705937, 'pollo-rostizado', 'Pollo rostizado sin piel', [['1/2 pollo', '1/2 chicken (yield after cooking, bone removed)'], ['1/4 de pollo', '1/2 chicken (yield after cooking, bone removed)', 0.5], ['1 taza en trozos', '1 cup, cooked, diced']]],
+    [2705936, 'pollo-rostizado-piel', 'Pollo rostizado con piel', [['1/2 pollo', '1/2 chicken (yield after cooking, bone removed)'], ['1/4 de pollo', '1/2 chicken (yield after cooking, bone removed)', 0.5], ['1 taza en trozos', '1 cup, cooked, diced']]],
+    [2705978, 'pollo-frito', 'Pollo frito de restaurante, pechuga', [['1 pieza', '1 breast']]],
+    [2706092, 'nuggets', 'Nuggets de pollo', [['1 nugget', '1 nugget']]],
+    [2706070, 'alitas-salsa', 'Alitas con salsa picante', [['1 alita', '1 drummette']]],
+    [2705893, 'costillas-bbq', 'Costillas con salsa BBQ', [['1 costilla', '1 rib (yield after cooking, bone removed)']]],
+    [2706424, 'tinga', 'Pollo guisado en salsa de jitomate (tinga)', [['1 taza', '1 cup'], ['1 muslo con salsa', '1 chicken thigh with sauce'], ['1 pierna con salsa', '1 chicken drumstick with sauce']]],
+    [2706439, 'pollo-mole', 'Pollo con mole', [['1 taza', '1 cup']]],
+    [2706393, 'picadillo', 'Picadillo de res', [['1 taza', '1 cup']]],
+    [2706479, 'picadillo-papa', 'Picadillo de res con papa', [['1 taza', '1 cup']]],
+    [2706370, 'res-jitomate', 'Res guisada en salsa de jitomate', [['1 taza', '1 cup']]],
+    [2706592, 'res-guisada', 'Res guisada con papa y verduras', [['1 taza', '1 cup']]],
+    [2706519, 'cerdo-guisado', 'Cerdo guisado con papa y verduras', [['1 taza', '1 cup']]],
+    [2706467, 'albondigas', 'Albóndigas en salsa', [['1 albóndiga', '1 meatball with sauce'], ['1 taza', '1 cup']]],
   ],
   'Pescados y mariscos': [
     [334194, 'atun-agua-lata', 'Atún claro en agua, enlatado y escurrido', []],
-    [173708, 'atun-aceite-lata', 'Atún claro en aceite, enlatado y escurrido', [['1 lata escurrida', 'can']]],
+    [173708, 'atun-aceite-lata', 'Atún claro en aceite, enlatado y escurrido', []],
     [172006, 'atun-fresco-cocido', 'Atún aleta amarilla fresco, cocido', []],
     [175139, 'sardina-aceite', 'Sardina en aceite, enlatada y escurrida', [['1 lata', 'can (3.75 oz)']]],
     [175140, 'sardina-tomate', 'Sardina en salsa de tomate, enlatada y escurrida', [['1 sardina', 'sardine']]],
@@ -90,13 +110,19 @@ export const SELECTION = {
     [174249, 'pulpo-cocido', 'Pulpo, cocido', []],
     [174223, 'calamar-crudo', 'Calamar, crudo', []],
     [174205, 'jaiba-cocida', 'Jaiba, cocida', [['1 taza', 'cup, flaked and pieces']]],
+    // Platillos y presentaciones de FNDDS.
+    [2706322, 'tilapia-empanizada', 'Filete de tilapia empanizado, frito', [['1 filete', '1 small/regular fillet']]],
+    [2706364, 'camaron-empanizado', 'Camarones empanizados, fritos', [['1 camarón grande', '1 large/jumbo shrimp'], ['1 taza', '1 cup']]],
+    [2706463, 'ceviche', 'Ceviche de pescado', [['1 taza', '1 cup']]],
+    [2706449, 'coctel-camaron', 'Coctel de camarón', [['1 taza', '1 cup']]],
+    [2706828, 'ensalada-atun', 'Ensalada de atún con mayonesa', [['1 taza', '1 cup']]],
   ],
   'Huevo y lácteos': [
     [171287, 'huevo-entero-crudo', 'Huevo entero, crudo', [['1 pieza mediana', 'medium'], ['1 pieza grande', 'large']]],
     [172183, 'clara-huevo-cruda', 'Clara de huevo, cruda', [['1 clara grande', 'large'], TAZA]],
     [172184, 'yema-huevo-cruda', 'Yema de huevo, cruda', [['1 yema grande', 'large']]],
     [172187, 'huevo-revuelto', 'Huevo revuelto, preparado', [['1 huevo grande', 'large'], TAZA]],
-    [172186, 'huevo-pochado', 'Huevo pochado', [['1 huevo grande', 'large']]],
+    [172186, 'huevo-pochado', 'Huevo cocido o pochado', [['1 huevo grande', 'large']]],
     [746782, 'leche-entera', 'Leche entera (3.25% grasa)', [TAZA]],
     [746778, 'leche-semidescremada', 'Leche semidescremada (2% grasa)', [TAZA]],
     [746772, 'leche-light', 'Leche baja en grasa (1%)', [TAZA]],
@@ -120,6 +146,13 @@ export const SELECTION = {
     [325198, 'queso-amarillo', 'Queso amarillo tipo americano', [['1 rebanada', 'slice']]],
     [325036, 'queso-parmesano', 'Queso parmesano rallado', [['1 cucharada', 'tablespoon']]],
     [2346387, 'crema-acida', 'Crema ácida entera', []],
+    // Platillos y presentaciones de FNDDS.
+    [2707158, 'huevo-estrellado', 'Huevo estrellado, frito en aceite', [['1 pieza', '1 egg']]],
+    [2707215, 'huevo-carne', 'Huevo revuelto con jamón, chorizo o machaca', [['1 huevo', '1 egg'], ['1 taza', '1 cup']]],
+    [2707231, 'huevo-mexicana', 'Huevo a la mexicana', [['1 huevo', '1 egg'], ['1 taza', '1 cup']]],
+    [2707191, 'huevos-rancheros', 'Huevos rancheros', [['1 huevo con tortilla', '1 egg'], ['1 taza', '1 cup']]],
+    [2705442, 'yogur-bebible', 'Yogur para beber', [['1 botella', '1 bottle'], ['1 taza', '1 cup']]],
+    [2705427, 'yogur-fruta', 'Yogur con fruta, bajo en grasa', [['1 envase', '1 container, NFS'], ['1 taza', '1 cup']]],
   ],
   Leguminosas: [
     [173735, 'frijol-negro-cocido', 'Frijoles negros, cocidos sin sal', [TAZA]],
@@ -142,6 +175,9 @@ export const SELECTION = {
     [174276, 'proteina-soya', 'Proteína de soya aislada en polvo', [['1 medida (1 oz)', 'oz']]],
     [174272, 'tempeh', 'Tempeh', [TAZA]],
     [168411, 'edamame-cocido', 'Edamame, cocido', [TAZA]],
+    // Platillos y presentaciones de FNDDS.
+    [2707372, 'frijol-guisado', 'Frijoles guisados o refritos con aceite, caseros', [['1 taza', '1 cup']]],
+    [2707407, 'frijoles-charros', 'Frijoles charros (con carne)', [['1 taza', '1 cup']]],
   ],
   'Cereales y tubérculos': [
     [168878, 'arroz-blanco-cocido', 'Arroz blanco de grano largo, cocido', [TAZA]],
@@ -172,6 +208,15 @@ export const SELECTION = {
     [174648, 'cereal-hojuelas-maiz', 'Hojuelas de maíz (cereal)', [['1 taza', 'cup (1 NLEA serving)']]],
     [171646, 'granola-casera', 'Granola casera', [TAZA]],
     [167959, 'palomitas-naturales', 'Palomitas de maíz naturales (sin aceite)', [TAZA]],
+    // Platillos y presentaciones de FNDDS.
+    [2708831, 'espagueti-jitomate', 'Espagueti con salsa de jitomate', [['1 taza', '1 cup']]],
+    [2708838, 'espagueti-carne', 'Espagueti con carne y jitomate (boloñesa)', [['1 taza', '1 cup']]],
+    [2708856, 'pasta-crema', 'Pasta con crema', [['1 taza', '1 cup']]],
+    [2708952, 'arroz-frito', 'Arroz frito estilo chino', [['1 taza', '1 cup']]],
+    [2709532, 'ensalada-papa', 'Ensalada de papa con mayonesa', [['1 taza', '1 cup']]],
+    [2708383, 'avena-leche', 'Avena cocida con leche', [['1 taza', '1 cup, cooked']]],
+    [2709559, 'platano-frito', 'Plátano macho frito', [['1 rebanada', '1 slice'], ['1 taza', '1 cup']]],
+    [2709918, 'elote-mantequilla', 'Elote con mantequilla', [['1 elote', '1 regular ear'], ['1 taza', '1 cup']]],
   ],
   'Tortillas y pan': [
     [175036, 'tortilla-maiz-comercial', 'Tortilla de maíz empacada', [['1 pieza', 'tortilla']]],
@@ -310,6 +355,24 @@ export const SELECTION = {
     [173190, 'vino-tinto', 'Vino tinto de mesa', [['1 copa', 'serving (5 fl oz)']]],
     [174815, 'destilado', 'Destilado 40° (ron, vodka, ginebra, whisky)', [['1 caballito (44 ml)', 'jigger (1.5 fl oz)']]],
     [173180, 'proteina-suero', 'Proteína de suero en polvo', [['1 medida (1/3 taza)', 'cup', 0.33]]],
+    // Platillos y presentaciones de FNDDS.
+    [2710384, 'cafe-leche', 'Café con leche', [['1 taza', '1 cup (8 fl oz)']]],
+    [2710386, 'latte', 'Café latte', [['1 vaso chico', '1 small'], ['1 vaso mediano', '1 medium']]],
+    [2710472, 'capuchino', 'Capuchino', [['1 vaso chico', '1 small'], ['1 vaso mediano', '1 medium']]],
+    [2710401, 'frappe', 'Frappé de café con crema batida', [['1 vaso chico', '1 small'], ['1 vaso mediano', '1 medium']]],
+    [2710490, 'te', 'Té sin azúcar', [['1 taza', '1 cup']]],
+    [2710527, 'te-embotellado', 'Té helado embotellado, con azúcar', [['1 botella', '1 can or bottle (20 fl oz)'], ['1 vaso', '1 fl oz (NFS)', 8]]],
+    [2710570, 'agua-fresca', 'Agua fresca de fruta, con azúcar', [['1 vaso', '1 fl oz (NFS)', 8]]],
+    [2705512, 'licuado', 'Licuado de fruta con leche', [['1 vaso', '1 fl oz', 12], ['1 taza', '1 cup']]],
+    [2705515, 'licuado-proteina', 'Licuado de fruta con leche y proteína', [['1 vaso', '1 fl oz', 12], ['1 taza', '1 cup']]],
+    [2710607, 'atole', 'Atole', [['1 taza', '1 cup']]],
+    [2710608, 'champurrado', 'Champurrado (atole de chocolate)', [['1 taza', '1 cup']]],
+    [2710605, 'atole-avena', 'Atole de avena', [['1 taza', '1 cup']]],
+    [2705472, 'chocolate-caliente', 'Chocolate caliente', [['1 taza', '1 cup']]],
+    [2705504, 'malteada', 'Malteada', [['1 vaso', '1 milkshake (10 fl oz)']]],
+    [2710641, 'michelada', 'Michelada', [['1 vaso', '1 drink']]],
+    [2710638, 'margarita', 'Margarita', [['1 copa', '1 drink']]],
+    [2710726, 'bebida-proteina', 'Bebida de proteína lista para tomar', [['1 botella chica', '1 bottle (14 fl oz) Myoplex'], ['1 taza', '1 cup']]],
   ],
   Dulces: [
     [746784, 'azucar', 'Azúcar blanca', [['1 cucharadita', 'teaspoon'], TAZA]],
@@ -327,6 +390,18 @@ export const SELECTION = {
     [167542, 'barra-granola', 'Barra de granola', [['1 pieza', 'bar (1 oz)']]],
     [167937, 'panque', 'Panqué casero empacado', [['1 rebanada', 'slice']]],
     [169677, 'papas-bolsa', 'Papas fritas de bolsa con sal', []],
+    // Platillos y presentaciones de FNDDS.
+    [2708072, 'dona', 'Dona', [['1 pieza', '1 doughnut']]],
+    [2708070, 'churro', 'Churro', [['1 pieza', '1 regular']]],
+    [2707889, 'tres-leches', 'Pastel de tres leches', [['1 rebanada', '1 piece/slice, any size']]],
+    [2707866, 'pastel-chocolate', 'Pastel de chocolate', [['1 rebanada', '1 regular or small piece/slice, 1 layer cake']]],
+    [2707904, 'brownie', 'Brownie', [['1 pieza', '1 medium']]],
+    [2707910, 'galleta-chispas', 'Galleta con chispas de chocolate', [['1 pieza', '1 medium'], ['1 pieza chica', '1 small']]],
+    [2707970, 'galleta-mantequilla', 'Galleta de mantequilla', [['1 pieza chica', '1 2-1/4" dia (include Snickerdoodles)']]],
+    [2710319, 'paleta-hielo', 'Paleta de hielo', [['1 pieza', '1 single stick']]],
+    [2705645, 'cono-helado', 'Cono de helado', [['1 cono', '1 cone']]],
+    [2708331, 'pan-frances', 'Pan francés', [['1 rebanada', '1 slice, any size']]],
+    [2708341, 'crepa', 'Crepa', [['1 pieza', '1 crepe, any size']]],
   ],
   Preparados: [
     [168067, 'tamal-cerdo', 'Tamal de cerdo', [['1 pieza', 'piece']]],
@@ -345,18 +420,160 @@ export const SELECTION = {
     [168556, 'catsup', 'Catsup', [CDA]],
     [172234, 'mostaza', 'Mostaza', [['1 cucharadita', 'tsp or 1 packet']]],
     [170317, 'pizza-queso', 'Pizza de queso congelada, horneada', []],
+    // Platillos y presentaciones de FNDDS.
+    // El taco de taquería pesa entre el chico y el mediano de USDA: dos
+    // tortillas de 12 g, unos 35 g de carne, cebolla y salsa.
+    [2708530, 'taco-carne', 'Taco de carne (pastor, bistec, suadero)', [['1 taco de taquería', '1 miniature', 1.5], ['1 taco mediano', '1 small/regular'], ['1 taco grande', '1 large']]],
+    [2708519, 'taco-pollo', 'Taco de pollo con queso', [['1 taco', '1 small/regular'], ['1 taco chico', '1 miniature']]],
+    [2708529, 'taco-pescado', 'Taco de pescado empanizado', [['1 taco', '1 small/regular']]],
+    [2708532, 'taco-frijol', 'Taco de frijoles', [['1 taco de taquería', '1 miniature', 1.5], ['1 taco mediano', '1 small/regular']]],
+    [2708524, 'gringa', 'Gringa (cerdo y queso en tortilla de harina)', [['1 pieza', '1 large'], ['1 pieza chica', '1 small/regular']]],
+    [2708600, 'flauta-res', 'Taco dorado o flauta de res', [['1 taco dorado', '1 small/regular taquito'], ['1 flauta', '1 flauta, any size']]],
+    [2708601, 'flauta-pollo', 'Taco dorado o flauta de pollo', [['1 taco dorado', '1 small/regular taquito'], ['1 flauta', '1 flauta, any size']]],
+    [2708599, 'flauta-queso', 'Taco dorado o flauta de queso', [['1 taco dorado', '1 small/regular taquito'], ['1 flauta', '1 flauta, any size']]],
+    [2708593, 'quesadilla-pollo', 'Quesadilla de pollo con queso', [['1 pieza doblada', '1 half circle'], ['1 de dos tortillas', '1 full circle']]],
+    [2708592, 'quesadilla-carne', 'Quesadilla de carne con queso', [['1 pieza doblada', '1 half circle'], ['1 de dos tortillas', '1 full circle']]],
+    [2708594, 'quesadilla-verdura', 'Quesadilla de champiñones, flor o rajas con queso', [['1 pieza doblada', '1 half circle'], ['1 de dos tortillas', '1 full circle']]],
+    [2708586, 'gordita-carne', 'Gordita o sope de carne con frijoles', [['1 pieza', '1 item, any size']]],
+    [2708584, 'gordita-frijol', 'Gordita o sope de frijoles', [['1 pieza', '1 item, any size']]],
+    [2708583, 'gordita-queso', 'Gordita o sope de queso', [['1 pieza', '1 item, any size']]],
+    [2708552, 'burrito-carne', 'Burrito de carne con frijoles', [['1 pieza', '1 small/regular'], ['1 pieza chica', '1 miniature'], ['1 pieza grande', '1 large']]],
+    [2708547, 'burrito-frijol', 'Burrito de frijoles', [['1 pieza', '1 small/regular'], ['1 pieza chica', '1 miniature']]],
+    [2707343, 'burrito-huevo', 'Burrito de huevo', [['1 pieza', '1 item, any size']]],
+    [2708568, 'enchilada-pollo', 'Enchiladas de pollo', [['1 enchilada', '1 enchilada, any size']]],
+    [2708573, 'tamal-pollo', 'Tamal de pollo', [['1 tamal', '1 item, any size']]],
+    [2708574, 'tamal-rajas', 'Tamal de rajas o verduras, sin carne', [['1 tamal', '1 item, any size']]],
+    [2708038, 'tamal-dulce', 'Tamal de dulce', [['1 tamal', '1 tamale', 4]]],
+    [2708505, 'chilaquiles', 'Chilaquiles con queso y huevo', [['1 plato', '1 cup', 1.5], ['1 taza', '1 cup']]],
+    [2710043, 'chile-relleno-queso', 'Chile relleno de queso', [['1 chile', '1 chili']]],
+    [2710044, 'chile-relleno-carne', 'Chile relleno de carne y queso', [['1 chile', '1 chili']]],
+    [2707129, 'pozole', 'Pozole de pollo', [['1 plato', '1 cup', 2], ['1 taza', '1 cup']]],
+    [2707128, 'caldo-res', 'Caldo de res con verduras', [['1 plato', '1 cup', 2], ['1 taza', '1 cup']]],
+    [2707135, 'caldo-pollo', 'Caldo de pollo con verduras', [['1 plato', '1 cup', 2], ['1 taza', '1 cup']]],
+    [2709161, 'sopa-fideo', 'Sopa de fideo', [['1 plato', '1 cup', 1.5], ['1 taza', '1 cup']]],
+    [2707462, 'sopa-lenteja', 'Sopa de lentejas', [['1 plato', '1 cup', 1.5], ['1 taza', '1 cup']]],
+    [2710111, 'sopa-verdura', 'Sopa de verduras', [['1 plato', '1 cup', 1.5], ['1 taza', '1 cup']]],
+    [2710109, 'crema-verdura', 'Crema de verduras', [['1 plato', '1 cup', 1.5], ['1 taza', '1 cup']]],
+    [2709152, 'sopa-instantanea', 'Sopa instantánea de fideos', [['1 envase', '1 individual container'], ['1 taza', '1 cup']]],
+    [2706965, 'sandwich-jamon', 'Sándwich de jamón y queso', [['1 sándwich', '1 regular']]],
+    [2707000, 'sandwich-pollo', 'Sándwich de pollo empanizado', [['1 sándwich', '1 sandwich, any size']]],
+    [2706969, 'torta-jamon', 'Torta de jamón y queso', [['1 torta', '1 regular or 6" submarine']]],
+    [2706973, 'torta-cubana', 'Torta de cerdo, jamón y queso (cubana)', [['1 torta', '1 sandwich, any size', 1.5]]],
+    [2706888, 'hamburguesa-queso', 'Hamburguesa con queso', [['1 pieza', '1 cheeseburger']]],
+    [2707056, 'hot-dog', 'Hot dog con pan', [['1 pieza', '1 sandwich']]],
+    [2708616, 'pizza-queso-restaurante', 'Pizza de queso, de restaurante', [['1 rebanada', '1 piece, NFS'], ['1 rebanada chica', '1 piece, small pizza']]],
+    [2708640, 'pizza-pepperoni', 'Pizza de pepperoni, de restaurante', [['1 rebanada', '1 piece, NFS'], ['1 rebanada chica', '1 piece, small pizza']]],
+    [2708651, 'pizza-carnes', 'Pizza de carnes, de restaurante', [['1 rebanada', '1 piece, NFS'], ['1 rebanada chica', '1 piece, small pizza']]],
+    [2708753, 'lasana', 'Lasaña con carne', [['1 rebanada', '1 piece (1/6 of 8" square, approx 2-1/2" x 4")']]],
+    [2708961, 'sushi', 'Sushi en rollo (California)', [['1 pieza', '1 piece'], ['1 rollo de 8 piezas', '1 piece', 8]]],
+    [2708577, 'nachos', 'Nachos con queso', [['1 orden', '1 order']]],
+    [2709307, 'guacamole', 'Guacamole', [['1 cucharada', '1 tablespoon']]],
+    [2709737, 'pico-gallo', 'Pico de gallo', [['1 cucharada', '1 cup', 0.0625], ['1 taza', '1 cup']]],
+    [2707151, 'mole', 'Mole, solo la salsa', [['1 cucharada', '1 tablespoon']]],
+    [2708101, 'barra-cereal', 'Barra de cereal', [['1 barra', '1 bar']]],
+    [2708124, 'barra-proteina', 'Barra de proteína', [['1 barra', '1 bar']]],
   ],
+};
+
+// Medidas caseras tomadas de otro alimento de USDA, para los que no traen la
+// suya o traen solo la de Estados Unidos (un «steak» de 277 g no es un bistec).
+// slug: [fdcId de donde sale el peso, porciones].
+const TIRAS = ['1 taza en tiras', '1 cup'];
+const DESHEBRADA = ['1 taza deshebrada', '1 cup'];
+const BISTEC = ['1 bistec delgado', '1 thin'];
+const puno = (text) => ['1 puño', text];
+
+export const BORROWED = {
+  'res-sirloin-magro-asado': [2705824, [BISTEC, TIRAS]],
+  'res-arrachera-inside-asada': [2705824, [BISTEC, TIRAS]],
+  'res-falda-asado': [2705824, [BISTEC, TIRAS]],
+  'res-pulpa-bola-asada': [2705824, [BISTEC, TIRAS]],
+  'res-new-york-asado': [2705824, [['1 corte mediano', '1 regular'], TIRAS]],
+  'res-filete-asado': [2705824, [['1 corte mediano', '1 regular'], TIRAS]],
+  'res-cuete-horneado': [2705848, [['1 rebanada', '1 regular/thin slice'], ['1 taza', '1 cup']]],
+  'res-pecho-cocido': [2705848, [DESHEBRADA]],
+  'res-diezmillo-cocido': [2705848, [DESHEBRADA]],
+  'res-chambarete-cocido': [2705848, [DESHEBRADA]],
+  'res-molida-80-cocida': [2705854, [['1 taza', '1 cup']]],
+  'res-molida-90-cocida': [2705854, [['1 taza', '1 cup']]],
+  'res-panza-cocida': [2706162, [['1 taza', '1 cup']]],
+  'cerdo-filete-horneado': [2705882, [['1 rebanada', '1 regular/thin slice'], ['1 taza', '1 cup']]],
+  'cerdo-lomo-asado': [2705882, [['1 rebanada', '1 regular/thin slice'], ['1 taza', '1 cup']]],
+  'cerdo-costilla-cocida': [2705893, [['1 costilla', '1 rib (yield after cooking, bone removed)']]],
+  'cerdo-molido-cocido': [2705854, [['1 taza', '1 cup']]],
+  chicharron: [2705902, [['1 taza', '1 cup'], ['1 bolsa chica', '1 small single serving bag']]],
+  'jamon-pavo': [2706206, [['1 rebanada', '1 slice, NFS']]],
+  'pollo-pechuga-sin-piel-asada': [2705956, [['1 pechuga mediana', '1 medium breast']]],
+  'pollo-pechuga-sin-piel-cocida': [2705956, [['1 pechuga mediana', '1 medium breast']]],
+  'pollo-molido-cocido': [2705854, [['1 taza', '1 cup']]],
+  'pavo-molido-cocido': [2705854, [['1 taza', '1 cup']]],
+  'pavo-pechuga-asada': [2706105, [['1 rebanada', '1 medium slice'], ['1 taza', '1 cup, cooked, diced']]],
+  // La lata mexicana de 140 g deja unos 100 g de atún escurrido.
+  'atun-agua-lata': [2706311, [['1 lata (140 g)', '1 standard can', 0.87]]],
+  'atun-aceite-lata': [2706311, [['1 lata (140 g)', '1 standard can', 0.87]]],
+  'atun-fresco-cocido': [2706322, [['1 filete', '1 small/regular fillet']]],
+  'camaron-cocido': [2706363, [['1 taza', '1 cup']]],
+  'pulpo-cocido': [2706331, [['1 taza', '1 cup']]],
+  'yogur-griego-entero': [2705422, [['1 envase', '1 container, NFS'], ['1 taza', '1 cup']]],
+  'queso-fresco': [2705745, [['1 rebanada', '1 oz'], ['1 taza desmoronado', '1 cup']]],
+  'queso-oaxaca': [2705744, [['1 puño deshebrado', '1 cup, shredded', 0.25], ['1 taza deshebrado', '1 cup, shredded']]],
+  'queso-cotija': [2705743, [['1 cucharada', '1 cup, crumbled', 0.0625]]],
+  'queso-cheddar': [2705709, [['1 rebanada', '1 slice'], ['1 taza rallado', '1 cup, shredded']]],
+  'crema-acida': [2705614, [['1 cucharada', '1 tablespoon']]],
+  'frijol-negro-lata': [2707363, [['1 taza', '1 cup']]],
+  'frijol-pinto-lata': [2707363, [['1 taza', '1 cup']]],
+  'papa-cruda': [2709395, [['1 papa mediana', '1 medium']]],
+  'platano-macho-maduro-crudo': [2709560, [['1 pieza', '1 whole']]],
+  totopos: [2708202, [['1 taza', '1 cup'], ['1 bolsa chica', '1 small single serving bag']]],
+  'mango-ataulfo': [2709242, [['1 taza', '1 cup']]],
+  ajo: [2709786, [['1 diente', '1 clove']]],
+  'pimiento-rojo': [2709801, [['1 pieza', '1 regular'], ['1 taza', '1 cup']]],
+  'lechuga-bola': [2709789, [['1 taza', '1 cup'], ['1 hoja', '1 leaf']]],
+  'lechuga-romana': [2709590, [['1 taza', '1 cup'], ['1 hoja', '1 leaf']]],
+  zanahoria: [2709660, [['1 pieza', '1 regular carrot'], ['1 taza', '1 cup']]],
+  coliflor: [2709777, [['1 taza', '1 cup']]],
+  'col-verde': [2709773, [['1 taza', '1 cup']]],
+  betabel: [2709770, [['1 pieza', '1 whole'], ['1 taza', '1 cup']]],
+  apio: [2709778, [['1 tallo', '1 stalk'], ['1 taza', '1 cup']]],
+  'cacahuate-tostado-salado': [2707515, [puno('1 oz, without shell, NS as to form')]],
+  'cacahuate-tostado-sin-sal': [2707515, [puno('1 oz, without shell, NS as to form')]],
+  'almendra-cruda': [2707486, [puno('1 oz'), ['1 taza', '1 cup']]],
+  'almendra-tostada': [2707486, [puno('1 oz')]],
+  'nuez-castilla': [2707486, [puno('1 oz')]],
+  'nuez-india': [2707494, [puno('1 oz'), ['1 taza', '1 cup']]],
+  pistache: [2707527, [puno('1 oz, without shell')]],
+  'pepita-calabaza': [2707486, [puno('1 oz')]],
+  chia: [2707590, [['1 cucharada', '1 cup', 0.0625]]],
+  'refresco-cola-light': [2710542, [['1 lata (355 ml)', '1 can (12 fl oz)'], ['1 botella (600 ml)', '1 bottle (20 fl oz)']]],
+  'leche-soya': [2705405, [['1 taza', '1 cup']]],
+  'chocolate-amargo': [2710336, [['1 barra', '1 pouch/regular size'], ['1 cuadrito', '1 piece']]],
+  'papas-bolsa': [2709421, [['1 bolsa chica', '1 small single serving bag'], ['1 bolsa mediana', '1 medium single serving bag'], ['1 taza', '1 cup']]],
+  'enchilada-queso': [2708569, [['1 enchilada', '1 enchilada, any size']]],
+  'pizza-queso': [2708612, [['1 rebanada', '1 piece, NFS']]],
 };
 
 const round = (value) => Math.round(value * 10) / 10;
 
 const portionKey = (portion) => {
+  // FNDDS (platillos) trae la porción ya escrita: «1 cup».
+  if (portion.portionDescription) return portion.portionDescription;
   const unit = portion.measureUnit?.name;
   return [unit === 'undetermined' ? '' : unit, portion.modifier]
     .filter(Boolean)
     .join(' ')
     .trim();
 };
+
+function weigh(slug, [label, text, factor = 1], food) {
+  const matches = (food.foodPortions ?? []).filter((p) => portionKey(p) === text);
+  // Con varias medidas iguales, la que USDA pesó en esta misma cantidad.
+  const match = matches.find((p) => (p.amount ?? p.value) === factor) ?? matches[0];
+  if (!match) {
+    const available = (food.foodPortions ?? []).map(portionKey).join(' | ');
+    throw new Error(`${slug}: no hay porción «${text}». Hay: ${available}`);
+  }
+  return { label, grams: round((match.gramWeight / (match.amount ?? match.value ?? 1)) * factor) };
+}
 
 export function toFood([fdcId, slug, name, portions], category, food) {
   const amounts = new Map(
@@ -383,16 +600,7 @@ export function toFood([fdcId, slug, name, portions], category, food) {
       sugar_g: amounts.get(2000) ?? null,
       sodium_mg: amounts.get(1093) ?? null,
     },
-    portions: portions.map(([label, text, factor = 1]) => {
-      const matches = (food.foodPortions ?? []).filter((p) => portionKey(p) === text);
-      // Con varias medidas iguales, la que USDA pesó en esta misma cantidad.
-      const match = matches.find((p) => (p.amount ?? p.value) === factor) ?? matches[0];
-      if (!match) {
-        const available = (food.foodPortions ?? []).map(portionKey).join(' | ');
-        throw new Error(`${slug}: no hay porción «${text}». Hay: ${available}`);
-      }
-      return { label, grams: round((match.gramWeight / (match.amount ?? match.value)) * factor) };
-    }),
+    portions: portions.map((portion) => weigh(slug, portion, food)),
     fdcId,
     fdcDescription: food.description,
   };
@@ -407,11 +615,23 @@ export function buildFoods(usda) {
       try {
         const food = byId.get(entry[0]);
         if (!food) throw new Error(`${entry[1]}: no existe el fdcId ${entry[0]}`);
-        rows.push(toFood(entry, category, food));
+        const row = toFood(entry, category, food);
+        const [sourceId, borrowed] = BORROWED[row.slug] ?? [];
+        // La medida prestada va primero: es la que se usa al hablar.
+        if (borrowed) {
+          const source = byId.get(sourceId);
+          if (!source) throw new Error(`${row.slug}: no existe el fdcId ${sourceId}`);
+          row.portions.unshift(...borrowed.map((portion) => weigh(row.slug, portion, source)));
+        }
+        rows.push(row);
       } catch (error) {
         errors.push(error.message);
       }
     }
+  }
+  const slugs = new Set(rows.map((row) => row.slug));
+  for (const slug of Object.keys(BORROWED)) {
+    if (!slugs.has(slug)) errors.push(`${slug}: pide medidas prestadas y no está en SELECTION`);
   }
   if (errors.length) throw new Error(errors.join('\n'));
   return rows;

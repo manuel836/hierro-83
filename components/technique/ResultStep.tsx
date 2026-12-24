@@ -1,0 +1,154 @@
+'use client';
+
+import { CircleCheck, Download, Info, TriangleAlert } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { num } from '../../lib/format';
+import { notes } from '../../lib/technique/notes';
+import { overview } from '../../lib/technique/reps';
+import type { Lift, RunResult } from '../../lib/technique/types';
+import { videoName } from '../../lib/technique/view';
+import { useToday } from '../useToday';
+import MeasureHelp from './MeasureHelp';
+import RepTable from './RepTable';
+import { PRIMARY, SECONDARY } from './styles';
+
+const TONES = {
+  good: { Icon: CircleCheck, color: 'text-success', label: 'Bien: ' },
+  warn: { Icon: TriangleAlert, color: 'text-warning', label: 'Ojo: ' },
+  info: { Icon: Info, color: 'text-muted', label: 'Dato: ' },
+};
+
+function ResultVideo({ video, lift, ratio }: { video: Blob; lift: Lift; ratio: string }) {
+  const today = useToday();
+  const [url, setUrl] = useState('');
+  const [auto, setAuto] = useState(false);
+  const [unplayable, setUnplayable] = useState(false);
+
+  useEffect(() => {
+    const next = URL.createObjectURL(video);
+    setUrl(next);
+    setAuto(!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    return () => URL.revokeObjectURL(next);
+  }, [video]);
+
+  function download(name: string) {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.click();
+  }
+
+  // Sin ningún `await` antes de compartir: el iPhone solo lo permite en el toque mismo.
+  async function save() {
+    const name = videoName(lift, today, video.type);
+    const file = new File([video], name, { type: video.type || 'video/mp4' });
+    if (!navigator.canShare?.({ files: [file] })) return download(name);
+    try {
+      await navigator.share({ files: [file] });
+    } catch (error) {
+      // Cerrar la hoja no es un fallo; un segundo toque con ella abierta, tampoco.
+      const { name: reason } = error as Error;
+      if (reason !== 'AbortError' && reason !== 'InvalidStateError') download(name);
+    }
+  }
+
+  return (
+    <>
+      <video
+        aria-label="Tu video con el trazo de la barra"
+        src={url || undefined}
+        controls
+        playsInline
+        autoPlay={auto}
+        muted={auto}
+        onError={() => setUnplayable(true)}
+        style={{ aspectRatio: ratio }}
+        className="max-h-[52dvh] w-full rounded-md bg-surface-muted"
+      />
+      {unplayable && (
+        <p role="status" className="text-sm text-muted">
+          Aquí no se puede reproducir, pero el video está completo: guárdalo para verlo.
+        </p>
+      )}
+      <button type="button" disabled={!url} onClick={() => void save()} className={PRIMARY}>
+        <Download aria-hidden="true" className="h-5 w-5 shrink-0" />
+        Guardar video
+      </button>
+    </>
+  );
+}
+
+interface ResultStepProps {
+  result: RunResult;
+  lift: Lift;
+  /** Donde empezaba el recorte: los tiempos se dicen como en el video. */
+  from: number;
+  /** Formato y tamaño del video original. */
+  source: string;
+  onRemark: () => void;
+  onAgain: () => void;
+}
+
+export default function ResultStep({ result, lift, from, source, onRemark, onAgain }: ResultStepProps) {
+  const { analysis, video, videoWidth, videoHeight, videoError, ms } = result;
+  const seconds = (value: number) => `${num(value / 1000, 1)} s`;
+  const detail = `Video ${source}. Medirlo tardó ${seconds(ms.track)}; armarlo, ${seconds(ms.render)}.`;
+  const found = analysis.reps.length > 0;
+  return (
+    <>
+      {analysis.lostAt !== null && (
+        <p role="alert" className="text-base text-warning">
+          Perdí el disco en el segundo{'\u00a0'}
+          {Math.floor(from + analysis.lostAt)}: algo lo tapó o salió del
+          cuadro. Medí lo que se vio antes.
+        </p>
+      )}
+      {video && (
+        <ResultVideo video={video} lift={lift} ratio={`${videoWidth} / ${videoHeight}`} />
+      )}
+      {found ? (
+        <>
+          {!video && (
+            <div role="alert">
+              <p className="text-base text-text">
+                Tu teléfono no pudo armar el video, pero aquí están tus medidas.
+              </p>
+              {videoError && (
+                <p className="select-all break-all text-xs text-muted">{videoError}</p>
+              )}
+            </div>
+          )}
+          <ul className="flex flex-col gap-2">
+            {notes(analysis).map((note) => {
+              const { Icon, color, label } = TONES[note.tone];
+              return (
+                <li key={note.text} className="flex items-start gap-2 text-base text-text">
+                  <Icon aria-hidden="true" className={`mt-0.5 h-5 w-5 shrink-0 ${color}`} />
+                  <span>
+                    <span className="sr-only">{label}</span>
+                    {note.text}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          <RepTable reps={analysis.reps} short={overview(analysis).short} />
+          <MeasureHelp detail={detail} />
+        </>
+      ) : (
+        <>
+          <p className="text-base text-text">
+            No encontré repeticiones. Revisa que el círculo quede sobre el disco y que el recorte
+            incluya la serie.
+          </p>
+          <button type="button" onClick={onRemark} className={PRIMARY}>
+            Volver a marcar
+          </button>
+        </>
+      )}
+      <button type="button" onClick={onAgain} className={SECONDARY}>
+        Analizar otro video
+      </button>
+    </>
+  );
+}

@@ -91,6 +91,8 @@ async function prepare(browser: Browser, withProgram: boolean) {
     });
     test.skip(!created.ok(), 'falta npm run db:exercises');
   }
+  // Con la IA aceptada, /dudas se ve como se usa a diario.
+  await page.request.put('/api/ai', { data: { allowed: true } });
   // Ya abrió la app antes: la segunda visita es la que se repite cada día.
   await page.goto('/entreno');
   await page.waitForLoadState('networkidle');
@@ -150,7 +152,7 @@ test('con un programa en marcha, nada brinca al cargar con internet lento', asyn
   // De dos en dos: más a la vez falsearía el procesador lento.
   const moving = await Promise.all([
     measure(browser, state, ['/hoy', '/entreno', '/nutricion', '/progreso']),
-    measure(browser, state, ['/historial', '/ejercicios', '/programas', '/ajustes']),
+    measure(browser, state, ['/historial', '/ejercicios', '/programas', '/ajustes', '/dudas', '/entreno/tecnica']),
   ]);
   expect(moving.flat()).toEqual([]);
 });

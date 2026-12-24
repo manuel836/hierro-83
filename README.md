@@ -61,6 +61,7 @@ npx playwright test  # tests E2E (API simulada)
 npx playwright test -c playwright.live.config.ts  # E2E contra el backend local
 npm run db:migrate # aplica las migraciones que falten
 npm run db:foods   # carga los alimentos comunes de USDA
+npm run eval:ai -- food  # mide la IA con los modelos reales (food, ticket, case, ask)
 npm run db:exercises -- <carpeta>  # carga la biblioteca de RepDB (clónala aparte)
 npm run contrast   # contraste AA de la paleta
 ```
@@ -81,10 +82,19 @@ npm run contrast   # contraste AA de la paleta
   máquina en tu gimnasio, propone alternativas y lo recuerda.
 - **Programas de fuerza:** 5/3/1, lineal 5×5, GZCLP, powerlifting de 12
   semanas y ondulado, con los pesos calculados desde tus máximos.
+- **Análisis por video:** de un video de sentadilla, banca o peso muerto regresa
+  el mismo video con el trazo de la barra, las repeticiones contadas, el recorrido
+  y la velocidad. Todo ocurre en el teléfono; el video no se sube. Diseño en
+  [docs/superpowers/specs/2026-12-24-analisis-video-design.md](docs/superpowers/specs/2026-12-24-analisis-video-design.md).
 - **Nutrición:** código de barras, favoritos, comidas guardadas y copiar
   un día; diario con totales en tiempo real frente a los objetivos
   2,600 kcal / 200 g proteína / 270 g carbohidratos / 80 g grasas
   (día de descanso: 2,335 / 200 / 215 / 75).
+- **Ayuda con IA** (opcional y gratuita, con Cloudflare Workers AI): escribir la
+  comida en una frase, leer el ticket del súper con una foto, contar tu caso en vez
+  de contestar los cuestionarios y resolver dudas con los estudios de la app. Pide
+  permiso antes, y nada se guarda sin que lo confirmes. Cómo y por qué, en
+  [docs/superpowers/specs/2026-12-24-ia-design.md](docs/superpowers/specs/2026-12-24-ia-design.md).
 - **Progreso:** tendencia de peso 90 → 83 kg con medias que excluyen los
   días sin registro (un día sin registros no es un cero), fotos y medidas.
 - **Coach:** panel para programar, revisar sesiones, check-ins y

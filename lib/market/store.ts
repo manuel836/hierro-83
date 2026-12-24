@@ -5,7 +5,7 @@
 import type { DbClient } from '../db/client';
 import { NutritionError } from '../nutrition/errors';
 import { addDays, toLocalDate } from '../stats/calendar';
-import { shopPrefsSchema, type ShopPriceInput } from '../validation/market';
+import { shopPrefsSchema, type ShopPriceInput, type ShopTicketInput } from '../validation/market';
 import { STORE_ORDER, type Offer, type ShopPrefs, type StoreId } from './types';
 
 type Row = Record<string, unknown>;
@@ -89,23 +89,25 @@ export async function savePrefs(
 }
 
 /** Repetir con el mismo clientId no duplica: devuelve lo ya guardado. */
-export async function addPrice(
+async function savePrices(
   client: DbClient,
   userId: string,
-  input: ShopPriceInput,
-): Promise<OwnPrice> {
+  prices: ShopPriceInput[],
+  source: 'manual' | 'ticket',
+): Promise<OwnPrice[]> {
   const { error } = await client.from('shop_prices').upsert(
-    {
-      client_id: input.clientId,
+    prices.map((price) => ({
+      client_id: price.clientId,
       user_id: userId,
-      store: input.store,
-      good: input.good,
-      label: input.label,
-      grams: input.grams,
-      loose: input.loose,
-      price: input.price,
-      seen_on: input.seenOn,
-    },
+      store: price.store,
+      good: price.good,
+      label: price.label,
+      grams: price.grams,
+      loose: price.loose,
+      price: price.price,
+      seen_on: price.seenOn,
+      source,
+    })),
     { onConflict: 'user_id,client_id', ignoreDuplicates: true },
   );
   if (error) throw new NutritionError(500, 'server_error');
@@ -113,10 +115,53 @@ export async function addPrice(
     .from('shop_prices')
     .select(PRICE_COLUMNS)
     .eq('user_id', userId)
-    .eq('client_id', input.clientId);
-  const row = ((data ?? []) as Row[])[0];
-  if (readError || !row) throw new NutritionError(500, 'server_error');
-  return toPrice(row);
+    .in('client_id', prices.map((price) => price.clientId));
+  const rows = (data ?? []) as Row[];
+  if (readError || rows.length === 0) throw new NutritionError(500, 'server_error');
+  return rows.map(toPrice);
+}
+
+export async function addPrice(
+  client: DbClient,
+  userId: string,
+  input: ShopPriceInput,
+): Promise<OwnPrice> {
+  return (await savePrices(client, userId, [input], 'manual'))[0];
+}
+
+type Paid = Pick<OwnPrice, 'good' | 'grams' | 'loose' | 'price'>;
+const samePrice = (a: Paid, b: Paid) =>
+  a.good === b.good && a.grams === b.grams && a.loose === b.loose && a.price === b.price;
+
+/** Los precios de un ticket ya revisados por la persona. Leerlo dos veces no los repite. */
+export async function addTicket(
+  client: DbClient,
+  userId: string,
+  { store, seenOn, prices }: ShopTicketInput,
+): Promise<OwnPrice[]> {
+  const { data, error } = await client
+    .from('shop_prices')
+    .select(PRICE_COLUMNS)
+    .eq('user_id', userId)
+    .eq('store', store)
+    .eq('seen_on', seenOn);
+  if (error) throw new NutritionError(500, 'server_error');
+  const already = ((data ?? []) as Row[])
+    .map(toPrice)
+    .filter((old) => prices.some((price) => samePrice(old, price)));
+  const fresh = prices.filter(
+    (price, i) =>
+      !already.some((old) => samePrice(old, price)) &&
+      prices.findIndex((other) => samePrice(other, price)) === i,
+  );
+  if (fresh.length === 0) return already;
+  const saved = await savePrices(
+    client,
+    userId,
+    fresh.map((price) => ({ ...price, store, seenOn })),
+    'ticket',
+  );
+  return [...already, ...saved];
 }
 
 export async function deletePrice(client: DbClient, userId: string, id: string): Promise<void> {

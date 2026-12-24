@@ -188,6 +188,78 @@ aquí para no reabrirlas sin motivo.
 - **Ninguna página escribe la fecha al compilar** (`components/useToday.ts`): se compila
   un día y se abre otro, y React rehacía la pantalla.
 
+## Ayuda con IA (24 dic 2026)
+
+- **La IA entiende; la app decide.** El modelo dice «3, huevo, pieza»; los gramos, las
+  calorías, los precios y el plan salen de los catálogos y motores de siempre. Así un error
+  suyo se ve en la pantalla de revisión en vez de esconderse en una cifra.
+- **Cloudflare Workers AI, plan gratuito**: no guarda lo que se le manda ni entrena con
+  ello, y al agotarse da error en vez de cobrar. El plan gratuito de Google usa los datos.
+- **Un modelo para cada cosa, según lo medido** (`npm run eval:ai`). Para los cuestionarios
+  uno que solo puede elegir entre opciones y dice qué tan seguro está: el que escribe puso
+  una bebida donde la persona dijo dos.
+- **Al modelo se le pide copiar, no interpretar.** El ticket se copia renglón por renglón y
+  la app saca contenido, kilos y fecha; pedírselo ya interpretado falló casi todo.
+- **Las dudas pasan antes por un filtro.** Urgencia, crisis, problema con la comida, dolor,
+  salud, fármacos y corte de peso reciben un texto fijo; el modelo que escribe ni las ve.
+  Las probabilidades de esos temas se suman, porque un mensaje puede tocar varios, y se
+  filtra junto con la pregunta anterior: «¿y cuánta tomo?» sola no dice de qué.
+- **Lo que no come o no quiere hacer necesita sus palabras.** El modelo cita con cuáles lo
+  dijo y la app las busca en el texto: sin eso, «me molesta la rodilla» quitaba casi todos
+  los ejercicios de pierna y «soy vegetariana», también el huevo y la leche.
+- **Los litros son litros.** Un litro de aceite pesa 920 g; se anota y se muestra en litros y
+  se compara por lo que pesa, igual que los precios publicados.
+- **Una cita que no existe se borra**: el modelo pone claves de una lista cerrada de
+  estudios, y la app las cambia por enlaces.
+- **El tope diario vive en la base**, no en la app: el cupo gratuito es de todos, y una
+  cuenta no debe poder gastarlo. El uso se cuenta al empezar, para que muchas peticiones a
+  la vez no lo pasen; si la IA falla, ese uso se pierde. Quien borre su perfil o abra otra
+  cuenta empieza de cero: el límite que nadie se salta es el de Cloudflare, que no cobra.
+- **La respuesta se ve conforme se escribe**: empieza en un segundo y medio, y un pico del
+  servicio llegó a 20. Con el plan por porciones se espera al final, porque antes no se
+  sabe si trae calorías.
+- **Permiso y uso van en tablas propias**: el coach lee el perfil, y esto no es asunto suyo.
+
+## Análisis de la barra por video (24 dic 2026)
+
+- **Todo pasa en el teléfono**, en un trabajador con WebCodecs y `mediabunny` (MPL-2.0).
+  Ni el video ni las medidas se suben: es gratis, privado y, tras el primer uso, funciona
+  sin señal. `ffmpeg` compilado para el
+  navegador pesa decenas de MB y no usa el chip de video del teléfono.
+- **El disco se marca con un anillo fijo y el video se mueve debajo**, como al recortar una
+  foto de perfil: el dedo no tapa lo que se ajusta, y acercado se afina mejor.
+- **El anillo se ajusta solo únicamente si el borde se ve claro.** En 81 toques sobre 9 tomas
+  reales propuso 46 veces y falló en 3; en las escenas revueltas se calla y queda el tamaño
+  normal. Proponer siempre fallaba en la mitad.
+- **Un parecido a medias no basta para volver a engancharse.** Al taparse el disco, el
+  seguidor se colgaba de un poste del rack o de la orilla e inventaba una repetición corta.
+  Ahora el disco debe verse casi completo y confirmarse tres cuadros seguidos; mientras tanto
+  esa repetición queda como dudosa: no se juzga ni sirve de referencia.
+- **Con más de un segundo sin ver el disco, se detiene y lo dice**; se mide lo que se vio.
+- **La repetición termina donde se queda quieto arriba, no en el punto más alto.** Al guardar
+  la barra se sube unos centímetros, y eso volvía «cortas» a todas las buenas. Si hay duda,
+  decide la altura a la que terminan las demás.
+- **Una fallida se dice y no cuenta**: ni para el recorrido ni para la velocidad. Lo que el
+  recorte deja a medias queda como dudoso.
+- **El movimiento de la cámara se mide en el fondo y se descuenta.** Se siguen hasta 16
+  pedazos repartidos por el cuadro, y el fondo es el grupo más grande que se mueve junto sin
+  ir con la barra. Elegirlos solo por contraste fallaba con pared lisa: todos caían en la
+  persona o en el disco del otro lado, y sentadillas de 60 cm salían de 9. Contra una cámara
+  en mano fabricada de 15 cm, el error quedó en 0.3 cm. Sin fondo claro no se descuenta nada.
+- **La plantilla del disco se renueva en cuanto cambia parejo**, porque los discos giran; si
+  solo cambia un lado, algo lo tapa y no se toca. Un disco igual guardado a un lado no
+  engaña: la barra sube y baja en su columna.
+- **Si se sale de la app a la mitad, se reintenta una vez, ya de vuelta**, y las medidas que
+  se alcanzaron a hacer nunca se pierden.
+- **El video de regreso va a 720p**, con 60 cuadros por segundo como mucho (30 si la serie
+  pasa de 20 s) para que el teléfono no tarde de más. El sonido se copia sin tocarlo.
+- **Si el teléfono no logra armar el video, se enseñan las medidas.** Un codificador trabado
+  no avisa: tras 20 s sin avance con la app a la vista, se abandona.
+- **Colores y fuentes se leen de la página** y se mandan al trabajador, que no la ve. Así el
+  video sigue a `DESIGN.md` sin repetir valores.
+- **No calcula el máximo por la velocidad ni juzga la espalda**: porqués en
+  `docs/superpowers/specs/2026-12-24-analisis-video-design.md`.
+
 ## Aprendizajes
 
 - **Verificación antes de completar, siempre.** Ningún "hecho"

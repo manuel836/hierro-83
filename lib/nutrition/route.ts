@@ -6,8 +6,8 @@ type Client = ReturnType<typeof getServerClient>;
 
 /** Sesión + errores genéricos para las rutas de nutrición y alimentos. */
 export async function withUser(
-  run: (client: Client, userId: string) => Promise<NextResponse>,
-): Promise<NextResponse> {
+  run: (client: Client, userId: string) => Promise<Response>,
+): Promise<Response> {
   try {
     const client = getServerClient();
     const {

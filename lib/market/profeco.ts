@@ -35,9 +35,6 @@ const CHAINS: [RegExp, StoreId][] = [
 const storeOf = (chain: string): StoreId | null =>
   CHAINS.find(([pattern]) => pattern.test(plain(chain)))?.[1] ?? null;
 
-/** Un mililitro de aceite pesa menos que uno de leche. */
-const density = (good: Good) => (good.id.startsWith('aceite') ? 0.92 : 1);
-
 const SIZE = /(\d+(?:\.\d+)?) ?(kgs?|grs?|lts?|mls?|kilos?|litros?)\b/;
 /** «Bolsa 1 Kg.» es un paquete; «1 Kg. Granel» o «S/M, 1 Kg. Filete» se pide por peso. */
 const PACKED =
@@ -58,7 +55,7 @@ export function contentOf(good: Good, text: string): { grams: number; loose: boo
   if (!size) return null;
   const big = /^[kl]/.test(size[2]);
   const liquid = /^[lm]/.test(size[2]);
-  const grams = Number(size[1]) * (big ? 1000 : 1) * (liquid ? density(good) : 1);
+  const grams = Number(size[1]) * (big ? 1000 : 1) * (liquid ? (good.liquid ?? 1) : 1);
   return { grams, loose: isLoose(text) };
 }
 

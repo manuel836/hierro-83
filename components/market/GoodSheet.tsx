@@ -2,9 +2,10 @@
 
 import { useRef, useState, type FormEvent } from 'react';
 import BottomSheet from '../BottomSheet';
-import { count, parseNumber } from '../../lib/format';
+import { count } from '../../lib/format';
 import { choose } from '../../lib/market/basket';
-import type { Aisle, Good } from '../../lib/market/goods';
+import { defaultUnit, readEntry, unitsOf, type Unit } from '../../lib/market/entry';
+import type { Good } from '../../lib/market/goods';
 import { amountText } from '../../lib/market/needs';
 import type { OwnPrice } from '../../lib/market/store';
 import { STORES, STORE_ORDER, type Need, type Offer, type StoreId } from '../../lib/market/types';
@@ -26,20 +27,15 @@ interface GoodSheetProps {
   onDeleted: (id: string) => void;
 }
 
-/** `loose`: se paga por peso; las demás, por el paquete completo. */
-type Unit = 'loose' | 'kg' | 'g' | 'pieces';
-
 const FIELD = 'h-12 w-full min-w-0 rounded-md border border-border-input bg-surface px-3 text-base text-text';
 const LABEL = 'flex min-w-0 flex-col gap-1 text-sm font-semibold text-text';
 const SECONDARY = 'min-h-[3.5rem] rounded-md bg-surface-muted px-3 text-base font-semibold text-text';
 const OFFLINE = 'Sin conexión: no se guardó. Inténtalo cuando vuelva la señal.';
 
-const WEIGHED: Aisle[] = ['carnes', 'pescados', 'verduras', 'frutas'];
-/** Lo que se pide por peso: su etiqueta dice cuánto cuesta 1 kg. */
-function soldByWeight(good: Good, offers: Offer[]): boolean {
-  if (good.piece) return false;
-  if (offers.length === 0) return WEIGHED.includes(good.aisle);
-  return offers.filter((offer) => offer.loose).length * 2 > offers.length;
+/** En lo que se pide por peso, la etiqueta dice cuánto cuesta 1 kg. */
+function usualUnit(good: Good, offers: Offer[]): Unit {
+  if (good.piece || good.liquid || offers.length === 0) return defaultUnit(good);
+  return offers.filter((offer) => offer.loose).length * 2 > offers.length ? 'loose' : 'g';
 }
 
 const seen = (offer: Offer) => {
@@ -64,9 +60,8 @@ export default function GoodSheet({
   const [adding, setAdding] = useState(false);
   const [store, setStore] = useState<StoreId>(allowed[0]);
   const [price, setPrice] = useState('');
-  const [byWeight] = useState(() => soldByWeight(good, offers));
-  const [content, setContent] = useState(byWeight ? '1' : '');
-  const [unit, setUnit] = useState<Unit>(good.piece ? 'pieces' : byWeight ? 'loose' : 'g');
+  const [unit, setUnit] = useState<Unit>(() => usualUnit(good, offers));
+  const [content, setContent] = useState(unit === 'loose' ? '1' : '');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
@@ -92,18 +87,12 @@ export default function GoodSheet({
 
   function save(event: FormEvent) {
     event.preventDefault();
-    const cost = Math.round(parseNumber(price) * 100) / 100;
-    const perUnit = unit === 'g' ? 1 : unit === 'pieces' ? good.piece!.grams : 1000;
-    const grams = parseNumber(content) * perUnit;
-    if (!(cost > 0 && cost <= 20000)) {
-      setError('Escribe el precio en pesos, por ejemplo 32.50.');
+    const paid = readEntry(good, { price, content, unit });
+    if ('error' in paid) {
+      setError(paid.error);
       return;
     }
-    if (!(grams > 0 && grams <= 50000)) {
-      setError('Escribe cuánto trae, con números. Lo máximo son 50 kg.');
-      return;
-    }
-    const body = { store, good: good.id, label: '', grams, loose: unit === 'loose', price: cost };
+    const body = { store, good: good.id, label: '', ...paid };
     const key = JSON.stringify(body);
     if (attempt.current?.key !== key) attempt.current = { key, id: crypto.randomUUID() };
     const clientId = attempt.current.id;
@@ -235,10 +224,11 @@ export default function GoodSheet({
               <label className={LABEL}>
                 Unidad
                 <select value={unit} onChange={(e) => setUnit(e.target.value as Unit)} className={FIELD}>
-                  <option value="loose">kg a granel</option>
-                  <option value="kg">kg, paquete</option>
-                  <option value="g">g, paquete</option>
-                  {good.piece && <option value="pieces">{good.piece.many}</option>}
+                  {unitsOf(good).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
                 </select>
               </label>
             </div>

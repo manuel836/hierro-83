@@ -358,3 +358,51 @@ test('precios y preferencias del súper son solo de su dueño, ni el coach', asy
   expect(await count(`shop_prices where user_id = '${ANA}'`)).toBe(0);
   expect(await count(`shop_prefs where user_id = '${ANA}'`)).toBe(0);
 });
+
+test('la IA pide permiso, cuenta los usos y nadie se los perdona', async () => {
+  const take = async (task: string) =>
+    (await db.query(`select take_ai_use('${task}') as left`)).rows[0].left as number;
+  const refused = async (task: string, code: string) => {
+    await db.query('savepoint intento');
+    await expect(take(task), `${task} ${code}`).rejects.toMatchObject({ code });
+    await db.query('rollback to intento');
+  };
+  await refused('food', 'PT403');
+  expect(await count('ai_use')).toBe(0);
+
+  await db.query(`insert into ai_access (user_id) values ('${ANA}')`);
+  expect(await take('food')).toBe(29);
+  expect([await take('case'), await take('case')]).toEqual([5, 4]);
+  for (let left = 3; left >= 0; left -= 1) expect(await take('case')).toBe(left);
+  await refused('case', 'PT429');
+  // Una ayuda agotada no frena a las otras, y no se inventan tareas.
+  expect(await take('food')).toBe(28);
+  await refused('todo', 'PT400');
+  await denied(`update ai_use set uses = 1`);
+  await denied('delete from ai_use');
+  await denied(`insert into ai_use (user_id, day, task, uses) values ('${ANA}', '2026-01-01', 'ask', 1)`);
+  await db.query(linkAsClient);
+
+  // BETO es el coach de ANA.
+  await actAs(BETO);
+  expect(await count('ai_access')).toBe(0);
+  expect(await count('ai_use')).toBe(0);
+  expect((await db.query('delete from ai_access')).rowCount).toBe(0);
+  await denied(`insert into ai_access (user_id) values ('${ANA}')`);
+  // El permiso de ANA no le sirve a él.
+  await refused('food', 'PT403');
+
+  await actAs(null);
+  await denied('select * from ai_access');
+  await denied('select * from ai_use');
+  await denied(`select take_ai_use('food')`);
+
+  await actAs(ANA);
+  await db.query('delete from ai_access');
+  await refused('ask', 'PT403');
+  await db.query(`insert into ai_access (user_id) values ('${ANA}')`);
+  await db.query(`delete from profiles where id = '${ANA}'`);
+  await db.query('reset role');
+  expect(await count(`ai_access where user_id = '${ANA}'`)).toBe(0);
+  expect(await count(`ai_use where user_id = '${ANA}'`)).toBe(0);
+});
