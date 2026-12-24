@@ -7,6 +7,8 @@
 import type { MuscleGroup } from '../exercises/muscles';
 import { LIFT_INCREMENT, LIFT_LABELS } from '../programs/catalog';
 import type { MainLift } from '../programs/types';
+import { findExercise, liftOf } from './pool';
+import type { TrendSession } from './trends';
 import type {
   EvidenceId,
   ExerciseTrend,
@@ -42,6 +44,8 @@ export interface ReviewInput {
   today?: string;
   /** Días de la semana anterior; sin esto se usa su respuesta de tiempo. */
   previousDays?: { done: number; planned: number };
+  /** Slug o levantamiento → semana en que se aceptó su último ajuste. */
+  lastAdjusted?: Record<string, number>;
 }
 
 export const MAX_SUGGESTIONS = 6;
@@ -90,14 +94,33 @@ function stalled(trend: ExerciseTrend): boolean | null {
   );
 }
 
-/** Las dos últimas sesiones con RIR, y su diferencia media. */
-function lastTwo(trend: ExerciseTrend | undefined) {
-  const sessions = trend?.sessions.slice(-2) ?? [];
+/**
+ * Las dos últimas sesiones posteriores al último ajuste. `high` y `low` son
+ * la menor y la mayor diferencia de RIR: así cada sesión pasa el umbral.
+ * Sin los datos de lo previsto no se da por cumplido nada.
+ */
+function lastTwo(trend: ExerciseTrend | undefined, after: number | undefined) {
+  const all = (trend?.sessions ?? []) as Array<Session & Partial<TrendSession>>;
+  const sessions = all
+    .filter((s) => after === undefined || (s.week ?? -Infinity) > after)
+    .slice(-2);
   if (sessions.length < 2) return null;
   const [a, b] = sessions;
-  const gap =
-    a.rirGap === null || b.rirGap === null ? null : (a.rirGap + b.rirGap) / 2;
-  return { sessions, gap };
+  const known = a.rirGap !== null && b.rirGap !== null;
+  const unfinished = (s: (typeof sessions)[number]) =>
+    s.completedSets < s.plannedSets || s.repsShort === true;
+  return {
+    high: known ? Math.min(a.rirGap!, b.rirGap!) : null,
+    low: known ? Math.max(a.rirGap!, b.rirGap!) : null,
+    met: sessions.every(
+      (s) =>
+        s.completedSets >= s.plannedSets &&
+        s.repsShort === false &&
+        s.lighter === false,
+    ),
+    missed: sessions.every(unfinished),
+    lighter: sessions.every((s) => s.lighter === true),
+  };
 }
 
 /** Puesta a punto: las dos últimas semanas antes de competir. */
@@ -167,7 +190,6 @@ export function reviewWeek(input: ReviewInput): Suggestion[] {
   const drafts: Draft[] = [];
   const add = (rank: number, suggestion: Suggestion) =>
     drafts.push({ rank, suggestion });
-  const notes: string[] = [];
   const exercises = uniqueBySlug(nextWeek);
   const trendOf = (slug: string) => data.trends.find((t) => t.slug === slug);
   const taper = isTaper(input);
@@ -178,9 +200,13 @@ export function reviewWeek(input: ReviewInput): Suggestion[] {
   const painful = new Set(pains.map((p) => p.area));
   const severe = new Set(pains.filter((p) => p.consult).map((p) => p.area));
   const hurts = (e: NextExercise) => e.loads.some((a) => painful.has(a));
+  const unknown = (e: NextExercise) => !e.loads.length && !findExercise(e.slug);
+  /** Con molestia no se sube lo que la carga ni lo que no se sabe qué carga. */
+  const risky = (e: NextExercise) =>
+    hurts(e) || (painful.size > 0 && unknown(e));
   const swapped = new Set<string>();
   const taken = new Set(exercises.map((e) => e.slug));
-  const unsolved: string[] = [];
+  const unsolved: NextExercise[] = [];
   for (const exercise of exercises.filter(hurts)) {
     const zones = exercise.loads
       .filter((a) => painful.has(a))
@@ -190,12 +216,12 @@ export function reviewWeek(input: ReviewInput): Suggestion[] {
       (a) => !taken.has(a.slug) && !a.loads.some((l) => painful.has(l)),
     );
     if (!other) {
-      unsolved.push(`${exercise.name} (${zones})`);
+      unsolved.push(exercise);
       continue;
     }
     taken.add(other.slug);
     swapped.add(exercise.slug);
-    add(exercise.loads.some((a) => severe.has(a)) ? 1 : 3, {
+    add(exercise.loads.some((a) => severe.has(a)) ? 0.5 : 1, {
       id: `swap:${exercise.slug}`,
       kind: 'swap',
       slug: exercise.slug,
@@ -213,9 +239,10 @@ export function reviewWeek(input: ReviewInput): Suggestion[] {
       .filter((p) => p.consult)
       .map((p) => `${AREA_LABELS[p.area]} (${p.level}/10)`)
       .join(', ');
-    const skip = unsolved.length
-      ? ` Sin alternativa: sáltate ${unsolved.join(', ')}.`
-      : '';
+    const names = unsolved
+      .filter((e) => e.loads.some((a) => severe.has(a)))
+      .map((e) => e.name);
+    const skip = names.length ? ` Sin alternativa: sáltate ${names.join(', ')}.` : '';
     add(0, {
       id: 'consult',
       kind: 'consult',
@@ -225,10 +252,24 @@ export function reviewWeek(input: ReviewInput): Suggestion[] {
         `Marcaste ${detail}. La app no diagnostica: que te revisen antes de cargar la zona.${skip}`,
       ),
     });
-  } else if (unsolved.length) {
-    notes.push(
-      `Sin alternativa para ${unsolved.join(', ')}: baja el peso o sáltalo si molesta.`,
+  }
+  const unmapped = exercises.filter(unknown).map((e) => e.name);
+  for (const { area, level } of pains.filter((p) => !p.consult)) {
+    const stuck = unsolved.filter((e) => e.loads.includes(area)).map((e) => e.name);
+    const covered = exercises.some(
+      (e) => swapped.has(e.slug) && e.loads.includes(area),
     );
+    if (covered && !stuck.length && !unmapped.length) continue;
+    const names = [...stuck, ...unmapped];
+    add(1, {
+      id: `keep:pain:${area}`,
+      kind: 'keep',
+      title: `Cuida la molestia: ${AREA_LABELS[area]}`,
+      reason: reason(
+        `Molestia ${level}/10`,
+        `${names.length ? `En ${names.join(', ')}: baja` : 'Si un ejercicio molesta, baja'} el peso, acorta el recorrido o sáltalo; si sigue la próxima semana, consulta.`,
+      ),
+    });
   }
 
   // Descarga
@@ -239,15 +280,13 @@ export function reviewWeek(input: ReviewInput): Suggestion[] {
     !input.nextWeekReduced &&
     data.week < data.weeksTotal;
   if (deload) {
-    const load =
-      data.weeksSinceDeload === 0 ? 'con 10 % menos de peso' : 'con el mismo peso';
     add(2, {
       id: 'deload',
       kind: 'deload',
       title: 'Haz una semana de descarga',
       reason: reason(
         'Señales de fatiga',
-        `Porque ${signals.found.join(', ')}: la mitad de series, ${load} y 2 repeticiones más en reserva. Se hace cuando hace falta: los ensayos no ven ventaja en programarla siempre.`,
+        `Porque ${signals.found.join(', ')}: la mitad de series, con 10 % menos de peso y más reserva; si no tienes peso previsto, el mismo de la semana pasada con 2 repeticiones menos. Se hace cuando hace falta: los ensayos no ven ventaja en programarla siempre.`,
         ['coleman-2024', 'deload-2026'],
       ),
     });
@@ -255,26 +294,37 @@ export function reviewWeek(input: ReviewInput): Suggestion[] {
   const canRaise = !deload && !taper;
 
   // Máximos en powerlifting
+  const adjusted = input.lastAdjusted ?? {};
   if (goal === 'powerlifting') {
+    const liftFor = (e: NextExercise) => e.lift ?? liftOf(e.slug);
     const lifts = [
-      ...new Set(nextWeek.flatMap((e) => (e.lift ? [e.lift] : []))),
+      ...new Set(exercises.flatMap((e) => liftFor(e) ?? [])),
     ];
     for (const lift of lifts) {
       const from = trainingMax[lift];
-      const recent = lastTwo(trendOf(lift));
-      if (!from || !recent || swapped.has(lift)) continue;
-      const { gap, sessions } = recent;
-      const missed = sessions.every((s) => s.completedSets < s.plannedSets);
-      const heavy = gap !== null && gap <= -1.5 + EPS;
+      const sumo = plan.powerlifting?.deadliftStyle === 'sumo';
+      const main = lift === 'deadlift' && sumo ? 'sumo-deadlift' : lift;
+      const own = exercises.filter((e) => liftFor(e) === lift);
+      const slug =
+        own.find((e) => e.slug === main)?.slug ??
+        own.find((e) => liftOf(e.slug) === lift)?.slug;
+      if (!from || !slug || swapped.has(slug)) continue;
+      const recent = lastTwo(trendOf(slug), adjusted[lift]);
+      if (!recent) continue;
+      const { high, low, met, missed, lighter } = recent;
       const name = LIFT_LABELS[lift];
-      if (heavy || missed) {
+      const heavy = low !== null && low <= -1.5 + EPS;
+      const behind = lighter && low !== null && low <= EPS;
+      if (heavy || missed || behind) {
         const percent =
-          (heavy && missed) || (gap !== null && gap <= -2.5) ? 5 : 2.5;
+          (heavy && missed) || (low !== null && low <= -2.5) ? 5 : 2.5;
         const to = from - Math.round((from * percent) / 100 / 0.5) * 0.5;
         const why = missed
-          ? 'No completaste las series en tus 2 últimas sesiones'
-          : `En 2 sesiones tu reserva quedó ${fmt(-gap!)} repeticiones abajo de lo previsto`;
-        add(4, {
+          ? 'No completaste las series o repeticiones previstas en tus 2 últimas sesiones'
+          : lighter
+            ? 'Levantaste menos del peso previsto en tus 2 últimas sesiones y sin reserva de sobra'
+            : 'En 2 sesiones tu reserva quedó abajo de lo previsto';
+        add(3, {
           id: `max:${lift}`,
           kind: 'max',
           lift,
@@ -289,17 +339,30 @@ export function reviewWeek(input: ReviewInput): Suggestion[] {
         });
         continue;
       }
-      const complete = sessions.every((s) => s.completedSets >= s.plannedSets);
-      const loadsPain = exercises.some((e) => e.lift === lift && hurts(e));
-      if (!canRaise || loadsPain || !complete) continue;
-      if (gap === null || gap < 1.5 - EPS) continue;
+      if (lighter) {
+        add(3, {
+          id: `keep:max:${lift}`,
+          kind: 'keep',
+          title: `Mantén el máximo de ${name}`,
+          reason: reason(
+            'Primero el peso previsto',
+            `Levantaste menos del peso previsto en tus 2 últimas sesiones: seguimos en ${fmt(from)} kg.`,
+          ),
+        });
+        continue;
+      }
+      // Separar las subidas 2 semanas deja el acumulado de 4 en 5 %.
+      const soon =
+        adjusted[lift] !== undefined && data.week - adjusted[lift] < 2;
+      if (!canRaise || soon || own.some(risky) || !met) continue;
+      if (high === null || high < 1.5 - EPS) continue;
       const step =
         Math.floor(
           Math.min(LIFT_INCREMENT[lift], from * 0.025) / 0.5 + EPS,
         ) * 0.5;
       if (step <= 0) continue;
       const to = from + step;
-      add(8, {
+      add(5, {
         id: `max:${lift}`,
         kind: 'max',
         lift,
@@ -308,7 +371,7 @@ export function reviewWeek(input: ReviewInput): Suggestion[] {
         title: `Sube el máximo de ${name} a ${fmt(to)} kg`,
         reason: reason(
           'Te está sobrando',
-          `Completaste todo y te sobraron ${fmt(gap)} repeticiones más de lo previsto en 2 sesiones: de ${fmt(from)} a ${fmt(to)} kg.`,
+          `Cumpliste series, repeticiones y peso, y te sobraron ${fmt(high)} repeticiones o más de lo previsto en cada una de 2 sesiones: de ${fmt(from)} a ${fmt(to)} kg.`,
           ['hickmott-2022', 'halperin-2022'],
         ),
       });
@@ -319,20 +382,34 @@ export function reviewWeek(input: ReviewInput): Suggestion[] {
   if (goal === 'hypertrophy') {
     for (const exercise of exercises) {
       if (swapped.has(exercise.slug)) continue;
-      const gap = lastTwo(trendOf(exercise.slug))?.gap ?? null;
-      if (gap === null || Math.abs(gap) < 1.5 - EPS) continue;
-      const up = gap > 0;
-      if (up && (deload || hurts(exercise))) continue;
-      const percent = up ? (gap >= 2.5 ? 5 : 2.5) : -5;
-      add(up ? 9 : 5, {
+      const recent = lastTwo(trendOf(exercise.slug), adjusted[exercise.slug]);
+      if (!recent) continue;
+      const { high, low, met, lighter } = recent;
+      const up = high !== null && high >= 1.5 - EPS;
+      const down = low !== null && low <= -1.5 + EPS;
+      if (up && lighter) {
+        add(3, {
+          id: `keep:load:${exercise.slug}`,
+          kind: 'keep',
+          title: `Mantén el peso en ${exercise.name}`,
+          reason: reason(
+            'Primero el peso previsto',
+            'Levantaste menos del peso previsto en tus 2 últimas sesiones: llega a ese peso antes de subir.',
+          ),
+        });
+        continue;
+      }
+      if (!down && !(up && met && !deload && !risky(exercise))) continue;
+      const percent = down ? -5 : high! >= 2.5 ? 5 : 2.5;
+      add(down ? 3 : 5, {
         id: `load:${exercise.slug}`,
         kind: 'load',
         slug: exercise.slug,
         percent,
-        title: `${up ? 'Sube' : 'Baja'} ${fmt(Math.abs(percent))} % en ${exercise.name}`,
+        title: `${down ? 'Baja' : 'Sube'} ${fmt(Math.abs(percent))} % en ${exercise.name}`,
         reason: reason(
-          up ? 'Te está sobrando' : 'Vas muy al límite',
-          `En 2 sesiones tu reserva quedó ${fmt(Math.abs(gap))} repeticiones ${up ? 'arriba' : 'abajo'} de lo previsto.`,
+          down ? 'Vas muy al límite' : 'Te está sobrando',
+          `En cada una de 2 sesiones tu reserva quedó ${fmt(Math.abs(down ? low! : high!))} repeticiones o más ${down ? 'abajo' : 'arriba'} de lo previsto.`,
           ['hickmott-2022', 'halperin-2022'],
         ),
       });
@@ -374,7 +451,7 @@ export function reviewWeek(input: ReviewInput): Suggestion[] {
     const tip =
       'Haz superseries con músculos opuestos: ahorran tiempo con resultados similares, aunque se sienten más duras.';
     if (target) {
-      add(7, {
+      add(4, {
         id: `sets:${target.group}`,
         kind: 'sets',
         group: target.group,
@@ -387,7 +464,7 @@ export function reviewWeek(input: ReviewInput): Suggestion[] {
         ),
       });
     } else {
-      add(7, {
+      add(4, {
         id: 'keep:time',
         kind: 'keep',
         title: 'Ahorra tiempo con superseries',
@@ -405,7 +482,7 @@ export function reviewWeek(input: ReviewInput): Suggestion[] {
   const fewDays = low(data.doneDays, data.plannedDays) && lowBefore;
   if (fewDays && plan.daysPerWeek > 2) {
     const days = (plan.daysPerWeek - 1) as PlannerAnswers['daysPerWeek'];
-    add(7, {
+    add(4, {
       id: 'days',
       kind: 'days',
       daysPerWeek: days,
@@ -450,7 +527,7 @@ export function reviewWeek(input: ReviewInput): Suggestion[] {
       .sort((a, b) => priority(a.group) - priority(b.group))
       .slice(0, 2);
     for (const { group, current, delta } of candidates) {
-      add(10, {
+      add(6, {
         id: `sets:${group}`,
         kind: 'sets',
         group,
@@ -479,18 +556,21 @@ export function reviewWeek(input: ReviewInput): Suggestion[] {
         `Hay fatiga (${signals.found.join(', ')}), pero no añado descarga tan cerca del final o de una semana ligera.`,
       );
     }
-    add(11, {
+    add(7, {
       id: 'keep',
       kind: 'keep',
       title: 'Sigue con el plan',
-      reason: reason('Sin cambios', [...good, ...notes].join(' ')),
+      reason: reason('Sin cambios', good.join(' ')),
     });
   }
 
-  return drafts
-    .sort((a, b) => a.rank - b.rank)
-    .slice(0, MAX_SUGGESTIONS)
-    .map((d) => d.suggestion);
+  // Lo de dolor (rango 1 o menor) sale completo aunque pase del máximo.
+  const sorted = drafts.sort((a, b) => a.rank - b.rank);
+  const pain = sorted.filter((d) => d.rank <= 1);
+  const rest = sorted.filter((d) => d.rank > 1);
+  return [...pain, ...rest.slice(0, Math.max(0, MAX_SUGGESTIONS - pain.length))].map(
+    (d) => d.suggestion,
+  );
 }
 
 /** Texto breve al terminar un entreno; null si no hay nada que decir. */

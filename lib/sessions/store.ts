@@ -968,13 +968,15 @@ export async function saveSessionFeedback(
 ): Promise<void> {
   const session = await loadSession(client, userId, id);
   if (session.status !== 'completed') throw new ApiError(409, 'session_not_finished');
-  const { error } = await client
-    .from('workout_sessions')
-    .update({
-      survey_post: { ...session.survey_post, feedback },
+  // En su propia tabla: el coach lee las sesiones, pero no las molestias.
+  const { error } = await client.from('session_feedback').upsert(
+    {
+      session_id: id,
+      user_id: userId,
+      feedback,
       updated_at: new Date().toISOString(),
-    })
-    .eq('id', id)
-    .eq('user_id', userId);
+    },
+    { onConflict: 'session_id' },
+  );
   if (error) throw new ApiError(500, 'server_error');
 }

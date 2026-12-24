@@ -69,6 +69,19 @@ export function prefillSet({
 
   // Un dropset baja el peso a propósito: no marca la serie que sigue.
   const last = work.filter((s) => s.set_type !== 'drop').at(-1);
+  if (next?.deload) {
+    const before = previous.filter((s) => s.setType !== 'drop').map((s) => s.weightKg);
+    const known = [
+      ...(before.length ? [Math.max(...before)] : []),
+      ...(last ? [last.weight_kg] : []),
+    ];
+    return {
+      weightKg: known.length ? Math.min(...known) : (lastSet?.weightKg ?? null),
+      reps: next.reps,
+      rir,
+      reason: 'Semana de descarga: mismo peso, menos repeticiones',
+    };
+  }
   if (last) {
     return {
       weightKg: last.weight_kg,

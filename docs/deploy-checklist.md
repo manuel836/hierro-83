@@ -24,7 +24,7 @@ en tu equipo (README, «Probar en tu equipo»).
 - [ ] Añadir el dominio de producción a los de confianza:
       `npx neon@latest neon-auth domain add https://hierro-83.vercel.app`.
       Si no, el envío del código falla con `INVALID_ORIGIN`.
-- [ ] Comprobar en la base: 27 tablas en `public`, todas con RLS.
+- [ ] Comprobar en la base: 29 tablas en `public`, todas con RLS.
 - [ ] Biblioteca, en este orden: `npm run db:foods`; clonar
       https://github.com/sergei-argutin/exercise-dataset fuera del
       proyecto; comprobar que el bucket `exercise-images` es de lectura
@@ -79,7 +79,7 @@ datos no se borran. Guarda copias con Ajustes → Exportar datos.
 
 ## 8. Verificación en vivo (después del primer deploy)
 
-- [ ] La raíz `/` redirige a `/entreno` (fix T14).
+- [ ] La raíz `/` redirige a `/hoy`.
 - [ ] Entrar con código funciona en el teléfono, también con la app
       instalada.
 - [ ] Subir una foto de progreso y verla; otra cuenta no la ve.

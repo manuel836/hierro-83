@@ -194,35 +194,74 @@ test('una rutina, un programa o una comida ajenos no se leen ni se usan', async 
     values (gen_random_uuid(), '${BETO}', '${FOOD}', '2026-01-01', 'cena', 1, 1, 1, 1, 1)`);
 });
 
-test('las revisiones con molestias son solo de su dueño, ni el coach las ve', async () => {
+test('molestias y revisiones son solo de su dueño, ni el coach las ve', async () => {
   const review = 'aaaaaaaa-6666-4000-8000-000000000001';
   await db.query(`
     insert into programs (id, user_id, name, weeks, slug)
       values ('${PROGRAM}', '${ANA}', 'Fuerza', 4, 'personal-powerlifting');
     insert into program_days (program_id, week, day, title)
       values ('${PROGRAM}', 2, 1, 'Banca');
+    insert into session_feedback (session_id, user_id, feedback)
+      values ('${SESSION}', '${ANA}', '{"pain":{"area":"knee","level":7}}');
     insert into program_reviews (id, user_id, program_id, week, answers, suggestions)
       values ('${review}', '${ANA}', '${PROGRAM}', 1, '{"pain":[]}', '[]');`);
   await db.query(linkAsClient);
+  const days = (was: string) => `(select jsonb_agg(jsonb_build_object(
+      'id', id, 'was', '${was}'::jsonb, 'prescription', '[1]'::jsonb))
+    from program_days where program_id = '${PROGRAM}')`;
+  const apply = (who: string, was = '[]') =>
+    `select apply_program_review('${review}', '{x}', ${days(was)},
+      '{"by":"${who}"}', '{"excluded":["a"]}') as ok`;
+  const state = async () =>
+    (
+      await db.query(`select p.config, d.prescription from programs p
+        join program_days d on d.program_id = p.id where p.id = '${PROGRAM}'`)
+    ).rows[0];
+
   await actAs(BETO);
+  expect(await count('workout_sessions')).toBe(1);
+  expect(await count('session_feedback')).toBe(0);
   expect(await count('program_reviews')).toBe(0);
   await denied(`insert into program_reviews (user_id, program_id, week, answers, suggestions)
     values ('${BETO}', '${PROGRAM}', 2, '{}', '[]')`);
-  const apply = (who: string) =>
-    db.query(
-      `select apply_program_review('${review}', '{x}',
-        (select jsonb_agg(jsonb_build_object('id', id, 'prescription', '[1]'::jsonb))
-          from program_days where program_id = '${PROGRAM}'),
-        '{"by":"${who}"}') as ok`,
-    );
-  expect((await apply('beto')).rows[0].ok).toBe(false);
+  await denied(`insert into session_feedback (session_id, user_id, feedback)
+    values ('${SESSION}', '${BETO}', '{}')`);
+  expect((await db.query(apply('beto'))).rows[0].ok).toBe(false);
+
   await actAs(ANA);
-  expect((await apply('ana')).rows[0].ok).toBe(true);
-  // Repetir no aplica dos veces.
-  expect((await apply('otra vez')).rows[0].ok).toBe(false);
-  const { rows } = await db.query(
-    `select p.config, d.prescription from programs p
-      join program_days d on d.program_id = p.id where p.id = '${PROGRAM}'`,
+  // Si el día cambió desde que se leyó, no se aplica nada.
+  await db.query('savepoint viejo');
+  await expect(db.query(apply('ana', '[9]'))).rejects.toMatchObject({ code: '40001' });
+  await db.query('rollback to viejo');
+  expect((await db.query(apply('ana'))).rows[0].ok).toBe(true);
+  expect((await db.query(apply('otra vez'))).rows[0].ok).toBe(false);
+  expect(await state()).toEqual({
+    config: { by: 'ana', planner: { excluded: ['a'] } },
+    prescription: [1],
+  });
+  await db.query(
+    `select swap_program_exercise('${PROGRAM}', '${ANA}', '[]', 'leg-press', 'unavailable')`,
   );
-  expect(rows[0]).toEqual({ config: { by: 'ana' }, prescription: [1] });
+  expect((await state()).config.planner.unavailable).toEqual(['leg-press']);
+});
+
+test('crear un programa archiva el anterior, y repetirlo no crea otro', async () => {
+  const create = (id: string, replace: string) =>
+    db.query(`select create_program('${id}', '${ANA}', 'P', 'personal-hipertrofia', 4,
+      '2026-01-01', '{}', '[{"week":1,"day":1,"title":"A","prescription":[]}]', '{}',
+      ${replace}, 'archived')`);
+  await create(PROGRAM, 'null');
+  await create(PROGRAM, 'null');
+  const second = 'aaaaaaaa-5555-4000-8000-000000000002';
+  await create(second, `'${PROGRAM}'`);
+  const { rows } = await db.query('select id, status from programs order by id');
+  expect(rows).toEqual([
+    { id: PROGRAM, status: 'archived' },
+    { id: second, status: 'active' },
+  ]);
+  expect(await count('program_days')).toBe(2);
+  // Nadie crea un programa a nombre de otra persona.
+  await actAs(BETO);
+  await denied(`select create_program('aaaaaaaa-5555-4000-8000-000000000003', '${ANA}', 'P',
+    'personal-hipertrofia', 4, '2026-01-01', '{}', '[]', '{}', null, 'archived')`);
 });

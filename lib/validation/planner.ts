@@ -107,6 +107,8 @@ export const plannerAnswersSchema = z
   ) satisfies z.ZodType<PlannerAnswers>;
 
 export const plannerCreateSchema = z.object({
+  /** Lo genera la pantalla: repetir la petición no crea otro programa. */
+  id: z.uuid(),
   answers: plannerAnswersSchema,
   roundTo: z.number().min(0.5).max(10).default(2.5),
   startedOn: localDate,

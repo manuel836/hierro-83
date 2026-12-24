@@ -76,6 +76,10 @@ export default function RevisionPage() {
 
   const show = useCallback((next: ReviewState) => {
     setReview(next);
+    // Lo que ya contó al terminar sus entrenos sale marcado.
+    if (next.reported.length > 0) {
+      setForm((f) => (f.pain.length === 0 ? { ...f, pain: next.reported } : f));
+    }
     setChosen(
       next.suggestions
         .filter((s) => !['keep', 'consult', 'days'].includes(s.kind))
@@ -104,6 +108,13 @@ export default function RevisionPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
+      if (res.status === 409) {
+        // Cambió desde otra pantalla: se muestra cómo quedó.
+        await load();
+        setError('Tu programa cambió mientras tanto. Revisa de nuevo.');
+        setBusy(false);
+        return;
+      }
       if (!res.ok) throw new Error('review_failed');
       show(((await res.json()) as { review: ReviewState }).review);
       window.scrollTo({ top: 0 });

@@ -134,7 +134,8 @@ export default function SetRow({
     }
     // En el calentamiento la sugerencia es del peso de trabajo: se queda lo escrito.
     if (kind === 'warmup') return;
-    setTyped(UNTOUCHED);
+    // Con red lenta ya pudo escribir la serie siguiente: eso no se borra.
+    setTyped((now) => (now === typed ? UNTOUCHED : now));
     setKind('normal');
   }
 

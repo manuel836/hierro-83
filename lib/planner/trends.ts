@@ -14,9 +14,23 @@ export interface TrendSet {
   plannedRir: number | null;
   /** Series previstas del ejercicio en esa sesión. */
   plannedSets: number;
+  /** Lo previsto para esta serie; null si no había. */
+  plannedWeightKg: number | null;
+  plannedReps: number | null;
+  deload: boolean;
+  /** Semana del programa. */
+  week: number;
 }
 
-function summarize(sets: TrendSet[]): ExerciseTrend['sessions'][number] {
+export type TrendSession = ExerciseTrend['sessions'][number] & {
+  week: number;
+  /** Alguna serie con menos repeticiones que las previstas. */
+  repsShort: boolean;
+  /** Alguna serie con menos peso que el previsto. */
+  lighter: boolean;
+};
+
+function summarize(sets: TrendSet[]): TrendSession {
   let estimatedMax: number | null = null;
   let reps = 0;
   for (const set of sets) {
@@ -35,10 +49,18 @@ function summarize(sets: TrendSet[]): ExerciseTrend['sessions'][number] {
     rirGap: gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : null,
     completedSets: sets.length,
     plannedSets: Math.max(...sets.map((s) => s.plannedSets)),
+    week: sets[0].week,
+    repsShort: sets.some((s) => s.plannedReps !== null && s.reps < s.plannedReps),
+    lighter: sets.some(
+      (s) => s.plannedWeightKg !== null && s.weightKg < s.plannedWeightKg - 1e-9,
+    ),
   };
 }
 
-/** Calentamientos y dropsets no cuentan; a 0 kg la serie cuenta, pero sin 1RM. */
+/**
+ * Calentamientos y dropsets no cuentan; a 0 kg la serie cuenta, pero sin
+ * 1RM. Las sesiones de descarga quedan fuera enteras.
+ */
 export function buildTrends(input: {
   exercises: { slug: string; name: string }[];
   sets: TrendSet[];
@@ -56,8 +78,9 @@ export function buildTrends(input: {
     }
     if (bySession.size === 0) return [];
     const sessions = [...bySession.values()]
+      .filter((sets) => !sets.some((s) => s.deload))
       .sort((a, b) => a[0].date.localeCompare(b[0].date))
       .map(summarize);
-    return [{ slug, name, sessions }];
+    return sessions.length ? [{ slug, name, sessions }] : [];
   });
 }

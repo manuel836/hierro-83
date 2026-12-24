@@ -16,6 +16,8 @@ export interface PlannedSet {
   rir?: number | null;
   /** «+»: tantas repeticiones buenas como se pueda. */
   amrap?: boolean;
+  /** Semana de descarga: no se progresa ni cuenta para las tendencias. */
+  deload?: boolean;
 }
 
 export interface PrescribedExercise {

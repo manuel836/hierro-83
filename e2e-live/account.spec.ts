@@ -384,11 +384,15 @@ test('rutina a la medida: se crea, se revisa la semana y se cambia una máquina'
     otherSport: 'none',
     volumePreference: 'normal',
   };
-  const data = { answers, startedOn: '2026-12-21' };
+  const data = { id: randomUUID(), answers, startedOn: '2026-12-21' };
   const created = await api.post('/api/planner', { data });
   expect(created.status(), await created.text()).toBe(201);
-  expect((await api.post('/api/planner', { data })).status()).toBe(409);
   const { program } = await created.json();
+  // Reintentar da el mismo; otra rutina choca con la activa.
+  const retry = await api.post('/api/planner', { data });
+  expect((await retry.json()).program.id).toBe(program.id);
+  const another = await api.post('/api/planner', { data: { ...data, id: randomUUID() } });
+  expect(another.status()).toBe(409);
   const base = `/api/programs/${program.id}`;
   const days = async () => (await (await api.get(base)).json()).days;
 

@@ -25,6 +25,21 @@ const done = (
 ) => ({ weight_kg, reps, is_warmup: false, side: 'both' as const, ...extra });
 
 describe('prefillSet', () => {
+  test('en descarga no progresa: mismo peso y las repeticiones previstas', () => {
+    const planned = [{ reps: 6, repsMax: 10, weightKg: null, rir: 4, deload: true }];
+    const previous = [{ weightKg: 60, reps: 10, rir: 4 }];
+    const expected = {
+      weightKg: 60,
+      reps: 6,
+      rir: 4,
+      reason: 'Semana de descarga: mismo peso, menos repeticiones',
+    };
+    expect(prefillSet({ ...base, planned, previous })).toEqual(expected);
+    expect(
+      prefillSet({ ...base, planned: [planned[0], planned[0]], previous, today: [done(70, 9)] }),
+    ).toEqual(expected);
+  });
+
   test('la serie prevista con peso manda sobre lo hecho hoy', () => {
     const result = prefillSet({
       ...base,

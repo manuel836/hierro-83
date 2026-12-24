@@ -99,6 +99,24 @@ aquí para no reabrirlas sin motivo.
   barra, mancuernas o máquina se trata como un descuido.
 - **Los máximos de un programa solo cambian cuando la persona confirma.**
 
+## Rutinas personalizadas y rediseño (24 dic 2026)
+
+- **La app propone y la persona decide**: ninguna carga, serie o ejercicio
+  cambia sin aceptarlo, y nunca en días ya entrenados.
+- **Reglas fijas con su fuente, sin IA**: el mismo cuestionario da la misma
+  rutina y cada razón se puede comprobar. Lo que ningún estudio fija se
+  marca como criterio práctico.
+- **La descarga no se programa siempre**: se propone cuando hay señales de
+  fatiga. Dos ensayos no encontraron ventaja en hacerla por sistema.
+- **Solo sube la carga quien cumplió** peso, repeticiones y series en dos
+  sesiones posteriores al último ajuste.
+- **Las molestias viven en tablas propias** (`session_feedback`,
+  `program_reviews`) que solo lee su dueño: el coach sí puede leer las
+  sesiones. Las respuestas de seguridad del cuestionario no se guardan.
+- **Crear, revisar y cambiar un programa son funciones SQL**: se aplica todo
+  o nada, y un cambio hecho sobre datos viejos se rechaza.
+- **Hoy es la pantalla de inicio**: responde «qué me toca» sin navegar.
+
 ## Aprendizajes
 
 - **Verificación antes de completar, siempre.** Ningún "hecho"

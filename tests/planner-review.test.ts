@@ -1,13 +1,21 @@
 /** Revisiones periódicas: tendencias, sugerencias y su aplicación. */
 import { describe, expect, test } from 'vitest';
-import { applySuggestions, type PlanDay } from '../lib/planner/apply';
+import {
+  applySuggestions,
+  LOAD_NOTE_PREFIX,
+  type PlanDay,
+} from '../lib/planner/apply';
 import {
   reviewWeek,
   sessionFeedbackHint,
   type NextExercise,
   type ReviewInput,
 } from '../lib/planner/review';
-import { buildTrends, type TrendSet } from '../lib/planner/trends';
+import {
+  buildTrends,
+  type TrendSession,
+  type TrendSet,
+} from '../lib/planner/trends';
 import type {
   ExerciseTrend,
   PlannerAnswers,
@@ -18,16 +26,19 @@ import type {
 
 type Session = ExerciseTrend['sessions'][number];
 
-const session = (over: Partial<Session> = {}): Session => ({
+const session = (over: Partial<TrendSession> = {}): Session => ({
   estimatedMax: 100,
   reps: 8,
   rirGap: 0,
   completedSets: 4,
   plannedSets: 4,
+  week: 1,
+  repsShort: false,
+  lighter: false,
   ...over,
-});
+} as TrendSession);
 
-const trend = (slug: string, ...sessions: Partial<Session>[]): ExerciseTrend => ({
+const trend = (slug: string, ...sessions: Partial<TrendSession>[]): ExerciseTrend => ({
   slug,
   name: slug,
   sessions: sessions.map(session),
@@ -116,6 +127,10 @@ describe('buildTrends', () => {
     setType: 'normal',
     plannedRir: 2,
     plannedSets: 3,
+    plannedWeightKg: null,
+    plannedReps: null,
+    deload: false,
+    week: 1,
     ...over,
   });
   const exercises = [{ slug: 'press', name: 'Press' }];
@@ -135,7 +150,7 @@ describe('buildTrends', () => {
         set({ weightKg: 0, reps: 5, rir: null }),
       ],
     });
-    expect(result.sessions).toEqual([
+    expect(result.sessions).toMatchObject([
       { estimatedMax: 100, reps: 1, rirGap: 1, completedSets: 2, plannedSets: 3 },
     ]);
   });
@@ -214,8 +229,8 @@ describe('dolor', () => {
       nextWeek: [exercise('press', { loads: ['shoulder'] })],
       answers: answers({ pain: [{ area: 'shoulder', level: 5 }] }),
     });
-    expect(ids(result)).toEqual(['keep']);
-    expect(result[0].reason.text).toContain('Sin alternativa');
+    expect(ids(result)).toEqual(['keep:pain:shoulder']);
+    expect(result[0].reason.text).toContain('acorta el recorrido');
   });
 
   test('con dolor no sube la carga del ejercicio', () => {
@@ -224,10 +239,10 @@ describe('dolor', () => {
       answers: answers({ pain: [{ area: 'shoulder', level: 3 }] }),
       data: data({ trends: [trend('press', { rirGap: 3 }, { rirGap: 3 })] }),
     });
-    expect(ids(result)).toEqual(['keep']);
+    expect(ids(result)).toEqual(['keep:pain:shoulder']);
   });
 
-  test('nunca más de 6 y la consulta va primero', () => {
+  test('el máximo de 6 no recorta lo de dolor', () => {
     const many = Array.from({ length: 9 }, (_, i) =>
       exercise(`e${i}`, {
         loads: ['knee'],
@@ -238,7 +253,7 @@ describe('dolor', () => {
       nextWeek: many,
       answers: answers({ pain: [{ area: 'knee', level: 8 }] }),
     });
-    expect(result).toHaveLength(6);
+    expect(result).toHaveLength(10);
     expect(result[0].kind).toBe('consult');
   });
 });
@@ -324,7 +339,7 @@ describe('carga en hipertrofia', () => {
 
 describe('máximos en powerlifting', () => {
   const max = (
-    sessions: Partial<Session>[],
+    sessions: Partial<TrendSession>[],
     from = 100,
     over: Partial<ReviewInput> = {},
   ) =>
@@ -520,7 +535,7 @@ describe('applySuggestions', () => {
     const [first] = apply([{ ...base, kind: 'load', slug: 'squat', percent: 5 }]);
     expect(first.exercises[0].sets[0].weightKg).toBe(85);
     const [noted] = apply([{ ...base, kind: 'load', slug: 'curl', percent: -5 }]);
-    expect(noted.exercises[1].notes).toBe('Prueba con ~5 % menos.');
+    expect(noted.exercises[1].notes).toBe(`${LOAD_NOTE_PREFIX}prueba con ~5 % menos.`);
   });
 
   test('max recalcula desde el porcentaje', () => {
@@ -549,9 +564,314 @@ describe('applySuggestions', () => {
   test('deload solo en la semana siguiente', () => {
     const [next, later] = apply([{ ...base, kind: 'deload' }]);
     expect(next.exercises.map((e) => e.sets.length)).toEqual([3, 2]);
-    expect(next.exercises[0].sets[0]).toMatchObject({ weightKg: 80, rir: 4 });
+    expect(next.exercises[0].sets[0]).toMatchObject({ weightKg: 72.5, reps: 5, rir: 4 });
     expect(later).toEqual(days[1]);
-    const [second] = apply([{ ...base, kind: 'deload' }], { secondDeload: true });
-    expect(second.exercises[0].sets[0].weightKg).toBe(72.5);
   });
+});
+
+describe('seguridad', () => {
+  const lifting = (
+    sessions: Partial<TrendSession>[],
+    over: Partial<ReviewInput> = {},
+    slug = 'squat',
+    lift: 'squat' | 'deadlift' = 'squat',
+  ) =>
+    review({
+      goal: 'powerlifting',
+      nextWeek: [exercise(slug, { lift, loads: ['knee'] })],
+      trainingMax: { [lift]: 100 },
+      data: data({ trends: [trend(slug, ...sessions)] }),
+      ...over,
+    });
+  const easy = [{ rirGap: 3 }, { rirGap: 3 }];
+
+  test('1: menos repeticiones o menos peso nunca sube', () => {
+    const short = lifting(easy.map((s) => ({ ...s, repsShort: true })));
+    expect(short).toMatchObject([{ kind: 'max', toKg: 97.5 }]);
+    const light = lifting(easy.map((s) => ({ ...s, lighter: true })));
+    expect(ids(light)).toEqual(['keep:max:squat']);
+    expect(light[0].reason.text).toContain('menos del peso previsto');
+    const tired = lifting([{ lighter: true }, { lighter: true }]);
+    expect(tired).toMatchObject([{ kind: 'max', toKg: 97.5 }]);
+    expect(tired[0].reason.text).not.toContain('Completaste');
+    const press = review({
+      data: data({
+        trends: [trend('press', { rirGap: 3, repsShort: true }, { rirGap: 3 })],
+      }),
+    });
+    expect(ids(press)).toEqual(['keep']);
+  });
+
+  test('1: buildTrends compara con lo previsto', () => {
+    const set: TrendSet = {
+      slug: 'press', sessionId: 'a', date: '2026-12-01', weightKg: 57.5, reps: 4,
+      rir: 2, isWarmup: false, setType: 'normal', plannedRir: 2, plannedSets: 1,
+      plannedWeightKg: 60, plannedReps: 5, deload: false, week: 2,
+    };
+    const exercises = [{ slug: 'press', name: 'Press' }];
+    expect(buildTrends({ exercises, sets: [set] })[0].sessions[0]).toMatchObject({
+      week: 2, repsShort: true, lighter: true,
+    });
+    expect(buildTrends({ exercises, sets: [{ ...set, deload: true }] })).toEqual([]);
+  });
+
+  test('3: solo sesiones posteriores al ajuste, y cada una pasa el umbral', () => {
+    const sessions = [{ rirGap: 3, week: 2 }, { rirGap: 3, week: 3 }];
+    expect(lifting(sessions, { lastAdjusted: { squat: 2 } })[0].kind).toBe('keep');
+    expect(lifting([{ rirGap: 4 }, { rirGap: 0 }])[0].kind).toBe('keep');
+    const press = (a: number, b: number) =>
+      review({ data: data({ trends: [trend('press', { rirGap: a }, { rirGap: b })] }) });
+    expect(ids(press(4, 0))).toEqual(['keep']);
+    expect(ids(press(0, -4))).toEqual(['keep']);
+  });
+
+  test('máximo: no vuelve a subir antes de 2 semanas', () => {
+    const sessions = easy.map((s) => ({ ...s, week: 3 }));
+    const at = (week: number) =>
+      lifting(sessions, {
+        lastAdjusted: { squat: 2 },
+        data: data({ week, trends: [trend('squat', ...sessions)] }),
+      })[0].kind;
+    expect(at(3)).toBe('keep');
+    expect(at(4)).toBe('max');
+  });
+
+  test('4: molestia sin zonas conocidas o sin alternativa siempre se atiende', () => {
+    const result = review({
+      nextWeek: [exercise('propio')],
+      answers: answers({ pain: [{ area: 'elbow', level: 3 }] }),
+      data: data({ trends: [trend('propio', { rirGap: 3 }, { rirGap: 3 })] }),
+    });
+    expect(ids(result)).toEqual(['keep:pain:elbow']);
+    expect(result[0].reason.text).toContain('si sigue la próxima semana, consulta');
+    const free = review({
+      nextWeek: [exercise('crunches')],
+      answers: answers({ pain: [{ area: 'knee', level: 4 }] }),
+    });
+    expect(ids(free)).toEqual(['keep:pain:knee']);
+  });
+
+  test('prioridad: dolor, descarga, bajar, tiempo, subir, series', () => {
+    const result = review({
+      nextWeek: [
+        exercise('down'),
+        exercise('up'),
+        exercise('espalda', { directGroups: ['espalda'] }),
+      ],
+      data: data({
+        doneDays: 1,
+        trends: [
+          trend('down', { rirGap: -2 }, { rirGap: -2 }),
+          trend('up', { rirGap: 2 }, { rirGap: 2 }),
+        ],
+      }),
+      previousDays: { done: 1, planned: 4 },
+      answers: answers({ timeOk: false, recovery: 'fair', stillSore: ['pecho'] }),
+    });
+    expect(ids(result)).toEqual([
+      'load:down', 'sets:espalda', 'days', 'load:up', 'sets:pecho',
+    ]);
+  });
+
+  test('5: el sumo se busca por su propio slug y se recalcula', () => {
+    const result = lifting(easy, {}, 'sumo-deadlift', 'deadlift');
+    expect(result).toMatchObject([{ kind: 'max', lift: 'deadlift', toKg: 102.5 }]);
+    const [day] = applySuggestions(
+      [{
+        week: 4, day: 1,
+        exercises: [{
+          slug: 'sumo-deadlift', name: 'Sumo', restS: 180,
+          sets: [{ reps: 3, weightKg: 80, pct: 80 }],
+        }],
+      }],
+      result,
+      { trainingMaxBefore: { deadlift: 100 }, trainingMaxAfter: { deadlift: 95 }, roundTo: 2.5 },
+    );
+    expect(day.exercises[0].sets[0].weightKg).toBe(75);
+  });
+
+  const plain = (week: number, count = 4): PlanDay => ({
+    week,
+    day: 1,
+    exercises: [{
+      slug: 'press', name: 'Press', restS: 90,
+      sets: Array.from({ length: count }, () => ({ reps: 8, repsMax: 12, weightKg: null, rir: 2 })),
+    }],
+  });
+  const base = { id: 'x', title: '', reason: { title: '', text: '', evidence: [] } };
+  const context = {
+    trainingMaxBefore: {}, trainingMaxAfter: {}, roundTo: 2.5,
+    directGroups: { press: ['pecho' as const] },
+  };
+
+  test('2: una sola nota, en la siguiente vez, y sustituye la anterior', () => {
+    const up: Suggestion = { ...base, kind: 'load', slug: 'press', percent: 5 };
+    const once = applySuggestions([plain(5), plain(4)], [up], context);
+    expect(once.map((d) => d.exercises[0].notes)).toEqual([
+      undefined, `${LOAD_NOTE_PREFIX}prueba con ~5 % más.`,
+    ]);
+    const twice = applySuggestions(once, [{ ...up, percent: -5 }], context);
+    expect(twice[1].exercises[0].notes).toBe(`${LOAD_NOTE_PREFIX}prueba con ~5 % menos.`);
+  });
+
+  test('6: descarga sin peso y sin repetirse', () => {
+    const deload: Suggestion[] = [{ ...base, kind: 'deload' }];
+    const once = applySuggestions([plain(4)], deload, context);
+    expect(once[0].exercises[0]).toMatchObject({
+      notes: 'Usa el mismo peso de la semana pasada.',
+      sets: [
+        { reps: 6, repsMax: 10, rir: 4, deload: true },
+        { reps: 6, repsMax: 10, rir: 4, deload: true },
+      ],
+    });
+    expect(applySuggestions(once, deload, context)).toEqual(once);
+  });
+
+  test('8: no suma series a semanas reducidas ni de descarga', () => {
+    const add: Suggestion[] = [{ ...base, kind: 'sets', group: 'pecho', delta: 2 }];
+    const taper = applySuggestions([plain(4), plain(5, 2)], add, context);
+    expect(taper.map((d) => d.exercises[0].sets.length)).toEqual([6, 2]);
+    const marked = plain(4);
+    marked.exercises[0].sets.forEach((s) => (s.deload = true));
+    expect(applySuggestions([marked], add, context)).toEqual([marked]);
+  });
+});
+
+describe('simulación de 6 semanas', () => {
+  type Persona = 'exacta' | 'sobrada' | 'corta';
+
+  const program = (): PlanDay[] =>
+    Array.from({ length: 7 }, (_, w) =>
+      [1, 2].map((d) => ({
+        week: w + 1,
+        day: d,
+        exercises: [
+          {
+            slug: 'squat', name: 'Sentadilla', restS: 180,
+            sets: Array.from({ length: 4 }, () => ({ reps: 5, weightKg: 80, pct: 80, rir: 2 })),
+          },
+          {
+            slug: 'leg-curl', name: 'Curl', restS: 90,
+            sets: Array.from({ length: 3 }, () => ({ reps: 8, repsMax: 12, weightKg: null, rir: 2 })),
+          },
+        ],
+      })),
+    ).flat();
+
+  function simulate(persona: Persona, goal: 'powerlifting' | 'hypertrophy') {
+    let days = program();
+    let max = 100;
+    const maxes = [max];
+    const lastAdjusted: Record<string, number> = {};
+    const sets: TrendSet[] = [];
+    const accepted: Suggestion[] = [];
+    for (let week = 1; week <= 6; week++) {
+      for (const day of days.filter((d) => d.week === week)) {
+        for (const e of day.exercises) {
+          e.sets.forEach((s) => {
+            sets.push({
+              slug: e.slug,
+              sessionId: `${week}-${day.day}`,
+              date: `2026-0${week}-0${day.day}`,
+              weightKg: s.weightKg ?? 40,
+              reps: persona === 'corta' ? s.reps - 1 : s.reps,
+              rir: persona === 'sobrada' ? 5 : persona === 'corta' ? 0 : 2,
+              isWarmup: false,
+              setType: 'normal',
+              plannedRir: s.rir ?? null,
+              plannedSets: e.sets.length,
+              plannedWeightKg: s.weightKg,
+              plannedReps: s.reps,
+              deload: s.deload ?? false,
+              week,
+            });
+          });
+        }
+      }
+      const suggestions = reviewWeek(
+        input({
+          goal,
+          answers: persona === 'corta'
+            ? answers({ recovery: 'poor', sleep: 'poor' })
+            : answers(),
+          data: data({
+            week,
+            weeksTotal: 12,
+            trends: buildTrends({
+              exercises: [
+                { slug: 'squat', name: 'Sentadilla' },
+                { slug: 'leg-curl', name: 'Curl' },
+              ],
+              sets,
+            }),
+          }),
+          nextWeek: [
+            exercise('squat', { lift: 'squat', directGroups: ['cuádriceps'] }),
+            exercise('leg-curl', { directGroups: ['isquiotibiales'] }),
+          ],
+          trainingMax: { squat: max },
+          lastAdjusted,
+        }),
+      );
+      const before = max;
+      for (const s of suggestions) {
+        if (s.kind === 'max') {
+          max = s.toKg;
+          lastAdjusted[s.lift] = week;
+        }
+        if (s.kind === 'load') lastAdjusted[s.slug] = week;
+      }
+      accepted.push(...suggestions);
+      const future = applySuggestions(
+        days.filter((d) => d.week > week),
+        suggestions,
+        {
+          trainingMaxBefore: { squat: before },
+          trainingMaxAfter: { squat: max },
+          roundTo: 2.5,
+          directGroups: { squat: ['cuádriceps'], 'leg-curl': ['isquiotibiales'] },
+        },
+      );
+      days = [...days.filter((d) => d.week <= week), ...future];
+      maxes.push(max);
+    }
+    return { days, maxes, accepted };
+  }
+
+  const raised = (s: Suggestion) =>
+    (s.kind === 'max' && s.toKg > s.fromKg) ||
+    (s.kind === 'load' && s.percent > 0);
+
+  for (const goal of ['powerlifting', 'hypertrophy'] as const) {
+    for (const persona of ['exacta', 'sobrada', 'corta'] as const) {
+      test(`${goal}, ${persona}`, () => {
+        const { days, maxes, accepted } = simulate(persona, goal);
+        if (persona !== 'sobrada') {
+          expect(accepted.filter(raised)).toEqual([]);
+          expect(Math.max(...maxes)).toBe(100);
+        } else {
+          expect(accepted.some(raised)).toBe(true);
+        }
+        for (let week = 1; week < maxes.length; week++) {
+          expect(maxes[week]).toBeLessThanOrEqual(maxes[week - 1] * 1.025 + 1e-9);
+          expect(maxes[week]).toBeLessThanOrEqual(maxes[Math.max(0, week - 3)] * 1.05 + 1e-9);
+        }
+        for (const day of days) {
+          for (const e of day.exercises) {
+            expect((e.notes ?? '').split(LOAD_NOTE_PREFIX).length).toBeLessThanOrEqual(2);
+            expect((e.notes ?? '').split('mismo peso').length).toBeLessThanOrEqual(2);
+            // Una sola descarga por día: nunca menos de la mitad de las series.
+            expect(e.sets.length).toBeGreaterThanOrEqual(2);
+            for (const s of e.sets) {
+              if (s.weightKg !== null && persona === 'corta') {
+                expect(s.weightKg).toBeLessThanOrEqual(80);
+                expect(s.weightKg).toBeGreaterThanOrEqual(60);
+              }
+              if (s.deload) expect(s.reps).toBeGreaterThanOrEqual(5);
+            }
+          }
+        }
+      });
+    }
+  }
 });

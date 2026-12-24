@@ -8,11 +8,9 @@ import type { MainLift, PlannedSet, PrescribedExercise } from '../programs/types
 import {
   batches,
   getMaxes,
-  insertProgram,
   listDays,
   listRows,
   loadProgram,
-  setStatus,
   type ProgramDayView,
   type ProgramInfo,
 } from '../programs/store';
@@ -24,7 +22,15 @@ import { buildPlan } from './plan';
 import { alternativesFor, findExercise, liftOf } from './pool';
 import { reviewWeek, type NextExercise } from './review';
 import { buildTrends, type TrendSet } from './trends';
-import type { Goal, PlannerAnswers, Station, Suggestion, WeeklyAnswers } from './types';
+import type {
+  Goal,
+  PlannerAnswers,
+  SessionFeedback,
+  SoreArea,
+  Station,
+  Suggestion,
+  WeeklyAnswers,
+} from './types';
 
 export const PERSONAL_SLUGS: Record<Goal, string> = {
   hypertrophy: 'personal-hipertrofia',
@@ -42,6 +48,8 @@ export interface ReviewState {
   week: number | null;
   suggestions: Suggestion[];
   accepted: string[];
+  /** Molestias que ya contó al terminar sus entrenos de esa semana. */
+  reported: { area: SoreArea; level: number }[];
 }
 
 export interface GymProfile {
@@ -69,12 +77,11 @@ async function loadGym(client: DbClient, userId: string): Promise<GymProfile> {
   };
 }
 
-async function saveGym(client: DbClient, userId: string, gym: GymProfile) {
-  const { error } = await client
-    .from('profiles')
-    .update({ gym_profile: gym })
-    .eq('id', userId);
-  if (error) throw new ApiError(500, 'server_error');
+/** Otro cambio llegó antes: se avisa para releer, en vez de pisarlo. */
+function rpcError(error: { code?: string; message?: string }): ApiError {
+  if (error.code === '40001') return new ApiError(409, 'program_changed');
+  if (error.code === '23505') return new ApiError(409, 'active_program_exists');
+  return new ApiError(500, 'server_error');
 }
 
 /** Lo que el cuestionario ya puede traer contestado. */
@@ -140,32 +147,18 @@ export async function swapInProgram(
     ],
     { trainingMaxBefore: {}, trainingMaxAfter: {}, roundTo: 2.5 },
   );
-  // Repetirlo no cambia nada más: el ejercicio ya no está en esos días.
-  for (const [i, day] of days.entries()) {
-    const { error } = await client
-      .from('program_days')
-      .update({ prescription: changed[i].exercises })
-      .eq('id', day.id);
-    if (error) throw new ApiError(500, 'server_error');
-  }
-
-  const add = (list: string[]) => [...new Set([...list, String(from.slug)])];
-  const planner = program.config?.planner;
-  if (planner) {
-    const key = input.reason === 'unavailable' ? 'unavailable' : 'excluded';
-    const { error } = await client
-      .from('programs')
-      .update({
-        config: { ...program.config, planner: { ...planner, [key]: add(planner[key]) } },
-      })
-      .eq('id', program.id)
-      .eq('user_id', userId);
-    if (error) throw new ApiError(500, 'server_error');
-  }
-  if (input.reason === 'unavailable') {
-    const gym = await loadGym(client, userId);
-    await saveGym(client, userId, { ...gym, unavailable: add(gym.unavailable) });
-  }
+  const { error } = await client.rpc('swap_program_exercise', {
+    p_program: program.id,
+    p_user: userId,
+    p_days: days.map((day, i) => ({
+      id: day.id,
+      was: day.prescription,
+      prescription: changed[i].exercises,
+    })),
+    p_slug: String(from.slug),
+    p_list: input.reason === 'unavailable' ? 'unavailable' : 'excluded',
+  });
+  if (error) throw rpcError(error);
   return { changedDays: days.length };
 }
 
@@ -183,39 +176,44 @@ export async function createPersonalProgram(
     if (code === 'no_barbell' || code === 'meet_too_soon') throw new ApiError(400, code);
     throw error;
   }
-  const active = (await listRows(client, userId)).find(
-    (p) => p.status === 'active' && p.slug,
-  );
+  const rows = await listRows(client, userId);
+  // Reintento de una petición que sí se guardó.
+  const saved = rows.find((p) => p.id === input.id);
+  if (saved) return saved;
+  const active = rows.find((p) => p.status === 'active' && p.slug);
   if (active && !replace) {
     throw new ApiError(409, 'active_program_exists', undefined, { programId: active.id });
   }
-  await saveGym(client, userId, {
-    unavailable: answers.unavailable,
-    missingStations: answers.missingStations,
+  const before = active ? await listDays(client, userId, active.id) : [];
+  const finished = before.length > 0 && before.every((d) => d.status === 'done');
+  const { error } = await client.rpc('create_program', {
+    p_id: input.id,
+    p_user: userId,
+    p_name: plan.summary.name,
+    p_slug: PERSONAL_SLUGS[answers.goal],
+    p_weeks: plan.summary.weeks,
+    p_started_on: startedOn,
+    p_config: {
+      trainingMax: answers.powerlifting?.maxes ?? {},
+      roundTo,
+      cycle: 1,
+      planner: answers,
+    },
+    p_days: plan.days.map((day) => ({
+      week: day.week,
+      day: day.day,
+      title: day.title,
+      prescription: day.exercises,
+    })),
+    p_gym: {
+      unavailable: answers.unavailable,
+      missingStations: answers.missingStations,
+    },
+    p_replace: active?.id ?? null,
+    p_replace_status: finished ? 'completed' : 'archived',
   });
-  if (active) {
-    const days = await listDays(client, userId, active.id);
-    const finished = days.length > 0 && days.every((d) => d.status === 'done');
-    await setStatus(client, userId, active.id, finished ? 'completed' : 'archived');
-  }
-  try {
-    return await insertProgram(client, userId, {
-      slug: PERSONAL_SLUGS[answers.goal],
-      name: plan.summary.name,
-      weeks: plan.summary.weeks,
-      startedOn,
-      days: plan.days,
-      config: {
-        trainingMax: answers.powerlifting?.maxes ?? {},
-        roundTo,
-        cycle: 1,
-        planner: answers,
-      },
-    });
-  } catch (error) {
-    if (active) await setStatus(client, userId, active.id, 'active');
-    throw error;
-  }
+  if (error) throw rpcError(error);
+  return loadProgram(client, userId, input.id);
 }
 
 interface ReviewRow {
@@ -316,14 +314,23 @@ async function load(client: DbClient, userId: string, programId: string, now: Da
 
 type Loaded = NonNullable<Awaited<ReturnType<typeof load>>>;
 
+const NOTHING: ReviewState = {
+  status: 'none',
+  week: null,
+  suggestions: [],
+  accepted: [],
+  reported: [],
+};
+
 function stateOf({ week, reviews }: Loaded): ReviewState {
   const saved = reviews.find((r) => r.week === week);
-  if (week === null) return { status: 'none', week: null, suggestions: [], accepted: [] };
+  if (week === null) return NOTHING;
   return {
     status: !saved ? 'questions' : saved.decided ? 'done' : 'suggestions',
     week,
     suggestions: saved?.suggestions ?? [],
     accepted: saved?.accepted ?? [],
+    reported: [],
   };
 }
 
@@ -334,13 +341,24 @@ export async function getReview(
   now: Date = new Date(),
 ): Promise<ReviewState> {
   const loaded = await load(client, userId, programId, now);
-  return loaded
-    ? stateOf(loaded)
-    : { status: 'none', week: null, suggestions: [], accepted: [] };
+  if (!loaded) return NOTHING;
+  const state = stateOf(loaded);
+  if (state.status !== 'questions') return state;
+  const ids = loaded.done.filter((s) => s.week === state.week).map((s) => s.id);
+  const { data, error } = await client
+    .from('session_feedback')
+    .select('feedback')
+    .in('session_id', ids);
+  if (error) throw new ApiError(500, 'server_error');
+  const worst = new Map<SoreArea, number>();
+  for (const row of (data ?? []) as { feedback: SessionFeedback }[]) {
+    const pain = row.feedback.pain;
+    if (pain && pain.level > 0) {
+      worst.set(pain.area, Math.max(worst.get(pain.area) ?? 0, pain.level));
+    }
+  }
+  return { ...state, reported: [...worst].map(([area, level]) => ({ area, level })) };
 }
-
-const mean = (values: number[]) =>
-  values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
 
 /** Series de los entrenos del programa, con lo que estaba previsto. */
 async function listTrendSets(
@@ -349,6 +367,9 @@ async function listTrendSets(
   done: DoneSession[],
 ): Promise<{ sets: TrendSet[]; exercises: { slug: string; name: string }[] }> {
   const date = new Map(done.map((s) => [s.id, s.date]));
+  const week = new Map(done.map((s) => [s.id, s.week]));
+  /** Series de trabajo ya vistas: la enésima se compara con la enésima prevista. */
+  const seen = new Map<string, number>();
   const sets: Row[] = [];
   const planned = new Map<string, PlannedSet[]>();
   for (const batch of batches(done.map((s) => s.id))) {
@@ -358,7 +379,7 @@ async function listTrendSets(
       const [found, plans] = await Promise.all([
         client
           .from('sets')
-          .select('session_id,exercise_id,set_index,weight_kg,reps,rir,is_warmup,set_type')
+          .select('session_id,exercise_id,set_index,weight_kg,reps,rir,is_warmup,set_type,side')
           .eq('user_id', userId)
           .is('deleted_at', null)
           .in('session_id', ids)
@@ -397,6 +418,14 @@ async function listTrendSets(
       const exercise = exercises.get(String(row.exercise_id));
       if (!exercise) return [];
       const plan = planned.get(`${row.session_id}:${row.exercise_id}`) ?? [];
+      // Un dropset no gasta una serie prevista; cada lado lleva su cuenta.
+      const working = row.is_warmup !== true && row.set_type !== 'drop';
+      const sided = row.side === 'left' || row.side === 'right';
+      const key = `${row.session_id}:${row.exercise_id}:${sided ? row.side : ''}`;
+      const nth = seen.get(key) ?? 0;
+      if (working) seen.set(key, nth + 1);
+      // Una serie de más no se compara con nada.
+      const target: PlannedSet | undefined = plan[nth];
       return [
         {
           slug: exercise.slug,
@@ -407,8 +436,12 @@ async function listTrendSets(
           rir: row.rir == null ? null : Number(row.rir),
           isWarmup: row.is_warmup === true,
           setType: String(row.set_type ?? 'normal'),
-          plannedRir: mean(plan.flatMap((s) => (s.rir == null ? [] : [s.rir]))),
-          plannedSets: plan.length,
+          plannedRir: target?.rir ?? null,
+          plannedWeightKg: target?.weightKg ?? null,
+          plannedReps: target?.reps ?? null,
+          plannedSets: plan.length * (sided ? 2 : 1),
+          deload: plan.some((s) => s.deload === true),
+          week: week.get(String(row.session_id)) ?? 0,
         },
       ];
     }),
@@ -441,6 +474,19 @@ function nextExercises(
       alternatives: alternativesFor(exercise.slug, plan).filter((a) => !bySlug.has(a.slug)),
     };
   });
+}
+
+/** Última semana en que aceptó un ajuste de carga, por ejercicio o levantamiento. */
+function lastAdjusted(reviews: ReviewRow[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const review of reviews) {
+    for (const s of review.suggestions) {
+      if (!review.accepted.includes(s.id)) continue;
+      if (s.kind === 'load') out[s.slug] = review.week;
+      if (s.kind === 'max') out[s.lift] = review.week;
+    }
+  }
+  return out;
 }
 
 function deloadWeeks(reviews: ReviewRow[]): number[] {
@@ -489,6 +535,7 @@ export async function submitReview(
     roundTo: config.roundTo,
     nextWeekReduced: setCount(days, input.week + 1) < busiest * 0.75,
     today: toLocalDate(now),
+    lastAdjusted: lastAdjusted(reviews),
     ...(input.week > 1 && { previousDays: count(input.week - 1) }),
   });
 
@@ -500,7 +547,13 @@ export async function submitReview(
         .from('program_reviews')
         .insert({ user_id: userId, program_id: programId, week: input.week, ...row });
   if (error) throw new ApiError(500, 'server_error');
-  return { status: 'suggestions', week: input.week, suggestions, accepted: [] };
+  return {
+    status: 'suggestions',
+    week: input.week,
+    suggestions,
+    accepted: [],
+    reported: [],
+  };
 }
 
 export async function decideReview(
@@ -513,9 +566,11 @@ export async function decideReview(
   const loaded = await load(client, userId, programId, now);
   const saved = loaded?.reviews.find((r) => r.week === input.week);
   if (!loaded || !saved) throw new ApiError(404, 'review_not_found');
+  // Una pestaña vieja no aplica en la semana 3 lo que era para la 2.
+  if (loaded.week !== input.week) throw new ApiError(409, 'review_not_due');
   if (saved.decided) return stateOf(loaded);
 
-  const { config, plan, days, reviews } = loaded;
+  const { config, plan, days } = loaded;
   const accepted = saved.suggestions.filter((s) => input.accepted.includes(s.id));
   const trainingMax: Partial<Record<MainLift, number>> = { ...config.trainingMax };
   for (const s of accepted) if (s.kind === 'max') trainingMax[s.lift] = s.toKg;
@@ -532,12 +587,11 @@ export async function decideReview(
       directGroups: Object.fromEntries(
         [...slugs].map((slug) => [slug, findExercise(slug)?.direct ?? []]),
       ),
-      secondDeload: deloadWeeks(reviews).includes(input.week),
+      busiestSets: Math.max(0, ...days.map((d) => setCount(days, d.week))),
     },
   );
   const byDay = new Map(changed.map((d) => [`${d.week}:${d.day}`, d.exercises]));
-  const planner: PlannerAnswers = {
-    ...plan,
+  const planner: Partial<PlannerAnswers> = {
     // Lo que se cambió por molestia no vuelve en el siguiente bloque.
     excluded: [
       ...new Set([
@@ -552,20 +606,25 @@ export async function decideReview(
       },
     }),
   };
-  const { error } = await client.rpc('apply_program_review', {
+  const { data: applied, error } = await client.rpc('apply_program_review', {
     p_review: saved.id,
     p_accepted: accepted.map((s) => s.id),
     p_days: future.map((d) => ({
       id: d.id,
+      was: d.prescription,
       prescription: byDay.get(`${d.week}:${d.day}`) ?? d.prescription,
     })),
-    p_config: { ...config, trainingMax, planner },
+    p_config: { trainingMax },
+    p_planner: planner,
   });
-  if (error) throw new ApiError(500, 'server_error');
+  if (error) throw rpcError(error);
+  // Otra petición decidió antes: se muestra lo que quedó, no lo de esta.
+  if (applied === false) return getReview(client, userId, programId, now);
   return {
     status: 'done',
     week: input.week,
     suggestions: saved.suggestions,
     accepted: accepted.map((s) => s.id),
+    reported: [],
   };
 }

@@ -73,6 +73,12 @@ npm run contrast   # contraste AA de la paleta
   calendario, series por músculo, PRs y 1RM estimado
   (Brzycki, solo reps 1–10; la banca se presenta como estimado, sin pausa
   controlada — no es 1RM de competencia).
+- **Rutina a tu medida:** un cuestionario (objetivo, días, equipo, estilo,
+  molestias) arma un programa de hipertrofia o powerlifting. Cada regla
+  enlaza a su estudio; ver
+  [docs/evidencia-rutinas.md](docs/evidencia-rutinas.md). Cada semana
+  pregunta cómo te fue y propone ajustes que tú decides. Si falta una
+  máquina en tu gimnasio, propone alternativas y lo recuerda.
 - **Programas de fuerza:** 5/3/1, lineal 5×5, GZCLP, powerlifting de 12
   semanas y ondulado, con los pesos calculados desde tus máximos.
 - **Nutrición:** código de barras, favoritos, comidas guardadas y copiar

@@ -9,6 +9,10 @@ import type {
 import { liftOf } from './pool';
 import type { Suggestion } from './types';
 
+/** Con esto empieza la nota de ajuste; va siempre al final de las notas. */
+export const LOAD_NOTE_PREFIX = 'Ajuste de carga: ';
+export const DELOAD_NOTE = 'Usa el mismo peso de la semana pasada';
+
 export interface PlanDay {
   week: number;
   day: number;
@@ -21,8 +25,8 @@ export interface ApplyContext {
   roundTo: number;
   /** Músculos directos por slug; sin esto los cambios de series no se aplican. */
   directGroups?: Record<string, MuscleGroup[]>;
-  /** La semana actual ya fue de descarga. */
-  secondDeload?: boolean;
+  /** Series de la semana más cargada del programa entero, ya hecha o no. */
+  busiestSets?: number;
 }
 
 const MIN_SETS = 1;
@@ -34,24 +38,43 @@ function scale(kg: number, factor: number, roundTo: number): number {
   return Math.round((kg * factor) / roundTo) * roundTo;
 }
 
+const isDeload = (exercise: PrescribedExercise) =>
+  exercise.sets.some((s) => s.deload);
+
+/**
+ * Cambia los pesos previstos; si no hay ninguno que mover, deja la nota solo
+ * en la siguiente vez que toca el ejercicio.
+ */
 function changeLoad(
-  exercise: PrescribedExercise,
+  days: PlanDay[],
+  slug: string,
   percent: number,
   roundTo: number,
 ): void {
+  const found = [...days]
+    .sort((a, b) => a.week - b.week || a.day - b.day)
+    .flatMap((d) => d.exercises.filter((e) => e.slug === slug));
   let changed = false;
-  for (const set of exercise.sets) {
-    if (set.weightKg === null) continue;
-    const next = scale(set.weightKg, 1 + percent / 100, roundTo);
-    const moved = percent > 0 ? next > set.weightKg : next < set.weightKg;
-    if (moved && next > 0) {
-      set.weightKg = next;
-      changed = true;
+  for (const exercise of found) {
+    if (exercise.notes?.includes(LOAD_NOTE_PREFIX)) {
+      const rest = exercise.notes.split(LOAD_NOTE_PREFIX)[0].trim();
+      if (rest) exercise.notes = rest;
+      else delete exercise.notes;
+    }
+    for (const set of exercise.sets) {
+      if (set.deload || set.weightKg === null) continue;
+      const next = scale(set.weightKg, 1 + percent / 100, roundTo);
+      const moved = percent > 0 ? next > set.weightKg : next < set.weightKg;
+      if (moved && next > 0) {
+        set.weightKg = next;
+        changed = true;
+      }
     }
   }
-  if (changed) return;
-  const note = `Prueba con ~${Math.abs(percent)} % ${percent > 0 ? 'más' : 'menos'}.`;
-  exercise.notes = [exercise.notes, note].filter(Boolean).join(' ');
+  const first = found.find((e) => !isDeload(e));
+  if (changed || !first) return;
+  const note = `${LOAD_NOTE_PREFIX}prueba con ~${Math.abs(percent)} % ${percent > 0 ? 'más' : 'menos'}.`;
+  first.notes = [first.notes, note].filter(Boolean).join(' ');
 }
 
 /** Reparte el delta semanal de un grupo, una serie cada vez. */
@@ -63,7 +86,7 @@ function changeSets(
 ): void {
   const slots = week.flatMap((day, d) =>
     day.exercises
-      .filter((e) => directGroups[e.slug]?.includes(group))
+      .filter((e) => !isDeload(e) && directGroups[e.slug]?.includes(group))
       .map((exercise) => ({ exercise, d })),
   );
   const moved = week.map(() => 0);
@@ -96,16 +119,32 @@ function changeSets(
   }
 }
 
-function deloadDay(day: PlanDay, second: boolean, roundTo: number): void {
+/** Mitad de series; un ejercicio que ya está en descarga no se vuelve a bajar. */
+function deloadDay(day: PlanDay, roundTo: number): void {
   for (const exercise of day.exercises) {
+    if (isDeload(exercise)) continue;
     exercise.sets = exercise.sets.slice(0, Math.ceil(exercise.sets.length / 2));
     for (const set of exercise.sets) {
       delete set.amrap;
+      set.deload = true;
       if (set.rir != null) set.rir += 2;
-      if (second && set.weightKg !== null) {
+      if (set.weightKg !== null) {
         set.weightKg = scale(set.weightKg, 0.9, roundTo);
         if (set.pct != null) set.pct = Math.round(set.pct * 0.9 * 10) / 10;
+        continue;
       }
+      set.reps = Math.min(set.reps, Math.max(5, set.reps - 2));
+      if (set.repsMax != null) {
+        set.repsMax = Math.max(set.reps, set.repsMax - 2);
+      }
+    }
+    if (
+      exercise.sets.some((s) => s.weightKg === null) &&
+      !exercise.notes?.includes(DELOAD_NOTE)
+    ) {
+      exercise.notes = [`${DELOAD_NOTE}.`, exercise.notes]
+        .filter(Boolean)
+        .join(' ');
     }
   }
 }
@@ -151,21 +190,21 @@ export function applySuggestions(
 
   for (const s of accepted) {
     if (s.kind === 'load') {
-      for (const day of out) {
-        for (const exercise of day.exercises) {
-          if (exercise.slug === s.slug) changeLoad(exercise, s.percent, roundTo);
-        }
-      }
+      changeLoad(out, s.slug, s.percent, roundTo);
     } else if (s.kind === 'max') {
       const max = context.trainingMaxAfter[s.lift] ?? s.toKg;
-      if (max === context.trainingMaxBefore[s.lift]) continue;
+      const before = context.trainingMaxBefore[s.lift];
+      if (max === before) continue;
       for (const day of out) {
         for (const exercise of day.exercises) {
           if (liftOf(exercise.slug) !== s.lift) continue;
           for (const set of exercise.sets) {
-            if (set.pct != null) {
-              set.weightKg = roundLoad((max * set.pct) / 100, roundTo);
-            }
+            if (set.pct == null) continue;
+            // El sumo puede llevar su propio factor: se escala lo que tenía.
+            set.weightKg =
+              exercise.slug !== s.lift && before && set.weightKg !== null
+                ? roundLoad((set.weightKg * max) / before, roundTo)
+                : roundLoad((max * set.pct) / 100, roundTo);
           }
         }
       }
@@ -173,9 +212,15 @@ export function applySuggestions(
   }
 
   const weeks = [...new Set(out.map((d) => d.week))];
+  const total = (week: number) =>
+    days
+      .filter((d) => d.week === week)
+      .reduce((sum, d) => sum + d.exercises.reduce((n, e) => n + e.sets.length, 0), 0);
+  const busiest = Math.max(context.busiestSets ?? 0, ...weeks.map(total));
   for (const s of accepted) {
     if (s.kind !== 'sets') continue;
     for (const week of weeks) {
+      if (s.delta > 0 && total(week) < busiest * 0.75) continue;
       changeSets(
         out.filter((d) => d.week === week),
         s.group,
@@ -189,7 +234,7 @@ export function applySuggestions(
     const next = Math.min(...weeks);
     for (const day of out) {
       if (day.week === next) {
-        deloadDay(day, context.secondDeload ?? false, roundTo);
+        deloadDay(day, roundTo);
       }
     }
   }

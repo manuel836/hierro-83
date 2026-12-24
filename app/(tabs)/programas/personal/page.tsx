@@ -29,7 +29,7 @@ import {
 } from '../../../../lib/planner/draft';
 import { AREA_OPTIONS } from '../../../../lib/planner/labels';
 import { METHODS, SPLITS } from '../../../../lib/planner/methods';
-import { STATIONS } from '../../../../lib/planner/pool';
+import { stationsFor } from '../../../../lib/planner/pool';
 import type { PlannerStart } from '../../../../lib/planner/store';
 import type { CompLift, PlannerAnswers } from '../../../../lib/planner/types';
 import { LIFT_LABELS } from '../../../../lib/programs/catalog';
@@ -77,7 +77,6 @@ const EQUIPMENT: Option<PlannerAnswers['equipment']>[] = [
   { value: 'dumbbells', label: 'Solo mancuernas', hint: 'Con un banco', Icon: Dumbbell },
   { value: 'bodyweight', label: 'Con mi peso', hint: 'Y una barra de dominadas', Icon: PersonStanding },
 ];
-const HOME_STATIONS = ['rack', 'bench', 'pull-up-bar'];
 const PRIORITIES: MuscleGroup[] = [
   'pecho',
   'espalda',
@@ -230,14 +229,7 @@ export default function PersonalPlanPage() {
   const meetSoon = Boolean(draft.meetDate) && draft.meetDate! < addDays(today, 14);
   const powerlifting = draft.goal === 'powerlifting';
   const days = draft.daysPerWeek ?? 3;
-  const stations =
-    draft.equipment === 'gym'
-      ? STATIONS
-      : STATIONS.filter((s) =>
-          draft.equipment === 'bodyweight'
-            ? ['pull-up-bar', 'dip-bars'].includes(s.value)
-            : HOME_STATIONS.includes(s.value),
-        );
+  const stations = stationsFor(draft.equipment ?? 'gym');
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-5 bg-bg p-4">

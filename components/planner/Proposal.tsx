@@ -1,7 +1,7 @@
 'use client';
 
 import { Shuffle } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { TIER_LABELS } from '../../lib/planner/labels';
 import { buildPlan } from '../../lib/planner/plan';
 import { alternativesFor } from '../../lib/planner/pool';
@@ -42,6 +42,8 @@ const START_ERRORS: Record<string, string> = {
 /** Perfil, rutina propuesta y sus porqués. */
 export default function Proposal({ answers, today, heading, onChange, onDone }: ProposalProps) {
   const [saving, setSaving] = useState(false);
+  /** El mismo id al reintentar: si la primera sí se guardó, no crea otra. */
+  const requestId = useRef(crypto.randomUUID());
   const [error, setError] = useState('');
   const [replacing, setReplacing] = useState(false);
   const [swapping, setSwapping] = useState<string | null>(null);
@@ -54,6 +56,11 @@ export default function Proposal({ answers, today, heading, onChange, onDone }: 
       return e instanceof Error ? e.message : 'server_error';
     }
   }, [key, today]);
+
+  useEffect(() => {
+    // Otras respuestas son otra rutina.
+    requestId.current = crypto.randomUUID();
+  }, [key]);
 
   if (typeof plan === 'string') {
     return (
@@ -77,7 +84,7 @@ export default function Proposal({ answers, today, heading, onChange, onDone }: 
       const res = await fetch('/api/planner', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ answers, startedOn: today, replace }),
+        body: JSON.stringify({ id: requestId.current, answers, startedOn: today, replace }),
       });
       const body = (await res.json().catch(() => ({}))) as {
         program?: { id: string };

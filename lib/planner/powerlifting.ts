@@ -364,6 +364,12 @@ function heavySets(lift: CompLift, answers: PlannerAnswers): number {
   );
 }
 
+/** Habiendo opciones con carga, los de peso corporal quedan fuera (salvo core y dominadas). */
+function withoutFillers(group: MuscleGroup, list: PoolExercise[]): PoolExercise[] {
+  if (group === 'core' || !list.some((e) => e.gear !== 'body')) return list;
+  return list.filter((e) => e.gear !== 'body' || e.slug === 'pull-up');
+}
+
 /**
  * Llena cada sesión con 1–3 accesorios por levantamiento hasta 75–90 % de los
  * minutos, repartiendo primero lo que más falta en la semana.
@@ -383,13 +389,14 @@ function accessoryPlan(ctx: Context, lifting: Item[][]): Item[][] {
       (answers.otherSport === 'hard' && ['cuádriceps', 'isquiotibiales'].includes(a.group)
         ? 0.85
         : 1),
-    exercises: a.slugs
-      .map((slug) => findExercise(slug)!)
-      .filter((e) => allowed(e, answers))
-      .sort((x, y) => toolRank(x, answers.tools) - toolRank(y, answers.tools)),
+    exercises: withoutFillers(
+      a.group,
+      a.slugs
+        .map((slug) => findExercise(slug)!)
+        .filter((e) => allowed(e, answers))
+        .sort((x, y) => toolRank(x, answers.tools) - toolRank(y, answers.tools)),
+    ),
   }));
-
-  const goalOf = new Map(options.map((o) => [o.group, o.goal]));
 
   const fits = (d: number, exercise: PoolExercise, sets: number, max: number) => {
     const rest = restFor({ role: 'accessory', exercise });
@@ -399,7 +406,7 @@ function accessoryPlan(ctx: Context, lifting: Item[][]): Item[][] {
       const value = sets * contribution(exercise, g);
       return (
         volumeOf([session(d)], g) + value <= SESSION_CAP &&
-        volumeOf(all(), g) + value <= Math.min(WEEKLY_CAP, (goalOf.get(g) ?? WEEKLY_CAP) * 1.5)
+        volumeOf(all(), g) + value <= WEEKLY_CAP
       );
     });
   };

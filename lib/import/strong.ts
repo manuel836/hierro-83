@@ -132,6 +132,7 @@ export interface ExportDump {
   savedMeals: Row[];
   savedMealItems: Row[];
   programReviews: Row[];
+  sessionFeedback: Row[];
 }
 
 const LB_TO_KG = 0.45359237;
@@ -574,6 +575,7 @@ export async function exportMe(
     favoriteFoods,
     savedMeals,
     programReviews,
+    sessionFeedback,
   ] = await Promise.all([
     listIn(client, 'program_days', 'program_id', programIds),
     listIn(client, 'coach_messages', 'coach_client_id', coachClientIds),
@@ -581,6 +583,7 @@ export async function exportMe(
     listEq(client, 'favorite_foods', 'user_id', userId),
     listEq(client, 'saved_meals', 'user_id', userId),
     listEq(client, 'program_reviews', 'user_id', userId),
+    listEq(client, 'session_feedback', 'user_id', userId),
   ]);
   const savedMealItems = await listIn(
     client,
@@ -617,6 +620,7 @@ export async function exportMe(
     savedMeals,
     savedMealItems,
     programReviews,
+    sessionFeedback,
   };
 }
 
@@ -827,6 +831,7 @@ export async function countMyRows(
     listEq(client, 'favorite_foods', 'user_id', userId),
     listEq(client, 'saved_meals', 'user_id', userId),
     listEq(client, 'program_reviews', 'user_id', userId),
+    listEq(client, 'session_feedback', 'user_id', userId),
   ]);
   const templateExercises = await listIn(
     client,
