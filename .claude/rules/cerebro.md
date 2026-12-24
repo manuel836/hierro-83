@@ -23,10 +23,10 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App
 ## Comandos que funcionan
 
 - Instalar: `npm ci`.
-- Pruebas: `npm test` (unas 1,130 en 50 archivos, 40 s). Una sola: `npx vitest run tests/sync.test.ts`. Reglas con casos inventados (fast-check): `tests/propiedades.test.ts`.
+- Pruebas: `npm test` (unas 1,290 en 58 archivos, 40 s). Una sola: `npx vitest run tests/sync.test.ts`. Reglas con casos inventados (fast-check): `tests/propiedades.test.ts`.
 - Tipos: `npx tsc --noEmit`. No hay script de lint ni de typecheck, ni CI.
 - Compilar: `npm run build` (funciona sin variables de entorno). Contraste: `npm run contrast`. Peso por pantalla: `npx next analyze --output`.
-- E2E: `npx playwright test --trace off` (7 pruebas, 17 s). Levanta `next dev` en el puerto 3000 y simula `/api/*`, así que no prueba el backend.
+- E2E: `npx playwright test --trace off` (9 pruebas, 20 s). Levanta `next dev` en el puerto 3000 y simula `/api/*`, así que no prueba el backend.
 - E2E reales: `npm run dev:backend` (Docker, `dev/backend/`) y, con sus valores en el entorno, `npx playwright test -c playwright.live.config.ts` (33 pruebas, 3 min: `account` e `ia` recorridos, `rls` permisos, `pantallas` datos difíciles, `saltos` brincos al cargar, que solo mide la versión compilada; se corren en paralelo por nombre; apaga antes cualquier servidor en el puerto 3000 o probarás código viejo). Úsalas al tocar API, base o sesión: hallan fallas que las simuladas ocultan. Correos en http://127.0.0.1:54324.
 - Migrar: `npm run db:migrate` con `DATABASE_URL`. Variables: `.env.local.example`.
 - Bibliotecas: `npm run db:foods` (USDA; `data/foods-usda.json` lo genera `scripts/build-foods.mjs`, no lo edites a mano; después, o al tocar `lib/nutriplan/pool.ts`, corre `node --experimental-strip-types scripts/build-menu-values.mjs`) y `npm run db:exercises -- <carpeta>` (clon de `sergei-argutin/exercise-dataset`; pide también las variables `AWS_*`). Respaldo de precios: `node --experimental-strip-types scripts/build-prices.mjs` (unos 10 min, porque PROFECO admite 60 consultas por minuto; si se corta, sigue donde iba). Al tocar `docs/evidencia-*.md`, `npm run build:studies`: de ahí contesta la IA. Repetibles.
@@ -65,7 +65,7 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App
 - El generador tiene topes que se estorban (tiempo, 11 series por sesión y 20 por semana y músculo, 3 accesorios): al tocar uno, corre `tests/planner.test.ts`, que recorre miles de mezclas. El menú igual: `tests/nutriplan-menu.test.ts` exige que cuadre en 97 % de los casos, pero no juzga si sabe a comida ni si se puede comprar: lee una semana completa y su lista del súper antes de darlo por bueno.
 - Al tocar la IA, mídela con `npm run eval:ai -- <food|ticket|case|ask>`: consulta los modelos de verdad y gasta del cupo (10,000 neuronas al día, se renueva a medianoche UTC). Gemma se atora con JSON: se le piden renglones con `|`, y que copie en vez de interpretar.
 - Lo que cabe en escritorio se rompe en el teléfono, que es donde se usa: revisa cada pantalla a 320 y 390 px, en claro y oscuro. Una barra fija va sobre el menú: `bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-[11]`. Cada página trae su `<main>` y su margen; `app/layout.tsx` no añade otro. La fecha de hoy se lee con `components/useToday.ts`: escrita al compilar, rompe la hidratación al otro día.
-- E2E falla con «Executable doesn't exist» en la nube: Playwright 1.66 busca otra versión del navegador. Usa una configuración temporal con `launchOptions.executablePath: '/opt/pw-browsers/chromium'`; así pasan 7 de 7.
+- E2E falla con «Executable doesn't exist» en la nube: Playwright 1.66 busca otra versión del navegador. Usa una configuración temporal con `launchOptions.executablePath: '/opt/pw-browsers/chromium'`; así pasan 9 de 9. Para probar con el motor de Safari: `apt-get install webkit2gtk-driver gstreamer1.0-libav gstreamer1.0-plugins-{good,bad,ugly} xvfb` y manejar `MiniBrowser` con `WebKitWebDriver`, sin su sandbox; trae WebCodecs. Ahí un video `blob:` a veces no se reproduce aunque el archivo esté bien.
 - Los e2e se caen al tocar `next.config.mjs`: una CSP sin `unsafe-eval` rompe `next dev`. Las cabeceras de seguridad van solo en producción.
 - Cambiar el esquema o la semilla: `replica/*.sql` y `db/migrations/0001` y `0002` son copias con distinto encabezado; edita ambas. Los cambios nuevos van en otra migración.
 - `tests/parity.test.ts` falla al cambiar `replica/features.csv`: fija la paridad en 58.4%. Actualiza ambos.
@@ -77,4 +77,4 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App
 - Borrar en Vercel las variables `NEXT_PUBLIC_SUPABASE_*`, que ya nada lee. La API no limita peticiones, aunque `replica/architecture.md` lo pide.
 - Si la sesión caduca y entra otra cuenta en el mismo teléfono, las series sin subir de la primera se subirían a la segunda. Sin conexión solo se guardan series. `saveFoodLogOffline`, `saveWeightLogOffline` y `applyPulledChanges` no se usan en pantalla.
 - Cardio, pantalla de check-ins; editar y borrar alimentos propios solo existe en la API.
-- Sin probar contra Neon real: coach, importar Strong, subir vídeos. Sin probar en un iPhone: el escáner (en Chromium funciona).
+- Sin probar contra Neon real: coach, importar Strong, subir vídeos. Sin probar en un iPhone: el escáner y el análisis por video (este pasa en Chromium y en WebKit).

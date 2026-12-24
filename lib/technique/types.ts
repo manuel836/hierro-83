@@ -22,6 +22,9 @@ export interface Spot {
   partial?: boolean;
   /** No se vio: la posición es una suposición. */
   lost?: boolean;
+  /** Cuánto se ha corrido el fondo desde el primer cuadro: lo que se movió la cámara. */
+  camX?: number;
+  camY?: number;
 }
 
 /** Una repetición. Los tiempos son segundos desde el inicio del recorte. */
@@ -47,8 +50,10 @@ export interface Rep {
   stickPct: number | null;
   /** Cuánto se movió la barra hacia los lados. */
   driftCm: number;
-  /** Algo tapó el disco a media repetición: la medida puede fallar. */
-  hidden: boolean;
+  /** Por qué no confiar en la medida: algo tapó el disco, o el video empieza o acaba a la mitad. */
+  doubt: 'hidden' | 'cut' | null;
+  /** Se quedó a medio camino y volvió a bajar. */
+  failed: boolean;
 }
 
 export interface Analysis {
@@ -62,6 +67,10 @@ export interface Analysis {
   reps: Rep[];
   /** Segundo en que se perdió el disco; null si se vio hasta el final. */
   lostAt: number | null;
+  /** Después de la última bajó otra vez y ya no subió. */
+  missed: boolean;
+  /** Cuánto se movió la cámara; ya está descontado de las medidas. */
+  cameraCm: number;
 }
 
 export interface VideoInfo {

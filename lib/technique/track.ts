@@ -95,7 +95,12 @@ interface Match {
   score: number;
   x: number;
   y: number;
+  /** Se encontró por pedazos. */
+  partial?: boolean;
 }
+
+/** Cuadros seguidos con poco parecido antes de darlo por perdido. */
+const WEAK_FRAMES = 15;
 
 type Score = (x: number, y: number) => number;
 
@@ -116,6 +121,11 @@ export class Tracker {
   private vx = 0;
   private vy = 0;
   private lost = 0;
+  private weak = 0;
+  /** Algo parecido al disco que apareció tras perderlo y falta confirmar. */
+  private trial: { x: number; y: number; vx: number; vy: number; good: number } | null = null;
+  /** Si al marcarlo ya se salía del cuadro, se acepta igual de cortado. */
+  private readonly leastVisible: number;
   private frames = 0;
   /** Sumas por octavo, reutilizadas en cada comparación por partes. */
   private readonly n = new Float64Array(8);
@@ -133,6 +143,7 @@ export class Tracker {
     this.ry = box.ry;
     this.x = box.cx;
     this.y = box.cy;
+    this.leastVisible = Math.min(0.85, this.visible(box.cx, box.cy) - 0.1);
     this.coarse = Math.max(2, Math.round(Math.min(box.rx, box.ry) / 10));
     this.firstFine = this.fine = this.cut(img, box.cx, box.cy, 2);
     this.firstRough = this.rough = this.cut(img, box.cx, box.cy, this.coarse);
@@ -140,48 +151,99 @@ export class Tracker {
 
   next(img: Uint8Array): Omit<Spot, 't'> {
     this.frames++;
-    const ahead = this.lost + 1;
-    const guessX = Math.max(0, Math.min(this.width - 1, this.x + this.vx * ahead));
-    const guessY = Math.max(0, Math.min(this.height - 1, this.y + this.vy * ahead));
+    return this.lost > 0 ? this.recover(img) : this.follow(img);
+  }
 
+  /** Lo normal: el disco está cerca de donde se espera. */
+  private follow(img: Uint8Array): Omit<Spot, 't'> {
+    const guess = this.guess(1);
+    const match = this.find(img, guess, this.radius(this.vx, this.vy));
+    // Un parecido a medias solo vale si está donde se esperaba, y por poco tiempo.
+    const jump = Math.hypot(match.x - guess.x, match.y - guess.y);
+    this.weak = match.score < 0.6 ? this.weak + 1 : 0;
+    if (match.score < (jump > this.ry * 0.35 ? 0.7 : 0.45) || this.weak > WEAK_FRAMES) {
+      this.lost = 1;
+      this.weak = 0;
+      return { ...guess, score: match.score, lost: true };
+    }
+    this.move(match, 1);
+    if (!match.partial && match.score > 0.8 && this.frames % 5 === 0) {
+      this.fine = this.cut(img, match.x, match.y, 2);
+      this.rough = this.cut(img, match.x, match.y, this.coarse);
+    }
+    return match.partial
+      ? { x: match.x, y: match.y, score: match.score, partial: true }
+      : { x: match.x, y: match.y, score: match.score };
+  }
+
+  /**
+   * Lo tapó algo. Lo que se parece tiene que verse casi completo y aguantar tres cuadros antes de
+   * creerle: si no, el seguidor se cuelga de un poste o de la orilla y mide otra cosa.
+   */
+  private recover(img: Uint8Array): Omit<Spot, 't'> {
+    const guess = this.guess(this.lost + 1);
+    const usual = this.radius(this.vx, this.vy);
+    const { trial } = this;
+    const near = trial && { x: trial.x + trial.vx, y: trial.y + trial.vy };
+    let match = near && this.find(img, near, this.radius(trial.vx, trial.vy));
+    if (trial && match && this.convincing(match)) {
+      this.trial = { x: match.x, y: match.y, vx: match.x - trial.x, vy: match.y - trial.y, good: trial.good + 1 };
+    } else {
+      match = this.find(img, guess, Math.min(this.ry * 2.5, usual * (1 + this.lost * 0.5)));
+      this.trial = this.convincing(match) ? { x: match.x, y: match.y, vx: 0, vy: 0, good: 1 } : null;
+    }
+    if (this.trial && this.trial.good >= 3) {
+      const { x, y, vx, vy } = this.trial;
+      Object.assign(this, { x, y, vx, vy, lost: 0, trial: null });
+      return { x, y, score: match.score };
+    }
+    this.lost++;
+    return { ...guess, score: match.score, lost: true };
+  }
+
+  private convincing({ x, y, score, partial }: Match): boolean {
+    return score >= (partial ? 0.8 : 0.7) && this.visible(x, y) >= this.leastVisible;
+  }
+
+  /** Parte del disco que cabe en el cuadro si su centro está en (x, y). */
+  private visible(x: number, y: number): number {
+    const share = (at: number, half: number, size: number) =>
+      Math.max(0, Math.min(size, at + half) - Math.max(0, at - half)) / (2 * half);
+    return share(x, this.rx, this.width) * share(y, this.ry, this.height);
+  }
+
+  private guess(frames: number): { x: number; y: number } {
+    return {
+      x: Math.max(0, Math.min(this.width - 1, this.x + this.vx * frames)),
+      y: Math.max(0, Math.min(this.height - 1, this.y + this.vy * frames)),
+    };
+  }
+
+  private move({ x, y }: Match, frames: number): void {
+    this.vx = 0.5 * this.vx + (0.5 * (x - this.x)) / frames;
+    this.vy = 0.5 * this.vy + (0.5 * (y - this.y)) / frames;
+    this.x = x;
+    this.y = y;
+  }
+
+  /** Lo más parecido al disco alrededor de un punto. */
+  private find(img: Uint8Array, at: { x: number; y: number }, radius: number): Match {
+    const [x0, y0, reach] = [Math.round(at.x), Math.round(at.y), Math.round(radius)];
     const whole = this.scorer(img, this.fine, this.firstFine, false);
     const rough = this.scorer(img, this.rough, this.firstRough, false);
-    const radius = this.radius();
-    let match = this.climb(whole, this.search(rough, Math.round(guessX), Math.round(guessY), radius));
-    let partial = false;
+    const match = this.climb(whole, this.search(rough, x0, y0, reach));
     if (match.score < 0.75) {
       // Tapado en parte: se busca otra vez, por octavos.
       const parts = this.scorer(img, this.fine, this.firstFine, true);
-      const again = this.climb(parts, this.search(parts, Math.round(guessX), Math.round(guessY), radius));
-      if (again.score > 0.7) {
-        match = again;
-        partial = true;
-      }
+      const again = this.climb(parts, this.search(parts, x0, y0, reach));
+      if (again.score > 0.7) return { ...again, partial: true };
     }
-
-    const { score } = match;
-    // Un parecido a medias solo vale si está donde se esperaba: si no, es otra cosa.
-    const jump = Math.hypot(match.x - guessX, match.y - guessY);
-    if (score < (this.lost > 0 || jump > this.ry * 0.35 ? 0.7 : 0.45)) {
-      this.lost++;
-      return { x: guessX, y: guessY, score, lost: true };
-    }
-
-    let { x, y } = match;
-    if (!partial) {
-      x += peak(whole(match.x - 1, match.y), score, whole(match.x + 1, match.y));
-      y += peak(whole(match.x, match.y - 1), score, whole(match.x, match.y + 1));
-    }
-    this.vx = 0.5 * this.vx + (0.5 * (x - this.x)) / ahead;
-    this.vy = 0.5 * this.vy + (0.5 * (y - this.y)) / ahead;
-    this.x = x;
-    this.y = y;
-    this.lost = 0;
-    if (!partial && score > 0.8 && this.frames % 5 === 0) {
-      this.fine = this.cut(img, x, y, 2);
-      this.rough = this.cut(img, x, y, this.coarse);
-    }
-    return partial ? { x, y, score, partial } : { x, y, score };
+    const { x, y, score } = match;
+    return {
+      score,
+      x: x + peak(whole(x - 1, y), score, whole(x + 1, y)),
+      y: y + peak(whole(x, y - 1), score, whole(x, y + 1)),
+    };
   }
 
   private cut(img: Uint8Array, cx: number, cy: number, step: number): Template {
@@ -190,11 +252,10 @@ export class Tracker {
     return cutTemplate(img, this.width, this.height, box, step);
   }
 
-  /** Cuánto se busca alrededor de donde se espera; crece mientras no aparece. */
-  private radius(): number {
-    const { ry, lost } = this;
-    const usual = Math.max(8, Math.min(ry * 0.9, Math.hypot(this.vx, this.vy) * 0.8 + ry * 0.22));
-    return Math.round(Math.min(ry * 2.5, usual * (1 + lost * 0.5)));
+  /** Cuánto se busca alrededor de donde se espera, según qué tan rápido va. */
+  private radius(vx: number, vy: number): number {
+    const { ry } = this;
+    return Math.max(8, Math.min(ry * 0.9, Math.hypot(vx, vy) * 0.8 + ry * 0.22));
   }
 
   /** Parecido con el disco de hace poco o con el marcado al inicio, que no se desvía. */

@@ -232,9 +232,19 @@ aquí para no reabrirlas sin motivo.
   reales propuso 46 veces y falló en 3; en las escenas revueltas se calla y queda el tamaño
   normal. Proponer siempre fallaba en la mitad.
 - **Un parecido a medias no basta para volver a engancharse.** Al taparse el disco, el
-  seguidor se colgaba de un poste del rack e inventaba una repetición corta. Ahora espera
-  hasta un segundo, y esa repetición queda como dudosa: no se juzga ni sirve de referencia.
+  seguidor se colgaba de un poste del rack o de la orilla e inventaba una repetición corta.
+  Ahora el disco debe verse casi completo y confirmarse tres cuadros seguidos; mientras tanto
+  esa repetición queda como dudosa: no se juzga ni sirve de referencia.
 - **Con más de un segundo sin ver el disco, se detiene y lo dice**; se mide lo que se vio.
+- **La repetición termina donde se queda quieto arriba, no en el punto más alto.** Al guardar
+  la barra se sube unos centímetros, y eso volvía «cortas» a todas las buenas. Si hay duda,
+  decide la altura a la que terminan las demás.
+- **Una fallida se dice y no cuenta**: ni para el recorrido ni para la velocidad. Lo que el
+  recorte deja a medias queda como dudoso.
+- **El movimiento de la cámara se mide en el fondo y se descuenta.** Se siguen hasta 12
+  pedazos con textura lejos del disco y se usan los que se ven casi siempre; un brazo o el
+  disco del otro lado, no. Contra una cámara en mano fabricada de 15 cm, el error quedó en
+  0.3 cm. Sin fondo con textura no se descuenta nada.
 - **El video de regreso va a 720p**, con 60 cuadros por segundo como mucho (30 si la serie
   pasa de 20 s) para que el teléfono no tarde de más. El sonido se copia sin tocarlo.
 - **Si el teléfono no logra armar el video, se enseñan las medidas.** Un codificador trabado

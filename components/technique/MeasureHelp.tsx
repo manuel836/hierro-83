@@ -25,7 +25,19 @@ export default function MeasureHelp({ detail }: { detail: string }) {
           Entre repeticiones la comparación es muy fina. Los centímetros dependen de qué tan bien
           rodea el anillo al disco.
         </p>
-        <p className="text-xs">{detail}</p>
+        <p className="text-xs">
+          {detail} El video se lee y se escribe con{' '}
+          {/* Crédito que pide su licencia (MPL-2.0): no quitar. */}
+          <a
+            href="https://github.com/Vanilagy/mediabunny"
+            target="_blank"
+            rel="noreferrer"
+            className="font-semibold underline"
+          >
+            Mediabunny
+          </a>
+          , código abierto.
+        </p>
       </div>
     </details>
   );

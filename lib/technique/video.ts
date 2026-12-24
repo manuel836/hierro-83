@@ -23,6 +23,7 @@ import {
   VideoSampleSink,
   WEBM,
 } from 'mediabunny';
+import { Steady } from './camera';
 import { Drawing, SUMMARY_S } from './draw';
 import type { FontFile, Look } from './look';
 import { analyze } from './reps';
@@ -51,6 +52,8 @@ export class VideoProblem extends Error {
   }
 }
 
+/** Cuadros por segundo que se leen de un recorte. */
+const pace = (from: number, to: number) => (to - from > LONG_S ? LONG_FPS : MAX_FPS);
 const even = (value: number) => Math.max(2, Math.round(value / 2) * 2);
 
 function canvas(width: number, height: number, read = false) {
@@ -61,6 +64,9 @@ function canvas(width: number, height: number, read = false) {
 }
 
 export class TechniqueVideo {
+  /** Lienzos que se reutilizan: Safari tarda en soltar la memoria de cada uno. */
+  private readonly surfaces = new Map<string, ReturnType<typeof canvas>>();
+
   private constructor(
     private readonly input: Input,
     private readonly track: InputVideoTrack,
@@ -99,7 +105,7 @@ export class TechniqueVideo {
   async frame(t: number, side = PREVIEW_SIDE): Promise<ImageBitmap> {
     const { width, height, duration } = this.info;
     const scale = Math.min(1, side / Math.max(width, height));
-    const { surface, ctx } = canvas(Math.round(width * scale), Math.round(height * scale));
+    const { surface, ctx } = this.surface(Math.round(width * scale), Math.round(height * scale));
     const at = this.first + Math.max(0, Math.min(t, duration - 0.01));
     const sample = await new VideoSampleSink(this.track).getSample(at);
     if (!sample) throw new VideoProblem('failed', `sin cuadro en ${t.toFixed(2)}`);
@@ -111,24 +117,32 @@ export class TechniqueVideo {
   async still(t: number): Promise<{ bitmap: ImageBitmap; gray: Uint8Array }> {
     const bitmap = await this.frame(t, STILL_SIDE);
     const { workWidth, workHeight } = this.info;
-    const { ctx } = canvas(workWidth, workHeight, true);
+    const { ctx } = this.surface(workWidth, workHeight, true);
     ctx.drawImage(bitmap, 0, 0, workWidth, workHeight);
     const { data } = ctx.getImageData(0, 0, workWidth, workHeight);
     return { bitmap, gray: toGray(data, new Uint8Array(workWidth * workHeight)) };
   }
 
+  private surface(width: number, height: number, read = false) {
+    const key = `${width}×${height}×${read}`;
+    let found = this.surfaces.get(key);
+    if (!found) this.surfaces.set(key, (found = canvas(width, height, read)));
+    return found;
+  }
+
   /** Cuadros del recorte con su segundo, sin más de los que hacen falta. */
-  private async *samples(from: number, to: number) {
-    let last = -1;
+  private async *samples(from: number, to: number, fps: number) {
     const start = this.first + from;
-    const fps = to - from > LONG_S ? LONG_FPS : MAX_FPS;
+    const step = 1 / fps;
+    let due = 0;
     for await (const sample of new VideoSampleSink(this.track).samples(start, this.first + to)) {
       const t = Math.max(0, sample.timestamp - start);
-      if (last >= 0 && t - last < 1 / (fps * 1.02)) {
+      // Con holgura: el teléfono no graba a ritmo exacto y no hay que tirar cuadros de más.
+      if (t < due - step * 0.3) {
         sample.close();
         continue;
       }
-      last = t;
+      due = Math.max(due + step, t + step * 0.5);
       yield { sample, t };
     }
   }
@@ -138,21 +152,25 @@ export class TechniqueVideo {
     onProgress: (done: number) => void,
   ): Promise<{ analysis: Analysis; path: Spot[] }> {
     const { workWidth: width, workHeight: height } = this.info;
-    const { ctx } = canvas(width, height, true);
+    const { ctx } = this.surface(width, height, true);
     const gray = new Uint8Array(width * height);
     const path: Spot[] = [];
     let tracker: Tracker | null = null;
+    let steady: Steady | null = null;
     let seen = 0;
     let lostAt: number | null = null;
-    for await (const { sample, t } of this.samples(from, to)) {
+    for await (const { sample, t } of this.samples(from, to, pace(from, to))) {
       sample.draw(ctx, 0, 0, width, height);
       sample.close();
       toGray(ctx.getImageData(0, 0, width, height).data, gray);
       let spot: Spot;
-      if (tracker) {
+      if (tracker && steady) {
+        steady.add(gray);
         spot = { t, ...tracker.next(gray) };
       } else {
         tracker = new Tracker(gray, width, height, box);
+        steady = new Steady(gray, width, height, box);
+        steady.add(gray);
         spot = { t, x: box.cx, y: box.cy, score: 1 };
       }
       path.push(spot);
@@ -163,6 +181,7 @@ export class TechniqueVideo {
       }
       onProgress(t / (to - from));
     }
+    steady?.shifts()?.forEach((shift, i) => Object.assign(path[i], { camX: shift.x, camY: shift.y }));
     // Las posiciones supuestas del final no se miden ni se dibujan.
     path.length = seen;
     const analysis = analyze(path, discCm / (2 * box.ry), lift, lostAt);
@@ -183,7 +202,8 @@ export class TechniqueVideo {
     const scale = Math.min(1, OUT_SHORT_SIDE / Math.min(width, height));
     const { surface, ctx } = canvas(even(width * scale), even(height * scale));
     const size = { width: surface.width, height: surface.height };
-    const quality = new Quality('high');
+    // Peso fijo, unos 0.5 MB por segundo: que se pueda mandar por mensaje.
+    const quality = new Quality({ bitrate: analysis.fps > 40 ? 6_000_000 : 4_000_000, bitrateMode: 'variable' });
     const codec = await getFirstEncodableVideoCodec(['avc', 'hevc', 'vp9', 'av1'], { ...size, quality });
     if (!codec) throw new VideoProblem('unsupported', 'sin codificador');
 
@@ -206,7 +226,8 @@ export class TechniqueVideo {
     const end = path[path.length - 1].t;
     const total = end + SUMMARY_S;
     let finish = 0;
-    for await (const { sample, t } of this.samples(from, analysis.lostAt === null ? to : from + end + 0.001)) {
+    // Hasta el último cuadro en que se vio el disco: ahí se congela el resumen.
+    for await (const { sample, t } of this.samples(from, from + end + 0.001, pace(from, to))) {
       sample.draw(ctx, 0, 0, size.width, size.height);
       const length = sample.duration || 1 / 30;
       sample.close();
@@ -248,13 +269,18 @@ export class TechniqueVideo {
         source,
         /** Copia lo que suena hasta el segundo `t` del recorte. */
         copy: async (t: number) => {
-          while (next && next.timestamp - start < t) {
-            const at = next.timestamp - start;
-            if (at >= 0) {
-              await source.add(next.clone({ timestamp: at }), meta);
-              meta = undefined;
+          try {
+            while (next && next.timestamp - start < t) {
+              const at = next.timestamp - start;
+              if (at >= 0) {
+                await source.add(next.clone({ timestamp: at }), meta);
+                meta = undefined;
+              }
+              next = await sink.getNextPacket(next);
             }
-            next = await sink.getNextPacket(next);
+          } catch {
+            // El video vale más que su sonido: se queda con lo copiado hasta aquí.
+            next = null;
           }
         },
       };

@@ -1,6 +1,7 @@
 # Análisis de técnica por video — diseño (propuesta)
 
-Fecha: 24 dic 2026. Pendiente de que la persona lo apruebe. Hay un prototipo desechable en
+Fecha: 24 dic 2026. Aprobado. Etapa 1 (la barra) construida en `lib/technique/` y
+`/entreno/tecnica`; falta la prueba en su iPhone. El prototipo desechable quedó en
 `2026-12-24-analisis-video-prototipo/`; todo lo medido aquí sale de él.
 
 ## Para qué

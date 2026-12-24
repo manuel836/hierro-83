@@ -22,6 +22,7 @@ function ResultVideo({ video, lift, ratio }: { video: Blob; lift: Lift; ratio: s
   const today = useToday();
   const [url, setUrl] = useState('');
   const [auto, setAuto] = useState(false);
+  const [unplayable, setUnplayable] = useState(false);
 
   useEffect(() => {
     const next = URL.createObjectURL(video);
@@ -60,9 +61,15 @@ function ResultVideo({ video, lift, ratio }: { video: Blob; lift: Lift; ratio: s
         playsInline
         autoPlay={auto}
         muted={auto}
+        onError={() => setUnplayable(true)}
         style={{ aspectRatio: ratio }}
         className="max-h-[52dvh] w-full rounded-md bg-surface-muted"
       />
+      {unplayable && (
+        <p role="status" className="text-sm text-muted">
+          Aquí no se puede reproducir, pero el video está completo: guárdalo para verlo.
+        </p>
+      )}
       <button type="button" disabled={!url} onClick={() => void save()} className={PRIMARY}>
         <Download aria-hidden="true" className="h-5 w-5 shrink-0" />
         Guardar video

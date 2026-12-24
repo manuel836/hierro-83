@@ -5,11 +5,12 @@ import type { Analysis, Lift, Rep } from '../lib/technique/types';
 
 const rep = (over: Partial<Rep> = {}): Rep => ({
   start: 0, low: 1, rise: 1, end: 2, rangeCm: 50, speed: 0.5, peakSpeed: 0.8,
-  upS: 1, downS: 1, pauseS: null, stickPct: null, driftCm: 2, hidden: false, ...over,
+  upS: 1, downS: 1, pauseS: null, stickPct: null, driftCm: 2, doubt: null, failed: false, ...over,
 });
 
 const set = (reps: Partial<Rep>[], lift: Lift = 'squat'): Analysis => ({
   lift, fps: 30, heightCm: [], sideCm: [], speed: [], reps: reps.map(rep), lostAt: null,
+  missed: false, cameraCm: 0,
 });
 
 const texts = (a: Analysis) => notes(a).map((n) => n.text);
@@ -33,16 +34,41 @@ describe('recorrido', () => {
 
 describe('algo tapó el disco', () => {
   test('lo dice primero y juzga solo a las demás', () => {
-    const a = set([{}, { rangeCm: 30, hidden: true }, {}]);
+    const a = set([{}, { rangeCm: 30, doubt: 'hidden' }, {}]);
     expect(notes(a)[0]).toEqual({ tone: 'warn', text: 'En la 2 algo tapó el disco: su medida puede fallar.' });
     expect(texts(a)).toContain('Las demás llegaron completas.');
   });
 
   test('varias, y la última: no se comenta su velocidad ni dónde se frenó', () => {
-    const doubt = { hidden: true, speed: 0.1, stickPct: 40 };
+    const doubt = { doubt: 'hidden' as const, speed: 0.1, stickPct: 40 };
     expect(texts(set([{}, doubt, doubt]))).toEqual([
       'En la 2 y la 3 algo tapó el disco: sus medidas pueden fallar.',
     ]);
+  });
+});
+
+describe('lo que no es una repetición completa', () => {
+  test('una fallida se dice y no cuenta para el recorrido ni la velocidad', () => {
+    const a = set([{ speed: 0.5 }, { speed: 0.45 }, { speed: 0.4 }, { rangeCm: 25, speed: 0.1, failed: true }]);
+    expect(texts(a)).toEqual([
+      'La 4 no llegó arriba.',
+      'Las demás llegaron completas.',
+      'La última completa subió 20 % más lenta que la mejor: ya había cansancio.',
+    ]);
+  });
+
+  test('un intento que ni siquiera subió', () => {
+    expect(texts({ ...set([{}, {}]), missed: true })[0]).toBe('Después hubo un intento más que no subió.');
+  });
+
+  test('cortada por el recorte', () => {
+    expect(texts(set([{}, {}, { doubt: 'cut' }]))[0]).toBe('El recorte deja a medias la 3: su medida puede fallar.');
+  });
+
+  test('cámara en mano: solo se menciona si se movió bastante', () => {
+    const last = (cameraCm: number) => texts({ ...set([{}, {}]), cameraCm }).at(-1);
+    expect(last(4)).toMatch(/^La cámara se movió y ya está descontado/);
+    expect(last(2)).toBe('Velocidad pareja de principio a fin.');
   });
 });
 

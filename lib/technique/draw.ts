@@ -2,7 +2,7 @@
 import { num } from '../format';
 import type { Look } from './look';
 import { notes } from './notes';
-import { overview } from './reps';
+import { completed, overview } from './reps';
 import type { Analysis, Box, Lift, Rep, Spot } from './types';
 
 type Ctx = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
@@ -64,8 +64,9 @@ export class Drawing {
     this.start();
     const { analysis } = this.scene;
     const rep = this.current(t);
-    this.drawTrace(t, rep);
-    this.drawDisc(t);
+    const spot = this.spotAt(t);
+    this.drawTrace(t, rep, spot);
+    this.drawDisc(spot);
     this.drawCount(rep);
     this.drawSpeed(t);
     this.drawHeight(t);
@@ -85,8 +86,9 @@ export class Drawing {
     ctx.fillRect(0, 0, w, h);
     ctx.globalAlpha = shade;
 
-    const wide = w > h;
-    const reps = analysis.reps.length;
+    // Un video cuadrado tampoco tiene alto para poner todo en una columna.
+    const wide = w >= h;
+    const reps = completed(analysis);
     this.font(56, 800, true);
     this.text('Tu serie', 48, wide ? 96 : 150);
     this.font(28, 500);
@@ -158,8 +160,20 @@ export class Drawing {
     ctx.globalAlpha = 1;
   }
 
-  private drawTrace(t: number, rep: number): void {
-    const { analysis, look } = this.scene;
+  private spotAt(t: number): Spot {
+    const { path } = this.scene;
+    let i = 0;
+    while (i < path.length - 1 && path[i + 1].t <= t) i++;
+    return path[i];
+  }
+
+  private drawTrace(t: number, rep: number, spot: Spot): void {
+    const { ctx } = this;
+    const { analysis, look, scale } = this.scene;
+    ctx.save();
+    // El trazo está pegado al fondo: si la cámara se mueve, se corre con él.
+    const k = analysis.cameraCm > 0 ? scale / this.unit : 0;
+    ctx.translate((spot.camX ?? 0) * k, (spot.camY ?? 0) * k);
     const at = (s: number) => Math.max(0, Math.min(this.trace.length - 1, Math.round(s * analysis.fps)));
     const { reps } = analysis;
     // Las anteriores quedan tenues: se compara el camino sin tapar el de ahora.
@@ -168,18 +182,17 @@ export class Drawing {
     const now = at(t);
     this.line(start, now, 11, look.text, 0.9);
     this.line(start, now, 7, look.accent);
+    ctx.restore();
   }
 
-  private drawDisc(t: number): void {
+  private drawDisc({ x, y }: Spot): void {
     const { ctx } = this;
-    const { path, box, scale, look } = this.scene;
+    const { box, scale, look } = this.scene;
     const k = scale / this.unit;
-    let i = 0;
-    while (i < path.length - 1 && path[i + 1].t <= t) i++;
     ctx.strokeStyle = look.text;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.ellipse(path[i].x * k, path[i].y * k, box.rx * k, box.ry * k, 0, 0, 2 * Math.PI);
+    ctx.ellipse(x * k, y * k, box.rx * k, box.ry * k, 0, 0, 2 * Math.PI);
     ctx.stroke();
   }
 
@@ -228,7 +241,7 @@ export class Drawing {
     const { ctx, w, h } = this;
     const { look, analysis } = this.scene;
     const { heightCm, fps, reps, lift } = analysis;
-    const tall = w > h ? 150 : 200;
+    const tall = w >= h ? 150 : 200;
     const top = h - tall - 32;
     this.panel(20, top, w - 40, tall);
     this.font(22, 500);
@@ -267,18 +280,26 @@ export class Drawing {
     const { w, h } = this;
     const { analysis } = this.scene;
     const rep = analysis.reps[index];
-    const y = h - (w > h ? 150 : 200) - 32 - 98;
+    const y = h - (w >= h ? 150 : 200) - 32 - 98;
     this.panel(20, y, w - 40, 84);
     this.font(28, 700);
     this.text(`Rep ${index + 1}`, 44, y + 52);
     const from = 44 + this.ctx.measureText(`Rep ${index + 1}`).width + 22;
-    if (rep.hidden || analysis.reps.length > 1) {
-      const short = this.view.short.includes(index);
-      this.badge(!short && !rep.hidden, from + 12, y + 42);
-      this.text(rep.hidden ? 'Medida dudosa' : short ? 'Quedó corta' : 'Completa', from + 34, y + 52);
+    const trouble = this.trouble(index);
+    if (trouble || analysis.reps.length > 1) {
+      this.badge(!trouble, from + 12, y + 42);
+      this.text(trouble?.long ?? 'Completa', from + 34, y + 52);
     }
     this.font(28, 600);
     this.text(values(rep), w - 44, y + 52, undefined, 'right');
+  }
+
+  /** Qué tiene de raro una repetición, en largo y en corto; null si nada. */
+  private trouble(index: number): { long: string; brief: string } | null {
+    const rep = this.scene.analysis.reps[index];
+    if (rep.failed) return { long: 'No llegó arriba', brief: 'fallida' };
+    if (rep.doubt) return { long: 'Medida dudosa', brief: 'dudosa' };
+    return this.view.short.includes(index) ? { long: 'Quedó corta', brief: 'corta' } : null;
   }
 
   /** Marca de «bien» o de «ojo»: forma y color, nunca solo color. */
@@ -318,7 +339,7 @@ export class Drawing {
   /** Recorrido y velocidad de cada repetición, en barras. */
   private drawRows(area: { x: number; y: number; w: number; h: number }, s: number): void {
     const { look, analysis } = this.scene;
-    const { bestCm, fastest, short } = this.view;
+    const { bestCm, fastest } = this.view;
     const { reps } = analysis;
     const { columns, row } = this.grid(area);
     const perColumn = Math.ceil(reps.length / columns);
@@ -340,16 +361,16 @@ export class Drawing {
       }
       this.font(size * 1.25, 800, true);
       this.text(String(i + 1), x, y + size * 1.45);
-      const doubt = rep.hidden ? 'dudosa' : short.includes(i) ? 'corta' : '';
+      const trouble = this.trouble(i)?.brief ?? '';
       const shared = { width: half, y, size, compare: reps.length > 1, grow: clamp((s - 0.25 - i * 0.06) / 0.5) };
       this.drawBar({
         ...shared,
         x: x + lead,
         label: `${num(rep.rangeCm, 0)} cm`,
         part: rep.rangeCm / bestCm,
-        color: doubt ? look.warning : look.success,
+        color: trouble ? look.warning : look.success,
         // En dos columnas no cabe la palabra: queda la marca.
-        note: columns === 1 ? doubt : doubt && '!',
+        note: columns === 1 ? trouble : trouble && '!',
       });
       this.drawBar({
         ...shared,

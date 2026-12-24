@@ -1,4 +1,4 @@
-import { EyeOff, TriangleAlert } from 'lucide-react';
+import { CircleX, EyeOff, TriangleAlert } from 'lucide-react';
 import type { Rep } from '../../lib/technique/types';
 
 const HEADS = [
@@ -18,8 +18,23 @@ const value = (n: number | null, decimals: number) =>
         maximumFractionDigits: decimals,
       });
 
+/** Marcas de una repetición: qué se oye junto a su número y qué se lee bajo la tabla. */
+const MARKS = {
+  short: { Icon: TriangleAlert, name: 'corta', legend: 'Recorrido corto.' },
+  failed: { Icon: CircleX, name: 'no llegó arriba', legend: 'No llegó arriba.' },
+  doubt: { Icon: EyeOff, name: 'medida dudosa', legend: 'Medida dudosa: el disco no se vio completo.' },
+};
+type MarkName = keyof typeof MARKS;
+
+function markOf(rep: Rep, isShort: boolean): MarkName | null {
+  if (rep.failed) return 'failed';
+  if (rep.doubt) return 'doubt';
+  return isShort ? 'short' : null;
+}
+
 /** `short`: índices de las repeticiones que se quedaron cortas. */
 export default function RepTable({ reps, short }: { reps: Rep[]; short: number[] }) {
+  const marks = reps.map((rep, i) => markOf(rep, short.includes(i)));
   return (
     <div className="flex flex-col gap-2">
       <div className="overflow-x-auto">
@@ -41,27 +56,23 @@ export default function RepTable({ reps, short }: { reps: Rep[]; short: number[]
           </thead>
           <tbody>
             {reps.map((rep, i) => {
-              const isShort = short.includes(i);
+              const mark = marks[i];
+              const Icon = mark && MARKS[mark].Icon;
+              const judged = mark === null || mark === 'short';
               return (
-                <tr key={i} className={`border-b border-border ${rep.hidden ? 'text-muted' : ''}`}>
+                <tr key={i} className={`border-b border-border ${judged ? '' : 'text-muted'}`}>
                   <th scope="row" className="py-2 text-left font-semibold">
                     <span className="flex items-center gap-0.5">
                       {i + 1}
-                      {isShort && (
+                      {Icon && (
                         <>
-                          <TriangleAlert aria-hidden="true" className="h-3 w-3 shrink-0 text-warning" />
-                          <span className="sr-only">, corta</span>
-                        </>
-                      )}
-                      {rep.hidden && (
-                        <>
-                          <EyeOff aria-hidden="true" className="h-3 w-3 shrink-0 text-warning" />
-                          <span className="sr-only">, medida dudosa</span>
+                          <Icon aria-hidden="true" className="h-3 w-3 shrink-0 text-warning" />
+                          <span className="sr-only">, {MARKS[mark].name}</span>
                         </>
                       )}
                     </span>
                   </th>
-                  <td className={`py-2 pl-1 text-right ${isShort ? 'font-bold text-warning' : ''}`}>
+                  <td className={`py-2 pl-1 text-right ${mark === 'short' ? 'font-bold text-warning' : ''}`}>
                     {value(rep.rangeCm, 0)}
                   </td>
                   <td className="py-2 pl-1 text-right">{value(rep.speed, 2)}</td>
@@ -74,18 +85,17 @@ export default function RepTable({ reps, short }: { reps: Rep[]; short: number[]
           </tbody>
         </table>
       </div>
-      {short.length > 0 && (
-        <p className="flex items-start gap-2 text-sm text-muted">
-          <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-          Recorrido corto.
-        </p>
-      )}
-      {reps.some((rep) => rep.hidden) && (
-        <p className="flex items-start gap-2 text-sm text-muted">
-          <EyeOff aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-          Algo tapó el disco: medida dudosa.
-        </p>
-      )}
+      {(Object.keys(MARKS) as MarkName[])
+        .filter((mark) => marks.includes(mark))
+        .map((mark) => {
+          const { Icon, legend } = MARKS[mark];
+          return (
+            <p key={mark} className="flex items-start gap-2 text-sm text-muted">
+              <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+              {legend}
+            </p>
+          );
+        })}
     </div>
   );
 }

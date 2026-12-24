@@ -1,7 +1,10 @@
 /** Lo que se le dice a la persona sobre su serie. Puro. */
 import { num } from '../format';
 import { overview } from './reps';
-import type { Analysis } from './types';
+import type { Analysis, Rep } from './types';
+
+/** Movimiento de cámara que vale la pena mencionar. */
+const SHAKY_CM = 3;
 
 type Note = { tone: 'good' | 'warn' | 'info'; text: string };
 
@@ -18,7 +21,7 @@ function capital(text: string): string {
 
 function rangeNote(a: Analysis, bestCm: number, short: number[]): Note {
   if (!short.length) {
-    const who = a.reps.some((rep) => rep.hidden) ? 'demás' : a.reps.length;
+    const who = a.reps.some((rep) => rep.doubt || rep.failed) ? 'demás' : a.reps.length;
     return { tone: 'good', text: `Las ${who} llegaron completas.` };
   }
   if (short.length === 1) {
@@ -31,40 +34,55 @@ function rangeNote(a: Analysis, bestCm: number, short: number[]): Note {
   return { tone: 'warn', text: `${short.length} de ${a.reps.length} se quedaron cortas: ${list(short)}.` };
 }
 
-function hiddenNote(hidden: number[]): Note {
-  const doubt = hidden.length === 1 ? 'su medida puede fallar' : 'sus medidas pueden fallar';
-  return { tone: 'warn', text: `En ${list(hidden)} algo tapó el disco: ${doubt}.` };
+/** Lo que explica por qué una repetición no se juzga como las demás. */
+function troubleNotes(a: Analysis): Note[] {
+  const which = (test: (rep: Rep) => boolean) => a.reps.flatMap((rep, i) => (test(rep) ? [i] : []));
+  const out: Note[] = [];
+  const add = (text: string) => out.push({ tone: 'warn', text });
+  const failed = which((rep) => rep.failed);
+  if (failed.length) add(`${capital(list(failed))} no ${failed.length === 1 ? 'llegó' : 'llegaron'} arriba.`);
+  if (a.missed) add('Después hubo un intento más que no subió.');
+  const doubt = (indexes: number[]) =>
+    indexes.length === 1 ? 'su medida puede fallar' : 'sus medidas pueden fallar';
+  const hidden = which((rep) => rep.doubt === 'hidden');
+  if (hidden.length) add(`En ${list(hidden)} algo tapó el disco: ${doubt(hidden)}.`);
+  const cut = which((rep) => rep.doubt === 'cut');
+  if (cut.length) add(`El recorte deja a medias ${list(cut)}: ${doubt(cut)}.`);
+  return out;
 }
 
-function speedNote(lossPct: number): Note {
+function speedNote(lossPct: number, last: string): Note {
   const pct = Math.round(lossPct);
   if (pct < 10) return { tone: 'good', text: 'Velocidad pareja de principio a fin.' };
-  const text = `La última subió ${num(pct)} % más lenta que la mejor`;
+  const text = `${last} subió ${num(pct)} % más lenta que la mejor`;
   return pct < 20 ? { tone: 'info', text: `${text}.` } : { tone: 'warn', text: `${text}: ya había cansancio.` };
 }
 
 function pauseNote(a: Analysis): Note | null {
-  const pauses = a.reps.flatMap((rep) => (rep.pauseS === null || rep.hidden ? [] : [rep.pauseS]));
-  if (!pauses.length) return null;
+  const pauses = a.reps.flatMap((rep) => (rep.pauseS === null || rep.doubt || rep.failed ? [] : [rep.pauseS]));
+  // Menos que esto es rebotar o tocar y subir: no es una pausa.
+  if (Math.max(0, ...pauses) < 0.2) return null;
   const least = num(Math.min(...pauses), 1);
   const most = num(Math.max(...pauses), 1);
-  if (most === '0') return null;
   const range = least === most ? `${most} s` : `de ${least} a ${most} s`;
   return { tone: 'info', text: `Pausa en el pecho: ${range}.` };
 }
 
 export function notes(a: Analysis): Note[] {
   const { bestCm, short, lossPct } = overview(a);
-  const out: Note[] = [];
-  const hidden = a.reps.flatMap((rep, i) => (rep.hidden ? [i] : []));
-  if (hidden.length) out.push(hiddenNote(hidden));
-  if (a.reps.length - hidden.length > 1) out.push(rangeNote(a, bestCm, short));
-  if (lossPct !== null) out.push(speedNote(lossPct));
+  const out = troubleNotes(a);
+  const judged = a.reps.filter((rep) => !rep.doubt && !rep.failed);
+  if (judged.length > 1) out.push(rangeNote(a, bestCm, short));
+  const gaveOut = a.missed || a.reps.some((rep) => rep.failed);
+  if (lossPct !== null) out.push(speedNote(lossPct, gaveOut ? 'La última completa' : 'La última'));
   const last = a.reps.at(-1);
-  if (last && !last.hidden && last.stickPct !== null) {
+  if (last && !last.doubt && !last.failed && last.stickPct !== null) {
     out.push({ tone: 'info', text: `En la última te frenaste al ${num(last.stickPct)} % de la subida.` });
   }
   const pause = a.lift === 'bench' ? pauseNote(a) : null;
   if (pause) out.push(pause);
+  if (a.cameraCm >= SHAKY_CM) {
+    out.push({ tone: 'info', text: 'La cámara se movió y ya está descontado; con el teléfono fijo sale más exacto.' });
+  }
   return out;
 }

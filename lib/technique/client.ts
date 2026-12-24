@@ -74,6 +74,25 @@ export class TechniqueClient {
   }
 
   async run(options: RunOptions, onProgress: (p: Progress) => void): Promise<RunResult> {
+    let away = false;
+    const watch = () => {
+      away ||= document.visibilityState === 'hidden';
+    };
+    document.addEventListener('visibilitychange', watch);
+    try {
+      const result = await this.attempt(options, onProgress);
+      if (!result.videoError || !away) return result;
+    } catch (error) {
+      if (!away || !(error instanceof TechniqueError) || error.code !== 'failed') throw error;
+    } finally {
+      document.removeEventListener('visibilitychange', watch);
+    }
+    // Al salir de la app el teléfono puede cerrar el lector de video: se empieza de nuevo, una vez.
+    this.close();
+    return this.attempt(options, onProgress);
+  }
+
+  private async attempt(options: RunOptions, onProgress: (p: Progress) => void): Promise<RunResult> {
     let measured: RunResult | null = null;
     let quiet = 0;
     let giveUp = () => {};

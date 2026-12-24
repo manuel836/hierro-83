@@ -111,9 +111,17 @@ describe('Tracker', () => {
     expect(guesses[1].y - guesses[0].y).toBeCloseTo(2, 0);
     expect(guesses[2].y - guesses[1].y).toBeCloseTo(2, 0);
 
-    const back = tracker.next(frame({ disc: at(14) }));
-    expect(back.lost).toBeUndefined();
-    expect(Math.hypot(back.x - at(14)[0], back.y - at(14)[1])).toBeLessThan(1);
+    // Vuelve a creerle cuando lo confirma en tres cuadros.
+    const back = [14, 15, 16].map((i) => tracker.next(frame({ disc: at(i) })));
+    expect(back.map((spot) => spot.lost)).toEqual([true, true, undefined]);
+    expect(Math.hypot(back[2].x - at(16)[0], back[2].y - at(16)[1])).toBeLessThan(1);
+  });
+
+  test('perdido, no se cuelga de algo parecido que asoma en la orilla', () => {
+    const tracker = start();
+    for (let i = 1; i <= 10; i++) tracker.next(frame({ disc: at(i) }));
+    const edge: [number, number] = [at(12)[0], H - 6];
+    for (let i = 0; i < 20; i++) expect(tracker.next(frame({ disc: edge, noise: 6 })).lost).toBe(true);
   });
 
   test('perdido mucho rato, la suposición no se sale del cuadro', () => {
