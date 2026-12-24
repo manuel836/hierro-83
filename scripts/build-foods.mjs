@@ -107,6 +107,7 @@ export const SELECTION = {
     [170877, 'leche-polvo-descremada', 'Leche descremada en polvo', [['1/4 taza', 'cup', 0.25]]],
     [2259794, 'yogur-griego-entero', 'Yogur griego natural entero', []],
     [170894, 'yogur-griego-descremado', 'Yogur griego natural sin grasa', [['1 envase', 'container']]],
+    [170903, 'yogur-griego-bajo-grasa', 'Yogur griego natural bajo en grasa', [['1 envase', 'container (7 oz)']]],
     [171284, 'yogur-natural-entero', 'Yogur natural entero', [['1 taza', 'cup (8 fl oz)']]],
     [170886, 'yogur-natural-bajo-grasa', 'Yogur natural bajo en grasa', [['1 taza', 'cup (8 fl oz)']]],
     [2647442, 'queso-fresco', 'Queso fresco', []],
@@ -136,6 +137,11 @@ export const SELECTION = {
     [174271, 'soya-cocida', 'Soya, cocida sin sal', [TAZA]],
     [172475, 'tofu-firme', 'Tofu firme, crudo', [['1/2 taza', 'cup', 0.5]]],
     [174289, 'hummus', 'Hummus comercial', [CDA]],
+    // La soya texturizada es esta harina, prensada y seca.
+    [174275, 'soya-texturizada-seca', 'Soya texturizada seca (harina de soya desgrasada)', []],
+    [174276, 'proteina-soya', 'Proteína de soya aislada en polvo', [['1 medida (1 oz)', 'oz']]],
+    [174272, 'tempeh', 'Tempeh', [TAZA]],
+    [168411, 'edamame-cocido', 'Edamame, cocido', [TAZA]],
   ],
   'Cereales y tubérculos': [
     [168878, 'arroz-blanco-cocido', 'Arroz blanco de grano largo, cocido', [TAZA]],
@@ -160,6 +166,7 @@ export const SELECTION = {
     [168484, 'camote-cocido', 'Camote cocido en agua, sin cáscara', [['1 pieza mediana', 'medium']]],
     [169999, 'elote-cocido', 'Elote amarillo, cocido sin sal', [['1 taza de granos', 'cup cut']]],
     [169214, 'elote-lata', 'Granos de elote de lata, escurridos', [TAZA]],
+    [169701, 'maiz-pozolero-lata', 'Maíz pozolero, de lata', [TAZA]],
     [168215, 'platano-macho-verde-crudo', 'Plátano macho verde, crudo', [['1 pieza', 'plantain']]],
     [2710817, 'platano-macho-maduro-crudo', 'Plátano macho maduro, crudo', []],
     [174648, 'cereal-hojuelas-maiz', 'Hojuelas de maíz (cereal)', [['1 taza', 'cup (1 NLEA serving)']]],
@@ -176,6 +183,10 @@ export const SELECTION = {
     [174924, 'pan-blanco', 'Pan de caja blanco', [['1 rebanada', 'slice']]],
     [172688, 'pan-integral', 'Pan de caja integral de trigo', [['1 rebanada', 'slice']]],
     [168013, 'pan-multigrano', 'Pan multigrano', [['1 rebanada', 'slice regular']]],
+    [174916, 'pan-arabe-integral', 'Pan árabe integral', [
+      ['1 pieza grande', 'pita, large (6-1/2" dia)'],
+      ['1 pieza chica', 'pita, small  (4" dia)'],
+    ]],
     [172796, 'pan-hamburguesa', 'Pan para hamburguesa o hot dog', [['1 pieza', 'roll 1 serving']]],
     [167935, 'pan-dulce', 'Pan dulce', [['1 rebanada', 'slice (average weight of 1 slice)']]],
     [174987, 'cuernito', 'Cuernito (croissant) de mantequilla', [['1 pieza mediana', 'croissant, medium']]],
@@ -232,7 +243,7 @@ export const SELECTION = {
     [169997, 'cilantro', 'Cilantro, crudo', [['1/4 taza', 'cup', 0.25]]],
     [2346388, 'lechuga-bola', 'Lechuga bola (iceberg), cruda', []],
     [2346389, 'lechuga-romana', 'Lechuga romana, cruda', []],
-    [168409, 'pepino', 'Pepino con cáscara, crudo', [['1/2 taza rebanadas', 'cup slices']]],
+    [168409, 'pepino', 'Pepino con cáscara, crudo', [['1/2 taza rebanadas', 'cup slices', 0.5]]],
     [2258586, 'zanahoria', 'Zanahoria, cruda', []],
     [747447, 'brocoli-crudo', 'Brócoli, crudo', [['1 taza picado', 'cup chopped']]],
     [169967, 'brocoli-cocido', 'Brócoli, cocido sin sal', [['1/2 taza picado', 'cup, chopped', 0.5]]],
@@ -241,6 +252,9 @@ export const SELECTION = {
     [168462, 'espinaca-cruda', 'Espinaca, cruda', [TAZA]],
     [168463, 'espinaca-cocida', 'Espinaca, cocida sin sal', [TAZA]],
     [169991, 'acelga', 'Acelga, cruda', [TAZA, ['1 hoja', 'leaf']]],
+    [169245, 'quelite-cenizo-cocido', 'Quelite cenizo, cocido sin sal', [['1 taza picado', 'cup, chopped']]],
+    [169202, 'quintonil-cocido', 'Quintonil (hoja de amaranto), cocido sin sal', [TAZA]],
+    [169398, 'epazote', 'Epazote, crudo', [['1 rama', 'sprig']]],
     [169141, 'ejote-cocido', 'Ejotes, cocidos sin sal', [TAZA]],
     [170420, 'chicharo-cocido', 'Chícharo verde, cocido sin sal', [TAZA]],
     [169251, 'champinon', 'Champiñones, crudos', [['1 taza rebanados', 'cup, pieces or slices']]],
@@ -295,7 +309,7 @@ export const SELECTION = {
     [168749, 'cerveza-light', 'Cerveza light', [['1 lata o botella (355 ml)', 'can or bottle (12 fl oz)']]],
     [173190, 'vino-tinto', 'Vino tinto de mesa', [['1 copa', 'serving (5 fl oz)']]],
     [174815, 'destilado', 'Destilado 40° (ron, vodka, ginebra, whisky)', [['1 caballito (44 ml)', 'jigger (1.5 fl oz)']]],
-    [173180, 'proteina-suero', 'Proteína de suero en polvo', [['1/3 taza', 'cup']]],
+    [173180, 'proteina-suero', 'Proteína de suero en polvo', [['1 medida (1/3 taza)', 'cup', 0.33]]],
   ],
   Dulces: [
     [746784, 'azucar', 'Azúcar blanca', [['1 cucharadita', 'teaspoon'], TAZA]],
@@ -370,7 +384,9 @@ export function toFood([fdcId, slug, name, portions], category, food) {
       sodium_mg: amounts.get(1093) ?? null,
     },
     portions: portions.map(([label, text, factor = 1]) => {
-      const match = (food.foodPortions ?? []).find((p) => portionKey(p) === text);
+      const matches = (food.foodPortions ?? []).filter((p) => portionKey(p) === text);
+      // Con varias medidas iguales, la que USDA pesó en esta misma cantidad.
+      const match = matches.find((p) => (p.amount ?? p.value) === factor) ?? matches[0];
       if (!match) {
         const available = (food.foodPortions ?? []).map(portionKey).join(' | ');
         throw new Error(`${slug}: no hay porción «${text}». Hay: ${available}`);
