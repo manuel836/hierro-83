@@ -11,7 +11,7 @@ import { fits, POOL, POOL_BY_SLUG } from '../lib/nutriplan/pool';
 import { supplementAdvice } from '../lib/nutriplan/reasons';
 import { COUNTING_NOTE, SAFETY_ITEMS, START_ERRORS } from '../lib/nutriplan/safety';
 import type { Allergen, Diet, Measured, NutriEvidenceId } from '../lib/nutriplan/types';
-import { TODAY, person, lifts, some, profile, RUNS, days, allTexts } from './nutriplan-profiles';
+import { TODAY, person, lifts, some, profile, RUNS, days, allTexts, forAll } from './nutriplan-profiles';
 
 // ------------------------------------------------------------ Cuestionario
 
@@ -77,13 +77,10 @@ describe('evidencia, alimentos y platillos', () => {
     add(Object.values(METHODS));
     add([...SAFETY_ITEMS]);
     add(Object.values(START_ERRORS));
-    await fc.assert(
-      fc.asyncProperty(profile, fc.boolean(), async (a, measured) => {
-        const plan = buildNutriPlan(a, { today: TODAY, measured: measured ? MEASURED : null });
-        add([...plan.reasons, ...plan.tips, ...plan.supplements]);
-      }),
-      RUNS,
-    );
+    await forAll((_a, plan) => add([...plan.reasons, ...plan.tips, ...plan.supplements]));
+    for (const a of await fc.sample(profile, { numRuns: 300 })) {
+      add(buildNutriPlan(a, { today: TODAY, measured: MEASURED }).reasons);
+    }
     const known = Object.keys(NUTRI_EVIDENCE) as NutriEvidenceId[];
     expect([...used].filter((id) => !known.includes(id))).toEqual([]);
     expect(known.filter((id) => !used.has(id))).toEqual([]);
