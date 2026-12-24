@@ -54,6 +54,7 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 14 (App
 - El Data API de Neon no ve tablas nuevas hasta pulsar «Refresh schema cache» en la consola.
 - En una función `SECURITY DEFINER`, no uses `auth.uid()` ni `auth.jwt()`: en una conexión nueva a Neon cargan su extensión y borran los claims (falla solo la primera llamada; en local no se ve). Lee antes `request.jwt.claims`, como 0004.
 - Desde la nube, el puerto 5432 está cerrado: para llegar a Neon usa su conector o `@neondatabase/serverless` por WebSocket.
+- Neon guarda cifrados los códigos de acceso: para probar la app contra Neon real hace falta que entre el usuario. `NEXT_PUBLIC_APP_URL` se fija al compilar.
 - Neon Auth rechaza con `INVALID_ORIGIN` si `NEXT_PUBLIC_APP_URL` no es dominio de confianza.
 - En un insert múltiple por PostgREST todas las filas deben llevar las mismas claves: la que falte llega como null.
 - `food_logs` y `sets` tienen `deleted_at`: toda lectura nueva debe filtrarlo.
@@ -69,7 +70,7 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 14 (App
 
 ## Pendientes
 
-- Neon: proyecto `hierro-83` en `aws-us-east-1`, plan gratuito. El registro con contraseña está desactivado a propósito: la app solo usa código. La vista previa de Vercel usa la misma base que producción.
+- Neon: proyecto `hierro-83` en `aws-us-east-1`, plan gratuito. Migraciones 0001 a 0006 y bibliotecas cargadas (2026-12-24). El registro con contraseña está desactivado a propósito: la app solo usa código. La vista previa de Vercel usa la misma base que producción.
 - Borrar en Vercel las variables `NEXT_PUBLIC_SUPABASE_*`, que ya nada lee.
 - Sin conexión solo se guardan series. `saveFoodLogOffline`, `saveWeightLogOffline` y `applyPulledChanges` no se usan en pantalla.
 - `npm audit --omit=dev`: 1 crítica (`next` 14.2.18) y 2 altas (`postcss`, `zod`).
