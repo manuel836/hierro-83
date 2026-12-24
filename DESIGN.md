@@ -2,31 +2,46 @@
 name: Hierro 83
 description: "Cada serie cuenta, también sin cobertura. Entreno, nutrición y coaching para un powerlifter."
 colors:
-  bg: "#F8FAFC"
+  bg: "#F4F4F6"
   surface: "#FFFFFF"
-  surface-muted: "#F1F5F9"
-  border: "#E2E8F0"
-  border-input: "#64748B"
-  text: "#0F172A"
-  text-muted: "#475569"
-  accent: "#92400E"
+  surface-muted: "#ECECF0"
+  border: "#E1E1E7"
+  border-input: "#74747F"
+  text: "#17171B"
+  text-muted: "#53535E"
+  accent: "#BA3C0A"
   on-accent: "#FFFFFF"
+  accent-soft: "#FFEFE4"
   danger: "#B91C1C"
-  success: "#166534"
-  warning: "#92400E"
+  success: "#15703A"
+  warning: "#8A5A00"
+colors-dark:
+  bg: "#0C0C0F"
+  surface: "#18181C"
+  surface-muted: "#25252B"
+  border: "#303038"
+  border-input: "#8B8B97"
+  text: "#F5F5F7"
+  text-muted: "#B5B5C0"
+  accent: "#FF8A4C"
+  on-accent: "#1D0D04"
+  accent-soft: "#3B2013"
+  danger: "#FF9C9C"
+  success: "#6EE09A"
+  warning: "#FFC861"
 typography:
   display:
-    fontFamily: "Inter, system-ui, sans-serif"
+    fontFamily: "Archivo, Inter, system-ui, sans-serif"
     fontSize: "36px"
     fontWeight: 700
     lineHeight: "44px"
   headline:
-    fontFamily: "Inter, system-ui, sans-serif"
+    fontFamily: "Archivo, Inter, system-ui, sans-serif"
     fontSize: "28px"
     fontWeight: 700
     lineHeight: "36px"
   title:
-    fontFamily: "Inter, system-ui, sans-serif"
+    fontFamily: "Archivo, Inter, system-ui, sans-serif"
     fontSize: "20px"
     fontWeight: 600
     lineHeight: "28px"
@@ -51,14 +66,14 @@ typography:
     fontWeight: 500
     lineHeight: "16px"
   numeric:
-    fontFamily: "Inter, system-ui, sans-serif"
+    fontFamily: "Archivo, Inter, system-ui, sans-serif"
     fontSize: "20px"
     fontWeight: 700
     lineHeight: "28px"
 rounded:
-  sm: "6px"
-  md: "10px"
-  lg: "16px"
+  sm: "8px"
+  md: "14px"
+  lg: "22px"
   full: "999px"
 spacing:
   "4": "4px"

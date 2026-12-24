@@ -56,8 +56,8 @@ async function page(event) {
   if (!cached) {
     return network.catch(async (error) => {
       // `/` solo redirige y no se puede guardar.
-      if (new URL(request.url).pathname === '/' && (await caches.match('/entreno'))) {
-        return Response.redirect('/entreno');
+      if (new URL(request.url).pathname === '/' && (await caches.match('/hoy'))) {
+        return Response.redirect('/hoy');
       }
       throw error;
     });

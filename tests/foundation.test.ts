@@ -13,6 +13,7 @@ import { describe, expect, test } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { localSets } from '../lib/db/dexie';
+import { readDesignTokens } from './design-tokens';
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -53,27 +54,19 @@ describe('tokens', () => {
     expect(hits).toEqual([]);
   });
 
-  test('los tokens de DESIGN.md existen como variables CSS en app/globals.css', () => {
+  test.each([
+    ['colors', ':root {'],
+    ['colors-dark', ":root:not([data-theme='light']) {"],
+    ['colors-dark', ":root[data-theme='dark'] {"],
+  ])('%s de DESIGN.md coincide con «%s» en globals.css', (block, selector) => {
     const css = fs.readFileSync(path.join(ROOT, 'app', 'globals.css'), 'utf8');
-    const expected: Record<string, string> = {
-      '--color-bg': '#F8FAFC',
-      '--color-surface': '#FFFFFF',
-      '--color-surface-muted': '#F1F5F9',
-      '--color-border': '#E2E8F0',
-      '--color-border-input': '#64748B',
-      '--color-text': '#0F172A',
-      '--color-text-muted': '#475569',
-      '--color-accent': '#92400E',
-      '--color-on-accent': '#FFFFFF',
-      '--color-danger': '#B91C1C',
-      '--color-success': '#166534',
-      '--color-warning': '#92400E',
-    };
-    for (const [name, hex] of Object.entries(expected)) {
-      expect(
-        css,
-        `falta la variable ${name} con valor ${hex} en app/globals.css`,
-      ).toContain(`${name}: ${hex}`);
+    const start = css.indexOf(selector);
+    expect(start).toBeGreaterThan(-1);
+    const rule = css.slice(start, css.indexOf('}', start));
+    const tokens = Object.entries(readDesignTokens(block));
+    expect(tokens.length).toBeGreaterThanOrEqual(13);
+    for (const [name, hex] of tokens) {
+      expect(rule).toContain(`--color-${name}: ${hex};`);
     }
   });
 });

@@ -46,7 +46,7 @@ export default function EntrarPage() {
         : await post('/api/auth/verify-code', { email, code });
     if (!failure && step === 'code') {
       // Carga completa: la cabecera y las pantallas releen la sesión.
-      window.location.assign('/entreno');
+      window.location.assign('/hoy');
       return;
     }
     if (failure) setError(failure);

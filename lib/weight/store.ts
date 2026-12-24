@@ -141,7 +141,7 @@ export async function logWeight(
 
 /** Puntos de peso del usuario, en orden por fecha, con rango opcional. */
 export async function listWeightPoints(
-  client: WeightStoreClient,
+  client: DbClient,
   userId: string,
   range?: WeightQueryInput,
 ): Promise<WeightPoint[]> {

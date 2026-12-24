@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import ThemePicker from '../../../components/ThemePicker';
 import { db, localSyncQueue } from '../../../lib/db/dexie';
 import { syncNowViaApi } from '../../../lib/sync/queue';
 
@@ -226,6 +227,7 @@ export default function AjustesPage() {
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
       <h1 className="text-2xl font-bold text-text">Ajustes</h1>
+      <ThemePicker />
 
       <section className="rounded-lg border border-border bg-surface p-4">
         <h2 className="text-lg font-semibold text-text">Perfil</h2>
