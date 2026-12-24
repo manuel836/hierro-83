@@ -2,7 +2,7 @@
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import ExerciseThumb from './ExerciseThumb';
-import { Search } from 'lucide-react';
+import { Check, ChevronRight, Search } from 'lucide-react';
 import { MUSCLE_GROUPS } from '../lib/exercises/muscles';
 import {
   filterLibrary,
@@ -61,6 +61,8 @@ interface ExerciseListProps {
   reload: () => void;
   excludeIds?: string[];
   onSelect: (exercise: ExerciseRow) => void;
+  /** Dónde se fija el buscador; la página deja libre su cabecera. */
+  stickyTop?: string;
 }
 
 const FIELD =
@@ -73,6 +75,7 @@ export default function ExerciseList({
   reload,
   excludeIds = [],
   onSelect,
+  stickyTop = 'top-0',
 }: ExerciseListProps) {
   const [query, setQuery] = useState('');
   const [muscle, setMuscle] = useState('');
@@ -113,55 +116,60 @@ export default function ExerciseList({
         </button>
       </div>
     ) : (
-      <p role="status" className="text-base text-muted">
-        Cargando ejercicios…
-      </p>
+      <div role="status" className="flex flex-col gap-3 pt-3">
+        <span className="sr-only">Cargando ejercicios…</span>
+        <div className="h-12 animate-pulse rounded-lg bg-surface-muted" />
+        <div className="h-64 animate-pulse rounded-lg bg-surface-muted" />
+      </div>
     );
   }
 
   return (
     <div className="flex flex-col gap-3">
-      <label className="relative block">
-        <span className="sr-only">Buscar ejercicio</span>
-        <Search
-          aria-hidden="true"
-          className="pointer-events-none absolute left-3 top-3.5 h-5 w-5 text-muted"
-        />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setLimit(PAGE);
-          }}
-          placeholder="Buscar ejercicio"
-          className={`${FIELD} pl-10`}
-        />
-      </label>
-
-      <div
-        role="group"
-        aria-label="Filtrar por grupo muscular"
-        className="flex gap-2 overflow-x-auto pb-1"
-      >
-        {MUSCLE_GROUPS.map((group) => (
-          <button
-            key={group}
-            type="button"
-            aria-pressed={muscle === group}
-            onClick={() => {
-              setMuscle(muscle === group ? '' : group);
+      <div className={`sticky z-[5] flex flex-col gap-2 bg-bg pb-1 pt-3 ${stickyTop}`}>
+        <label className="relative block">
+          <span className="sr-only">Buscar ejercicio</span>
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-3.5 h-5 w-5 text-muted"
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
               setLimit(PAGE);
             }}
-            className={`h-12 shrink-0 rounded-full border px-4 text-sm font-semibold capitalize ${
-              muscle === group
-                ? 'border-accent bg-accent text-on-accent underline'
-                : 'border-border bg-surface text-text'
-            }`}
-          >
-            {group}
-          </button>
-        ))}
+            placeholder="Buscar ejercicio"
+            className={`${FIELD} pl-10`}
+          />
+        </label>
+
+        <div
+          role="group"
+          aria-label="Filtrar por grupo muscular"
+          className="flex gap-2 overflow-x-auto p-1"
+        >
+          {MUSCLE_GROUPS.map((group) => (
+            <button
+              key={group}
+              type="button"
+              aria-pressed={muscle === group}
+              onClick={() => {
+                setMuscle(muscle === group ? '' : group);
+                setLimit(PAGE);
+              }}
+              className={`flex h-11 shrink-0 items-center gap-1 rounded-full px-4 text-sm font-semibold capitalize ${
+                muscle === group
+                  ? 'bg-accent text-on-accent'
+                  : 'bg-surface-muted text-text'
+              }`}
+            >
+              {muscle === group && <Check aria-hidden="true" className="h-4 w-4" />}
+              {group}
+            </button>
+          ))}
+        </div>
       </div>
 
       <select
@@ -206,7 +214,7 @@ export default function ExerciseList({
           )}
         </div>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className="divide-y divide-border rounded-lg border border-border bg-surface px-3">
           {filtered.slice(0, limit).map((exercise) => {
             const taken = excluded.has(exercise.id ?? '');
             return (
@@ -215,7 +223,7 @@ export default function ExerciseList({
                   type="button"
                   disabled={taken}
                   onClick={() => onSelect(exercise)}
-                  className="flex w-full items-center gap-3 rounded-lg border border-border bg-surface p-3 text-left disabled:bg-surface-muted"
+                  className="flex w-full items-center gap-3 py-3 text-left"
                 >
                   <ExerciseThumb src={exercise.imageUrl} />
                   <span className="flex min-w-0 flex-1 flex-col break-words">
@@ -231,10 +239,12 @@ export default function ExerciseList({
                         .join(' · ')}
                     </span>
                   </span>
-                  {taken && (
+                  {taken ? (
                     <span className="shrink-0 text-sm font-semibold text-muted">
                       Ya está
                     </span>
+                  ) : (
+                    <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-muted" />
                   )}
                 </button>
               </li>
@@ -247,7 +257,7 @@ export default function ExerciseList({
         <button
           type="button"
           onClick={() => setLimit(limit + PAGE)}
-          className="h-12 rounded-md border border-border bg-surface text-sm font-semibold text-text"
+          className="h-12 rounded-md bg-surface-muted text-sm font-semibold text-text"
         >
           Ver más ({filtered.length - limit})
         </button>

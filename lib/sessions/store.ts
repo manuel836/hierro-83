@@ -21,6 +21,7 @@
  * - El calentamiento nunca alimenta autofill, PRs ni volumen.
  */
 import type { DbClient } from '../db/client';
+import type { SessionFeedback } from '../planner/types';
 import { recomputePrs } from '../prs/recompute';
 import { getTemplateDetail } from '../templates/store';
 import type { TemplateDetail } from '../templates/types';
@@ -95,6 +96,8 @@ export interface SetRow {
 }
 
 export interface SessionDetail extends SessionRow {
+  /** Nombre del día, si viene de un programa. */
+  programDayTitle?: string | null;
   sets: SetRow[];
   template?: TemplateDetail | null;
   exercises: SessionExerciseRow[];
@@ -435,7 +438,25 @@ export async function getSession(
       rir: last.rir,
     };
   }
-  return { ...session, sets, template, exercises, previous, lastSets, coachNote };
+  let programDayTitle: string | null = null;
+  if (session.program_day_id) {
+    // Solo es el nombre: si falla, la pantalla usa uno genérico.
+    const { data } = await client
+      .from('program_days')
+      .select('title')
+      .eq('id', session.program_day_id);
+    programDayTitle = ((data ?? []) as { title?: string }[])[0]?.title || null;
+  }
+  return {
+    ...session,
+    sets,
+    template,
+    exercises,
+    previous,
+    lastSets,
+    coachNote,
+    programDayTitle,
+  };
 }
 
 /** Cuenta las series del usuario (todas sus sesiones). */
@@ -936,4 +957,24 @@ export async function discardSession(
     await rebuildPrs(client, userId, exerciseId);
   }
   return session;
+}
+
+/** Guarda cómo se sintió un entreno propio y terminado. */
+export async function saveSessionFeedback(
+  client: SessionStoreClient,
+  userId: string,
+  id: string,
+  feedback: SessionFeedback,
+): Promise<void> {
+  const session = await loadSession(client, userId, id);
+  if (session.status !== 'completed') throw new ApiError(409, 'session_not_finished');
+  const { error } = await client
+    .from('workout_sessions')
+    .update({
+      survey_post: { ...session.survey_post, feedback },
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', id)
+    .eq('user_id', userId);
+  if (error) throw new ApiError(500, 'server_error');
 }

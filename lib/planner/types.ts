@@ -18,6 +18,46 @@ export type SoreArea = 'shoulder' | 'elbow' | 'wrist' | 'lower-back' | 'hip' | '
 export type CompLift = Exclude<MainLift, 'ohp'>;
 export type StickingPoint = 'bottom' | 'middle' | 'lockout' | null;
 
+/** Cómo repartir la semana; auto = según los días. */
+export type SplitPreference =
+  | 'auto'
+  | 'full-body'
+  | 'upper-lower'
+  | 'push-pull-legs'
+  | 'body-part';
+/** Metodologías de hipertrofia. */
+export type HypertrophyMethod =
+  | 'balanced'
+  | 'high-volume'
+  | 'low-volume-hard'
+  | 'top-set-backoff';
+/** Metodologías de powerlifting. */
+export type PowerliftingMethod = 'undulating' | 'block' | 'linear' | 'rpe-top-set';
+export type RepPreference = 'mixed' | 'low' | 'high';
+export type ToolPreference = 'mixed' | 'free-weights' | 'machines';
+export type EnergyPhase = 'surplus' | 'maintenance' | 'deficit';
+export type OtherSport = 'none' | 'light' | 'hard';
+/** Equipo que puede faltar en un gimnasio. */
+export type Station =
+  | 'rack'
+  | 'bench'
+  | 'cable'
+  | 'lat-pulldown'
+  | 'leg-press'
+  | 'hack-squat'
+  | 'leg-extension'
+  | 'leg-curl'
+  | 'calf-machine'
+  | 'chest-machine'
+  | 'shoulder-machine'
+  | 'row-machine'
+  | 'smith'
+  | 'ez-bar'
+  | 'pull-up-bar'
+  | 'dip-bars'
+  | 'preacher'
+  | 'hip-machine';
+
 export interface PlannerAnswers {
   goal: Goal;
   experience: Experience;
@@ -33,6 +73,22 @@ export interface PlannerAnswers {
   soreAreas: SoreArea[];
   /** Slugs que no quiere hacer. */
   excluded: string[];
+  /** Slugs que no existen en su gimnasio; se tratan como excluidos. */
+  unavailable: string[];
+  /** Equipo que no hay en su gimnasio. */
+  missingStations: Station[];
+  /** Slugs que quiere conservar, si caben. */
+  favorites: string[];
+  /** Días de entreno, 0 = lunes. Su cantidad es daysPerWeek; vacío = sin fijar. */
+  weekdays: number[];
+  split: SplitPreference;
+  /** auto = la app elige según el perfil. */
+  method: 'auto' | HypertrophyMethod | PowerliftingMethod;
+  reps: RepPreference;
+  tools: ToolPreference;
+  supersets: boolean;
+  phase: EnergyPhase;
+  otherSport: OtherSport;
   /** Ajuste manual tras ver la propuesta. */
   volumePreference: 'less' | 'normal' | 'more';
   /** Solo powerlifting. */
@@ -42,6 +98,8 @@ export interface PlannerAnswers {
     /** Levantamiento que más quiere subir. */
     focus: CompLift | null;
     stickingPoint: StickingPoint;
+    /** Con sumo, el levantamiento usa el slug 'sumo-deadlift'. */
+    deadliftStyle: 'conventional' | 'sumo';
     /** Fecha local de la competencia (AAAA-MM-DD), si hay. */
     meetDate: string | null;
   };
@@ -69,7 +127,11 @@ export type EvidenceId =
   | 'deload-2026'
   | 'hickmott-2022'
   | 'halperin-2022'
-  | 'smith-2017';
+  | 'smith-2017'
+  | 'moesgaard-2022'
+  | 'grgic-2022'
+  | 'schumann-2022'
+  | 'machines-2022';
 
 export interface Evidence {
   id: EvidenceId;
@@ -114,6 +176,9 @@ export interface LiftVolume {
 
 export interface PlanSummary {
   name: string;
+  /** «Torso/pierna», «Cuerpo completo»… y la metodología elegida. */
+  split: string;
+  method: string;
   weeks: number;
   daysPerWeek: number;
   /** Duración estimada de la sesión más larga, en minutos. */

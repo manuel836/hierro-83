@@ -1,5 +1,7 @@
 /** Tipos de los programas de fuerza (columnas jsonb de la migración 0006). */
 
+import type { PlannerAnswers } from '../planner/types';
+
 /** Levantamientos con máximo de entrenamiento: slugs de la biblioteca. */
 export const MAIN_LIFTS = ['squat', 'bench-press', 'deadlift', 'ohp'] as const;
 export type MainLift = (typeof MAIN_LIFTS)[number];
@@ -31,4 +33,6 @@ export interface ProgramConfig {
   /** Incremento mínimo de carga, en kg. */
   roundTo: number;
   cycle: number;
+  /** Respuestas del cuestionario, en las rutinas personalizadas. */
+  planner?: PlannerAnswers;
 }

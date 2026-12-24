@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Trash2, X } from 'lucide-react';
 import FoodSearch from '../../../components/FoodSearch';
 import MacroBar from '../../../components/MacroBar';
 import SavedMeals from '../../../components/SavedMeals';
@@ -39,6 +39,18 @@ const TARGET_LABELS: Record<AppliesTo, string> = {
 
 const UNDO_MS = 6000;
 
+const CARD = 'rounded-lg border border-border bg-surface p-4';
+const PRIMARY =
+  'flex h-14 w-full items-center justify-center gap-2 rounded-md bg-accent px-5 text-base font-semibold text-on-accent';
+const ICON_BUTTON = 'flex h-12 w-12 shrink-0 items-center justify-center rounded-md';
+
+const PANEL_TABS = [
+  ['buscar', 'Buscar'],
+  ['comidas', 'Mis comidas'],
+  ['copiar', 'Copiar día'],
+] as const;
+type PanelTab = (typeof PANEL_TABS)[number][0];
+
 const FALLBACK: NutritionTarget = { kcal: 2600, proteinG: 200, carbsG: 270, fatG: 80 };
 
 /** Fecha de hoy en America/Mexico_City, formato YYYY-MM-DD. */
@@ -59,6 +71,70 @@ interface DayResponse {
   logs: FoodLogDetail[];
   totals: MacroTotals;
   dayType?: AppliesTo;
+}
+
+/**
+ * Hoja inferior. Cerrada sigue montada: dentro viven los ids de reintento
+ * y los borradores, que no deben perderse al cerrarla.
+ */
+function Sheet({
+  open,
+  label,
+  onClose,
+  tall = false,
+  children,
+}: {
+  open: boolean;
+  label: string;
+  onClose: () => void;
+  tall?: boolean;
+  children: React.ReactNode;
+}) {
+  const panel = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+
+  useEffect(() => {
+    if (!open) return;
+    function onKey(e: KeyboardEvent) {
+      // Con la porción o el escáner abiertos, Escape cierra solo ese.
+      if (e.key === 'Escape' && !panel.current?.querySelector('[role="dialog"]')) close.current();
+    }
+    window.addEventListener('keydown', onKey);
+    const target =
+      panel.current?.querySelector<HTMLElement>('input[type="search"]') ??
+      panel.current?.querySelector<HTMLElement>('button');
+    target?.focus();
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  return (
+    <div className={`fixed inset-0 z-20 items-end justify-center ${open ? 'flex' : 'hidden'}`}>
+      <div aria-hidden="true" onClick={onClose} className="absolute inset-0 bg-bg opacity-80" />
+      <div
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        className={`relative flex w-full max-w-md flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-lg border border-border bg-surface px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-lg ${
+          tall ? 'h-[94dvh]' : 'max-h-[94dvh]'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="min-w-0 break-words text-lg font-bold text-text">{label}</h2>
+          <button
+            type="button"
+            aria-label="Cerrar"
+            onClick={onClose}
+            className={`${ICON_BUTTON} bg-surface-muted text-text`}
+          >
+            <X aria-hidden="true" className="h-5 w-5" />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
 }
 
 /** Media de los últimos 7 días con registro. Si no carga, se puede reintentar. */
@@ -87,18 +163,15 @@ function WeeklySummary({ date, version }: { date: string; version: number }) {
   }, [date, version, retry]);
 
   return (
-    <section
-      aria-label="Promedio reciente"
-      className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4"
-    >
-      <h2 className="text-lg font-semibold text-text">Promedio reciente</h2>
+    <section aria-label="Promedio reciente" className={`${CARD} flex flex-col gap-2`}>
+      <h2 className="text-lg font-bold text-text">Promedio reciente</h2>
       {failed ? (
         <>
           <p className="text-sm text-muted">No se pudo calcular el promedio.</p>
           <button
             type="button"
             onClick={() => setRetry((n) => n + 1)}
-            className="h-12 rounded-md border border-border-input px-4 text-sm font-semibold text-text"
+            className="h-12 rounded-md bg-surface-muted px-4 text-sm font-semibold text-text"
           >
             Reintentar
           </button>
@@ -123,8 +196,8 @@ function WeeklySummary({ date, version }: { date: string; version: number }) {
 
 /**
  * Página de nutrición — diario por comida (S14, T6; F02).
- * MacroBar con totales frente al objetivo del tipo de día, diario
- * agrupado por comida, FoodSearch, comidas guardadas y objetivos. Un
+ * MacroBar con totales frente al objetivo del tipo de día y diario
+ * agrupado por comida; añadir, corregir y objetivos van en paneles. Un
  * día sin registros dice "Sin registros hoy", nunca 0 kcal como estado.
  * La corrección de porción recalcula los macros en el servidor (PATCH).
  */
@@ -157,6 +230,11 @@ export default function NutricionPage() {
   const [badServings, setBadServings] = useState('');
   const [deleted, setDeleted] = useState<Array<{ id: string; name: string }>>([]);
   const [showTargets, setShowTargets] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [panelTab, setPanelTab] = useState<PanelTab>('buscar');
+  const [goalOpen, setGoalOpen] = useState(false);
+  /** Registro abierto en el panel de corrección. */
+  const [openLog, setOpenLog] = useState('');
   const [version, setVersion] = useState(0);
   const latest = useRef(date);
   /** clientIds de intentos que fallaron, por registro repetible. */
@@ -206,6 +284,9 @@ export default function NutricionPage() {
   useEffect(() => {
     wasToday.current = date === todayLocal();
     setActionError('');
+    setAdding(false);
+    setGoalOpen(false);
+    setOpenLog('');
     void load(date);
   }, [date, load]);
 
@@ -308,6 +389,7 @@ export default function NutricionPage() {
     }
     setBadServings('');
     if (!(await send(`/api/nutrition/log/${logId}`, 'PATCH', { servings }))) return;
+    setOpenLog('');
     setEditing((prev) => {
       const next = { ...prev };
       delete next[logId];
@@ -318,6 +400,7 @@ export default function NutricionPage() {
 
   async function handleDelete(log: FoodLogDetail) {
     if (!(await send(`/api/nutrition/log/${log.id}`, 'DELETE'))) return;
+    setOpenLog('');
     setDeleted((prev) => [...prev, { id: log.id, name: log.foodName }]);
     undoTimers.current.set(
       log.id,
@@ -349,55 +432,78 @@ export default function NutricionPage() {
     return food ? ` · ${gramsFor(log.servings, Number(food.serving_g))} g` : '';
   }
 
+  const isToday = date === todayLocal();
   const dateLabel = new Intl.DateTimeFormat('es-MX', {
     timeZone: 'America/Mexico_City',
-    weekday: 'long',
+    weekday: 'short',
     day: 'numeric',
-    month: 'long',
+    month: 'short',
   }).format(new Date(`${date}T12:00:00Z`));
+  const targetNote = chosen[date]
+    ? 'Elegido por ti.'
+    : suggested === 'training'
+      ? 'Hay un entreno terminado.'
+      : suggested === 'rest'
+        ? 'Día sin entreno.'
+        : '';
+  const logOpen = logs.find((l) => l.id === openLog);
+  const panelOpen = adding || goalOpen || Boolean(logOpen);
+  const errorText = actionError && (
+    <p role="alert" className="text-sm text-danger">
+      {actionError}
+    </p>
+  );
+
+  function openAdd(target?: Meal) {
+    if (target) setMeal(target);
+    setPanelTab('buscar');
+    setActionError('');
+    setAdding(true);
+  }
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold text-text">Nutrición</h1>
-        <div className="flex gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-3xl font-extrabold text-text">Nutrición</h1>
+        <div className="flex items-center rounded-md bg-surface-muted">
           <button
             type="button"
             aria-label="Día anterior"
             onClick={() => setDate((d) => shiftDate(d, -1))}
-            className="h-12 w-12 rounded-md border border-border-input bg-surface text-base font-semibold text-text"
+            className="flex h-12 w-11 shrink-0 items-center justify-center text-text"
           >
-            ‹
+            <ChevronLeft aria-hidden="true" className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setDate(todayLocal())}
+            className="h-12 min-w-[4.5rem] px-1 text-sm font-semibold text-text"
+          >
+            <span className="inline-block first-letter:uppercase">{isToday ? 'Hoy' : dateLabel}</span>
+            {!isToday && <span className="sr-only">, volver a hoy</span>}
           </button>
           <button
             type="button"
             aria-label="Día siguiente"
             onClick={() => setDate((d) => shiftDate(d, 1))}
-            className="h-12 w-12 rounded-md border border-border-input bg-surface text-base font-semibold text-text"
+            className="flex h-12 w-11 shrink-0 items-center justify-center text-text"
           >
-            ›
+            <ChevronRight aria-hidden="true" className="h-5 w-5" />
           </button>
         </div>
       </div>
-      <p className="text-base text-muted first-letter:uppercase">{dateLabel}</p>
 
       {loading ? (
-        <p className="text-base text-muted">Cargando diario…</p>
+        <div role="status" className="flex flex-col gap-4">
+          <span className="sr-only">Cargando diario…</span>
+          <div className="h-56 animate-pulse rounded-lg bg-surface-muted" />
+          <div className="h-64 animate-pulse rounded-lg bg-surface-muted" />
+        </div>
       ) : error ? (
-        <div className="rounded-lg border border-border bg-surface p-4">
-          <p className="text-base text-text">
-            No se pudo cargar el diario.
-          </p>
-          {actionError && (
-            <p role="alert" className="text-base text-danger">
-              {actionError}
-            </p>
-          )}
-          <button
-            type="button"
-            onClick={() => void load(date)}
-            className="mt-3 h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent"
-          >
+        <div className={`${CARD} flex flex-col gap-3`}>
+          <p className="text-base text-text">No se pudo cargar el diario.</p>
+          {errorText}
+          <button type="button" onClick={() => void load(date)} className={PRIMARY}>
             Reintentar
           </button>
         </div>
@@ -407,44 +513,170 @@ export default function NutricionPage() {
             totals={totals}
             target={target}
             status={status}
-            isToday={date === todayLocal()}
-            targetLabel={`${TARGET_LABELS[targetType]}${
-              chosen[date]
-                ? ' (elegido por ti)'
-                : suggested === 'training'
-                  ? ' (hay un entreno terminado)'
-                  : suggested === 'rest'
-                    ? ' (día sin entreno)'
-                    : ''
-            }`}
+            isToday={isToday}
+            targetLabel={TARGET_LABELS[targetType]}
+            onTargetPress={() => setGoalOpen(true)}
           />
 
-          <div className="flex flex-col gap-2">
-            <label className="flex flex-col gap-2">
-              <span className="text-sm font-semibold text-text">Tipo de día</span>
-              <select
-                value={targetType}
-                onChange={(e) =>
-                  setChosen((prev) => ({ ...prev, [date]: e.target.value as AppliesTo }))
-                }
-                className="h-12 rounded-md border border-border-input bg-surface px-3 text-base text-text"
-              >
-                {(Object.keys(TARGET_LABELS) as AppliesTo[]).map((key) => (
-                  <option key={key} value={key}>
-                    {TARGET_LABELS[key]}
-                  </option>
+          <button type="button" onClick={() => openAdd()} className={PRIMARY}>
+            <Plus aria-hidden="true" className="h-5 w-5" />
+            Añadir comida
+          </button>
+
+          <div className={`${CARD} flex flex-col divide-y divide-border py-1`}>
+            {MEAL_ORDER.map((m) => {
+              const mealLogs = grouped.find((g) => g.meal === m)?.logs ?? [];
+              if (m === 'otro' && mealLogs.length === 0) return null;
+              return (
+                <section key={m} aria-label={MEAL_LABELS[m]} className="py-1">
+                  <div className="flex items-center gap-2">
+                    <h2 className="min-w-0 flex-1 text-base font-bold text-text">{MEAL_LABELS[m]}</h2>
+                    {mealLogs.length > 0 && (
+                      <span className="text-sm tabular-nums text-muted">
+                        {Math.round(mealLogs.reduce((sum, l) => sum + l.kcal, 0))} kcal
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={`Añadir a ${MEAL_LABELS[m].toLowerCase()}`}
+                      onClick={() => openAdd(m)}
+                      className={`${ICON_BUTTON} -mr-2 text-accent`}
+                    >
+                      <Plus aria-hidden="true" className="h-5 w-5" />
+                    </button>
+                  </div>
+                  {mealLogs.length > 0 && (
+                    <ul className="flex flex-col">
+                      {mealLogs.map((log) => (
+                        <li key={log.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBadServings('');
+                              setActionError('');
+                              setEditing((prev) => {
+                                const next = { ...prev };
+                                delete next[log.id];
+                                return next;
+                              });
+                              setOpenLog(log.id);
+                            }}
+                            className="flex min-h-[3.5rem] w-full items-center gap-3 py-1 text-left"
+                          >
+                            <span className="min-w-0 flex-1">
+                              <span className="block break-words text-base text-text">{log.foodName}</span>
+                              <span className="block truncate text-sm text-muted">
+                                {log.servings} {log.servings === 1 ? 'porción' : 'porciones'}
+                                {gramsLabel(log)} · P {log.proteinG} g · C {log.carbsG} g · G {log.fatG} g
+                              </span>
+                            </span>
+                            <span className="numeric shrink-0 text-base text-text">{log.kcal} kcal</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              );
+            })}
+          </div>
+
+          <WeeklySummary date={date} version={version} />
+
+          <Sheet open={adding} label="Añadir alimento" onClose={() => setAdding(false)} tall>
+            <div role="tablist" aria-label="Formas de añadir" className="grid shrink-0 grid-cols-3 gap-1 rounded-md bg-surface-muted p-1">
+              {PANEL_TABS.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={panelTab === id}
+                  onClick={() => setPanelTab(id)}
+                  className={`h-11 rounded-md text-sm font-semibold ${
+                    panelTab === id ? 'bg-surface text-accent' : 'text-muted'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {panelTab !== 'copiar' && (
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Comida del día">
+                {MEAL_ORDER.filter((m) => m !== 'otro' || meal === 'otro').map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setMeal(m)}
+                    aria-pressed={meal === m}
+                    className={`h-11 rounded-full px-3.5 text-sm font-semibold ${
+                      meal === m ? 'bg-accent text-on-accent' : 'bg-surface-muted text-text'
+                    }`}
+                  >
+                    {MEAL_LABELS[m]}
+                  </button>
                 ))}
-              </select>
-            </label>
+              </div>
+            )}
+            {errorText}
+            <div className={panelTab === 'buscar' ? '' : 'hidden'}>
+              <FoodSearch
+                foods={foods}
+                recentIds={recentIds}
+                favoriteIds={favorites}
+                onSelect={(food, servings) => {
+                  setAdding(false);
+                  void handleSelect(food, servings);
+                }}
+                onCreate={handleCreate}
+                onToggleFavorite={(id) => void toggleFavorite(id)}
+              />
+            </div>
+            <div className={panelTab === 'buscar' ? 'hidden' : ''}>
+              <SavedMeals
+                key={date}
+                view={panelTab === 'copiar' ? 'copy' : 'meals'}
+                date={date}
+                meal={meal}
+                mealLabels={MEAL_LABELS}
+                loggedMeals={grouped.map((g) => g.meal)}
+                onLogged={() => void refresh()}
+              />
+            </div>
+          </Sheet>
+
+          <Sheet
+            open={goalOpen}
+            label="Objetivo del día"
+            onClose={() => {
+              setGoalOpen(false);
+              setShowTargets(false);
+            }}
+          >
+            <div role="group" aria-label="Tipo de día" className="grid shrink-0 grid-cols-3 gap-2">
+              {(Object.keys(TARGET_LABELS) as AppliesTo[]).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={targetType === key}
+                  onClick={() => setChosen((prev) => ({ ...prev, [date]: key }))}
+                  className={`h-12 rounded-md text-sm font-semibold ${
+                    targetType === key ? 'bg-accent-soft text-accent' : 'bg-surface-muted text-text'
+                  }`}
+                >
+                  {TARGET_LABELS[key]}
+                </button>
+              ))}
+            </div>
+            {targetNote && <p className="text-sm text-muted">{targetNote}</p>}
             <button
               type="button"
               aria-expanded={showTargets}
               onClick={() => setShowTargets((v) => !v)}
-              className="h-12 rounded-md border border-border-input bg-surface px-4 text-sm font-semibold text-text"
+              className="h-12 shrink-0 text-sm font-semibold text-accent"
             >
               {showTargets ? 'Cerrar objetivos' : 'Editar objetivos'}
             </button>
-            {showTargets && (
+            {showTargets && goalOpen && (
               <TargetsEditor
                 targets={targets}
                 labels={TARGET_LABELS}
@@ -452,152 +684,63 @@ export default function NutricionPage() {
                 onSaved={() => void refresh()}
               />
             )}
-          </div>
+          </Sheet>
 
-          {actionError && (
-            <p role="alert" className="text-base text-danger">
-              {actionError}
-            </p>
-          )}
-
-          {logs.length === 0 ? (
-            <div className="rounded-lg border border-border bg-surface-muted p-4">
-              <p className="text-base text-text">
-                {date === todayLocal() ? 'Sin registros hoy' : 'Sin registros este día'}
-              </p>
+          {logOpen && (
+            <Sheet open label={logOpen.foodName} onClose={() => setOpenLog('')}>
               <p className="text-sm text-muted">
-                Añade tu primera comida para ver tus macros frente a tu
-                objetivo.
+                {logOpen.kcal} kcal{gramsLabel(logOpen)} · P {logOpen.proteinG} g · C {logOpen.carbsG} g ·
+                G {logOpen.fatG} g
               </p>
-            </div>
-          ) : (
-            grouped.map(({ meal: m, logs: mealLogs }) => (
-              <section
-                key={m}
-                aria-label={MEAL_LABELS[m]}
-                className="flex flex-col gap-2"
+              <label className="flex flex-col gap-2">
+                <span className="text-sm font-semibold text-text">Porciones</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={0.25}
+                  step={0.25}
+                  value={editing[logOpen.id] ?? logOpen.servings}
+                  onChange={(e) => {
+                    setBadServings('');
+                    setEditing((prev) => ({ ...prev, [logOpen.id]: e.target.value }));
+                  }}
+                  aria-label={`Porciones de ${logOpen.foodName}`}
+                  className="h-12 w-full rounded-md border border-border-input bg-surface px-3 text-base text-text"
+                />
+              </label>
+              {badServings === logOpen.id && (
+                <p role="alert" className="text-sm text-danger">
+                  Escribe una cantidad entre 0.01 y 100.
+                </p>
+              )}
+              {errorText}
+              <button type="button" onClick={() => void handlePatch(logOpen.id)} className={`${PRIMARY} shrink-0`}>
+                Corregir
+              </button>
+              <button
+                type="button"
+                aria-label={`Borrar ${logOpen.foodName}`}
+                onClick={() => void handleDelete(logOpen)}
+                className="flex h-12 shrink-0 items-center justify-center gap-2 text-sm font-semibold text-danger"
               >
-                <h2 className="text-lg font-semibold text-text">
-                  {MEAL_LABELS[m]}
-                </h2>
-                <ul className="flex flex-col gap-2">
-                  {mealLogs.map((log) => (
-                    <li
-                      key={log.id}
-                      className="rounded-lg border border-border bg-surface p-4"
-                    >
-                      <p className="text-base font-semibold text-text">
-                        {log.foodName}
-                      </p>
-                      <p className="text-sm text-muted">
-                        {log.servings} {log.servings === 1 ? 'porción' : 'porciones'} ·{' '}
-                        {log.kcal} kcal
-                        {gramsLabel(log)} · P {log.proteinG} g · C {log.carbsG} g · G{' '}
-                        {log.fatG} g
-                      </p>
-                      <div className="mt-3 flex flex-wrap items-center gap-2">
-                        <label className="flex items-center gap-2">
-                          <span className="text-sm font-semibold text-text">
-                            Porciones
-                          </span>
-                          <input
-                            type="number"
-                            inputMode="decimal"
-                            min={0.25}
-                            step={0.25}
-                            value={editing[log.id] ?? log.servings}
-                            onChange={(e) => {
-                              setBadServings('');
-                              setEditing((prev) => ({
-                                ...prev,
-                                [log.id]: e.target.value,
-                              }));
-                            }}
-                            aria-label={`Porciones de ${log.foodName}`}
-                            className="h-12 w-24 rounded-md border border-border-input bg-surface px-3 text-base text-text"
-                          />
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => void handlePatch(log.id)}
-                          className="h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent"
-                        >
-                          Corregir
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Borrar ${log.foodName}`}
-                          onClick={() => void handleDelete(log)}
-                          className="ml-auto flex h-12 w-12 items-center justify-center rounded-md border border-border-input bg-surface text-danger"
-                        >
-                          <Trash2 aria-hidden="true" className="h-5 w-5" />
-                        </button>
-                      </div>
-                      {badServings === log.id && (
-                        <p role="alert" className="mt-2 text-sm text-danger">
-                          Escribe una cantidad entre 0.01 y 100.
-                        </p>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))
+                <Trash2 aria-hidden="true" className="h-5 w-5" />
+                Borrar
+              </button>
+            </Sheet>
           )}
-
-          <section aria-label="Añadir comida" className="flex flex-col gap-2">
-            <h2 className="text-lg font-semibold text-text">Añadir comida</h2>
-            <div
-              className="flex flex-wrap gap-2"
-              role="group"
-              aria-label="Comida del día"
-            >
-              {MEAL_ORDER.filter((m) => m !== 'otro').map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setMeal(m)}
-                  aria-pressed={meal === m}
-                  className={
-                    meal === m
-                      ? 'h-9 rounded-full bg-accent px-3.5 text-sm font-semibold text-on-accent'
-                      : 'h-9 rounded-full bg-surface px-3.5 text-sm font-semibold text-text'
-                  }
-                >
-                  {MEAL_LABELS[m]}
-                </button>
-              ))}
-            </div>
-            <FoodSearch
-              foods={foods}
-              recentIds={recentIds}
-              favoriteIds={favorites}
-              onSelect={(food, servings) => void handleSelect(food, servings)}
-              onCreate={handleCreate}
-              onToggleFavorite={(id) => void toggleFavorite(id)}
-            />
-          </section>
-
-          <SavedMeals
-            key={date}
-            date={date}
-            meal={meal}
-            mealLabels={MEAL_LABELS}
-            loggedMeals={grouped.map((g) => g.meal)}
-            onLogged={() => void refresh()}
-          />
-
-          <WeeklySummary date={date} version={version} />
         </>
       )}
 
-      {deleted.length > 0 && (
+      {(deleted.length > 0 || (actionError && !panelOpen && !error)) && (
         <div className="fixed inset-x-0 bottom-24 z-10 mx-auto flex max-w-md flex-col gap-2 px-4">
+          {!panelOpen && !error && actionError && (
+            <div className="rounded-lg border border-danger bg-surface p-3 shadow-lg">{errorText}</div>
+          )}
           {deleted.map((d) => (
             <div
               key={d.id}
               role="status"
-              className="flex items-center justify-between gap-2 rounded-lg border border-border-input bg-surface p-3"
+              className="flex items-center justify-between gap-2 rounded-lg border border-border-input bg-surface p-3 shadow-lg"
             >
               <span className="min-w-0 break-words text-sm text-text">Borrado: {d.name}</span>
               <button

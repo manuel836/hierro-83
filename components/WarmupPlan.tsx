@@ -26,7 +26,7 @@ export default function WarmupPlan({
   const steps = warmupPlan(Number(value));
 
   return (
-    <details className="rounded-md border border-border p-2">
+    <details className="border-t border-border">
       <summary className="flex h-12 cursor-pointer items-center text-sm font-semibold text-text">
         Calentamiento sugerido
       </summary>

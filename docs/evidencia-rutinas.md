@@ -23,7 +23,7 @@ marca como «evidencia limitada».
 - **Volumen por sesión.** Remmert et al., Sports Med 2026
   (doi 10.1007/s40279-026-02590-6): a partir de unas 11 series fraccionales por
   músculo en una sesión no se detecta mejora añadida. Interpretar con cautela.
-- **Frecuencia.** Pelland y Schoenfeld 2019 (doi 10.1080/02640414.2018.1555906):
+- **Frecuencia.** Pelland, y Schoenfeld et al. 2019 (doi 10.1080/02640414.2018.1555906):
   a igual volumen, su efecto es pequeño o nulo. Se reparte según los días libres.
 - **Cercanía al fallo.** Robinson et al. 2024 (doi 10.1007/s40279-024-02069-2):
   se crece más al terminar las series más cerca del fallo; el RIR se estimó.
@@ -67,7 +67,38 @@ marca como «evidencia limitada».
   volumen 30–70 % durante 1–2 semanas (hasta 4) manteniendo la intensidad cerca
   del 85 % o más. La evidencia en powerlifters es escasa.
 
+- **Periodización.** Moesgaard et al. 2022 (doi 10.1007/s40279-021-01636-1, A):
+  a igual volumen, periodizar mejora algo más la fuerza máxima, y la ondulada
+  supera a la lineal en personas entrenadas; en principiantes no hay diferencia.
+  En hipertrofia da igual. ACSM 2026 no ve un efecto constante de periodizar.
+
+## Metodologías que se pueden elegir
+
+Todas respetan los mismos límites de volumen, tiempo y seguridad. A igual volumen
+y esfuerzo parecido, ninguna gana claramente en hipertrofia: se elige por gusto.
+
+- **Equilibrada** (hipertrofia, recomendada): volumen eficiente de Pelland y RIR
+  que baja de 3 a 1.
+- **Alto volumen**: más series con 2–3 RIR. Más crecimiento esperado, a cambio
+  de más tiempo y rendimientos decrecientes (Pelland).
+- **Pocas series y muy duras**: cerca del mínimo eficaz, con 0–1 RIR. Llegar al
+  fallo no es necesario (Grgic et al. 2022, doi 10.1016/j.jshs.2021.01.007, A).
+- **Serie pesada y descargas de peso** («top set»): una serie de 5–8 y el resto
+  con 10–15 % menos. Criterio práctico.
+- **Ondulada, por bloques, lineal** y **serie principal por RPE** (powerlifting):
+  ver Periodización y Hickmott 2022.
+
 ## Para ambos
+
+- **Máquinas o peso libre.** Metaanálisis de 2022
+  (doi 10.23736/S0022-4707.21.12929-9, A): resultados similares; la fuerza es
+  específica del ejercicio que se entrena. Por eso cambiar una máquina que no hay
+  por otra opción del mismo músculo no perjudica.
+- **Cardio u otro deporte.** Schumann et al. 2022
+  (doi 10.1007/s40279-021-01587-7, A): no frena músculo ni fuerza máxima; la
+  explosiva sí, sobre todo en la misma sesión. Se separa 3 h o más.
+- **Déficit calórico**: se conserva el volumen y se espera menos ganancia de
+  músculo. Práctico: no encontramos un metaanálisis verificable en PubMed.
 
 - **Poco tiempo.** Iversen et al. 2021 (doi 10.1007/s40279-021-01490-1): al menos
   4 series semanales por músculo; priorizar ejercicios multiarticulares (una

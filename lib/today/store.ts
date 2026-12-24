@@ -4,6 +4,7 @@ import { getTargets, type NutritionTarget } from '../foods/store';
 import { fetchAll } from '../history/store';
 import { listDayLogs, suggestDayType } from '../nutrition/store';
 import { dayStatus, sumDayTotals, type DayStatus, type MacroTotals } from '../nutrition/totals';
+import { getReview, type ReviewState } from '../planner/store';
 import { listPrograms, type ActiveProgram } from '../programs/store';
 import { addDays, toLocalDate, weekStartOf, weekStreak } from '../stats/calendar';
 import { listWeightPoints } from '../weight/store';
@@ -13,6 +14,8 @@ export interface TodaySummary {
   name: string;
   openSession: { id: string; startedAt: string; paused: boolean } | null;
   program: ActiveProgram | null;
+  /** Revisión semanal de una rutina personalizada. */
+  review: Pick<ReviewState, 'status' | 'week'> | null;
   /** Lunes a domingo de la semana en curso. */
   week: Array<{ date: string; trained: boolean }>;
   streakWeeks: number;
@@ -56,6 +59,11 @@ export async function getToday(
     ]);
   if (profile.error || open.error) throw new Error('today_failed');
 
+  const active = programs.active;
+  const review = active?.config?.planner
+    ? await getReview(db, userId, active.id, now)
+    : null;
+
   const me = (profile.data?.[0] ?? {}) as { name?: string; email?: string };
   const trained = dates.map((row) => toLocalDate(String(row.started_at)));
   const trainedDays = new Set(trained);
@@ -79,7 +87,8 @@ export async function getToday(
           paused: running.status === 'paused',
         }
       : null,
-    program: programs.active,
+    program: active,
+    review: review && { status: review.status, week: review.week },
     week: Array.from({ length: 7 }, (_, i) => {
       const day = addDays(monday, i);
       return { date: day, trained: trainedDays.has(day) };

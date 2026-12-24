@@ -1,5 +1,6 @@
 'use client';
 
+import { Timer } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 const QUICK_DURATIONS = [
@@ -26,16 +27,14 @@ export interface RestTimerProps {
 
 /**
  * RestTimer — temporizador de descanso (S10, T3).
- * Círculo de cuenta atrás (120px) + chips rápidos (30 s, 1 min,
- * 2 min, 3 min, 5 min) + botones ±15 s. Estados: running
- * ("Descansando", círculo + segundos restantes en numeric),
- * paused, finished (toast "¡Descanso terminado!").
+ * En reposo solo es un botón «Descanso»; con un descanso en marcha o
+ * terminado es una barra fija bajo la cabecera. Las duraciones rápidas
+ * y la pausa están en un panel que se abre al tocar el tiempo.
  *
  * Sigue en segundo plano: el resto no se acumula con ticks,
  * se calcula desde `endAt` (reloj de pared). Si la app pasa a
  * segundo plano o se cierra la pantalla y se vuelve, el número
- * que se muestra es el correcto; el círculo no anima cuando
- * `prefers-reduced-motion` lo pide (solo muestra el número).
+ * que se muestra es el correcto.
  */
 export default function RestTimer({
   startSignal,
@@ -48,6 +47,7 @@ export default function RestTimer({
   const [paused, setPaused] = useState(false);
   const [remainingMs, setRemainingMs] = useState<number | null>(null);
   const [finished, setFinished] = useState(false);
+  const [panel, setPanel] = useState(false);
   const onFinishedRef = useRef(onFinished);
   onFinishedRef.current = onFinished;
 
@@ -72,6 +72,8 @@ export default function RestTimer({
         setRemainingMs(0);
         setFinished(true);
         setEndAt(null);
+        // iOS no vibra desde la web; el aviso en pantalla queda.
+        navigator.vibrate?.([200, 100, 200]);
         onFinishedRef.current?.();
         clearInterval(id);
       } else {
@@ -87,127 +89,171 @@ export default function RestTimer({
       : endAt != null
         ? Math.max(0, Math.ceil((endAt - Date.now()) / 1000))
         : durationSeconds;
-  const running = endAt != null && !paused && !finished;
   const minutes = Math.floor(remainingSeconds / 60);
   const seconds = remainingSeconds % 60;
   const display = `${minutes}:${String(seconds).padStart(2, '0')}`;
   const progress =
-    endAt != null ? Math.max(0, Math.min(1, remainingSeconds / durationSeconds)) : 1;
+    endAt != null || paused
+      ? Math.max(0, Math.min(1, remainingSeconds / durationSeconds))
+      : 0;
+  const active = endAt != null || paused || finished;
 
   function adjust(secondsDelta: number) {
     setDurationSeconds((d) => Math.max(15, d + secondsDelta));
-    setEndAt((prev) =>
-      prev == null ? null : prev + secondsDelta * 1000,
-    );
+    if (finished) {
+      if (secondsDelta > 0) start(secondsDelta * 1000);
+    } else if (paused) {
+      setRemainingMs((ms) => Math.max(1000, (ms ?? 0) + secondsDelta * 1000));
+    } else {
+      setEndAt((prev) => (prev == null ? null : prev + secondsDelta * 1000));
+      setRemainingMs(null);
+    }
+  }
+
+  function start(ms: number) {
+    setEndAt(Date.now() + ms);
+    setRemainingMs(null);
+    setPaused(false);
+    setFinished(false);
   }
 
   function pickDuration(secondsValue: number) {
     setDurationSeconds(secondsValue);
-    if (startSignal != null) {
-      setEndAt(Date.now() + secondsValue * 1000);
-      setPaused(false);
-      setFinished(false);
-    }
+    start(secondsValue * 1000);
+    setPanel(false);
   }
+
+  function dismiss() {
+    setEndAt(null);
+    setRemainingMs(null);
+    setPaused(false);
+    setFinished(false);
+    setPanel(false);
+  }
+
+  const durations = (
+    <div
+      className="grid grid-cols-5 gap-1"
+      role="group"
+      aria-label="Duración rápida"
+    >
+      {QUICK_DURATIONS.map((q) => (
+        <button
+          key={q.seconds}
+          type="button"
+          onClick={() => pickDuration(q.seconds)}
+          aria-pressed={durationSeconds === q.seconds}
+          className={`h-12 rounded-md text-sm font-semibold ${
+            durationSeconds === q.seconds
+              ? 'bg-accent text-on-accent'
+              : 'bg-surface-muted text-text'
+          }`}
+        >
+          {q.label}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (!active) {
+    return (
+      <section
+        aria-label="Temporizador de descanso"
+        className="flex flex-col items-end gap-2"
+      >
+        <button
+          type="button"
+          onClick={() => setPanel((v) => !v)}
+          aria-expanded={panel}
+          className="flex h-12 items-center gap-2 rounded-md px-3 text-sm font-semibold text-accent"
+        >
+          <Timer aria-hidden="true" size={18} />
+          Descanso
+        </button>
+        {panel && <div className="w-full">{durations}</div>}
+      </section>
+    );
+  }
+
+  const small =
+    'h-12 shrink-0 rounded-md bg-surface-muted px-2 text-sm font-semibold text-text';
 
   return (
     <section
       aria-label="Temporizador de descanso"
-      className="flex flex-col items-center gap-3 rounded-lg border border-border bg-surface p-4"
+      className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-10 flex flex-col gap-2 rounded-lg border border-border bg-surface p-2 shadow-lg"
     >
-      <div
-        role="timer"
-        aria-live="polite"
-        aria-label={
-          running
-            ? `Descansando, quedan ${display}`
-            : finished
-              ? 'Descanso terminado'
-              : 'Temporizador de descanso'
-        }
-        className="flex h-[120px] w-[120px] items-center justify-center rounded-full border-4 border-accent bg-surface-muted"
-        style={{ opacity: 0.35 + 0.65 * progress }}
-      >
-        <span className="text-xl font-bold text-text">{display}</span>
-      </div>
-
-      <p className="text-base font-semibold text-text">
-        {finished
-          ? '¡Descanso terminado!'
-          : running
-            ? 'Descansando'
-            : paused
-              ? 'En pausa'
-              : 'Listo para descansar'}
-      </p>
-
-      <div
-        className="flex flex-wrap justify-center gap-2"
-        role="group"
-        aria-label="Duración rápida"
-      >
-        {QUICK_DURATIONS.map((q) => (
-          <button
-            key={q.seconds}
-            type="button"
-            onClick={() => pickDuration(q.seconds)}
-            aria-pressed={durationSeconds === q.seconds}
-            className={
-              durationSeconds === q.seconds
-                ? 'h-9 rounded-full bg-accent px-3.5 text-sm font-semibold text-on-accent'
-                : 'h-9 rounded-full bg-surface px-3.5 text-sm font-semibold text-text'
-            }
-          >
-            {q.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="flex gap-2">
+      <div className="flex items-center gap-1">
         <button
           type="button"
-          onClick={() => adjust(-15)}
-          aria-label="Quitar 15 segundos"
-          className="h-12 rounded-md bg-surface px-4 text-sm font-semibold text-text"
+          onClick={() => setPanel((v) => !v)}
+          aria-expanded={panel}
+          aria-label={`Opciones de descanso, ${finished ? 'terminado' : `quedan ${display}`}`}
+          className="flex h-12 min-w-0 flex-1 flex-col items-start justify-center pl-2 text-left"
         >
-          −15 s
+          <span role="timer" className="numeric text-2xl leading-7 text-text">
+            {finished ? '0:00' : display}
+          </span>
+          <span
+            aria-live="polite"
+            className="max-w-full truncate text-xs font-medium text-muted"
+          >
+            {finished
+              ? '¡Descanso terminado!'
+              : paused
+                ? 'En pausa'
+                : 'Descansando'}
+          </span>
         </button>
-        {running ? (
+        {!finished && (
           <button
             type="button"
-            onClick={() => {
-              setPaused(true);
-              setRemainingMs(Math.max(0, (endAt ?? Date.now()) - Date.now()));
-            }}
-            className="h-12 rounded-md bg-surface px-4 text-sm font-semibold text-text"
+            onClick={() => adjust(-15)}
+            aria-label="Quitar 15 segundos"
+            className={small}
           >
-            Pausa
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              if (remainingMs != null && remainingMs > 0) {
-                setEndAt(Date.now() + remainingMs);
-                setPaused(false);
-                setFinished(false);
-              }
-            }}
-            disabled={endAt == null && remainingMs == null}
-            className="h-12 rounded-md bg-surface px-4 text-sm font-semibold text-text disabled:opacity-50"
-          >
-            Reanudar
+            −15 s
           </button>
         )}
         <button
           type="button"
           onClick={() => adjust(15)}
           aria-label="Añadir 15 segundos"
-          className="h-12 rounded-md bg-surface px-4 text-sm font-semibold text-text"
+          className={small}
         >
           +15 s
         </button>
+        <button type="button" onClick={dismiss} className={small}>
+          {finished ? 'Cerrar' : 'Saltar'}
+        </button>
       </div>
+      <div aria-hidden="true" className="h-1.5 rounded-full bg-surface-muted">
+        <div
+          className={`h-full rounded-full ${finished ? 'bg-success' : 'bg-accent'}`}
+          style={{ width: finished ? '100%' : `${progress * 100}%` }}
+        />
+      </div>
+      {panel && (
+        <>
+          {durations}
+          {!finished && (
+            <button
+              type="button"
+              onClick={() => {
+                if (paused) {
+                  start(remainingMs ?? 0);
+                } else {
+                  setRemainingMs(Math.max(0, (endAt ?? Date.now()) - Date.now()));
+                  setPaused(true);
+                }
+              }}
+              className={small}
+            >
+              {paused ? 'Reanudar' : 'Pausa'}
+            </button>
+          )}
+        </>
+      )}
     </section>
   );
 }

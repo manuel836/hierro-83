@@ -12,6 +12,7 @@ import {
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
+import ReviewBanner from '../../../components/planner/ReviewBanner';
 import ProgressRing from '../../../components/ProgressRing';
 import { requestDayStart } from '../../../lib/programs/client';
 import type { TodaySummary } from '../../../lib/today/store';
@@ -145,7 +146,7 @@ export default function HoyPage() {
   const left = Math.round(nutrition.target.kcal - nutrition.totals.kcal);
   const macros = [
     { label: 'Proteína', value: nutrition.totals.proteinG, goal: nutrition.target.proteinG },
-    { label: 'Carbohidratos', value: nutrition.totals.carbsG, goal: nutrition.target.carbsG },
+    { label: 'Carbos', value: nutrition.totals.carbsG, goal: nutrition.target.carbsG },
     { label: 'Grasa', value: nutrition.totals.fatG, goal: nutrition.target.fatG },
   ];
 
@@ -222,7 +223,14 @@ export default function HoyPage() {
                 tu equipo.
               </p>
             </div>
-            <Link href="/programas/personal" className={PRIMARY}>
+            <Link
+              href={
+                program?.config?.planner
+                  ? `/programas/personal?desde=${program.id}`
+                  : '/programas/personal'
+              }
+              className={PRIMARY}
+            >
               <Sparkles aria-hidden="true" className="h-5 w-5" />
               {program ? 'Crear el siguiente' : 'Crear mi rutina'}
             </Link>
@@ -240,6 +248,8 @@ export default function HoyPage() {
           </p>
         )}
       </section>
+
+      {program && <ReviewBanner programId={program.id} review={today.review} />}
 
       <Link href="/historial" aria-label="Ver historial" className={`${CARD} flex flex-col gap-3`}>
         <div className="flex items-center justify-between gap-2">
@@ -311,7 +321,7 @@ export default function HoyPage() {
                 <div key={m.label} className="flex flex-col gap-1">
                   <div className="flex justify-between gap-2 text-sm">
                     <dt className="text-muted">{m.label}</dt>
-                    <dd className="font-semibold tabular-nums text-text">
+                    <dd className="whitespace-nowrap font-semibold tabular-nums text-text">
                       {Math.round(m.value)} / {m.goal} g
                     </dd>
                   </div>

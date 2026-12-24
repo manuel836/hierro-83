@@ -9,7 +9,7 @@ interface SyncBadgeProps {
  * SyncBadge — estado de sincronización en la cabecera (T0).
  * Solo clases de tokens de DESIGN.md, sin valores crudos.
  * Sin conexión no es un error: es un estado, y dice cuántos
- * registros esperan sincronización.
+ * registros esperan sincronización. Todo al día es solo un punto.
  */
 export default function SyncBadge({ online, pendingCount }: SyncBadgeProps) {
   let label: string;
@@ -24,7 +24,12 @@ export default function SyncBadge({ online, pendingCount }: SyncBadgeProps) {
         ? '1 por sincronizar'
         : `${pendingCount} por sincronizar`;
   } else {
-    label = 'En línea';
+    return (
+      <span role="status" className="inline-flex h-6 w-6 items-center justify-center">
+        <span aria-hidden="true" className="h-2 w-2 rounded-full bg-success" />
+        <span className="sr-only">En línea</span>
+      </span>
+    );
   }
 
   return (

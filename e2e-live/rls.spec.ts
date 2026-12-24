@@ -193,3 +193,36 @@ test('una rutina, un programa o una comida ajenos no se leen ni se usan', async 
       (client_id, user_id, food_id, log_date, meal, servings, kcal, protein_g, carbs_g, fat_g)
     values (gen_random_uuid(), '${BETO}', '${FOOD}', '2026-01-01', 'cena', 1, 1, 1, 1, 1)`);
 });
+
+test('las revisiones con molestias son solo de su dueño, ni el coach las ve', async () => {
+  const review = 'aaaaaaaa-6666-4000-8000-000000000001';
+  await db.query(`
+    insert into programs (id, user_id, name, weeks, slug)
+      values ('${PROGRAM}', '${ANA}', 'Fuerza', 4, 'personal-powerlifting');
+    insert into program_days (program_id, week, day, title)
+      values ('${PROGRAM}', 2, 1, 'Banca');
+    insert into program_reviews (id, user_id, program_id, week, answers, suggestions)
+      values ('${review}', '${ANA}', '${PROGRAM}', 1, '{"pain":[]}', '[]');`);
+  await db.query(linkAsClient);
+  await actAs(BETO);
+  expect(await count('program_reviews')).toBe(0);
+  await denied(`insert into program_reviews (user_id, program_id, week, answers, suggestions)
+    values ('${BETO}', '${PROGRAM}', 2, '{}', '[]')`);
+  const apply = (who: string) =>
+    db.query(
+      `select apply_program_review('${review}', '{x}',
+        (select jsonb_agg(jsonb_build_object('id', id, 'prescription', '[1]'::jsonb))
+          from program_days where program_id = '${PROGRAM}'),
+        '{"by":"${who}"}') as ok`,
+    );
+  expect((await apply('beto')).rows[0].ok).toBe(false);
+  await actAs(ANA);
+  expect((await apply('ana')).rows[0].ok).toBe(true);
+  // Repetir no aplica dos veces.
+  expect((await apply('otra vez')).rows[0].ok).toBe(false);
+  const { rows } = await db.query(
+    `select p.config, d.prescription from programs p
+      join program_days d on d.program_id = p.id where p.id = '${PROGRAM}'`,
+  );
+  expect(rows[0]).toEqual({ config: { by: 'ana' }, prescription: [1] });
+});

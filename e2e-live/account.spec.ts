@@ -35,7 +35,7 @@ async function signIn(page: Page, email: string) {
   }).toPass({ timeout: 15_000 });
   await page.getByLabel('Código').fill(code);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page).toHaveURL(/\/entreno$/);
+  await expect(page).toHaveURL(/\/hoy$/);
 }
 
 async function newAccount(browser: Browser) {
@@ -66,6 +66,7 @@ test('una cuenta guarda sus datos y otra no los ve', async ({ browser }) => {
   const { profile } = await json(await api.get('/api/me'));
   expect(profile.email).toBe(email);
   // La cuenta nueva trae plantillas: aún no hay pantalla para crearlas.
+  await page.goto('/entreno');
   await expect(page.getByText('Día A — Sentadilla')).toBeVisible();
 
   // Entreno con PR: comprueba también las políticas de personal_records.
@@ -108,6 +109,7 @@ test('una cuenta guarda sus datos y otra no los ve', async ({ browser }) => {
   expect(JSON.stringify(prs)).toContain(exercises[0].id);
 
   await page.goto('/nutricion');
+  await page.getByRole('button', { name: 'Añadir comida' }).click();
   await page.getByLabel('Buscar alimento').fill('pollo');
   await page
     .getByRole('button', { name: /Pechuga de pollo cocida/ })
@@ -115,7 +117,9 @@ test('una cuenta guarda sus datos y otra no los ve', async ({ browser }) => {
     .click();
   await page.getByLabel('Porciones', { exact: true }).fill('2');
   await page.getByRole('button', { name: 'Añadir 2 porciones' }).click();
-  await expect(page.getByText('2 porciones · 312.8 kcal')).toBeVisible();
+  const row = page.getByRole('button', { name: /^Pechuga de pollo cocida/ });
+  await expect(row).toContainText('2 porciones');
+  await expect(row).toContainText('312.8 kcal');
 
   await json(
     await api.post('/api/weight', {
@@ -125,6 +129,7 @@ test('una cuenta guarda sus datos y otra no los ve', async ({ browser }) => {
 
   // Foto: sube desde el navegador a Storage y se muestra firmada.
   await page.goto('/progreso');
+  await page.getByRole('tab', { name: 'Cuerpo' }).click();
   await page.locator('input[type=file]').setInputFiles({
     name: 'foto.png',
     mimeType: 'image/png',
@@ -184,6 +189,7 @@ test('no se puede salir en silencio con series sin subir', async ({
   browser,
 }) => {
   const { page } = await newAccount(browser);
+  await page.goto('/entreno');
   await page.getByRole('button', { name: 'Empezar' }).first().click();
   await expect(page).toHaveURL(/\/entreno\/[0-9a-f-]{36}$/);
   await page.getByLabel(/^Peso en kg, serie 1 de/).first().fill('60');
@@ -227,6 +233,7 @@ test('un entreno libre se arma, se corrige y se descarta sin dejar récord', asy
   const { page } = await newAccount(browser);
   const api = page.request;
   // Con las plantillas a la vista, la página ya responde a los toques.
+  await page.goto('/entreno');
   await expect(page.getByText('Día A — Sentadilla')).toBeVisible();
   await page.getByRole('button', { name: 'Entreno libre' }).click();
   await expect(page).toHaveURL(/\/entreno\/[0-9a-f-]{36}$/);
@@ -343,4 +350,120 @@ test('un programa crea sus días y empieza el primero con los pesos', async ({
   await expect(page).toHaveURL(/\/entreno\/[0-9a-f-]{36}$/);
   // 65 % de 144 kg (90 % de 160), a 2.5 kg.
   await expect(page.getByText(/Programa: 5 × 92\.5 kg/)).toBeVisible();
+});
+
+test('rutina a la medida: se crea, se revisa la semana y se cambia una máquina', async ({
+  browser,
+}) => {
+  const { page } = await newAccount(browser);
+  const api = page.request;
+  const { exercises } = await (await api.get('/api/exercises')).json();
+  test.skip(exercises.length < 100, 'falta npm run db:exercises');
+  const answers = {
+    goal: 'hypertrophy',
+    experience: 'intermediate',
+    daysPerWeek: 2,
+    minutes: 45,
+    equipment: 'gym',
+    age: '18-39',
+    recovery: 'good',
+    currentVolume: null,
+    priorities: ['pecho'],
+    soreAreas: [],
+    excluded: [],
+    unavailable: [],
+    missingStations: ['leg-press'],
+    favorites: [],
+    weekdays: [0, 3],
+    split: 'auto',
+    method: 'auto',
+    reps: 'mixed',
+    tools: 'mixed',
+    supersets: true,
+    phase: 'maintenance',
+    otherSport: 'none',
+    volumePreference: 'normal',
+  };
+  const data = { answers, startedOn: '2026-12-21' };
+  const created = await api.post('/api/planner', { data });
+  expect(created.status(), await created.text()).toBe(201);
+  expect((await api.post('/api/planner', { data })).status()).toBe(409);
+  const { program } = await created.json();
+  const base = `/api/programs/${program.id}`;
+  const days = async () => (await (await api.get(base)).json()).days;
+
+  for (const day of (await days()).filter((d: { week: number }) => d.week === 1)) {
+    const started = await api.post(`${base}/days/${day.id}/start`, {
+      data: { clientId: randomUUID() },
+    });
+    const path = `/api/sessions/${(await started.json()).sessionId}`;
+    const { session } = await (await api.get(path)).json();
+    const saved = await api.post(`${path}/sets`, {
+      data: {
+        clientId: randomUUID(),
+        exerciseId: session.exercises[0].exercise_id,
+        setIndex: 0,
+        weightKg: 50,
+        reps: 8,
+        rir: 2,
+      },
+    });
+    expect(saved.ok(), await saved.text()).toBe(true);
+    expect((await api.post(`${path}/finish`, { data: {} })).ok()).toBe(true);
+    const feedback = await api.patch(`${path}/feedback`, {
+      data: { feedback: { effort: 'right', energy: 'good', pain: null } },
+    });
+    expect(feedback.ok(), await feedback.text()).toBe(true);
+  }
+
+  await page.goto('/hoy');
+  await page.getByRole('link', { name: /¿Cómo te fue en la semana 1\?/ }).click();
+  const pick = (group: string, option: RegExp) =>
+    page
+      .getByRole('group', { name: group, exact: true })
+      .getByRole('button', { name: option })
+      .click();
+  await pick('Recuperación', /^Mal/);
+  await pick('Sueño', /^Mal$/);
+  await pick('Estrés', /^Mucho$/);
+  await pick('Ganas de entrenar', /^Pocas$/);
+  await pick('Tiempo', /^Sí$/);
+  const before = await days();
+  await page.getByRole('button', { name: 'Ver mis ajustes' }).click();
+  await expect(page.getByText(/descarga/i).first()).toBeVisible();
+  await page.getByRole('button', { name: /^Aplicar/ }).click();
+  await expect(page.getByRole('heading', { name: 'Semana 1 revisada' })).toBeVisible();
+  const sets = (list: { week: number; prescription: { sets: unknown[] }[] }[], week: number) =>
+    list
+      .filter((d) => d.week === week)
+      .flatMap((d) => d.prescription)
+      .reduce((n, e) => n + e.sets.length, 0);
+  const after = await days();
+  expect(sets(after, 2)).toBeLessThan(sets(before, 2));
+  expect(sets(after, 1)).toBe(sets(before, 1));
+
+  // «No está en mi gym»: cambia en lo que falta y se recuerda.
+  const next = after.find((d: { status: string }) => d.status === 'pending');
+  const from = next.prescription[0].slug;
+  const started = await api.post(`${base}/days/${next.id}/start`, {
+    data: { clientId: randomUUID() },
+  });
+  const { session } = await (
+    await api.get(`/api/sessions/${(await started.json()).sessionId}`)
+  ).json();
+  const inUse = new Set(session.exercises.map((e: { exercise_id: string }) => e.exercise_id));
+  const swapped = await api.post('/api/programs/swap', {
+    data: {
+      programDayId: next.id,
+      fromExerciseId: session.exercises[0].exercise_id,
+      toExerciseId: exercises.find((e: { id: string }) => !inUse.has(e.id)).id,
+      reason: 'unavailable',
+    },
+  });
+  expect(swapped.ok(), await swapped.text()).toBe(true);
+  expect((await swapped.json()).changedDays).toBeGreaterThan(0);
+  const pending = (await days()).filter((d: { status: string }) => d.status === 'pending');
+  expect(JSON.stringify(pending)).not.toContain(`"${from}"`);
+  const { start } = await (await api.get('/api/planner')).json();
+  expect(start.gym).toEqual({ unavailable: [from], missingStations: ['leg-press'] });
 });

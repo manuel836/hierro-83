@@ -1,5 +1,15 @@
 'use client';
 
+import {
+  BookOpen,
+  CalendarDays,
+  Check,
+  ChevronRight,
+  History,
+  Play,
+  Plus,
+  Sparkles,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -8,6 +18,20 @@ import TemplateCard from '../../../components/TemplateCard';
 import { requestDayStart } from '../../../lib/programs/client';
 import type { ActiveProgram } from '../../../lib/programs/store';
 import type { TemplateDetail } from '../../../lib/templates/types';
+
+const SHORTCUTS = [
+  { href: '/ejercicios', label: 'Ejercicios', Icon: BookOpen },
+  { href: '/historial', label: 'Historial', Icon: History },
+  { href: '/programas', label: 'Programas', Icon: CalendarDays },
+];
+
+const PRIMARY =
+  'flex h-14 items-center justify-center gap-2 rounded-md bg-accent px-5 text-base font-semibold text-on-accent disabled:opacity-50';
+
+// Estable: un ref nuevo en cada render volvería a desplazar la pantalla.
+function reveal(el: HTMLElement | null) {
+  el?.scrollIntoView({ block: 'nearest' });
+}
 
 /**
  * Página de entreno — plantillas y carpetas (S12, T2; F01 en T3).
@@ -29,7 +53,8 @@ export default function EntrenoPage() {
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
-  const [program, setProgram] = useState<ActiveProgram | null>(null);
+  // undefined mientras se consulta.
+  const [program, setProgram] = useState<ActiveProgram | null | undefined>(undefined);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -54,15 +79,17 @@ export default function EntrenoPage() {
     void load();
   }, [load]);
 
-  // Sin programa o si falla la consulta, la pantalla sigue sin la tarjeta.
+  // Sin programa o si falla la consulta, se ofrece armar una rutina.
   useEffect(() => {
     void (async () => {
       try {
         const res = await fetch('/api/programs');
-        if (!res.ok) return;
+        if (!res.ok) throw new Error('programs_load_failed');
         const body = (await res.json()) as { active?: ActiveProgram | null };
         setProgram(body.active ?? null);
-      } catch {}
+      } catch {
+        setProgram(null);
+      }
     })();
   }, []);
 
@@ -140,142 +167,151 @@ export default function EntrenoPage() {
     setStarting(false);
   }
 
+  const chip = (active: boolean) =>
+    `flex h-11 shrink-0 items-center gap-1 rounded-full px-4 text-sm font-semibold ${
+      active ? 'bg-accent text-on-accent' : 'bg-surface-muted text-text'
+    }`;
+
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
-      <h1 className="text-2xl font-bold text-text">Entreno</h1>
-
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          onClick={() => void handleStart()}
-          disabled={starting}
-          className="h-12 rounded-md bg-accent px-3 text-sm font-semibold text-on-accent"
-        >
-          Entreno libre
-        </button>
-        <Link
-          href="/entreno/rutinas/nueva"
-          className="flex h-12 items-center justify-center rounded-md border border-border bg-surface px-3 text-sm font-semibold text-text"
-        >
-          Nueva rutina
-        </Link>
-      </div>
-      <nav aria-label="Entreno" className="flex gap-6">
-        <Link
-          href="/historial"
-          className="flex h-12 items-center text-sm font-semibold text-accent"
-        >
-          Historial
-        </Link>
-        <Link
-          href="/ejercicios"
-          className="flex h-12 items-center text-sm font-semibold text-accent"
-        >
-          Ejercicios
-        </Link>
-        <Link
-          href="/programas"
-          className="flex h-12 items-center text-sm font-semibold text-accent"
-        >
-          Programas
-        </Link>
-      </nav>
+      <h1 className="text-3xl font-extrabold text-text">Entreno</h1>
 
       {actionError && (
         <p
+          ref={reveal}
           role="alert"
-          className="rounded-lg border border-border bg-surface p-4 text-base text-danger"
+          className="scroll-mt-20 rounded-lg border border-border bg-surface p-4 text-base text-danger"
         >
           {actionError}
         </p>
       )}
 
-      {program && (
-        <ProgramCard
-          program={program}
-          busy={starting}
-          onStart={() => void handleStartProgram()}
-        />
-      )}
-
-      {folders.length > 0 && (
-        <div
-          className="flex flex-wrap gap-2"
-          role="group"
-          aria-label="Filtrar por carpeta"
-        >
-          <button
-            type="button"
-            onClick={() => setFolder('')}
-            aria-pressed={selected === ''}
-            className={
-              selected === ''
-                ? 'h-9 rounded-full bg-accent px-3.5 text-sm font-semibold text-on-accent'
-                : 'h-9 rounded-full bg-surface px-3.5 text-sm font-semibold text-text'
-            }
-          >
-            Todas
-          </button>
-          {folders.map((f) => (
-            <button
-              key={f}
-              type="button"
-              onClick={() => setFolder(selected === f ? '' : f)}
-              aria-pressed={selected === f}
-              className={
-                selected === f
-                  ? 'h-9 rounded-full bg-accent px-3.5 text-sm font-semibold text-on-accent'
-                  : 'h-9 rounded-full bg-surface px-3.5 text-sm font-semibold text-text'
-              }
-            >
-              {f}
-            </button>
-          ))}
-        </div>
-      )}
-
       {activeSessionId && (
         <div
+          ref={reveal}
           role="alert"
-          className="rounded-lg border border-border bg-surface p-4"
+          className="scroll-mt-20 rounded-lg border border-border bg-surface p-4"
         >
-          <p className="text-base text-text">
-            Ya tienes una sesión en curso.
-          </p>
+          <p className="text-base text-text">Ya tienes una sesión en curso.</p>
           <button
             type="button"
             onClick={() => router.push(`/entreno/${activeSessionId}`)}
-            className="mt-3 h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent"
+            className={`mt-3 w-full ${PRIMARY}`}
           >
             Continuar sesión
           </button>
         </div>
       )}
 
+      {program === undefined ? (
+        <div role="status">
+          <span className="sr-only">Cargando…</span>
+          <div className="h-24 animate-pulse rounded-lg bg-surface-muted" />
+        </div>
+      ) : program ? (
+        <ProgramCard
+          program={program}
+          busy={starting}
+          onStart={() => void handleStartProgram()}
+        />
+      ) : (
+        <Link
+          href="/programas/personal"
+          className="flex items-center gap-3 rounded-lg bg-accent-soft p-5"
+        >
+          <Sparkles aria-hidden="true" className="h-6 w-6 shrink-0 text-accent" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-lg font-bold text-text">Rutina a tu medida</span>
+            <span className="block text-sm text-muted">
+              Según tu objetivo, días, tiempo y equipo
+            </span>
+          </span>
+          <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-accent" />
+        </Link>
+      )}
+
+      <nav aria-label="Entreno" className="grid grid-cols-3 gap-2">
+        {SHORTCUTS.map(({ href, label, Icon }) => (
+          <Link
+            key={href}
+            href={href}
+            className="flex h-20 min-w-0 flex-col items-center justify-center gap-1 rounded-md border border-border bg-surface text-xs font-semibold text-text"
+          >
+            <Icon aria-hidden="true" className="h-6 w-6 text-accent" />
+            {label}
+          </Link>
+        ))}
+      </nav>
+
+      <button
+        type="button"
+        onClick={() => void handleStart()}
+        disabled={starting}
+        className="flex h-14 items-center justify-center gap-2 rounded-md bg-surface-muted px-5 text-base font-semibold text-text disabled:opacity-50"
+      >
+        <Play aria-hidden="true" className="h-5 w-5" />
+        Entreno libre
+      </button>
+
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-lg font-bold text-text">Mis rutinas</h2>
+        <Link
+          href="/entreno/rutinas/nueva"
+          aria-label="Nueva rutina"
+          className="flex h-12 items-center gap-1 px-2 text-sm font-semibold text-accent"
+        >
+          <Plus aria-hidden="true" className="h-5 w-5" />
+          Nueva
+        </Link>
+      </div>
+
+      {folders.length > 0 && (
+        <div
+          className="-mt-2 flex gap-2 overflow-x-auto p-1"
+          role="group"
+          aria-label="Filtrar por carpeta"
+        >
+          {['', ...folders].map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setFolder(selected === f ? '' : f)}
+              aria-pressed={selected === f}
+              className={chip(selected === f)}
+            >
+              {selected === f && <Check aria-hidden="true" className="h-4 w-4" />}
+              {f || 'Todas'}
+            </button>
+          ))}
+        </div>
+      )}
+
       {loading ? (
-        <p className="text-base text-muted">Cargando plantillas…</p>
+        <div role="status" className="flex flex-col gap-3">
+          <span className="sr-only">Cargando rutinas…</span>
+          <div className="h-36 animate-pulse rounded-lg bg-surface-muted" />
+          <div className="h-36 animate-pulse rounded-lg bg-surface-muted" />
+        </div>
       ) : error ? (
-        <div className="rounded-lg border border-border bg-surface p-4">
-          <p className="text-base text-text">
-            No se pudieron cargar las plantillas.
-          </p>
+        <div role="alert" className="rounded-lg border border-border bg-surface p-4">
+          <p className="text-base text-text">No se pudieron cargar las plantillas.</p>
           <button
             type="button"
             onClick={() => void load()}
-            className="mt-3 h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent"
+            className="mt-3 h-12 rounded-md bg-surface-muted px-5 text-sm font-semibold text-text"
           >
             Reintentar
           </button>
         </div>
       ) : visible.length === 0 ? (
-        <div className="rounded-lg border border-border bg-surface-muted p-4">
+        <div className="rounded-lg bg-surface-muted p-4">
           <p className="text-base text-text">Sin plantillas</p>
           <p className="text-sm text-muted">
             Crea tu primera rutina para empezar a entrenar.
           </p>
           <Link
             href="/entreno/rutinas/nueva"
-            className="mt-3 flex h-12 w-fit items-center rounded-md bg-accent px-5 text-sm font-semibold text-on-accent"
+            className="flex h-12 w-fit items-center text-sm font-semibold text-accent"
           >
             Crear mi primera rutina
           </Link>

@@ -132,7 +132,7 @@ test('F01-offline: serie sin conexión se guarda local y se sincroniza al volver
   // 1. Entrar en la sesión con red.
   await page.goto('/entreno');
   await expect(page.getByText('Día A — Sentadilla')).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText('En línea');
+  await expect(page.getByRole('banner').getByRole('status')).toHaveText('En línea');
   await page.getByRole('button', { name: 'Empezar' }).click();
   await expect(page).toHaveURL(`/entreno/${SESSION_ID}`);
   await expect(
@@ -141,18 +141,18 @@ test('F01-offline: serie sin conexión se guarda local y se sincroniza al volver
 
   // 2. Cortar la red: el badge lo refleja.
   await context.setOffline(true);
-  await expect(page.getByRole('status')).toHaveText('Sin conexión');
+  await expect(page.getByRole('banner').getByRole('status')).toHaveText('Sin conexión');
 
   // 3. Guardar la serie sin conexión: se guarda local, aparece
   // en la lista, arranca el temporizador y queda en cola.
   await page
-    .getByLabel('Peso en kg, serie 1 de Sentadilla trasera con barra')
+    .getByLabel('Peso en kg, serie 1 de Sentadilla trasera con barra', { exact: true })
     .fill('100');
   await page
-    .getByLabel('Repeticiones, serie 1 de Sentadilla trasera con barra')
+    .getByLabel('Repeticiones, serie 1 de Sentadilla trasera con barra', { exact: true })
     .fill('5');
   await page
-    .getByLabel('RIR, serie 1 de Sentadilla trasera con barra')
+    .getByLabel('RIR, serie 1 de Sentadilla trasera con barra', { exact: true })
     .fill('2');
   await page.getByRole('button', { name: 'Guardar serie' }).first().click();
   await expect(
@@ -160,12 +160,12 @@ test('F01-offline: serie sin conexión se guarda local y se sincroniza al volver
   ).toBeVisible();
   await expect(page.getByText('Serie 1: 100 kg × 5 · RIR 2')).toBeVisible();
   await expect(page.getByText('Descansando')).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText(
+  await expect(page.getByRole('banner').getByRole('status')).toHaveText(
     'Sin conexión · 1 por sincronizar',
   );
 
   // 4. Recuperar la conexión: el badge sincroniza solo y el
   // contador vuelve a cero.
   await context.setOffline(false);
-  await expect(page.getByRole('status')).toHaveText('En línea');
+  await expect(page.getByRole('banner').getByRole('status')).toHaveText('En línea');
 });

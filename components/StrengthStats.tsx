@@ -14,7 +14,7 @@ const LIFT_TITLES: Record<Lift, string> = {
   deadlift: 'Peso muerto, 1RM estimado',
 };
 
-const CARD = 'flex flex-col gap-3 rounded-lg border border-border bg-surface p-4';
+const CARD = 'flex flex-col gap-4 rounded-lg border border-border bg-surface p-4';
 
 function weekLabel(weekStart: string): string {
   const day = new Intl.DateTimeFormat('es-MX', {
@@ -25,8 +25,11 @@ function weekLabel(weekStart: string): string {
   return `Semana del ${day}`;
 }
 
-/** Volumen semanal por músculo, tendencia de 1RM estimado y DOTS. */
-export default function StrengthStats() {
+/**
+ * Volumen semanal por músculo, tendencia de 1RM estimado y DOTS. `view`
+ * elige qué se ve; con null no pinta nada, pero conserva lo cargado.
+ */
+export default function StrengthStats({ view }: { view: 'strength' | 'volume' | null }) {
   const [stats, setStats] = useState<Stats | null>(null);
   const [error, setError] = useState(false);
   const [week, setWeek] = useState('');
@@ -61,45 +64,40 @@ export default function StrengthStats() {
     }
   }
 
+  if (view === null) return null;
+  const title = view === 'volume' ? 'Series por músculo' : 'Fuerza estimada';
+
   if (error || !stats) {
-    return (
-      <section aria-label="Fuerza y volumen" className={CARD}>
-        <h2 className="text-xl font-semibold text-text">Fuerza y volumen</h2>
-        {error ? (
-          <div role="alert">
-            <p className="text-base text-text">No se pudieron cargar las estadísticas.</p>
-            <button
-              type="button"
-              onClick={() => void load()}
-              className="mt-3 h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent"
-            >
-              Reintentar
-            </button>
-          </div>
-        ) : (
-          <p className="text-base text-muted">Cargando estadísticas…</p>
-        )}
+    return error ? (
+      <section aria-label={title} role="alert" className={CARD}>
+        <p className="text-base text-text">No se pudieron cargar las estadísticas.</p>
+        <button
+          type="button"
+          onClick={() => void load()}
+          className="h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent"
+        >
+          Reintentar
+        </button>
       </section>
+    ) : (
+      <div role="status">
+        <span className="sr-only">Cargando…</span>
+        <div className="h-64 animate-pulse rounded-lg bg-surface-muted" />
+      </div>
     );
   }
 
-  const selected =
-    stats.weeklySets.find((w) => w.weekStart === week) ??
-    stats.weeklySets[stats.weeklySets.length - 1];
-  const lifts = Object.keys(LIFT_TITLES) as Lift[];
-  const { total, bodyweightKg } = stats;
-
-  return (
-    <>
-      <section aria-label="Series por músculo" className={CARD}>
-        <h2 className="text-xl font-semibold text-text">Series por músculo</h2>
+  if (view === 'volume') {
+    const latest = stats.weeklySets[stats.weeklySets.length - 1];
+    const selected = stats.weeklySets.find((w) => w.weekStart === week) ?? latest;
+    const current = selected !== undefined && selected === latest;
+    return (
+      <section aria-label={title} className={CARD}>
+        <h2 className="text-lg font-bold text-text">{title}</h2>
         {selected && (
           <>
-            <label htmlFor="stats-semana" className="text-sm font-semibold text-text">
-              Semana
-            </label>
             <select
-              id="stats-semana"
+              aria-label="Semana"
               value={selected.weekStart}
               onChange={(e) => setWeek(e.target.value)}
               className="h-12 rounded-md border border-border-input bg-surface px-3 text-base text-text"
@@ -110,36 +108,37 @@ export default function StrengthStats() {
                 </option>
               ))}
             </select>
+            {current && (
+              <p className="rounded-md bg-accent-soft p-3 text-sm text-text">
+                <strong>Semana en curso.</strong> Se clasifica cuando termine.
+              </p>
+            )}
             {Object.keys(selected.groups).length === 0 && (
               <p className="text-base text-muted">
                 Sin series esta semana: termina un entreno para verlas en el mapa.
               </p>
             )}
-            <BodyMap groups={selected.groups} />
+            <BodyMap groups={selected.groups} current={current} />
           </>
         )}
       </section>
+    );
+  }
 
-      <section aria-label="Fuerza estimada" className={CARD}>
-        <h2 className="text-xl font-semibold text-text">Fuerza estimada</h2>
-        {lifts.map((lift) =>
-          stats.lifts[lift].length ? (
-            <LineChart key={lift} title={LIFT_TITLES[lift]} points={stats.lifts[lift]} />
-          ) : (
-            <p key={lift} className="text-sm text-muted">
-              {LIFT_TITLES[lift]}: falta una serie de 1 a 10 repeticiones en un entreno terminado.
-            </p>
-          ),
-        )}
+  const lifts = Object.keys(LIFT_TITLES) as Lift[];
+  const { total, bodyweightKg } = stats;
 
-        <h3 className="text-base font-semibold text-text">Total estimado</h3>
+  return (
+    <>
+      <section aria-label="Total estimado" className="flex flex-col gap-2 rounded-lg bg-accent-soft p-5">
+        <h2 className="text-sm font-semibold text-accent">Total estimado</h2>
         {!total ? (
-          <p className="text-sm text-muted">
+          <p className="text-base text-text">
             Para ver el total y los puntos DOTS necesitas los tres levantamientos.
           </p>
         ) : (
           <>
-            <p className="text-2xl font-bold text-text">{total.kg} kg estimados</p>
+            <p className="numeric text-4xl text-text">{total.kg} kg</p>
             <p className="text-sm text-muted">
               Sentadilla {total.squatKg} + banca sin pausa controlada {total.benchKg} + peso muerto{' '}
               {total.deadliftKg}. Mejores 1RM estimados; no es una marca de competencia.
@@ -147,7 +146,13 @@ export default function StrengthStats() {
             {bodyweightKg === null ? (
               <p className="text-sm text-muted">Registra tu peso corporal para ver los puntos DOTS.</p>
             ) : (
-              <>
+              <details>
+                <summary className="flex min-h-[3rem] cursor-pointer items-center text-base text-text">
+                  <span>
+                    DOTS estimado: <strong>{dots(total.kg, bodyweightKg, sex).toFixed(1)}</strong> con{' '}
+                    {bodyweightKg} kg de peso corporal.
+                  </span>
+                </summary>
                 <div role="group" aria-label="Coeficientes DOTS" className="grid grid-cols-2 gap-2">
                   {(['male', 'female'] as const).map((value) => (
                     <button
@@ -158,21 +163,32 @@ export default function StrengthStats() {
                       className={
                         sex === value
                           ? 'h-12 rounded-md bg-accent text-sm font-semibold text-on-accent'
-                          : 'h-12 rounded-md border border-border-input text-sm font-semibold text-text'
+                          : 'h-12 rounded-md bg-surface text-sm font-semibold text-text'
                       }
                     >
                       {value === 'male' ? 'Hombre' : 'Mujer'}
                     </button>
                   ))}
                 </div>
-                <p className="text-base text-text">
-                  DOTS estimado: <strong>{dots(total.kg, bodyweightKg, sex).toFixed(1)}</strong> con{' '}
-                  {bodyweightKg} kg de peso corporal.
-                </p>
-              </>
+              </details>
             )}
           </>
         )}
+      </section>
+
+      <section aria-label={title} className={CARD}>
+        <h2 className="text-lg font-bold text-text">{title}</h2>
+        {lifts.map((lift) => (
+          <div key={lift} className="border-t border-border pt-3">
+            {stats.lifts[lift].length ? (
+              <LineChart title={LIFT_TITLES[lift]} points={stats.lifts[lift]} />
+            ) : (
+              <p className="text-sm text-muted">
+                {LIFT_TITLES[lift]}: falta una serie de 1 a 10 repeticiones en un entreno terminado.
+              </p>
+            )}
+          </div>
+        ))}
       </section>
     </>
   );

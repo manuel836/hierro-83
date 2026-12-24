@@ -65,7 +65,18 @@ const plan: PlannerAnswers = {
   priorities: [],
   soreAreas: [],
   excluded: [],
-  volumePreference: 'normal',
+  unavailable: [],
+      missingStations: [],
+      favorites: [],
+      weekdays: [],
+      split: 'auto',
+      method: 'auto',
+      reps: 'mixed',
+      tools: 'mixed',
+      supersets: true,
+      phase: 'maintenance',
+      otherSport: 'none',
+      volumePreference: 'normal',
 };
 
 const data = (over: Partial<WeeklyData> = {}): WeeklyData => ({
@@ -353,7 +364,7 @@ describe('máximos en powerlifting', () => {
         powerlifting: {
           maxes: { squat: 100, 'bench-press': 80, deadlift: 120 },
           focus: null,
-          stickingPoint: null,
+          stickingPoint: null, deadliftStyle: 'conventional' as const,
           meetDate: '2027-01-07',
         },
       },

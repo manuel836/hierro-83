@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, use } from 'react';
 import ExerciseThumb from '../../../../components/ExerciseThumb';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { dayLabel } from '../../../../components/TrainingCalendar';
 import type { HistoryDetail, HistorySet } from '../../../../lib/history/store';
 import { loadText } from '../../../../lib/sessions/load';
@@ -84,13 +84,17 @@ export default function HistorialDetallePage(props: { params: Promise<{ id: stri
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
-      <Link href="/historial" className="flex h-12 items-center gap-1 text-base text-text">
+      <Link href="/historial" className="flex h-12 w-fit items-center gap-1 text-sm font-semibold text-accent">
         <ChevronLeft aria-hidden="true" className="h-5 w-5" />
         Historial
       </Link>
 
       {status === 'loading' ? (
-        <p className="text-base text-muted">Cargando entreno…</p>
+        <div role="status" className="flex flex-col gap-4">
+          <span className="sr-only">Cargando entreno…</span>
+          <div className="h-28 animate-pulse rounded-lg bg-surface-muted" />
+          <div className="h-48 animate-pulse rounded-lg bg-surface-muted" />
+        </div>
       ) : status === 'missing' ? (
         <p className="text-base text-text">Ese entreno no existe o aún no está terminado.</p>
       ) : status === 'error' || !session ? (
@@ -106,14 +110,28 @@ export default function HistorialDetallePage(props: { params: Promise<{ id: stri
         </div>
       ) : (
         <>
-          <header className="flex flex-col gap-1">
-            <h1 className="break-words text-2xl font-bold text-text">{session.name}</h1>
-            <p className="text-sm text-muted first-letter:uppercase">{dayLabel(session.date)}</p>
-            <p className="text-base text-text">
-              {session.totalSets} series · {session.volumeKg.toLocaleString('es-MX')} kg
-              {session.durationMin !== null && ` · ${session.durationMin} min`}
-              {session.prCount > 0 && ` · ${session.prCount} PR`}
-            </p>
+          <header className="flex flex-col gap-2">
+            <div>
+              <h1 className="break-words text-3xl font-extrabold text-text">{session.name}</h1>
+              <p className="text-sm text-muted first-letter:uppercase">
+                {dayLabel(session.date)}
+              </p>
+            </div>
+            <dl className="flex flex-wrap gap-x-6 gap-y-2">
+              {[
+                [session.totalSets === 1 ? 'Serie' : 'Series', session.totalSets],
+                ['Volumen (kg)', session.volumeKg.toLocaleString('es-MX')],
+                ['Minutos', session.durationMin],
+                ['PR', session.prCount || null],
+              ]
+                .filter(([, value]) => value !== null)
+                .map(([label, value]) => (
+                  <div key={label} className="flex flex-col-reverse">
+                    <dt className="text-sm text-muted">{label}</dt>
+                    <dd className="numeric text-2xl text-text">{value}</dd>
+                  </div>
+                ))}
+            </dl>
             {session.notes && (
               <p className="break-words text-sm text-muted">{session.notes}</p>
             )}
@@ -124,7 +142,7 @@ export default function HistorialDetallePage(props: { params: Promise<{ id: stri
               type="button"
               onClick={() => void repeat(templateId)}
               disabled={starting}
-              className="h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent disabled:opacity-50"
+              className="h-14 rounded-md bg-accent px-5 text-base font-semibold text-on-accent disabled:opacity-50"
             >
               {starting ? 'Empezando…' : 'Repetir entreno'}
             </button>
@@ -158,13 +176,14 @@ export default function HistorialDetallePage(props: { params: Promise<{ id: stri
             >
               <Link href={`/ejercicios/${exercise.id}`} className="flex min-h-12 items-center gap-3">
                 <ExerciseThumb src={exercise.imageUrl} />
-                <h2 className="min-w-0 break-words text-base font-semibold text-text underline">
+                <h2 className="min-w-0 flex-1 break-words text-base font-bold text-text">
                   {exercise.name}
                 </h2>
+                <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-muted" />
               </Link>
               <ol className="flex flex-col gap-1">
                 {exercise.sets.map((s, i) => (
-                  <li key={s.id} className="text-base text-text">
+                  <li key={s.id} className="text-base tabular-nums text-text">
                     <span className="text-muted">{i + 1}. </span>
                     {setText(s)}
                   </li>

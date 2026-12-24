@@ -68,10 +68,11 @@ export function weeklySetsByGroup(
   return [...weeks].map(([weekStart, groups]) => ({ weekStart, groups }));
 }
 
-export type VolumeLevel = 'bajo' | 'en rango' | 'alto';
+export type VolumeLevel = 'bajo el mínimo' | 'eficiente' | 'alto' | 'muy alto';
 
-/** Orientación general de series semanales por grupo. */
+/** Series fraccionales por músculo y semana (Pelland et al., 2026). */
 export function volumeLevel(sets: number): VolumeLevel {
-  if (sets < 10) return 'bajo';
-  return sets <= 20 ? 'en rango' : 'alto';
+  if (sets < 4) return 'bajo el mínimo';
+  if (sets <= 10) return 'eficiente';
+  return sets <= 18 ? 'alto' : 'muy alto';
 }

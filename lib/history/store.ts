@@ -94,7 +94,8 @@ function listSets(db: DbClient, userId: string, sessionIds: string[]) {
   );
 }
 
-async function templateNames(db: DbClient, userId: string, sessions: Row[]) {
+/** Nombre de la rutina o del día del programa de cada sesión. */
+async function sessionNames(db: DbClient, userId: string, sessions: Row[]) {
   const ids = [
     ...new Set(sessions.flatMap((s) => (s.template_id ? [String(s.template_id)] : []))),
   ];
@@ -108,7 +109,23 @@ async function templateNames(db: DbClient, userId: string, sessions: Row[]) {
         .order('id'),
     ),
   );
-  return new Map(rows.map((r) => [String(r.id), String(r.name)]));
+  const days = await inBatches(
+    [
+      ...new Set(
+        sessions.flatMap((s) => (s.program_day_id ? [String(s.program_day_id)] : [])),
+      ),
+    ],
+    (batch) =>
+      fetchAll(() =>
+        db.from('program_days').select('id,title').in('id', batch).order('id'),
+      ),
+  );
+  return new Map([
+    ...rows.map((r): [string, string] => [String(r.id), String(r.name)]),
+    ...days.flatMap((d): [string, string][] =>
+      d.title ? [[String(d.id), String(d.title)]] : [],
+    ),
+  ]);
 }
 
 async function exerciseRows(db: DbClient, ids: string[]) {
@@ -158,8 +175,8 @@ function totals(session: Row, sets: Row[], names: Map<string, string>) {
     : NaN;
   return {
     id: String(session.id),
-    name: 
-      names.get(String(session.template_id)) ??
+    name:
+      names.get(String(session.template_id ?? session.program_day_id)) ??
       (session.program_day_id ? 'Entreno del programa' : 'Entreno libre'),
     date: toLocalDate(startedAt),
     startedAt,
@@ -215,7 +232,7 @@ export async function listHistory(
   const ids = sessions.map((s) => String(s.id));
   const sets = await listSets(db, userId, ids);
   const positions = await listPositions(db, ids);
-  const names = await templateNames(db, userId, sessions);
+  const names = await sessionNames(db, userId, sessions);
   const exercises = await exerciseRows(db, [
     ...new Set(sets.map((s) => String(s.exercise_id))),
   ]);
@@ -256,7 +273,7 @@ export async function getHistoryDetail(
 
   const sets = await listSets(db, userId, [id]);
   const positions = await listPositions(db, [id]);
-  const names = await templateNames(db, userId, [session]);
+  const names = await sessionNames(db, userId, [session]);
   const order = orderedExerciseIds(sets, positions);
   const exercises = await exerciseRows(db, order);
   const templateId = String(session.template_id);

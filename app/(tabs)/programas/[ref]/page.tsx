@@ -1,8 +1,11 @@
 'use client';
 
+import { Archive, ChevronDown, ChevronLeft, CircleCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import ActionMenu from '../../../../components/ActionMenu';
+import ReviewBanner from '../../../../components/planner/ReviewBanner';
 import ProgramDay from '../../../../components/ProgramDay';
 import {
   findProgram,
@@ -10,6 +13,7 @@ import {
   toTrainingMax,
   type ProgramDefinition,
 } from '../../../../lib/programs/catalog';
+import type { ReviewState } from '../../../../lib/planner/store';
 import { requestDayStart } from '../../../../lib/programs/client';
 import { todayLocal } from '../../../../lib/programs/format';
 import type { MaxProposal } from '../../../../lib/programs/progression';
@@ -20,9 +24,9 @@ import type {
 import type { MainLift } from '../../../../lib/programs/types';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const PRIMARY = 'h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent';
-const SECONDARY =
-  'h-12 rounded-md border border-border bg-surface px-5 text-sm font-semibold text-text';
+const PRIMARY =
+  'h-14 rounded-md bg-accent px-5 text-base font-semibold text-on-accent disabled:opacity-50';
+const SECONDARY = 'h-12 rounded-md bg-surface-muted px-5 text-sm font-semibold text-text';
 const CARD = 'rounded-lg border border-border bg-surface p-4';
 const FIELD =
   'h-12 w-full rounded-md border border-border-input bg-surface px-3 text-base text-text';
@@ -33,7 +37,11 @@ export default function ProgramaPage() {
   const definition = findProgram(ref);
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
-      <Link href="/programas" className="flex h-12 w-fit items-center text-sm font-semibold text-accent">
+      <Link
+        href="/programas"
+        className="flex h-12 w-fit items-center gap-1 text-sm font-semibold text-accent"
+      >
+        <ChevronLeft aria-hidden="true" className="h-5 w-5" />
         Todos los programas
       </Link>
       {UUID.test(ref) ? (
@@ -43,11 +51,21 @@ export default function ProgramaPage() {
       ) : (
         <p className="text-base text-text">Ese programa no existe.</p>
       )}
-      <p className="text-sm text-muted">
+      <p className="text-xs text-muted">
         Los programas son una guía general, no un consejo médico. Si hay dolor,
         ajusta o detente.
       </p>
     </main>
+  );
+}
+
+function Loading({ label }: { label: string }) {
+  return (
+    <div role="status" className="flex flex-col gap-4">
+      <span className="sr-only">{label}</span>
+      <div className="h-24 animate-pulse rounded-lg bg-surface-muted" />
+      <div className="h-48 animate-pulse rounded-lg bg-surface-muted" />
+    </div>
   );
 }
 
@@ -156,7 +174,7 @@ function StartProgram({ definition }: { definition: ProgramDefinition }) {
 
   return (
     <>
-      <h1 className="text-2xl font-bold text-text">{definition.name}</h1>
+      <h1 className="text-3xl font-extrabold text-text">{definition.name}</h1>
       <p className="text-sm text-muted">
         {definition.daysPerWeek} días por semana · {definition.weeks} semanas
       </p>
@@ -164,7 +182,7 @@ function StartProgram({ definition }: { definition: ProgramDefinition }) {
       <p className="text-sm text-muted">Para quién: {definition.audience}</p>
 
       {loading ? (
-        <p className="text-base text-muted">Cargando tus máximos…</p>
+        <Loading label="Cargando tus máximos…" />
       ) : loadError ? (
         <LoadError onRetry={() => void load()} />
       ) : (
@@ -181,7 +199,7 @@ function StartProgram({ definition }: { definition: ProgramDefinition }) {
           )}
 
           <fieldset className={`flex flex-col gap-3 ${CARD}`}>
-            <legend className="text-lg font-semibold text-text">Tus máximos</legend>
+            <legend className="text-lg font-bold text-text">Tus máximos</legend>
             <p className="text-sm text-muted">
               1RM estimado en kg. Corrígelo si no refleja cómo estás hoy; sin
               historial, escríbelo.
@@ -224,7 +242,7 @@ function StartProgram({ definition }: { definition: ProgramDefinition }) {
             </label>
           </fieldset>
 
-          <h2 className="text-lg font-semibold text-text">Vista previa: semana 1</h2>
+          <h2 className="text-lg font-bold text-text">Vista previa: semana 1</h2>
           {preview.length === 0 ? (
             <p className="text-base text-muted">
               Completa los máximos (de 10 a 600 kg) para ver los pesos.
@@ -262,12 +280,22 @@ function CurrentProgram({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState<'completed' | 'archived' | null>(null);
 
+  const [review, setReview] = useState<ReviewState | null>(null);
+
   const load = useCallback(async () => {
     setLoadError(false);
     try {
       const res = await fetch(`/api/programs/${id}`);
       if (!res.ok) throw new Error('program_load_failed');
-      setData(await res.json());
+      const body = (await res.json()) as { program: ProgramInfo; days: ProgramDayView[] };
+      setData(body);
+      if (body.program.config?.planner) {
+        // La revisión es un extra: si falla, el programa se ve igual.
+        const reviewRes = await fetch(`/api/programs/${id}/review`).catch(() => null);
+        if (reviewRes?.ok) {
+          setReview(((await reviewRes.json()) as { review: ReviewState }).review);
+        }
+      }
     } catch {
       setLoadError(true);
     }
@@ -278,12 +306,13 @@ function CurrentProgram({ id }: { id: string }) {
   }, [load]);
 
   if (loadError) return <LoadError onRetry={() => void load()} />;
-  if (!data) return <p className="text-base text-muted">Cargando programa…</p>;
+  if (!data) return <Loading label="Cargando programa…" />;
 
   const { program, days } = data;
   const active = program.status === 'active';
   const done = days.filter((d) => d.status === 'done').length;
-  const currentWeek = days.find((d) => d.status !== 'done')?.week;
+  const nextDay = days.find((d) => d.status !== 'done');
+  const currentWeek = nextDay?.week;
   const weeks = [...new Set(days.map((d) => d.week))];
   const finished = !active || (days.length > 0 && done === days.length);
 
@@ -323,22 +352,68 @@ function CurrentProgram({ id }: { id: string }) {
 
   return (
     <>
-      <h1 className="text-2xl font-bold text-text">{program.name}</h1>
-      <p className="text-sm text-muted">
-        {active
-          ? `Semana ${currentWeek ?? program.weeks} de ${program.weeks}`
-          : program.status === 'completed'
-            ? 'Terminado'
-            : 'Archivado'}{' '}
-        · {done} de {days.length} días
-        {program.config ? ` · ciclo ${program.config.cycle}` : ''}
-      </p>
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <h1 className="break-words text-3xl font-extrabold text-text">{program.name}</h1>
+          <p className="text-sm text-muted">
+            {active
+              ? `Semana ${currentWeek ?? program.weeks} de ${program.weeks}`
+              : program.status === 'completed'
+                ? 'Terminado'
+                : 'Archivado'}{' '}
+            · {done} de {days.length} {days.length === 1 ? 'día' : 'días'}
+            {program.config ? ` · ciclo ${program.config.cycle}` : ''}
+          </p>
+        </div>
+        {active && (
+          <ActionMenu
+            title={program.name}
+            actions={[
+              {
+                label: 'Terminar programa',
+                Icon: CircleCheck,
+                onSelect: () => setConfirming('completed'),
+              },
+              {
+                label: 'Archivar programa',
+                Icon: Archive,
+                onSelect: () => setConfirming('archived'),
+              },
+            ]}
+          />
+        )}
+      </div>
+
+      {active && confirming && (
+        <div role="alert" className={`flex flex-col gap-3 ${CARD}`}>
+          <p className="text-base text-text">
+            {confirming === 'completed'
+              ? '¿Marcar el programa como terminado? Tus entrenos se conservan.'
+              : '¿Archivar el programa? Tus entrenos se conservan.'}
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setConfirming(null)} className={SECONDARY}>
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void finish(confirming)}
+              className={SECONDARY}
+            >
+              Confirmar
+            </button>
+          </div>
+        </div>
+      )}
 
       {actionError && (
         <p role="alert" className={`${CARD} text-base text-danger`}>
           {actionError}
         </p>
       )}
+
+      {active && <ReviewBanner programId={id} review={review} />}
 
       {days.length === 0 && (
         <p className="text-base text-muted">Este programa todavía no tiene días.</p>
@@ -347,9 +422,16 @@ function CurrentProgram({ id }: { id: string }) {
         const list = days.filter((d) => d.week === week);
         const completed = list.filter((d) => d.status === 'done').length;
         return (
-          <details key={week} open={active && week === currentWeek} className="flex flex-col">
-            <summary className="flex min-h-12 cursor-pointer items-center rounded-md bg-surface-muted px-4 text-base font-semibold text-text">
-              Semana {week} · {completed} de {list.length} hechos
+          <details key={week} open={active && week === currentWeek} className="group/week">
+            <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-md bg-surface-muted px-4 py-2 text-base font-semibold text-text [&::-webkit-details-marker]:hidden">
+              <span className="min-w-0 flex-1">
+                Semana {week} · {completed} de {list.length}{' '}
+                {list.length === 1 ? 'hecho' : 'hechos'}
+              </span>
+              <ChevronDown
+                aria-hidden="true"
+                className="h-5 w-5 shrink-0 text-muted group-open/week:rotate-180"
+              />
             </summary>
             <div className="flex flex-col gap-3 pt-3">
               {list.map((day) => (
@@ -357,6 +439,7 @@ function CurrentProgram({ id }: { id: string }) {
                   key={day.id}
                   day={day}
                   busy={busy}
+                  defaultOpen={active && day.id === nextDay?.id}
                   onStart={active ? () => void start(day) : undefined}
                 />
               ))}
@@ -368,32 +451,21 @@ function CurrentProgram({ id }: { id: string }) {
       {finished && findProgram(program.slug) && program.config && (
         <NextCycle program={program} />
       )}
+      {finished && program.config?.planner && (
+        <section className="flex flex-col gap-3 rounded-lg bg-accent-soft p-5">
+          <h2 className="text-xl font-bold text-text">Tu siguiente bloque</h2>
+          <p className="text-base text-muted">
+            Parto de tus respuestas y tus marcas de hoy. Cambia lo que ya no aplique.
+          </p>
+          <Link
+            href={`/programas/personal?desde=${program.id}`}
+            className="flex h-14 items-center justify-center rounded-md bg-accent px-5 text-base font-semibold text-on-accent"
+          >
+            Crear el siguiente bloque
+          </Link>
+        </section>
+      )}
 
-      {active &&
-        (confirming ? (
-          <div role="alert" className={`flex flex-col gap-3 ${CARD}`}>
-            <p className="text-base text-text">
-              {confirming === 'completed'
-                ? '¿Marcar el programa como terminado? Tus entrenos se conservan.'
-                : '¿Archivar el programa? Tus entrenos se conservan.'}
-            </p>
-            <button type="button" disabled={busy} onClick={() => void finish(confirming)} className={PRIMARY}>
-              Confirmar
-            </button>
-            <button type="button" onClick={() => setConfirming(null)} className={SECONDARY}>
-              Cancelar
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => setConfirming('completed')} className={SECONDARY}>
-              Terminar
-            </button>
-            <button type="button" onClick={() => setConfirming('archived')} className={SECONDARY}>
-              Archivar
-            </button>
-          </div>
-        ))}
     </>
   );
 }
@@ -460,7 +532,7 @@ function NextCycle({ program }: { program: ProgramInfo }) {
 
   return (
     <section aria-label="Siguiente ciclo" className={`flex flex-col gap-3 ${CARD}`}>
-      <h2 className="text-lg font-semibold text-text">Siguiente ciclo</h2>
+      <h2 className="text-lg font-bold text-text">Siguiente ciclo</h2>
       {!proposals ? (
         <button type="button" disabled={busy} onClick={() => void propose()} className={PRIMARY}>
           {busy ? 'Calculando…' : 'Ver máximos propuestos'}

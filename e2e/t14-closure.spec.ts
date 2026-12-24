@@ -4,9 +4,9 @@
  */
 import { expect, test } from '@playwright/test';
 
-test('la raíz / redirige a /entreno', async ({ page }) => {
+test('la raíz / redirige a /hoy', async ({ page }) => {
   await page.goto('/');
-  await expect(page).toHaveURL(/\/entreno$/);
+  await expect(page).toHaveURL(/\/hoy$/);
 });
 
 test('un código equivocado muestra el error y deja reintentar', async ({
@@ -37,6 +37,7 @@ test('el menú inferior lleva a cada sección', async ({ page }) => {
     ['Progreso', '/progreso'],
     ['Ajustes', '/ajustes'],
     ['Entreno', '/entreno'],
+    ['Hoy', '/hoy'],
   ]) {
     await menu.getByRole('link', { name }).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));

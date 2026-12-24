@@ -30,8 +30,8 @@ function shortDate(date: string): string {
   }).format(new Date(`${date}T00:00:00Z`));
 }
 
-function muscleNames(ids: string[] | undefined): string {
-  return (ids ?? []).map((id) => MUSCLES[id]?.label ?? id).join(', ');
+function muscleNames(ids: string[] | undefined): string[] {
+  return (ids ?? []).map((id) => MUSCLES[id]?.label ?? id);
 }
 
 /** Ficha de un ejercicio con el historial propio. */
@@ -69,15 +69,17 @@ export default function EjercicioPage(props: { params: Promise<{ id: string }> }
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
       <Link
         href="/ejercicios"
-        className="flex h-12 items-center gap-2 text-sm font-semibold text-text"
+        className="flex h-12 w-fit items-center gap-2 text-sm font-semibold text-accent"
       >
         <ArrowLeft aria-hidden="true" className="h-5 w-5" />
         Ejercicios
       </Link>
       {status === 'loading' && (
-        <p role="status" className="text-base text-muted">
-          Cargando ejercicio…
-        </p>
+        <div role="status" className="flex flex-col gap-4">
+          <span className="sr-only">Cargando ejercicio…</span>
+          <div className="h-40 animate-pulse rounded-lg bg-surface-muted" />
+          <div className="h-48 animate-pulse rounded-lg bg-surface-muted" />
+        </div>
       )}
       {status === 'missing' && (
         <p className="text-base text-text">Ese ejercicio no existe.</p>
@@ -110,21 +112,20 @@ function Detail({
     { url: exercise.imageStartUrl, label: 'Inicio' },
     { url: exercise.imageEndUrl, label: 'Final' },
   ].filter((image) => image.url);
-  const primary = muscleNames(exercise.primary_muscles) || exercise.muscle_groups.join(', ');
-  const secondary = muscleNames(exercise.secondary_muscles);
-  const facts = [
-    ['Músculos principales', primary],
-    ['Músculos secundarios', secondary],
-    ['Equipo', exercise.equipment.join(', ')],
-    ['Dificultad', exercise.difficulty ? DIFFICULTY[exercise.difficulty] : ''],
-  ].filter(([, value]) => value);
+  const primary = muscleNames(exercise.primary_muscles);
+  const facts: Array<[string, string[]]> = [
+    ['Músculos principales', primary.length > 0 ? primary : exercise.muscle_groups],
+    ['Músculos secundarios', muscleNames(exercise.secondary_muscles)],
+    ['Equipo', exercise.equipment],
+    ['Dificultad', exercise.difficulty ? [DIFFICULTY[exercise.difficulty]] : []],
+  ];
   const disclaimer = benchPressDisclaimer(exercise.name);
 
   return (
     <>
-      <h1 className="break-words text-2xl font-bold text-text">{exercise.name}</h1>
+      <h1 className="break-words text-3xl font-extrabold text-text">{exercise.name}</h1>
       {images.length > 0 && (
-        <div className="grid grid-cols-2 gap-2">
+        <div className={`grid gap-2 ${images.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
           {images.map((image) => (
             <figure key={image.label} className="flex flex-col gap-1">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -141,50 +142,42 @@ function Detail({
           ))}
         </div>
       )}
+      <dl className="flex flex-col gap-3">
+        {facts
+          .filter(([, values]) => values.length > 0)
+          .map(([term, values]) => (
+            <div key={term} className="flex flex-col gap-1">
+              <dt className="text-sm text-muted">{term}</dt>
+              <dd className="flex flex-wrap gap-2">
+                {values.map((value) => (
+                  <span
+                    key={value}
+                    className="rounded-full bg-surface-muted px-3 py-1 text-sm font-semibold text-text first-letter:uppercase"
+                  >
+                    {value}
+                  </span>
+                ))}
+              </dd>
+            </div>
+          ))}
+      </dl>
       {exercise.description && (
         <p className="text-base text-text">{exercise.description}</p>
       )}
-      <dl className={`${CARD} flex flex-col gap-2`}>
-        {facts.map(([term, value]) => (
-          <div key={term}>
-            <dt className="text-sm text-muted">{term}</dt>
-            <dd className="text-base text-text">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {exercise.instructions.length > 0 && (
-        <section className={CARD}>
-          <h2 className="text-lg font-semibold text-text">Pasos</h2>
-          <ol className="mt-2 list-decimal pl-5 text-base text-text">
-            {exercise.instructions.map((step, i) => (
-              <li key={i} className="mt-1">
-                {step}
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-      {exercise.tips.length > 0 && (
-        <section className={CARD}>
-          <h2 className="text-lg font-semibold text-text">Consejos</h2>
-          <ul className="mt-2 list-disc pl-5 text-base text-text">
-            {exercise.tips.map((tip, i) => (
-              <li key={i} className="mt-1">
-                {tip}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <NumberedList title="Pasos" items={exercise.instructions} />
+      <NumberedList title="Consejos" items={exercise.tips} />
       <section className={CARD}>
-        <h2 className="text-lg font-semibold text-text">Tu historial</h2>
+        <h2 className="text-lg font-bold text-text">Tu historial</h2>
         {!history.best ? (
           <p className="mt-2 text-base text-muted">Aún no lo has entrenado.</p>
         ) : (
           <>
             {history.best.e1rmKg !== null ? (
               <p className="mt-2 text-base text-text">
-                Mejor 1RM estimado: <strong>{history.best.e1rmKg.toFixed(1)} kg</strong>
+                Mejor 1RM estimado:{' '}
+                <strong className="numeric text-2xl">
+                  {history.best.e1rmKg.toFixed(1)} kg
+                </strong>
               </p>
             ) : (
               <p className="mt-2 text-base text-muted">
@@ -229,6 +222,25 @@ function Detail({
         )}
       </section>
     </>
+  );
+}
+
+function NumberedList({ title, items }: { title: string; items: string[] }) {
+  if (items.length === 0) return null;
+  return (
+    <section className={CARD}>
+      <h2 className="text-lg font-bold text-text">{title}</h2>
+      <ol className="mt-3 flex flex-col gap-3">
+        {items.map((item, i) => (
+          <li key={i} className="flex gap-3 text-base text-text">
+            <span className="numeric flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-muted text-sm">
+              {i + 1}
+            </span>
+            <span className="min-w-0 break-words">{item}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 

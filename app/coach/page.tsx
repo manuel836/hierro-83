@@ -16,9 +16,12 @@ export default function CoachPage() {
   const [clients, setClients] = useState<CoachClientSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
+    setError(false);
     (async () => {
       try {
         const res = await fetch('/api/coach/clients');
@@ -36,22 +39,34 @@ export default function CoachPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [retry]);
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
-      <h1 className="text-2xl font-bold text-text">Coach</h1>
+      <h1 className="text-3xl font-extrabold text-text">Coach</h1>
       <p className="text-sm text-muted">
         Tus clientes con relación activa. Solo tú ves sus datos.
       </p>
-      {loading && <p className="text-sm text-muted">Cargando clientes…</p>}
+      {loading && (
+        <div role="status">
+          <span className="sr-only">Cargando clientes…</span>
+          <div className="h-24 animate-pulse rounded-lg bg-surface-muted" />
+        </div>
+      )}
       {error && (
-        <p className="rounded-md border border-border bg-surface p-4 text-sm text-danger">
-          No se pudo cargar la lista de clientes. Inténtalo de nuevo.
-        </p>
+        <div role="alert" className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">
+          <p className="text-sm text-danger">No se pudo cargar la lista de clientes.</p>
+          <button
+            type="button"
+            onClick={() => setRetry((n) => n + 1)}
+            className="h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent"
+          >
+            Reintentar
+          </button>
+        </div>
       )}
       {!loading && !error && clients.length === 0 && (
-        <p className="rounded-md border border-border bg-surface p-4 text-sm text-muted">
+        <p className="rounded-lg border border-border bg-surface p-4 text-sm text-muted">
           Aún no tienes clientes activos.
         </p>
       )}

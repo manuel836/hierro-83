@@ -6,6 +6,7 @@ import type {
   PlannedSet,
   PrescribedExercise,
 } from '../programs/types';
+import { liftOf } from './pool';
 import type { Suggestion } from './types';
 
 export interface PlanDay {
@@ -160,7 +161,7 @@ export function applySuggestions(
       if (max === context.trainingMaxBefore[s.lift]) continue;
       for (const day of out) {
         for (const exercise of day.exercises) {
-          if (exercise.slug !== s.lift) continue;
+          if (liftOf(exercise.slug) !== s.lift) continue;
           for (const set of exercise.sets) {
             if (set.pct != null) {
               set.weightKg = roundLoad((max * set.pct) / 100, roundTo);

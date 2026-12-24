@@ -202,13 +202,13 @@ test('F01: empezar desde una plantilla, guardar una serie y terminar', async ({
 
   // 3. Guardar la primera serie: autocompletar y guardar.
   await page
-    .getByLabel('Peso en kg, serie 1 de Sentadilla trasera con barra')
+    .getByLabel('Peso en kg, serie 1 de Sentadilla trasera con barra', { exact: true })
     .fill('100');
   await page
-    .getByLabel('Repeticiones, serie 1 de Sentadilla trasera con barra')
+    .getByLabel('Repeticiones, serie 1 de Sentadilla trasera con barra', { exact: true })
     .fill('5');
   await page
-    .getByLabel('RIR, serie 1 de Sentadilla trasera con barra')
+    .getByLabel('RIR, serie 1 de Sentadilla trasera con barra', { exact: true })
     .fill('2');
   await page.getByRole('button', { name: 'Guardar serie' }).first().click();
 

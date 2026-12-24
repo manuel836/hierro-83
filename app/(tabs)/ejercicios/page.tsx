@@ -10,15 +10,16 @@ export default function EjerciciosPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
-      <h1 className="text-2xl font-bold text-text">Ejercicios</h1>
+      <h1 className="text-3xl font-extrabold text-text">Ejercicios</h1>
       <ExerciseList
         exercises={exercises}
         error={error}
         reload={reload}
+        stickyTop="top-[calc(3.5rem+env(safe-area-inset-top))]"
         onSelect={(exercise) => router.push(`/ejercicios/${exercise.id}`)}
       />
       {/* Crédito exigido por la licencia de RepDB: no quitar. */}
-      <footer className="text-sm text-muted">
+      <footer className="text-xs text-muted">
         Datos e ilustraciones de ejercicios:{' '}
         <a href="https://repdb.co" target="_blank" rel="noreferrer" className="underline">
           Exercise data by RepDB (repdb.co)

@@ -71,7 +71,7 @@ export default function TargetsEditor({ targets, labels, initial, onSaved }: Tar
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">
+    <div className="flex flex-col gap-3 border-t border-border pt-4">
       <div role="group" aria-label="Tipo de día a editar" className="flex flex-wrap gap-2">
         {(Object.keys(labels) as AppliesTo[]).map((key) => (
           <button
@@ -86,7 +86,7 @@ export default function TargetsEditor({ targets, labels, initial, onSaved }: Tar
             className={
               type === key
                 ? 'h-12 rounded-md bg-accent px-4 text-sm font-semibold text-on-accent'
-                : 'h-12 rounded-md border border-border-input bg-surface px-4 text-sm font-semibold text-text'
+                : 'h-12 rounded-md bg-surface-muted px-4 text-sm font-semibold text-text'
             }
           >
             {labels[key]}
@@ -119,7 +119,7 @@ export default function TargetsEditor({ targets, labels, initial, onSaved }: Tar
         type="button"
         disabled={!valid || saving}
         onClick={() => void save()}
-        className="h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent disabled:opacity-50"
+        className="h-12 shrink-0 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent disabled:opacity-50"
       >
         Guardar objetivo
       </button>

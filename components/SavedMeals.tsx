@@ -5,6 +5,8 @@ import type { SavedMeal } from '../lib/nutrition/meals';
 import type { Meal } from '../lib/validation/nutrition';
 
 interface SavedMealsProps {
+  /** Pestaña visible; el componente guarda los reintentos de las dos. */
+  view: 'meals' | 'copy';
   date: string;
   meal: Meal;
   mealLabels: Record<Meal, string>;
@@ -18,7 +20,7 @@ const INPUT = 'h-12 w-full rounded-md border border-border-input bg-surface px-3
 const PRIMARY =
   'h-12 rounded-md bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-50';
 const SECONDARY =
-  'h-12 rounded-md border border-border-input bg-surface px-4 text-sm font-semibold text-text disabled:opacity-50';
+  'h-12 rounded-md bg-surface-muted px-4 text-sm font-semibold text-text disabled:opacity-50';
 
 function previousDay(date: string): string {
   const d = new Date(`${date}T12:00:00Z`);
@@ -28,6 +30,7 @@ function previousDay(date: string): string {
 
 /** Comidas guardadas y copia de otro día. */
 export default function SavedMeals({
+  view,
   date,
   meal,
   mealLabels,
@@ -111,8 +114,8 @@ export default function SavedMeals({
 
   return (
     <section aria-label="Comidas guardadas y copia" className="flex flex-col gap-3">
-      <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">
-        <h2 className="text-lg font-semibold text-text">Comidas guardadas</h2>
+      <div className={`flex-col gap-3 ${view === 'meals' ? 'flex' : 'hidden'}`}>
+        <h3 className="text-lg font-bold text-text">Comidas guardadas</h3>
         {failed ? (
           <div className="flex flex-col gap-2">
             <p className="text-base text-text">No se pudieron cargar tus comidas guardadas.</p>
@@ -158,13 +161,16 @@ export default function SavedMeals({
                   </form>
                 ) : (
                   <>
-                    <p className="break-words text-base font-semibold text-text">{saved.name}</p>
-                    <p className="break-words text-sm text-muted">
-                      {saved.items.map((i) => `${i.foodName} ${i.grams} g`).join(', ')} ·{' '}
-                      {saved.totals.kcal} kcal
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      <button
+                    <div className="flex items-center gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words text-base font-semibold text-text">{saved.name}</p>
+                        <p className="break-words text-sm text-muted">
+                          {saved.items.map((i) => `${i.foodName} ${i.grams} g`).join(', ')}
+                        </p>
+                      </div>
+                      <span className="numeric shrink-0 text-base text-text">{saved.totals.kcal} kcal</span>
+                    </div>
+                    <button
                         type="button"
                         disabled={busy}
                         onClick={() =>
@@ -175,27 +181,33 @@ export default function SavedMeals({
                         }
                         className={PRIMARY}
                       >
-                        Añadir a {mealLabels[meal].toLowerCase()}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setRenaming({ id: saved.id, name: saved.name })}
-                        className={SECONDARY}
-                      >
-                        Renombrar
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={async () => {
-                          if (!window.confirm(`¿Borrar la comida «${saved.name}»?`)) return;
-                          if (await send(`/api/meals/${saved.id}`, 'DELETE')) await load();
-                        }}
-                        className={SECONDARY}
-                      >
-                        Borrar
-                      </button>
-                    </div>
+                      Añadir a {mealLabels[meal].toLowerCase()}
+                    </button>
+                    <details>
+                      <summary className="flex h-12 cursor-pointer items-center text-sm font-semibold text-muted">
+                        Más opciones
+                      </summary>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setRenaming({ id: saved.id, name: saved.name })}
+                          className={SECONDARY}
+                        >
+                          Renombrar
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            if (!window.confirm(`¿Borrar la comida «${saved.name}»?`)) return;
+                            if (await send(`/api/meals/${saved.id}`, 'DELETE')) await load();
+                          }}
+                          className="h-12 px-4 text-sm font-semibold text-danger disabled:opacity-50"
+                        >
+                          Borrar
+                        </button>
+                      </div>
+                    </details>
                   </>
                 )}
               </li>
@@ -228,8 +240,8 @@ export default function SavedMeals({
         )}
       </div>
 
-      <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">
-        <h2 className="text-lg font-semibold text-text">Copiar de otro día</h2>
+      <div className={`flex-col gap-3 ${view === 'copy' ? 'flex' : 'hidden'}`}>
+        <h3 className="text-lg font-bold text-text">Copiar de otro día</h3>
         <label className="flex flex-col gap-2">
           <span className="text-sm font-semibold text-text">Día de origen</span>
           <input
@@ -264,7 +276,7 @@ export default function SavedMeals({
               ...(fromMeal && { meal: fromMeal }),
             })
           }
-          className={SECONDARY}
+          className={PRIMARY}
         >
           Copiar a este día
         </button>
