@@ -181,7 +181,7 @@ export class TechniqueVideo {
       }
       onProgress(t / (to - from));
     }
-    steady?.shifts()?.forEach((shift, i) => Object.assign(path[i], { camX: shift.x, camY: shift.y }));
+    steady?.shifts(path.map((spot) => spot.y))?.forEach((shift, i) => Object.assign(path[i], { camX: shift.x, camY: shift.y }));
     // Las posiciones supuestas del final no se miden ni se dibujan.
     path.length = seen;
     const analysis = analyze(path, discCm / (2 * box.ry), lift, lostAt);

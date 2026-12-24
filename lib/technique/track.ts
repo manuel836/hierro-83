@@ -25,6 +25,9 @@ interface Template {
   offsets: Int16Array;
   values: Float32Array;
   sectors: Uint8Array;
+  /** Fracción de pixel que se perdió al recortarla; se suma a lo que se encuentre con ella. */
+  restX: number;
+  restY: number;
 }
 
 function cutTemplate(
@@ -55,7 +58,13 @@ function cutTemplate(
     }
   }
   for (let i = 0; i < n; i++) values[i] -= sum / n;
-  return { offsets: offsets.subarray(0, n * 2), values: values.subarray(0, n), sectors: sectors.subarray(0, n) };
+  return {
+    offsets: offsets.subarray(0, n * 2),
+    values: values.subarray(0, n),
+    sectors: sectors.subarray(0, n),
+    restX: cx - Math.round(cx),
+    restY: cy - Math.round(cy),
+  };
 }
 
 /** Correlación de la plantilla con la imagen en (cx, cy); los puntos fuera del cuadro no cuentan. */
@@ -167,13 +176,23 @@ export class Tracker {
       return { ...guess, score: match.score, lost: true };
     }
     this.move(match, 1);
-    if (!match.partial && match.score > 0.8 && this.frames % 5 === 0) {
+    if (!match.partial && this.renews(img, match)) {
       this.fine = this.cut(img, match.x, match.y, 2);
       this.rough = this.cut(img, match.x, match.y, this.coarse);
     }
     return match.partial
       ? { x: match.x, y: match.y, score: match.score, partial: true }
       : { x: match.x, y: match.y, score: match.score };
+  }
+
+  /**
+   * Si toca volver a tomar la plantilla. De vez en cuando siempre; y enseguida si el disco cambió
+   * parejo, porque giró o se movió la luz. Si solo cambió un lado, algo lo está tapando.
+   */
+  private renews(img: Uint8Array, { x, y, score }: Match): boolean {
+    if (score > 0.8 && this.frames % 5 === 0) return true;
+    if (score < 0.7 || score > 0.92) return false;
+    return this.byParts(img, this.fine, Math.round(x), Math.round(y)) < 0.93;
   }
 
   /**
@@ -202,7 +221,9 @@ export class Tracker {
   }
 
   private convincing({ x, y, score, partial }: Match): boolean {
-    return score >= (partial ? 0.8 : 0.7) && this.visible(x, y) >= this.leastVisible;
+    // La barra sube y baja en su columna: un disco igual más allá es otro, guardado en el rack.
+    const aside = Math.abs(x - this.x) > this.ry * 0.8;
+    return !aside && score >= (partial ? 0.8 : 0.7) && this.visible(x, y) >= this.leastVisible;
   }
 
   /** Parte del disco que cabe en el cuadro si su centro está en (x, y). */
@@ -236,14 +257,27 @@ export class Tracker {
       // Tapado en parte: se busca otra vez, por octavos.
       const parts = this.scorer(img, this.fine, this.firstFine, true);
       const again = this.climb(parts, this.search(parts, x0, y0, reach));
-      if (again.score > 0.7) return { ...again, partial: true };
+      if (again.score > 0.7) {
+        const { restX, restY } = this.closest(img, again, true);
+        return { score: again.score, x: again.x + restX, y: again.y + restY, partial: true };
+      }
     }
     const { x, y, score } = match;
+    const { restX, restY } = this.closest(img, match, false);
     return {
       score,
-      x: x + peak(whole(x - 1, y), score, whole(x + 1, y)),
-      y: y + peak(whole(x, y - 1), score, whole(x, y + 1)),
+      x: x + restX + peak(whole(x - 1, y), score, whole(x + 1, y)),
+      y: y + restY + peak(whole(x, y - 1), score, whole(x, y + 1)),
     };
+  }
+
+  /** Con cuál de las dos plantillas finas se encontró. */
+  private closest(img: Uint8Array, { x, y }: Match, byParts: boolean): Template {
+    const { fine, firstFine } = this;
+    if (fine === firstFine) return fine;
+    const one = (t: Template) =>
+      byParts ? this.byParts(img, t, x, y) : correlate(img, this.width, this.height, t, x, y);
+    return one(fine) >= one(firstFine) + 0.02 ? fine : firstFine;
   }
 
   private cut(img: Uint8Array, cx: number, cy: number, step: number): Template {

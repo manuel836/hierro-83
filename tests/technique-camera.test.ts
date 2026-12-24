@@ -36,10 +36,26 @@ function frame(at: (x: number, y: number) => number, dx: number, dy: number, per
 
 const shake = (i: number) => ({ x: 7 * Math.sin(i / 6), y: 5 * Math.sin(i / 4) });
 
+/** Altura del disco en el cuadro `i`: tres sentadillas de 40 px. */
+const bar = (i: number) => 60 + 20 * (1 - Math.cos(i / 4));
+
 function follow(count: number, make: (i: number) => Uint8Array) {
   const steady = new Steady(make(0), W, H, BOX);
   for (let i = 0; i < count; i++) steady.add(make(i));
-  return steady.shifts();
+  return steady.shifts(Array.from({ length: count }, (_, i) => bar(i)));
+}
+
+/** Manchas pegadas a la barra: la persona o el disco del otro lado. */
+function withBody(img: Uint8Array, i: number, from: number, to: number): Uint8Array {
+  const pattern = wall();
+  const dy = Math.round(bar(i) - bar(0));
+  for (let y = 0; y < H; y++) {
+    const at = y - dy;
+    if (at < 20 || at > 110) continue;
+    // Más contraste que el fondo: se lleva los pedazos si solo se elige por textura.
+    for (let x = from; x < to; x++) img[y * W + x] = Math.max(0, Math.min(255, 120 + (pattern(x, at) - 120) * 1.6));
+  }
+  return img;
 }
 
 describe('movimiento de la cámara', () => {
@@ -56,6 +72,20 @@ describe('movimiento de la cámara', () => {
     const at = wall();
     const shifts = follow(40, (i) => frame(at, 0, 0, 20 + i * 2))!;
     for (const shift of shifts) expect(Math.hypot(shift.x, shift.y)).toBeLessThan(0.5);
+  });
+
+  test('con pared lisa, la persona que sube y baja no es la cámara', () => {
+    const flat = wall(true);
+    expect(follow(60, (i) => withBody(frame(flat, 0, 0), i, 8, 100))).toBeNull();
+  });
+
+  test('en mano y con la persona ocupando medio cuadro, sigue el fondo', () => {
+    const at = wall();
+    const shifts = follow(60, (i) => withBody(frame(at, shake(i).x, shake(i).y), i, 20, 95))!;
+    expect(shifts).not.toBeNull();
+    shifts.forEach((shift, i) => {
+      expect(Math.hypot(shift.x - shake(i).x, shift.y - shake(i).y)).toBeLessThan(0.6);
+    });
   });
 
   test('sin un fondo con textura no inventa movimiento', () => {

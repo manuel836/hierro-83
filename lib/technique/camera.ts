@@ -8,7 +8,11 @@ import type { Box } from './types';
 const HALF = 20;
 const STEP = 2;
 const SAMPLES = (HALF / STEP) * 2 + 1;
-const WANTED = 12;
+/** Se reparte el cuadro en zonas y se toma el mejor pedazo de cada una; luego se completa. */
+const ZONES = 5;
+const WANTED = 16;
+/** Pedazos que deben moverse juntos para creer que son el fondo. */
+const ENOUGH = 4;
 /** Cuánto puede correrse el fondo entre dos cuadros. */
 const REACH = 8;
 /** Parecido mínimo para creerle a un pedazo. */
@@ -33,6 +37,23 @@ const median = (values: number[]) => {
   return sorted[Math.floor(sorted.length / 2)];
 };
 
+/** Si un corrimiento sube y baja con el disco: es la persona, no la cámara. */
+function follows(path: Point[], disc: number[]): boolean {
+  const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  const ys = path.map((p) => p.y);
+  const [my, md] = [mean(ys), mean(disc)];
+  let cross = 0;
+  let own = 0;
+  let bar = 0;
+  ys.forEach((y, i) => {
+    cross += (y - my) * (disc[i] - md);
+    own += (y - my) ** 2;
+    bar += (disc[i] - md) ** 2;
+  });
+  // La cámara de quien sigue el movimiento va al revés: el fondo sube cuando la barra baja.
+  return own > 0 && bar > 0 && cross / bar > 0.1 && cross / Math.sqrt(own * bar) > 0.6;
+}
+
 export class Steady {
   private readonly patches: Patch[] = [];
   /** Corrimiento de cada pedazo en cada cuadro; null si no se vio. */
@@ -53,11 +74,18 @@ export class Steady {
       }
     }
     found.sort((a, b) => b.texture - a.texture);
-    for (const spot of found) {
-      if (spot.texture < 4 || this.patches.length >= WANTED) break;
-      // Repartidos: si alguien pasa caminando, que no los tape todos.
-      const near = this.patches.some((p) => Math.hypot(p.x - spot.x, p.y - spot.y) < HALF * 2.5);
-      if (!near) this.patches.push(this.cut(img, spot.x, spot.y));
+    const zone = Math.max(width, height) / ZONES;
+    const taken = new Set<string>();
+    // Solo por textura se irían todos a la persona, que suele ser lo que más contrasta.
+    for (const byZone of [true, false]) {
+      for (const spot of found) {
+        if (spot.texture < 4 || this.patches.length >= WANTED) break;
+        const key = `${Math.floor(spot.x / zone)},${Math.floor(spot.y / zone)}`;
+        const near = this.patches.some((p) => Math.hypot(p.x - spot.x, p.y - spot.y) < HALF * 2.5);
+        if (near || (byZone && taken.has(key))) continue;
+        taken.add(key);
+        this.patches.push(this.cut(img, spot.x, spot.y));
+      }
     }
   }
 
@@ -70,29 +98,51 @@ export class Steady {
   }
 
   /**
-   * Corrimiento del fondo en cada cuadro, o null si no hay fondo que seguir. Los pedazos se eligen
-   * al final: el fondo se ve casi siempre; un brazo o el disco del otro lado, solo a ratos.
+   * Corrimiento del fondo en cada cuadro, o null si no hay fondo que seguir. El fondo es el grupo
+   * más grande de pedazos que se mueven juntos y no van con la barra: la persona y el disco del
+   * otro lado también se mueven juntos, pero suben y bajan con ella. `disc` es la altura del disco
+   * en cada cuadro.
    */
-  shifts(): Point[] | null {
+  shifts(disc: number[]): Point[] | null {
     const frames = this.seen.length;
-    const steady = this.patches.flatMap((_, i) =>
+    const often = this.patches.flatMap((_, i) =>
       this.seen.filter((spots) => spots[i] !== null).length >= frames * 0.8 ? [i] : [],
     );
-    if (steady.length < 3) return null;
+    let background: Point[] | null = null;
+    let most = ENOUGH - 1;
+    for (const i of often) {
+      const group = often.filter((j) => i === j || this.together(i, j));
+      if (group.length <= most) continue;
+      const path = this.middle(group);
+      if (follows(path, disc)) continue;
+      most = group.length;
+      background = path;
+    }
+    return background;
+  }
+
+  /** Si dos pedazos se corrieron lo mismo casi todo el tiempo. */
+  private together(i: number, j: number): boolean {
+    let close = 0;
+    let both = 0;
+    for (const spots of this.seen) {
+      const a = spots[i];
+      const b = spots[j];
+      if (!a || !b) continue;
+      both++;
+      if (Math.hypot(a.x - b.x, a.y - b.y) < 1.5) close++;
+    }
+    return both > 0 && close >= both * 0.85;
+  }
+
+  /** El corrimiento de en medio de un grupo; donde se ven pocos, sigue el anterior. */
+  private middle(group: number[]): Point[] {
     let last = STILL;
-    let agreed = 0;
-    const out = this.seen.map((spots) => {
-      const now = steady.flatMap((i) => spots[i] ?? []);
-      if (now.length < 3) return last;
-      const middle = { x: median(now.map((p) => p.x)), y: median(now.map((p) => p.y)) };
-      const close = now.filter((p) => Math.hypot(p.x - middle.x, p.y - middle.y) < 1.5).length;
-      if (close >= now.length * 0.6) {
-        last = middle;
-        agreed++;
-      }
+    return this.seen.map((spots) => {
+      const now = group.flatMap((i) => spots[i] ?? []);
+      if (now.length >= 3) last = { x: median(now.map((p) => p.x)), y: median(now.map((p) => p.y)) };
       return last;
     });
-    return agreed >= frames * 0.7 ? out : null;
   }
 
   /** Contraste en la dirección donde menos tiene: un poste no dice cuánto se subió. */

@@ -319,6 +319,41 @@ describe('lo que pasa alrededor de la serie', () => {
     expect(run(60, [[1, 60], ...reps, [0.8, 42], [0.8, 46], [0.6, 41], [2, 41]], 'bench').missed).toBe(true);
   });
 
+  test('subir la barra del piso al hombro antes de empezar no cuenta', () => {
+    const lift: Segment[] = [[1, 0], [1.2, 108], [1.5, 100]];
+    const result = run(0, [...lift, ...squats([60, 60, 60]).slice(1), [1.5, 0], [1.5, 0]]);
+    expect(cm(result)).toEqual([60, 60, 60]);
+    expect(overview(result).short).toEqual([]);
+    expect(result.missed).toBe(false);
+  });
+
+  test('bajar la barra al piso al terminar tampoco es un intento', () => {
+    expect(run(100, [...squats([60, 60, 60]), [2, 0], [2, 0]]).missed).toBe(false);
+  });
+
+  test.each([3, 5])('una sola en banca, con %i cm de más al sacarla y al guardarla', (extra) => {
+    const single: Segment[] = [[1, 60 + extra], [0.5, 60 + extra], [0.6, 60], [1.2, 60], [1.1, 22], [1.1, 60], [1, 60]];
+    const result = run(50, [[0.5, 50], ...single, [0.6, 60 + extra], [0.8, 60 + extra], [1, 50]], 'bench');
+    expect(result.reps).toHaveLength(1);
+    const [rep] = result.reps;
+    expect(Math.abs(rep.rangeCm - 38)).toBeLessThan(1);
+    expect(rep.upS).toBeLessThan(1.2);
+    expect(rep.stickPct).toBeNull();
+  });
+
+  test('un solo peso muerto que casi se detiene al 90 % termina hasta arriba', () => {
+    const [rep] = run(0, [[1, 0], [1, 49.5], [1, 50.3], [0.6, 55], [1.5, 55]], 'deadlift').reps;
+    expect(Math.abs(rep.rangeCm - 55)).toBeLessThan(1);
+    expect(rep.upS).toBeGreaterThan(2);
+  });
+
+  test('en recorridos cortos, un centímetro de diferencia no es quedarse corto', () => {
+    const bench = (...ranges: number[]) =>
+      overview(run(60, [[1, 60], ...ranges.flatMap((cm): Segment[] => [[0.9, 60 - cm], [0.8, 60], [0.6, 60]]), [1, 60]], 'bench')).short;
+    expect(bench(27, 27, 25.5)).toEqual([]);
+    expect(bench(27, 27, 24)).toEqual([2]);
+  });
+
   test('descuenta lo que se movió la cámara', () => {
     const shake = (t: number) => ({ camX: 8 * Math.sin(t * 3), camY: 9 * Math.sin(t * 1.7 + 1) - 9 * Math.sin(1) });
     const spots = path(100, squats([60, 60, 60, 60])).map((s) => {

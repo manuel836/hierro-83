@@ -41,9 +41,13 @@ interface Scene {
   /** Tapa gris desde esta columna, relativa al centro. */
   coverFrom?: number;
   light?: number;
+  /** Cuánto ha girado el disco, en radianes. */
+  turn?: number;
+  /** Otro disco igual, guardado en el rack. */
+  stored?: [number, number];
 }
 
-function frame({ disc, noise = 0, coverFrom, light = 1 }: Scene): Uint8Array {
+function frame({ disc, noise = 0, coverFrom, light = 1, turn = 0, stored }: Scene): Uint8Array {
   const img = new Uint8Array(W * H);
   const grain = random(99);
   for (let y = 0; y < H; y++) {
@@ -53,10 +57,15 @@ function frame({ disc, noise = 0, coverFrom, light = 1 }: Scene): Uint8Array {
         const dx = x - disc[0];
         const dy = y - disc[1];
         const inside = Math.max(0, Math.min(1, R + 0.5 - Math.hypot(dx, dy)));
-        value += (texture(dx, dy) - value) * inside;
+        const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+        value += (texture(dx * cos + dy * sin, dy * cos - dx * sin) - value) * inside;
         if (coverFrom !== undefined && dx >= coverFrom && dx < R + 4 && Math.abs(dy) < R + 4) {
           value = 160 + (grain() - 0.5) * 20;
         }
+      }
+      if (stored) {
+        const inside = Math.max(0, Math.min(1, R + 0.5 - Math.hypot(x - stored[0], y - stored[1])));
+        value += (texture(x - stored[0], y - stored[1]) - value) * inside;
       }
       value += (grain() - 0.5) * noise;
       img[y * W + x] = Math.max(0, Math.min(255, Math.round(value * light)));
@@ -99,6 +108,31 @@ describe('Tracker', () => {
   test('aguanta que la luz cambie 30 %', () => {
     follow((i) => ({ light: 1 - 0.3 * Math.sin((i / 30) * Math.PI) }), 1);
     follow((i) => ({ light: i < 15 ? 1 : 1.3 }), 1);
+  });
+
+  test.each([45, 90])('lo sigue aunque gire %i grados en cada repetición', (degrees) => {
+    const move = (i: number) => (1 - Math.cos((2 * Math.PI * i) / 50)) / 2;
+    const place = (i: number): [number, number] => [80, 90 + 60 * move(i)];
+    const turn = (i: number) => ((degrees * Math.PI) / 180) * (Math.floor(i / 50) + move(i % 50) * 0.5 + (i % 50 > 25 ? 1 - move(i % 50) : 0) * 0.5);
+    const tracker = new Tracker(frame({ disc: place(0) }), W, H, { ...BOX, cx: 80 });
+    let lost = 0;
+    for (let i = 1; i <= 100; i++) {
+      const spot = tracker.next(frame({ disc: place(i), turn: turn(i), noise: 6 }));
+      if (spot.lost) lost++;
+      else expect(Math.hypot(spot.x - place(i)[0], spot.y - place(i)[1])).toBeLessThan(2);
+    }
+    expect(lost).toBe(0);
+  });
+
+  test('si lo tapan, no lo cambia por un disco igual guardado a un lado', () => {
+    const stored: [number, number] = [128, 150];
+    const place = (i: number): [number, number] => [60, 80 + 70 * ((1 - Math.cos(i / 8)) / 2)];
+    const tracker = new Tracker(frame({ disc: place(0), stored }), W, H, { ...BOX, cx: 60, cy: 80 });
+    for (let i = 1; i <= 12; i++) tracker.next(frame({ disc: place(i), stored }));
+    for (let i = 13; i <= 30; i++) expect(tracker.next(frame({ disc: null, stored })).lost).toBe(true);
+    const back = [31, 32, 33, 34].map((i) => tracker.next(frame({ disc: place(i), stored })));
+    expect(back[3].lost).toBeUndefined();
+    expect(Math.abs(back[3].x - 60)).toBeLessThan(2);
   });
 
   test('mientras no lo ve, supone la posición con la velocidad que llevaba', () => {

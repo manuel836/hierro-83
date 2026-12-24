@@ -79,17 +79,51 @@ export class TechniqueClient {
       away ||= document.visibilityState === 'hidden';
     };
     document.addEventListener('visibilitychange', watch);
+    let first: RunResult | null = null;
+    let problem: unknown = null;
     try {
-      const result = await this.attempt(options, onProgress);
-      if (!result.videoError || !away) return result;
+      first = await this.attempt(options, onProgress);
+      if (!first.videoError || !away) return first;
     } catch (error) {
       if (!away || !(error instanceof TechniqueError) || error.code !== 'failed') throw error;
+      problem = error;
     } finally {
       document.removeEventListener('visibilitychange', watch);
     }
-    // Al salir de la app el teléfono puede cerrar el lector de video: se empieza de nuevo, una vez.
+    // Al salir de la app el teléfono puede cerrar el lector de video: se empieza de nuevo, una
+    // sola vez y ya con la app a la vista.
     this.close();
-    return this.attempt(options, onProgress);
+    await this.returned();
+    try {
+      return await this.attempt(options, onProgress);
+    } catch (error) {
+      if (error instanceof TechniqueError && error.code === 'stopped') throw error;
+      // Las medidas ya hechas valen más que otro intento.
+      if (first) return first;
+      throw problem ?? error;
+    }
+  }
+
+  /** Espera a que la persona vuelva a la app. Se rechaza si mientras tanto se detuvo. */
+  private returned(): Promise<void> {
+    if (document.visibilityState === 'visible') return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const id = ++this.lastId;
+      const done = () => {
+        if (document.visibilityState !== 'visible') return;
+        this.waiting.delete(id);
+        document.removeEventListener('visibilitychange', done);
+        resolve();
+      };
+      document.addEventListener('visibilitychange', done);
+      this.waiting.set(id, {
+        resolve: () => {},
+        reject: (error) => {
+          document.removeEventListener('visibilitychange', done);
+          reject(error);
+        },
+      });
+    });
   }
 
   private async attempt(options: RunOptions, onProgress: (p: Progress) => void): Promise<RunResult> {

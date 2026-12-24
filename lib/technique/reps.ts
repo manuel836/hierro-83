@@ -7,6 +7,8 @@ const STILL = 4;
 const HIDDEN_S = 0.35;
 /** Segundos quieto arriba que separan el final de la subida de lo que venga después. */
 const SETTLED_S = 0.4;
+/** Centímetros que deben faltar, como poco, para llamar corta a una repetición. */
+const SHORT_CM = 2;
 /** Parte del recorrido que falta para decir que no llegó arriba. */
 const FAILED_PART = 0.25;
 /** Segundos quieto abajo, al final del video, para decir que ya no subió. */
@@ -134,8 +136,14 @@ interface Ascent {
  * La subida que va del punto bajo `low` al alto `high`. `high` es lo más alto antes de volver a
  * bajar, y puede venir después de la repetición: al guardar la barra se sube unos centímetros.
  * `usual` es la altura a la que terminan las demás; decide cuando no está claro.
+ * `racks`: el ejercicio termina guardando la barra arriba; el peso muerto no.
  */
-function ascent(h: number[], v: number[], fps: number, low: number, high: number, usual: number | null): Ascent {
+function ascent(
+  h: number[],
+  v: number[],
+  fps: number,
+  { low, high, usual, racks }: { low: number; high: number; usual: number | null; racks: boolean },
+): Ascent {
   const full = h[high] - h[low];
   const fastest = highest(v, low, high);
   let end = high;
@@ -148,7 +156,7 @@ function ascent(h: number[], v: number[], fps: number, low: number, high: number
     // Frenarse casi arriba y terminar de subir es una repetición difícil, no el final.
     const settled =
       usual === null
-        ? (calm - i) / fps >= SETTLED_S
+        ? racks && (calm - i) / fps >= SETTLED_S
         : Math.abs(stop - usual) <= Math.abs(h[high] - usual) + Math.max(1, full * 0.04);
     if (settled) {
       end = i;
@@ -224,8 +232,16 @@ export function analyze(path: Spot[], cmPerPx: number, lift: Lift, lostAt: numbe
   const gaps = blanks(path);
   const last = h.length - 1;
   // Las subidas: de un punto bajo al alto que sigue.
-  const pairs = found.flatMap((turn, k) => (!turn.top && found[k + 1]?.top ? [k] : []));
-  const firstLook = pairs.map((k) => ascent(h, v, fps, found[k].i, found[k + 1].i, null).top);
+  let pairs = found.flatMap((turn, k) => (!turn.top && found[k + 1]?.top ? [k] : []));
+  const height = (k: number) => h[found[k + 1].i] - h[found[k].i];
+  // Subir la barra desde el piso o de unos ganchos bajos antes de empezar no es una repetición.
+  if (!deadlift && !found[pairs[0] - 1]?.top && pairs.length > 1) {
+    const usual = median(pairs.slice(1).map(height));
+    if (height(pairs[0]) > usual * 1.25) pairs = pairs.slice(1);
+  }
+  const firstLook = pairs.map(
+    (k) => ascent(h, v, fps, { low: found[k].i, high: found[k + 1].i, usual: null, racks: !deadlift }).top,
+  );
 
   pairs.forEach((k, n) => {
     const low = found[k].i;
@@ -233,9 +249,9 @@ export function analyze(path: Spot[], cmPerPx: number, lift: Lift, lostAt: numbe
     const before = found[k - 1]?.top ? found[k - 1].i : null;
     // En sentadilla y banca, de donde bajó también dice a qué altura se termina.
     const others = firstLook.filter((_, i) => i !== n);
-    if (!deadlift && before !== null && others.length < 2) others.push(h[before]);
+    if (!deadlift && before !== null && others.length < 2) others.push(h[descentStart(h, v, before, low)]);
     const usual = others.length ? median(others) : null;
-    const { rise, end, top } = ascent(h, v, fps, low, high, usual);
+    const { rise, end, top } = ascent(h, v, fps, { low, high, usual, racks: !deadlift });
     if (end <= rise) return;
     const range = top - h[low];
 
@@ -291,13 +307,14 @@ export function analyze(path: Spot[], cmPerPx: number, lift: Lift, lostAt: numbe
   // Bajó, se quedó abajo y el video siguió: un intento que no subió.
   const final = found[found.length - 1];
   const usualRange = analysis.reps.length ? median(analysis.reps.map((rep) => rep.rangeCm)) : 0;
+  const usualLow = pairs.length ? median(pairs.map((k) => h[found[k].i])) : 0;
   let quiet = last;
   while (quiet > 0 && Math.abs(v[quiet - 1]) < STILL) quiet--;
   analysis.missed =
     !deadlift && lostAt === null && usualRange > 0 && !analysis.reps[analysis.reps.length - 1].failed &&
     final !== undefined && !final.top &&
-    // Tan abajo como las demás: el rack queda más arriba que el pecho.
-    h[final.i] < median(pairs.map((k) => h[found[k].i])) + usualRange * 0.15 &&
+    // Tan abajo como las demás: el rack queda más arriba que el pecho, y el piso, mucho más abajo.
+    h[final.i] < usualLow + usualRange * 0.15 && h[final.i] > usualLow - usualRange * 0.3 &&
     h[last] - h[final.i] < 5 && last - quiet > fps * GAVE_UP_S;
   return analysis;
 }
@@ -316,8 +333,10 @@ export function overview(a: Analysis): {
   const sure = a.reps.filter((rep) => !rep.doubt && !rep.failed);
   const usable = sure.length ? sure : a.reps;
   const bestCm = Math.max(0, ...usable.map((rep) => rep.rangeCm));
+  // En recorridos cortos, el 5 % es menos que el error de la medida.
+  const enough = bestCm - Math.max(SHORT_CM, bestCm * 0.05);
   const fastest = Math.max(0, ...usable.map((rep) => rep.speed));
-  const short = a.reps.flatMap((rep, i) => (sure.includes(rep) && rep.rangeCm < bestCm * 0.95 ? [i] : []));
+  const short = a.reps.flatMap((rep, i) => (sure.includes(rep) && rep.rangeCm < enough ? [i] : []));
   // La última que sí subió; si su medida es dudosa, no se compara.
   const last = a.reps.filter((rep) => !rep.failed).at(-1);
   const lossPct = sure.length > 1 && last && !last.doubt && fastest > 0 ? (1 - last.speed / fastest) * 100 : null;

@@ -241,10 +241,16 @@ aquí para no reabrirlas sin motivo.
   decide la altura a la que terminan las demás.
 - **Una fallida se dice y no cuenta**: ni para el recorrido ni para la velocidad. Lo que el
   recorte deja a medias queda como dudoso.
-- **El movimiento de la cámara se mide en el fondo y se descuenta.** Se siguen hasta 12
-  pedazos con textura lejos del disco y se usan los que se ven casi siempre; un brazo o el
-  disco del otro lado, no. Contra una cámara en mano fabricada de 15 cm, el error quedó en
-  0.3 cm. Sin fondo con textura no se descuenta nada.
+- **El movimiento de la cámara se mide en el fondo y se descuenta.** Se siguen hasta 16
+  pedazos repartidos por el cuadro, y el fondo es el grupo más grande que se mueve junto sin
+  ir con la barra. Elegirlos solo por contraste fallaba con pared lisa: todos caían en la
+  persona o en el disco del otro lado, y sentadillas de 60 cm salían de 9. Contra una cámara
+  en mano fabricada de 15 cm, el error quedó en 0.3 cm. Sin fondo claro no se descuenta nada.
+- **La plantilla del disco se renueva en cuanto cambia parejo**, porque los discos giran; si
+  solo cambia un lado, algo lo tapa y no se toca. Un disco igual guardado a un lado no
+  engaña: la barra sube y baja en su columna.
+- **Si se sale de la app a la mitad, se reintenta una vez, ya de vuelta**, y las medidas que
+  se alcanzaron a hacer nunca se pierden.
 - **El video de regreso va a 720p**, con 60 cuadros por segundo como mucho (30 si la serie
   pasa de 20 s) para que el teléfono no tarde de más. El sonido se copia sin tocarlo.
 - **Si el teléfono no logra armar el video, se enseñan las medidas.** Un codificador trabado
