@@ -42,7 +42,8 @@ const nextConfig = {
               "style-src 'self' 'unsafe-inline'",
               `img-src 'self' data: blob:${filesOrigin}`,
               "font-src 'self'",
-              "media-src 'self'",
+              // blob: el video analizado se reproduce desde la memoria.
+              "media-src 'self' blob:",
               `connect-src 'self'${filesOrigin}`,
               "frame-ancestors 'none'",
               "object-src 'none'",

@@ -220,6 +220,30 @@ aquí para no reabrirlas sin motivo.
   sabe si trae calorías.
 - **Permiso y uso van en tablas propias**: el coach lee el perfil, y esto no es asunto suyo.
 
+## Análisis de la barra por video (24 dic 2026)
+
+- **Todo pasa en el teléfono**, en un trabajador con WebCodecs y `mediabunny` (MPL-2.0).
+  Ni el video ni las medidas se suben: es gratis, privado y, tras el primer uso, funciona
+  sin señal. `ffmpeg` compilado para el
+  navegador pesa decenas de MB y no usa el chip de video del teléfono.
+- **El disco se marca con un anillo fijo y el video se mueve debajo**, como al recortar una
+  foto de perfil: el dedo no tapa lo que se ajusta, y acercado se afina mejor.
+- **El anillo se ajusta solo únicamente si el borde se ve claro.** En 81 toques sobre 9 tomas
+  reales propuso 46 veces y falló en 3; en las escenas revueltas se calla y queda el tamaño
+  normal. Proponer siempre fallaba en la mitad.
+- **Un parecido a medias no basta para volver a engancharse.** Al taparse el disco, el
+  seguidor se colgaba de un poste del rack e inventaba una repetición corta. Ahora espera
+  hasta un segundo, y esa repetición queda como dudosa: no se juzga ni sirve de referencia.
+- **Con más de un segundo sin ver el disco, se detiene y lo dice**; se mide lo que se vio.
+- **El video de regreso va a 720p**, con 60 cuadros por segundo como mucho (30 si la serie
+  pasa de 20 s) para que el teléfono no tarde de más. El sonido se copia sin tocarlo.
+- **Si el teléfono no logra armar el video, se enseñan las medidas.** Un codificador trabado
+  no avisa: tras 20 s sin avance con la app a la vista, se abandona.
+- **Colores y fuentes se leen de la página** y se mandan al trabajador, que no la ve. Así el
+  video sigue a `DESIGN.md` sin repetir valores.
+- **No calcula el máximo por la velocidad ni juzga la espalda**: porqués en
+  `docs/superpowers/specs/2026-12-24-analisis-video-design.md`.
+
 ## Aprendizajes
 
 - **Verificación antes de completar, siempre.** Ningún "hecho"

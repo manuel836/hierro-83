@@ -210,6 +210,7 @@ async function review(browser: Browser, from: Page, scenario: string, stops: Sto
 const PAGES = [
   '/hoy',
   '/entreno',
+  '/entreno/tecnica',
   '/ejercicios',
   '/historial',
   '/nutricion',

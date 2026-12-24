@@ -152,7 +152,7 @@ test('con un programa en marcha, nada brinca al cargar con internet lento', asyn
   // De dos en dos: más a la vez falsearía el procesador lento.
   const moving = await Promise.all([
     measure(browser, state, ['/hoy', '/entreno', '/nutricion', '/progreso']),
-    measure(browser, state, ['/historial', '/ejercicios', '/programas', '/ajustes', '/dudas']),
+    measure(browser, state, ['/historial', '/ejercicios', '/programas', '/ajustes', '/dudas', '/entreno/tecnica']),
   ]);
   expect(moving.flat()).toEqual([]);
 });

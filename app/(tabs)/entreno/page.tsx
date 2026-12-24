@@ -8,6 +8,7 @@ import {
   History,
   Play,
   Plus,
+  ScanLine,
   Sparkles,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -25,6 +26,7 @@ const SHORTCUTS = [
   { href: '/ejercicios', label: 'Ejercicios', Icon: BookOpen },
   { href: '/historial', label: 'Historial', Icon: History },
   { href: '/programas', label: 'Programas', Icon: CalendarDays },
+  { href: '/entreno/tecnica', label: 'Técnica', Icon: ScanLine },
 ];
 
 const PRIMARY =
@@ -233,12 +235,12 @@ export default function EntrenoPage() {
         </Link>
       )}
 
-      <nav aria-label="Entreno" className="grid grid-cols-3 gap-2">
+      <nav aria-label="Entreno" className="grid grid-cols-[repeat(auto-fit,minmax(4.1rem,1fr))] gap-1.5">
         {SHORTCUTS.map(({ href, label, Icon }) => (
           <Link
             key={href}
             href={href}
-            className="flex h-20 min-w-0 flex-col items-center justify-center gap-1 rounded-md border border-border bg-surface text-xs font-semibold text-text"
+            className="flex h-20 min-w-0 flex-col items-center justify-center gap-1 rounded-md border border-border bg-surface text-xs font-semibold tracking-tight text-text"
           >
             <Icon aria-hidden="true" className="h-6 w-6 text-accent" />
             {label}

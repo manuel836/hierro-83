@@ -1,0 +1,111 @@
+'use client';
+
+import { Video } from 'lucide-react';
+import { parseNumber } from '../../lib/format';
+import type { Lift } from '../../lib/technique/types';
+import Choices from './Choices';
+import { closeKeyboard, FIELD, LABEL, PRIMARY, SECONDARY } from './styles';
+
+const LIFTS = [
+  { value: 'squat', label: 'Sentadilla' },
+  { value: 'bench', label: 'Banca' },
+  { value: 'deadlift', label: 'Peso muerto' },
+] as const;
+
+const TIPS = [
+  'De lado, con el teléfono fijo a la altura de la cadera.',
+  'Que se vea completo el disco de tu lado, todo el tiempo.',
+  'Video normal, sin cámara lenta.',
+];
+
+/** Los kilos son opcionales: lo que no se entiende se deja fuera. */
+export function readKg(text: string): number | null {
+  const kg = parseNumber(text);
+  return Number.isFinite(kg) && kg > 0 ? kg : null;
+}
+
+interface PickStepProps {
+  lift: Lift;
+  kg: string;
+  /** null mientras se pregunta al teléfono. */
+  supported: boolean | null;
+  opening: boolean;
+  /** Ya hay un video abierto, con sus marcas. */
+  canResume: boolean;
+  onLift: (lift: Lift) => void;
+  onKg: (kg: string) => void;
+  onFile: (file: File) => void;
+  onResume: () => void;
+}
+
+export default function PickStep(props: PickStepProps) {
+  const { lift, kg, supported, opening, canResume, onLift, onKg, onFile, onResume } = props;
+  const badKg = kg.trim() !== '' && readKg(kg) === null;
+  return (
+    <>
+      <p className="text-base text-muted">
+        Sube un video de tu serie y te lo regreso con el trazo de la barra, las repeticiones y la
+        velocidad. No sale de tu teléfono.
+      </p>
+      <Choices label="Levantamiento" options={LIFTS} selected={lift} onSelect={onLift} />
+      <div>
+        <label className={LABEL}>
+          Kilos en la barra (opcional)
+          <input
+            name="kilos"
+            enterKeyHint="done"
+            onKeyDown={closeKeyboard}
+            aria-describedby="kilos-error"
+            inputMode="decimal"
+            autoComplete="off"
+            maxLength={6}
+            value={kg}
+            aria-invalid={badKg}
+            onChange={(event) => onKg(event.target.value)}
+            className={FIELD}
+          />
+        </label>
+        <p id="kilos-error" aria-live="polite" className="text-sm text-danger">
+          {badKg && 'Escribe un número, como 82.5. Si no, se analiza sin kilos.'}
+        </p>
+      </div>
+      <section aria-label="Para que salga bien">
+        <h2 className="text-base font-semibold text-text">Para que salga bien</h2>
+        <ul className="mt-1 list-disc pl-5 text-base text-muted">
+          {TIPS.map((tip) => (
+            <li key={tip}>{tip}</li>
+          ))}
+        </ul>
+      </section>
+      {supported === false ? (
+        <p role="alert" className="text-base text-text">
+          Este navegador no puede analizar videos. En iPhone necesitas iOS 16.4 o más nuevo.
+        </p>
+      ) : (
+        <label
+          className={`${PRIMARY} cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${opening ? 'opacity-50' : ''}`}
+        >
+          <Video aria-hidden="true" className="h-5 w-5 shrink-0" />
+          <span role="status">{opening ? 'Abriendo tu video…' : 'Elegir video'}</span>
+          <input
+            type="file"
+            accept="video/*"
+            disabled={opening}
+            className="sr-only"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              // Vacío otra vez: así se puede escoger el mismo video.
+              event.target.value = '';
+              if (file) onFile(file);
+            }}
+          />
+        </label>
+      )}
+      {canResume && !opening && (
+        <button type="button" onClick={onResume} className={SECONDARY}>
+          Seguir con el mismo video
+        </button>
+      )}
+    </>
+  );
+}

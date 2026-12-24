@@ -82,6 +82,10 @@ npm run contrast   # contraste AA de la paleta
   máquina en tu gimnasio, propone alternativas y lo recuerda.
 - **Programas de fuerza:** 5/3/1, lineal 5×5, GZCLP, powerlifting de 12
   semanas y ondulado, con los pesos calculados desde tus máximos.
+- **Análisis por video:** de un video de sentadilla, banca o peso muerto regresa
+  el mismo video con el trazo de la barra, las repeticiones contadas, el recorrido
+  y la velocidad. Todo ocurre en el teléfono; el video no se sube. Diseño en
+  [docs/superpowers/specs/2026-12-24-analisis-video-design.md](docs/superpowers/specs/2026-12-24-analisis-video-design.md).
 - **Nutrición:** código de barras, favoritos, comidas guardadas y copiar
   un día; diario con totales en tiempo real frente a los objetivos
   2,600 kcal / 200 g proteína / 270 g carbohidratos / 80 g grasas
