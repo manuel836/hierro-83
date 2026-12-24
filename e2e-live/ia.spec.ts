@@ -243,8 +243,10 @@ test('una duda enseña sus estudios; una delicada, a quién llamar', async ({ br
     sources,
     practical: false,
   });
+  const before: (string | undefined)[] = [];
   await page.route('**/api/ai/ask', (route) => {
-    const { question } = route.request().postDataJSON();
+    const { question, before: earlier } = route.request().postDataJSON();
+    before.push(earlier?.question);
     if (/vomit/.test(question)) {
       const text = 'No es falta de voluntad. Llama a la Línea de la Vida, 800 911 2000.';
       return route.fulfill({ json: { left: 23, answer: reply('alimentacion', text) } });
@@ -270,6 +272,11 @@ test('una duda enseña sus estudios; una delicada, a quién llamar', async ({ br
   await field.fill('comí de más y vomité');
   await field.press('Enter');
   await expect(page.getByRole('link', { name: '800 911 2000' })).toHaveAttribute('href', 'tel:8009112000');
+  // El filtro recibe siempre la pregunta anterior, también si fue delicada.
+  await field.fill('¿y qué ceno hoy?');
+  await field.press('Enter');
+  await expect(page.getByRole('link', { name: 'Estudio 1: ACSM, 2026' })).toHaveCount(2);
+  expect(before).toEqual([undefined, '¿Cuántas series hago?', 'comí de más y vomité']);
   // La conversación no se guarda.
   await page.reload();
   await expect(page.getByText('¿Cuántas series hago?')).toHaveCount(0);

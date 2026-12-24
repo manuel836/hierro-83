@@ -6,7 +6,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import AiGate from '../../../components/ai/AiGate';
 import AnswerCard, { type AskAnswer } from '../../../components/ai/AnswerCard';
 import { useAi } from '../../../components/ai/useAi';
-import { isFixed } from '../../../lib/ai/topics';
 import { count } from '../../../lib/format';
 
 const TRAINING = [
@@ -70,10 +69,11 @@ export default function DudasPage() {
     const question = text.trim();
     if (question.length < 2 || ai.sending) return;
     const last = turns.at(-1);
-    const before =
-      last?.answer && !isFixed(last.answer.topic)
-        ? { question: last.question, answer: last.answer.text.slice(0, 2000) }
-        : undefined;
+    // También si fue algo delicado: el filtro necesita saber a qué se refiere.
+    const before = last?.answer && {
+      question: last.question,
+      answer: last.answer.text.slice(0, 2000),
+    };
     const id = crypto.randomUUID();
     setTurns((list) => [...list, { id, question }]);
     setDraft('');
