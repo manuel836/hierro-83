@@ -320,7 +320,9 @@ export default function RevisionPage() {
           <button
             type="button"
             disabled={busy}
-            onClick={() => void send('PATCH', { week: review.week, accepted: chosen })}
+            onClick={() =>
+              void send('PATCH', { week: review.week, accepted: chosen, seen: review.seen })
+            }
             className={PRIMARY}
           >
             {busy

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { rememberAccount } from '../../lib/device';
 
 const ERRORS: Record<string, string> = {
   invalid_email: 'Revisa el correo: no parece válido.',
@@ -45,6 +46,11 @@ export default function EntrarPage() {
         ? await post('/api/auth/send-code', { email })
         : await post('/api/auth/verify-code', { email, code });
     if (!failure && step === 'code') {
+      try {
+        await rememberAccount(window.localStorage, email);
+      } catch {
+        // Sin almacenamiento no hay nada que separar.
+      }
       // Carga completa: la cabecera y las pantallas releen la sesión.
       window.location.assign('/hoy');
       return;
