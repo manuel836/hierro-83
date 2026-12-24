@@ -136,6 +136,8 @@ export interface ExportDump {
   nutritionPlans: Row[];
   nutritionReviews: Row[];
   waterLogs: Row[];
+  shopPrices: Row[];
+  shopPrefs: Row[];
 }
 
 const LB_TO_KG = 0.45359237;
@@ -641,6 +643,8 @@ export async function exportMe(
     nutritionPlans,
     nutritionReviews,
     waterLogs,
+    shopPrices,
+    shopPrefs,
   ] = await Promise.all([
     listIn(client, 'program_days', 'program_id', programIds),
     listIn(client, 'coach_messages', 'coach_client_id', coachClientIds),
@@ -652,6 +656,8 @@ export async function exportMe(
     listEq(client, 'nutrition_plans', 'user_id', userId),
     listEq(client, 'nutrition_reviews', 'user_id', userId),
     listEq(client, 'water_logs', 'user_id', userId),
+    listEq(client, 'shop_prices', 'user_id', userId),
+    listEq(client, 'shop_prefs', 'user_id', userId),
   ]);
   const savedMealItems = await listIn(
     client,
@@ -692,6 +698,8 @@ export async function exportMe(
     nutritionPlans,
     nutritionReviews,
     waterLogs,
+    shopPrices,
+    shopPrefs,
   };
 }
 
@@ -842,6 +850,8 @@ export async function deleteMe(
   deleted.cardio_logs = await deleteEq(client, 'cardio_logs', 'user_id', userId);
   deleted.sleep_logs = await deleteEq(client, 'sleep_logs', 'user_id', userId);
   deleted.water_logs = await deleteEq(client, 'water_logs', 'user_id', userId);
+  deleted.shop_prices = await deleteEq(client, 'shop_prices', 'user_id', userId);
+  deleted.shop_prefs = await deleteEq(client, 'shop_prefs', 'user_id', userId);
   deleted.nutrition_reviews = await deleteEq(
     client,
     'nutrition_reviews',
@@ -919,6 +929,8 @@ export async function countMyRows(
     listEq(client, 'nutrition_plans', 'user_id', userId),
     listEq(client, 'nutrition_reviews', 'user_id', userId),
     listEq(client, 'water_logs', 'user_id', userId),
+    listEq(client, 'shop_prices', 'user_id', userId),
+    listEq(client, 'shop_prefs', 'user_id', userId),
   ]);
   const templateExercises = await listIn(
     client,

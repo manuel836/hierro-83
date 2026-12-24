@@ -1,0 +1,429 @@
+'use client';
+
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import BasketSummary from '../../../../components/market/BasketSummary';
+import GoodRow from '../../../../components/market/GoodRow';
+import GoodSheet from '../../../../components/market/GoodSheet';
+import StorePrefsSheet from '../../../../components/market/StorePrefsSheet';
+import { useOffers } from '../../../../components/market/useOffers';
+import { useToday } from '../../../../components/useToday';
+import { num } from '../../../../lib/format';
+import { bulkTips, shoppingPlan } from '../../../../lib/market/basket';
+import { AISLES, GOOD_BY_ID, type Aisle } from '../../../../lib/market/goods';
+import { needsFor } from '../../../../lib/market/needs';
+import type { OwnPrice } from '../../../../lib/market/store';
+import { STORES, STORE_ORDER, type Need, type ShopPrefs, type StoreId } from '../../../../lib/market/types';
+import {
+  loadLast,
+  loadMarks,
+  NO_MARKS,
+  offerName,
+  periodText,
+  placeName,
+  saveLast,
+  saveMarks,
+  shortDate,
+  toggleMark,
+  weekMenus,
+  type LastResult,
+  type Marks,
+  type WeekPlan,
+} from '../../../../lib/market/week';
+import type { DayStorage } from '../../../../lib/nutriplan/menu-day';
+import type { NutriPlanView } from '../../../../lib/nutriplan/store';
+import { addDays } from '../../../../lib/stats/calendar';
+
+const CARD = 'rounded-lg border border-border bg-surface p-4';
+const PRIMARY =
+  'flex h-14 w-full items-center justify-center rounded-md bg-accent px-5 text-base font-semibold text-on-accent';
+const SECONDARY =
+  'min-h-12 w-full rounded-md bg-surface-muted px-3 text-base font-semibold text-text';
+const TEXT_BUTTON = 'min-h-11 px-2 text-sm font-semibold text-accent';
+const ARROW =
+  'flex h-12 w-11 shrink-0 items-center justify-center text-text disabled:opacity-50';
+const AISLE_ORDER = Object.keys(AISLES) as Aisle[];
+
+/** En modo privado, hasta leer `localStorage` puede fallar. */
+function storage(): DayStorage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+const goodOf = (need: Need) => GOOD_BY_ID.get(need.good)!;
+const byAisle = (a: Need, b: Need) =>
+  AISLE_ORDER.indexOf(goodOf(a).aisle) - AISLE_ORDER.indexOf(goodOf(b).aisle);
+
+/** Con señal débil, a los ocho segundos se sigue con lo guardado. */
+const LOAD_TIMEOUT_MS = 8000;
+
+interface Loaded {
+  plan: WeekPlan | null;
+  prefs: ShopPrefs;
+  prices: OwnPrice[];
+  /**
+   * De qué día es lo que se ve y por qué no es lo de hoy: apenas viene, no hay
+   * conexión o el servidor falló. null: recién traído.
+   */
+  saved: { on: string; why: 'loading' | 'offline' | 'error' } | null;
+}
+
+class ServerError extends Error {}
+
+async function fetchList(): Promise<Loaded> {
+  const signal = AbortSignal.timeout(LOAD_TIMEOUT_MS);
+  const [planRes, marketRes] = await Promise.all([
+    fetch('/api/nutrition/plan', { signal }),
+    fetch('/api/market', { signal }),
+  ]);
+  if (!planRes.ok || !marketRes.ok) throw new ServerError();
+  const { plan } = (await planRes.json()) as { plan: NutriPlanView | null };
+  const { prefs, prices } = (await marketRes.json()) as { prefs: ShopPrefs; prices: OwnPrice[] };
+  return { plan: plan && { answers: plan.answers, targets: plan.targets }, prefs, prices, saved: null };
+}
+
+/** Lista del súper de la semana: qué comprar, dónde y cuánto se paga. */
+export default function ShoppingPage() {
+  const now = useToday();
+  /** Día elegido con las flechas; null: hoy. */
+  const [chosen, setChosen] = useState<string | null>(null);
+  const start = chosen && chosen > now ? chosen : now;
+  const [data, setData] = useState<Loaded | null>(null);
+  const [last, setLast] = useState<LastResult | null>(null);
+  const [failed, setFailed] = useState(false);
+  /** Lo marcado hoy en esta pantalla; antes, y al otro día, se lee del teléfono. */
+  const [marked, setMarked] = useState<{ on: string; marks: Marks } | null>(null);
+  /** Lo que había antes de «Desmarcar todo». */
+  const [cleared, setCleared] = useState<Marks | null>(null);
+  const [selected, setSelected] = useState<StoreId | null>(null);
+  const [openGood, setOpenGood] = useState<string | null>(null);
+  const [choosing, setChoosing] = useState(false);
+
+  const load = useCallback(async () => {
+    setFailed(false);
+    const kept = loadLast(storage());
+    if (kept) {
+      // Lo guardado se ve al instante; lo nuevo lo reemplaza cuando llega.
+      setLast((prev) => prev ?? kept);
+      const { plan, prefs, prices, on } = kept;
+      setData((prev) => prev ?? { plan, prefs, prices, saved: { on, why: 'loading' } });
+    }
+    try {
+      setData(await fetchList());
+    } catch (error) {
+      const why = error instanceof ServerError ? 'error' : 'offline';
+      if (kept) setData((prev) => prev && { ...prev, saved: { on: kept.on, why } });
+      else setFailed(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+    const onOnline = () => void load();
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [load]);
+
+  const plan = data?.plan ?? null;
+  const city = data?.prefs.city ?? null;
+  const needs = useMemo(
+    () => (plan ? needsFor(weekMenus(plan, start, storage())).sort(byAisle) : []),
+    [plan, start],
+  );
+  const known = useMemo(() => (last && last.prefs.city === city ? last.offers : {}), [last, city]);
+  const { offers, byGood, progress, missed, retry } = useOffers({
+    goods: needs.map((n) => n.good).join(','),
+    city,
+    today: now,
+    online: !!data && data.saved === null,
+    known,
+  });
+
+  useEffect(() => {
+    if (!data?.plan || data.saved !== null) return;
+    const { prefs, prices } = data;
+    saveLast(storage(), { on: now, plan: data.plan, prefs, prices, offers: byGood });
+  }, [data, byGood, now]);
+
+  const marks = marked?.on === now ? marked.marks : now ? loadMarks(storage(), now) : NO_MARKS;
+  const shopNeeds = needs.filter((n) => !marks.have[n.good]);
+  const allOffers = useMemo(() => [...offers, ...(data?.prices ?? [])], [offers, data?.prices]);
+  const shop = data ? shoppingPlan(shopNeeds, allOffers, data.prefs, now) : null;
+  const basket = shop?.single.find((b) => b.stores[0] === selected) ?? shop?.best;
+  const choices = new Map(basket?.choices.map((c) => [c.need.good, c]));
+  const tips = data ? bulkTips(shopNeeds, allOffers, data.prefs, now) : [];
+
+  const unpriced = shopNeeds.filter((n) => !choices.has(n.good));
+  const listed = shopNeeds.filter((n) => choices.has(n.good));
+  const groups: [title: string | null, needs: Need[]][] =
+    basket && basket.stores.length > 1
+      ? basket.stores.map((s) => [STORES[s], listed.filter((n) => choices.get(n.good)?.offer.store === s)])
+      : [[null, listed]];
+  const have = needs.filter((n) => marks.have[n.good]);
+  const openNeed = needs.find((n) => n.good === openGood);
+  const anyMark = needs.some((n) => marks.have[n.good] || marks.done[n.good]);
+
+  function keepMarks(next: Marks) {
+    saveMarks(storage(), next);
+    setMarked({ on: now, marks: next });
+  }
+
+  function mark(kind: keyof Marks, good: string) {
+    setCleared(null);
+    keepMarks(toggleMark(marks, kind, good, now));
+  }
+
+  function aisles(items: Need[]) {
+    return AISLE_ORDER.map((aisle) => {
+      const inAisle = items.filter((n) => goodOf(n).aisle === aisle);
+      if (inAisle.length === 0) return null;
+      return (
+        <div key={aisle}>
+          <h3 className="pt-2 text-sm font-semibold text-muted">{AISLES[aisle]}</h3>
+          <ul className="divide-y divide-border">{inAisle.map(row)}</ul>
+        </div>
+      );
+    });
+  }
+
+  function row(need: Need) {
+    return (
+      <GoodRow
+        key={need.good}
+        good={goodOf(need)}
+        need={need}
+        choice={choices.get(need.good)}
+        done={!!marks.done[need.good]}
+        onDone={() => mark('done', need.good)}
+        onOpen={() => setOpenGood(need.good)}
+      />
+    );
+  }
+
+  return (
+    <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
+      <div className="flex items-center gap-3">
+        <Link
+          href="/nutricion/menu"
+          aria-label="Volver a tu menú"
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-muted text-text"
+        >
+          <ArrowLeft aria-hidden="true" className="h-5 w-5" />
+        </Link>
+        <h1 className="min-w-0 text-3xl font-extrabold text-text">Lista del súper</h1>
+      </div>
+
+      <div className="flex items-center rounded-md bg-surface-muted">
+        <button
+          type="button"
+          aria-label="Empezar un día antes"
+          disabled={start <= now}
+          onClick={() => setChosen(addDays(start, -1))}
+          className={ARROW}
+        >
+          <ChevronLeft aria-hidden="true" className="h-5 w-5" />
+        </button>
+        <p aria-live="polite" className="min-h-12 min-w-0 flex-1 content-center text-center text-sm font-semibold text-text">
+          {now ? periodText(start) : '\u00a0'}
+        </p>
+        <button
+          type="button"
+          aria-label="Empezar un día después"
+          disabled={!now || start >= addDays(now, 6)}
+          onClick={() => setChosen(addDays(start, 1))}
+          className={ARROW}
+        >
+          <ChevronRight aria-hidden="true" className="h-5 w-5" />
+        </button>
+      </div>
+
+      {failed ? (
+        <div className={`${CARD} flex flex-col gap-3`}>
+          <p role="alert" className="text-base text-text">No se pudo cargar tu lista. Revisa tu conexión.</p>
+          <button type="button" onClick={() => void load()} className={PRIMARY}>
+            Reintentar
+          </button>
+        </div>
+      ) : !data || !shop ? (
+        <div role="status" className="flex flex-col gap-4">
+          <span className="sr-only">Cargando tu lista…</span>
+          <div className="h-64 animate-pulse rounded-lg bg-surface-muted" />
+          <div className="h-80 animate-pulse rounded-lg bg-surface-muted" />
+        </div>
+      ) : !plan ? (
+        <div className={`${CARD} flex flex-col gap-3`}>
+          <p className="text-base text-text">Primero arma tu plan: de tu menú sale la lista</p>
+          <Link href="/nutricion/plan" className={PRIMARY}>
+            Armar mi plan
+          </Link>
+        </div>
+      ) : (
+        <>
+          {data.saved && data.saved.why !== 'loading' && (
+            <div className="flex flex-wrap items-center justify-between gap-x-2">
+              <p role="status" className="text-sm font-semibold text-warning">
+                {data.saved.why === 'offline' ? 'Sin conexión' : 'No se pudo actualizar'}: lista del{' '}
+                {shortDate(data.saved.on)}
+              </p>
+              <button type="button" onClick={() => void load()} className={TEXT_BUTTON}>
+                Reintentar
+              </button>
+            </div>
+          )}
+
+          <BasketSummary
+            plan={shop}
+            prefs={data.prefs}
+            selected={selected}
+            progress={progress && `Actualizando precios… ${progress.done} de ${progress.total}`}
+            onSelect={setSelected}
+          />
+
+          {missed && !progress && (
+            <div className="flex flex-wrap items-center justify-between gap-x-2">
+              <p role="status" className="text-sm text-muted">
+                Faltó actualizar algunos precios: hay de otros días.
+              </p>
+              <button type="button" onClick={retry} className={TEXT_BUTTON}>
+                Reintentar
+              </button>
+            </div>
+          )}
+
+          {shopNeeds.length === 0 && (
+            <p className={`${CARD} text-base text-text`}>Ya tienes todo lo de esta semana.</p>
+          )}
+
+          {groups.map(([title, items]) =>
+            items.length === 0 ? null : (
+              <section key={title ?? 'lista'} aria-label={title ?? 'Lista'} className={CARD}>
+                {title && <h2 className="break-words text-lg font-bold text-text">{title}</h2>}
+                {aisles(items)}
+              </section>
+            ),
+          )}
+
+          {unpriced.length > 0 && (
+            <section aria-label="Sin precio" className={CARD}>
+              <h2 className="text-lg font-bold text-text">Sin precio</h2>
+              <ul className="divide-y divide-border">{unpriced.map(row)}</ul>
+            </section>
+          )}
+
+          {have.length > 0 && (
+            <details className={`group ${CARD} py-1`}>
+              <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 text-base font-semibold text-text">
+                Ya lo tengo ({have.length})
+                <ChevronDown aria-hidden="true" className="h-5 w-5 text-muted group-open:rotate-180" />
+              </summary>
+              <ul className="divide-y divide-border">
+                {have.map((need) => (
+                  <li key={need.good} className="flex items-center justify-between gap-3 py-1">
+                    <span className="min-w-0 break-words text-base text-text">{goodOf(need).name}</span>
+                    <button
+                      type="button"
+                      aria-label={`Regresar ${goodOf(need).name} a la lista`}
+                      onClick={() => mark('have', need.good)}
+                      className="min-h-11 shrink-0 px-2 text-sm font-semibold text-accent"
+                    >
+                      Regresar
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+
+          {tips.length > 0 && (
+            <section aria-label="Compras que rinden" className={CARD}>
+              <h2 className="text-lg font-bold text-text">Compras que rinden</h2>
+              <ul className="flex flex-col gap-2 pt-2">
+                {tips.map(({ offer, weeks, savesPerKg }) => {
+                  const perKg = (offer.price * 1000) / offer.grams;
+                  return (
+                    <li key={offer.good} className="numeric text-base text-text">
+                      {GOOD_BY_ID.get(offer.good)!.name} en {placeName(offer.store)}: {offerName(offer)}. Te dura unas{' '}
+                      {weeks} semanas y sale {num((savesPerKg / (perKg + savesPerKg)) * 100, 0)} % más barato.
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+
+          <button type="button" onClick={() => setChoosing(true)} className={SECONDARY}>
+            Mis tiendas
+          </button>
+          {(anyMark || cleared) && (
+            <button
+              type="button"
+              onClick={() => {
+                keepMarks(cleared ?? NO_MARKS);
+                setCleared(cleared ? null : marks);
+              }}
+              className={SECONDARY}
+            >
+              {cleared ? 'Deshacer: volver a marcar' : 'Desmarcar todo'}
+            </button>
+          )}
+
+          <div className="text-sm text-muted">
+            <p>No incluye sal, ajo, cebolla ni especias.</p>
+            <p className="pt-2">
+              Precios: PROFECO, Quién es Quién en los Precios (CC BY 4.0), y los que tú anotas. Son aproximados.
+            </p>
+            <a
+              href="https://qqp.profeco.gob.mx/"
+              target="_blank"
+              rel="noreferrer"
+              className="flex min-h-11 w-fit items-center font-semibold text-accent"
+            >
+              qqp.profeco.gob.mx
+            </a>
+          </div>
+
+          {openNeed && (
+            <GoodSheet
+              key={openNeed.good}
+              good={goodOf(openNeed)}
+              need={openNeed}
+              offers={allOffers.filter((o) => o.good === openNeed.good)}
+              mine={data.prices.filter((p) => p.good === openNeed.good)}
+              stores={STORE_ORDER.filter((s) => data.prefs.stores.includes(s))}
+              today={now}
+              onClose={() => setOpenGood(null)}
+              onHave={() => {
+                if (!marks.have[openNeed.good]) mark('have', openNeed.good);
+                setOpenGood(null);
+              }}
+              onSaved={(price) =>
+                setData((prev) => prev && { ...prev, prices: [price, ...prev.prices.filter((p) => p.id !== price.id)] })
+              }
+              onDeleted={(id) =>
+                setData((prev) => prev && { ...prev, prices: prev.prices.filter((p) => p.id !== id) })
+              }
+            />
+          )}
+
+          {choosing && (
+            <StorePrefsSheet
+              prefs={data.prefs}
+              onClose={() => setChoosing(false)}
+              onSaved={(prefs) => {
+                setChoosing(false);
+                setSelected(null);
+                setData((prev) => prev && { ...prev, prefs });
+                // Si se guardó, ya hay señal: se trae también lo demás.
+                if (data.saved) void load();
+              }}
+            />
+          )}
+        </>
+      )}
+    </main>
+  );
+}

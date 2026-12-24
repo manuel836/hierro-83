@@ -215,6 +215,7 @@ const PAGES = [
   '/nutricion',
   '/nutricion/plan',
   '/nutricion/menu',
+  '/nutricion/super',
   '/nutricion/revision',
   '/progreso',
   '/programas',

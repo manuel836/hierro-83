@@ -494,6 +494,13 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
             </div>
           )}
 
+          <Link
+            href="/nutricion/super"
+            className="flex h-11 w-fit items-center text-sm font-semibold text-accent"
+          >
+            Lista del súper
+          </Link>
+
           <p className="text-sm text-muted">
             Valores de referencia del USDA.
             {plan.answers.allergens.length > 0 && ' Lee siempre la etiqueta.'}

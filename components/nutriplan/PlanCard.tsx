@@ -4,6 +4,7 @@ import type { NutriPlanView, NutriReviewSummary } from '../../lib/nutriplan/stor
 
 const ROW = 'flex min-h-[5.25rem] items-center gap-4 p-4';
 const ICON = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent';
+const FOOT = 'flex min-h-12 items-center justify-center px-2 text-center text-sm font-semibold text-accent';
 
 /** Aviso de que toca revisar el plan de alimentación, o de que faltó decidir. */
 export function NutriReviewBanner({ review }: { review: NutriReviewSummary | null }) {
@@ -48,12 +49,14 @@ export default function PlanCard({ plan }: { plan: NutriPlanView | null }) {
           <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-muted" />
         </Link>
         {plan && (
-          <Link
-            href="/nutricion/plan"
-            className="flex h-12 items-center justify-center border-t border-border text-sm font-semibold text-accent"
-          >
-            Mi plan
-          </Link>
+          <div className="grid grid-cols-2 divide-x divide-border border-t border-border">
+            <Link href="/nutricion/super" className={FOOT}>
+              Lista del súper
+            </Link>
+            <Link href="/nutricion/plan" className={FOOT}>
+              Mi plan
+            </Link>
+          </div>
         )}
       </section>
     </div>

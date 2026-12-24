@@ -318,3 +318,43 @@ test('planes de alimentación y sus revisiones son solo de su dueño, ni el coac
     by: 'ana',
   });
 });
+
+test('precios y preferencias del súper son solo de su dueño, ni el coach', async () => {
+  const price = (user: string) => `insert into shop_prices
+      (client_id, user_id, store, good, grams, loose, price, seen_on)
+    values ('${FOOD}', '${user}', 'sams', 'huevo', 1500, false, 89.9, '2026-01-01')
+    on conflict (user_id, client_id) do nothing`;
+  // Como lo manda el Data API en un upsert: reescribe todas las columnas enviadas.
+  const prefs = (user: string) => `insert into shop_prefs (user_id, prefs)
+    values ('${user}', '{}')
+    on conflict (user_id) do update set user_id = excluded.user_id, prefs = excluded.prefs`;
+  await db.query(price(ANA));
+  await db.query(price(ANA));
+  await db.query(prefs(ANA));
+  await db.query(prefs(ANA));
+  expect(await count('shop_prices')).toBe(1);
+  expect(await count('shop_prefs')).toBe(1);
+  await db.query(linkAsClient);
+
+  // BETO es el coach de ANA.
+  await actAs(BETO);
+  expect(await count('shop_prices')).toBe(0);
+  expect(await count('shop_prefs')).toBe(0);
+  expect((await db.query('delete from shop_prices')).rowCount).toBe(0);
+  expect((await db.query('delete from shop_prefs')).rowCount).toBe(0);
+  expect((await db.query(`update shop_prefs set prefs = '{}'`)).rowCount).toBe(0);
+  expect((await db.query('update shop_prices set price = 1')).rowCount).toBe(0);
+  await denied(price(ANA));
+  await denied(prefs(ANA));
+
+  await actAs(null);
+  await denied('select * from shop_prices');
+  await denied('select * from shop_prefs');
+
+  await actAs(ANA);
+  expect(await count('shop_prices')).toBe(1);
+  await db.query(`delete from profiles where id = '${ANA}'`);
+  await db.query('reset role');
+  expect(await count(`shop_prices where user_id = '${ANA}'`)).toBe(0);
+  expect(await count(`shop_prefs where user_id = '${ANA}'`)).toBe(0);
+});
