@@ -71,6 +71,23 @@ const EQUIPMENT = {
   wrist_roller: 'antebrazo',
 };
 
+const PROPER = new Set(
+  'Arnold Copenhague Pallof Pendlay Scott Smith Zercher Zottman Svend Spoto Spiderman'.split(' '),
+);
+
+/** «Remo con Barra Z Inclinado» → «Remo con barra Z inclinado». */
+export function sentenceCase(name) {
+  let first = true;
+  return name.replace(/\p{L}+/gu, (word) => {
+    if (first) {
+      first = false;
+      return word;
+    }
+    const isCode = word === word.toUpperCase();
+    return isCode || PROPER.has(word) ? word : word.toLowerCase();
+  });
+}
+
 /** Fila de `exercises` para un ejercicio de RepDB. */
 export function toRow(exercise, groupsOf) {
   const primary = exercise.primary_muscles ?? [];
@@ -81,7 +98,7 @@ export function toRow(exercise, groupsOf) {
   const equipment = [exercise.equipment].flat().filter(Boolean);
   return {
     slug: exercise.id,
-    name: exercise.name_es,
+    name: sentenceCase(exercise.name_es),
     muscle_groups: groupsOf(primary),
     equipment: equipment.length
       ? [...new Set(equipment.map((id) => EQUIPMENT[id] ?? id))]
@@ -117,13 +134,17 @@ export async function importExercises(client, exercises, groupsOf) {
     const updates = columns
       .filter((column) => !kept.includes(column))
       .map((column) => `${column} = excluded.${column}`);
-    await client.query(
+    const { rowCount } = await client.query(
       `insert into public.exercises (${columns.join(', ')})
        select ${columns.join(', ')}
        from jsonb_populate_recordset(null::public.exercises, $1::jsonb)
-       on conflict (slug) do update set ${updates.join(', ')}, updated_at = now()`,
+       on conflict (slug) do update set ${updates.join(', ')}, updated_at = now()
+         where exercises.user_id is null`,
       [JSON.stringify(rows)],
     );
+    if (rowCount !== rows.length) {
+      throw new Error(`Se escribieron ${rowCount} de ${rows.length} ejercicios`);
+    }
     await client.query('commit');
   } catch (error) {
     await client.query('rollback');

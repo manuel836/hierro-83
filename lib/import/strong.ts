@@ -127,6 +127,10 @@ export interface ExportDump {
   sessionReviews: Row[];
   checkIns: Row[];
   coachMessages: Row[];
+  sessionExercises: Row[];
+  favoriteFoods: Row[];
+  savedMeals: Row[];
+  savedMealItems: Row[];
 }
 
 const LB_TO_KG = 0.45359237;
@@ -496,13 +500,17 @@ async function listIn(
   col: string,
   vals: unknown[],
 ): Promise<Row[]> {
-  if (vals.length === 0) return [];
-  const { data, error } = await client
-    .from(table)
-    .select('*')
-    .in(col, vals);
-  if (error) throw new Error('export_failed');
-  return (data ?? []) as Row[];
+  const rows: Row[] = [];
+  // La lista viaja en la URL: por lotes para no pasar su límite.
+  for (let i = 0; i < vals.length; i += 150) {
+    const { data, error } = await client
+      .from(table)
+      .select('*')
+      .in(col, vals.slice(i, i + 150));
+    if (error) throw new Error('export_failed');
+    rows.push(...((data ?? []) as Row[]));
+  }
+  return rows;
 }
 
 /** Exporta TODOS los datos del usuario como JSON (F06). */
@@ -558,10 +566,25 @@ export async function exportMe(
   ]);
   const programIds = programs.map((p) => p.id);
   const coachClientIds = coachClients.map((c) => c.id);
-  const [programDays, coachMessages] = await Promise.all([
+  const [
+    programDays,
+    coachMessages,
+    sessionExercises,
+    favoriteFoods,
+    savedMeals,
+  ] = await Promise.all([
     listIn(client, 'program_days', 'program_id', programIds),
     listIn(client, 'coach_messages', 'coach_client_id', coachClientIds),
+    listIn(client, 'session_exercises', 'session_id', sessions.map((s) => s.id)),
+    listEq(client, 'favorite_foods', 'user_id', userId),
+    listEq(client, 'saved_meals', 'user_id', userId),
   ]);
+  const savedMealItems = await listIn(
+    client,
+    'saved_meal_items',
+    'meal_id',
+    savedMeals.map((m) => m.id),
+  );
   return {
     exportedAt: new Date().toISOString(),
     userId,
@@ -586,6 +609,10 @@ export async function exportMe(
     sessionReviews,
     checkIns,
     coachMessages,
+    sessionExercises,
+    favoriteFoods,
+    savedMeals,
+    savedMealItems,
   };
 }
 
@@ -793,6 +820,8 @@ export async function countMyRows(
       `coach_id.eq.${userId},client_id.eq.${userId}`,
     ),
     listEq(client, 'coach_messages', 'sender_id', userId),
+    listEq(client, 'favorite_foods', 'user_id', userId),
+    listEq(client, 'saved_meals', 'user_id', userId),
   ]);
   const templateExercises = await listIn(
     client,

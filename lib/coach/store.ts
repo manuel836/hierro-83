@@ -221,6 +221,7 @@ export async function getClientOverview(
     .from('food_logs')
     .select('id, log_date, meal, kcal')
     .eq('user_id', clientId)
+    .is('deleted_at', null)
     .order('log_date', { ascending: false })
     .limit(20);
   if (foodError) throw new ApiError(500, 'server_error');

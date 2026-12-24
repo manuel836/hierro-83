@@ -48,6 +48,18 @@ export const logPatchSchema = z
 
 export const logIdParamSchema = z.string().uuid();
 
+export const copySchema = z
+  .object({
+    fromDate: dateParamSchema,
+    toDate: dateParamSchema,
+    meal: mealSchema.optional(),
+    requestId: z.string().uuid().optional(),
+  })
+  .refine((value) => value.fromDate !== value.toDate);
+
+export const summaryQuerySchema = z.object({ date: dateParamSchema });
+
 export type Meal = z.infer<typeof mealSchema>;
 export type LogCreateInput = z.infer<typeof logCreateSchema>;
 export type LogPatchInput = z.infer<typeof logPatchSchema>;
+export type CopyInput = z.infer<typeof copySchema>;

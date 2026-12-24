@@ -14,8 +14,15 @@
  * defecto sin persistirlo: el usuario lo fija con PUT.
  */
 import type { DbClient } from '../db/client';
+import { NutritionError } from '../nutrition/errors';
+import { fetchAll } from './paging';
 import type { FoodRow } from './search';
-import type { AppliesTo, FoodCreateInput, TargetUpsertInput } from '../validation/food';
+import type {
+  AppliesTo,
+  FoodCreateInput,
+  FoodPatchInput,
+  TargetUpsertInput,
+} from '../validation/food';
 
 /** Mínimo que el store necesita del cliente de datos. */
 export type FoodStoreClient = DbClient;
@@ -41,7 +48,9 @@ export function defaultTargetFor(appliesTo: AppliesTo): NutritionTarget {
 }
 
 const FOOD_COLUMNS =
-  'id,user_id,name,source,barcode,serving_g,kcal,protein_g,carbs_g,fat_g';
+  'id,user_id,name,source,barcode,serving_g,kcal,protein_g,carbs_g,fat_g,brand,category,portions,slug';
+const RECENT_DAYS = 30;
+const RECENT_MAX = 20;
 const TARGET_COLUMNS = 'applies_to,kcal,protein_g,carbs_g,fat_g,adaptive';
 
 interface TargetRow {
@@ -67,28 +76,215 @@ export async function listFoods(
   client: FoodStoreClient,
   userId: string,
 ): Promise<FoodRow[]> {
+  return fetchAll<FoodRow>(
+    () =>
+      client
+        .from('foods')
+        .select(FOOD_COLUMNS)
+        .or(`user_id.is.null,user_id.eq.${userId}`)
+        .order('name')
+        .order('id'),
+    'food_list_failed',
+  );
+}
+
+export async function findOwnByBarcode(
+  client: FoodStoreClient,
+  userId: string,
+  barcode: string,
+): Promise<FoodRow | null> {
   const { data, error } = await client
     .from('foods')
     .select(FOOD_COLUMNS)
-    .or(`user_id.is.null,user_id.eq.${userId}`)
-    .order('name');
+    .eq('user_id', userId)
+    .eq('barcode', barcode)
+    .limit(1);
   if (error) throw new Error('food_list_failed');
-  return (data ?? []) as FoodRow[];
+  return ((data ?? []) as FoodRow[])[0] ?? null;
 }
 
-/** Crea un alimento propio: user_id siempre es el de la sesión. */
+/**
+ * Crea un alimento propio: user_id siempre es el de la sesión. Con un
+ * código que el usuario ya tiene, devuelve el existente.
+ */
 export async function createFood(
   client: FoodStoreClient,
   userId: string,
   input: FoodCreateInput,
 ): Promise<FoodRow> {
+  const barcode = input.barcode || null;
+  if (barcode) {
+    const existing = await findOwnByBarcode(client, userId, barcode);
+    if (existing) return existing;
+  }
   const { data, error } = await client
     .from('foods')
-    .insert({ user_id: userId, source: 'custom', ...input })
+    .insert({
+      user_id: userId,
+      source: barcode ? 'barcode' : 'custom',
+      ...input,
+      barcode,
+    })
     .select(FOOD_COLUMNS)
     .single();
-  if (error || !data) throw new Error('food_create_failed');
+  if (error || !data) {
+    // Otra petición lo creó entre la consulta y el insert (índice único).
+    if (barcode && error?.code === '23505') {
+      const existing = await findOwnByBarcode(client, userId, barcode);
+      if (existing) return existing;
+    }
+    throw new Error('food_create_failed');
+  }
   return data as FoodRow;
+}
+
+/** Corrige un alimento propio. Los registros ya guardados no cambian. */
+export async function updateFood(
+  client: FoodStoreClient,
+  userId: string,
+  foodId: string,
+  patch: FoodPatchInput,
+): Promise<FoodRow> {
+  const { data, error } = await client
+    .from('foods')
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq('id', foodId)
+    .eq('user_id', userId)
+    .select(FOOD_COLUMNS);
+  if (error) throw new Error('food_update_failed');
+  const row = ((data ?? []) as FoodRow[])[0];
+  if (!row) throw new NutritionError(404, 'not_found');
+  return row;
+}
+
+/**
+ * Borra un alimento propio que no se use: con registros la base lo
+ * impide, y en una comida guardada desaparecería sin avisar.
+ */
+export async function deleteFood(
+  client: FoodStoreClient,
+  userId: string,
+  foodId: string,
+): Promise<void> {
+  const { data: own, error } = await client
+    .from('foods')
+    .select('id')
+    .eq('id', foodId)
+    .eq('user_id', userId)
+    .limit(1);
+  if (error) throw new Error('food_delete_failed');
+  if (!own?.length) throw new NutritionError(404, 'not_found');
+
+  for (const table of ['food_logs', 'saved_meal_items']) {
+    const { data, error: useError } = await client
+      .from(table)
+      .select('id')
+      .eq('food_id', foodId)
+      .limit(1);
+    if (useError) throw new Error('food_delete_failed');
+    if (data?.length) throw new NutritionError(409, 'food_in_use');
+  }
+
+  const { error: deleteError } = await client
+    .from('foods')
+    .delete()
+    .eq('id', foodId)
+    .eq('user_id', userId);
+  if (deleteError) {
+    if (deleteError.code === '23503') throw new NutritionError(409, 'food_in_use');
+    throw new Error('food_delete_failed');
+  }
+}
+
+export async function listFavoriteIds(
+  client: FoodStoreClient,
+  userId: string,
+): Promise<string[]> {
+  const rows = await fetchAll<{ food_id: string }>(
+    () =>
+      client
+        .from('favorite_foods')
+        .select('food_id')
+        .eq('user_id', userId)
+        .order('food_id'),
+    'favorite_list_failed',
+  );
+  return rows.map((row) => row.food_id);
+}
+
+export async function setFavorite(
+  client: FoodStoreClient,
+  userId: string,
+  foodId: string,
+  favorite: boolean,
+): Promise<void> {
+  if (!favorite) {
+    const { error } = await client
+      .from('favorite_foods')
+      .delete()
+      .eq('user_id', userId)
+      .eq('food_id', foodId);
+    if (error) throw new Error('favorite_failed');
+    return;
+  }
+  const { data, error: foodError } = await client
+    .from('foods')
+    .select('id')
+    .eq('id', foodId)
+    .or(`user_id.is.null,user_id.eq.${userId}`)
+    .limit(1);
+  if (foodError) throw new Error('favorite_failed');
+  if (!data?.length) throw new NutritionError(404, 'not_found');
+  const { error } = await client
+    .from('favorite_foods')
+    .upsert(
+      { user_id: userId, food_id: foodId },
+      { onConflict: 'user_id,food_id', ignoreDuplicates: true },
+    );
+  if (error) throw new Error('favorite_failed');
+}
+
+export interface RecentLog {
+  food_id: string;
+  log_date: string;
+  deleted_at?: string | null;
+}
+
+/** Alimentos distintos, por frecuencia y luego por fecha. */
+export function rankRecent(logs: RecentLog[], max = RECENT_MAX): string[] {
+  const stats = new Map<string, { count: number; last: string }>();
+  for (const log of logs) {
+    if (log.deleted_at) continue;
+    const s = stats.get(log.food_id) ?? { count: 0, last: '' };
+    s.count += 1;
+    if (log.log_date > s.last) s.last = log.log_date;
+    stats.set(log.food_id, s);
+  }
+  return [...stats]
+    .sort(([, a], [, b]) => b.count - a.count || b.last.localeCompare(a.last))
+    .slice(0, max)
+    .map(([id]) => id);
+}
+
+export async function listRecentIds(
+  client: FoodStoreClient,
+  userId: string,
+  today: string,
+): Promise<string[]> {
+  const since = new Date(`${today}T12:00:00Z`);
+  since.setUTCDate(since.getUTCDate() - (RECENT_DAYS - 1));
+  const logs = await fetchAll<RecentLog>(
+    () =>
+      client
+        .from('food_logs')
+        .select('food_id,log_date,deleted_at')
+        .eq('user_id', userId)
+        .gte('log_date', since.toISOString().slice(0, 10))
+        .order('log_date', { ascending: false })
+        .order('id'),
+    'recent_list_failed',
+  );
+  return rankRecent(logs);
 }
 
 /** Objetivo de un tipo de día: fila guardada, o el defecto si no hay. */

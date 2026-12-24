@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import ProgressChart from '../../../components/ProgressChart';
+import StrengthStats from '../../../components/StrengthStats';
 import type { ProgressChartPr } from '../../../components/ProgressChart';
 import type {
   MeasurementPoint,
@@ -244,7 +245,7 @@ export default function ProgresoPage() {
   const yFor = (kg: number) =>
     8 + ((domain.max - kg) / (domain.max - domain.min)) * (H - 16);
   const line = points
-    .map((p, i) => `${i === 0 ? 'M' : 'L'}${xFor(i).toFixed(1)},${yFor(p.weightKg).toFixed(1)}`)
+    .map((p, i) => `${xFor(i).toFixed(1)},${yFor(p.weightKg).toFixed(1)}`)
     .join(' ');
 
   return (
@@ -256,6 +257,8 @@ export default function ProgresoPage() {
         no diagnostica ni prescribe. Si tienes dudas de salud renal o
         de presión arterial, consúltalas con tu médico.
       </p>
+
+      <StrengthStats />
 
       {loading ? (
         <p className="text-base text-muted">Cargando progreso…</p>

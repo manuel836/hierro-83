@@ -101,7 +101,8 @@ export function isEmptyChange(change: SyncChange): boolean {
   if (change.entity === 'sets') {
     const weight = Number(p.weightKg ?? 0);
     const reps = Number(p.reps ?? 0);
-    return !(weight > 0) || !(reps > 0);
+    const noLoad = p.bodyweight === true && weight === 0;
+    return !(weight > 0 || noLoad) || !(reps > 0);
   }
   if (change.entity === 'foodLogs') {
     return !(Number(p.servings ?? 0) > 0);
@@ -195,7 +196,7 @@ function samePayload(change: SyncChange, existing: Row): boolean {
 type Row = Record<string, unknown>;
 
 const SET_COLUMNS =
-  'id,client_id,session_id,user_id,exercise_id,set_index,side,weight_kg,reps,rir,is_warmup,notes,is_pr,created_at,updated_at';
+  'id,client_id,session_id,user_id,exercise_id,set_index,side,weight_kg,reps,rir,is_warmup,set_type,notes,is_pr,created_at,updated_at';
 const FOOD_LOG_COLUMNS =
   'id,client_id,user_id,food_id,log_date,meal,servings,kcal,protein_g,carbs_g,fat_g,created_at,updated_at';
 const WEIGHT_COLUMNS =
@@ -217,6 +218,7 @@ function setServerRow(
     reps: Number(p.reps ?? 0),
     rir: (p.rir as number | null) ?? null,
     is_warmup: Boolean(p.isWarmup),
+    set_type: p.setType ?? 'normal',
     notes: (p.notes as string) ?? '',
     is_pr: false,
     created_at: change.updatedAt,
@@ -235,6 +237,7 @@ function setServerPatch(change: SyncChange): Record<string, unknown> {
     reps: Number(p.reps ?? 0),
     rir: (p.rir as number | null) ?? null,
     is_warmup: Boolean(p.isWarmup),
+    set_type: p.setType ?? 'normal',
     notes: (p.notes as string) ?? '',
     updated_at: change.updatedAt,
   };
@@ -705,8 +708,12 @@ export async function saveSetOffline(input: {
   reps: number;
   rir?: number | null;
   isWarmup?: boolean;
+  setType?: 'normal' | 'drop' | 'failure';
+  /** Ejercicio sin carga: admite 0 kg. */
+  bodyweight?: boolean;
 }): Promise<LocalSet> {
-  if (!(input.weightKg > 0) || !(input.reps > 0)) {
+  const noLoad = input.bodyweight === true && input.weightKg === 0;
+  if (!(input.weightKg > 0 || noLoad) || !(input.reps > 0)) {
     throw new Error('invalid_set');
   }
   const now = new Date().toISOString();
@@ -735,6 +742,8 @@ export async function saveSetOffline(input: {
         reps: input.reps,
         rir: input.rir ?? null,
         isWarmup: input.isWarmup ?? false,
+        setType: input.setType ?? 'normal',
+        bodyweight: input.bodyweight ?? false,
         notes: '',
       },
       updatedAt: now,
@@ -744,6 +753,21 @@ export async function saveSetOffline(input: {
   if (!saved) throw new Error('invalid_set');
   notifyQueueChanged();
   return saved;
+}
+
+/**
+ * Quita de este teléfono una serie que el servidor ya tiene. Si la
+ * respuesta se perdió al guardarla, sigue en cola y volvería a crearse
+ * después de borrarla.
+ */
+export async function forgetQueuedSet(clientId: string): Promise<void> {
+  await db.syncQueue
+    .where('entityClientId')
+    .equals(clientId)
+    .filter((entry) => entry.entity === 'sets')
+    .delete();
+  await db.sets.where('clientId').equals(clientId).delete();
+  notifyQueueChanged();
 }
 
 /** Guarda una comida offline: local pending + en cola. */

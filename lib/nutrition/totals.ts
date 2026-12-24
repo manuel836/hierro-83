@@ -112,3 +112,13 @@ export function macroPercent(value: number, target: number): number {
   if (!target || target <= 0) return 0;
   return Math.min(100, Math.round((value / target) * 100));
 }
+
+/** kcal que suman los macros (4/4/9). */
+export function macroKcal(t: NutritionTarget): number {
+  return Math.round(t.proteinG * 4 + t.carbsG * 4 + t.fatG * 9);
+}
+
+/** Los macros se apartan más de 5 % de las kcal del objetivo. */
+export function macrosMismatch(t: NutritionTarget): boolean {
+  return t.kcal > 0 && Math.abs(macroKcal(t) - t.kcal) / t.kcal > 0.05;
+}

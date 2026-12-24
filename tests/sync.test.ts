@@ -29,6 +29,7 @@ import {
   drainQueue,
   isEmptyChange,
   pendingCount,
+  forgetQueuedSet,
   pullChanges,
   pushChanges,
   saveFoodLogOffline,
@@ -241,6 +242,13 @@ describe('guardado offline local (plan T8, paso 1a)', () => {
     expect(saved.syncState).toBe('pending');
     expect(saved.weightKg).toBe(100);
     expect(saved.clientId).toBe('c1');
+    expect(await pendingCount()).toBe(1);
+  });
+
+  test('una serie borrada en el servidor sale de la cola y no reaparece', async () => {
+    await saveSetOffline({ clientId: C1, weightKg: 100, reps: 5 });
+    await saveSetOffline({ clientId: C2, weightKg: 90, reps: 5 });
+    await forgetQueuedSet(C1);
     expect(await pendingCount()).toBe(1);
   });
 

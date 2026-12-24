@@ -5,7 +5,13 @@ import {
   logIdParamSchema,
   logPatchSchema,
 } from '../../../../../lib/validation/nutrition';
-import { NotFoundError, patchLog } from '../../../../../lib/nutrition/store';
+import {
+  NotFoundError,
+  patchLog,
+  setLogDeleted,
+} from '../../../../../lib/nutrition/store';
+import { NutritionError } from '../../../../../lib/nutrition/errors';
+import { invalidInput, withUser } from '../../../../../lib/nutrition/route';
 
 const paramsSchema = z.object({ id: logIdParamSchema });
 
@@ -57,4 +63,22 @@ export async function PATCH(
     }
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }
+}
+
+/** DELETE /api/nutrition/log/[id] — borrado suave (se puede deshacer). */
+export async function DELETE(
+  _request: Request,
+  { params }: { params: { id: string } },
+) {
+  const parsedParams = paramsSchema.safeParse(params);
+  if (!parsedParams.success) return invalidInput();
+  return withUser(async (client, userId) => {
+    try {
+      await setLogDeleted(client, userId, parsedParams.data.id, true);
+    } catch (e) {
+      if (e instanceof NotFoundError) throw new NutritionError(404, 'not_found');
+      throw e;
+    }
+    return NextResponse.json({ ok: true });
+  });
 }

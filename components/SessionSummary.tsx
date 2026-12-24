@@ -1,5 +1,6 @@
 import { estimateOneRepMax, benchPressDisclaimer } from '../lib/prs/brzycki';
 import type { SessionSummary } from '../lib/sessions/store';
+import { loadText } from '../lib/sessions/load';
 
 interface SessionSummaryProps {
   summary: SessionSummary;
@@ -43,9 +44,9 @@ export default function SessionSummary({ summary }: SessionSummaryProps) {
               <li key={row.exerciseId} className="flex flex-col gap-1">
                 <p className="text-base text-text">
                   {row.exerciseName ?? row.exerciseId}:{' '}
-                  {row.bestSet.weightKg} kg × {row.bestSet.reps}
+                  {loadText(row.bestSet.weightKg)} × {row.bestSet.reps}
                   {row.previousBestSet
-                    ? ` (última vez: ${row.previousBestSet.weightKg} kg × ${row.previousBestSet.reps}${
+                    ? ` (última vez: ${loadText(row.previousBestSet.weightKg)} × ${row.previousBestSet.reps}${
                         row.deltaKg != null && row.deltaKg !== 0
                           ? `, ${row.deltaKg > 0 ? '+' : ''}${row.deltaKg} kg`
                           : ''

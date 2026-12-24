@@ -1,0 +1,267 @@
+'use client';
+
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+import { ArrowLeft, Trophy } from 'lucide-react';
+import { MUSCLES } from '../../../../lib/exercises/muscles';
+import { benchPressDisclaimer } from '../../../../lib/prs/brzycki';
+import type {
+  ExerciseDetail,
+  ExerciseHistory,
+} from '../../../../lib/exercises/search';
+import { loadText } from '../../../../lib/sessions/load';
+
+const DIFFICULTY = {
+  beginner: 'Principiante',
+  intermediate: 'Intermedio',
+  advanced: 'Avanzado',
+} as const;
+
+const SET_TYPE = { normal: '', drop: 'Descendente', failure: 'Al fallo' } as const;
+
+const CARD = 'rounded-lg border border-border bg-surface p-4';
+
+function shortDate(date: string): string {
+  return new Intl.DateTimeFormat('es-MX', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T00:00:00Z`));
+}
+
+function muscleNames(ids: string[] | undefined): string {
+  return (ids ?? []).map((id) => MUSCLES[id]?.label ?? id).join(', ');
+}
+
+/** Ficha de un ejercicio con el historial propio. */
+export default function EjercicioPage({ params }: { params: { id: string } }) {
+  const [data, setData] = useState<{
+    exercise: ExerciseDetail;
+    history: ExerciseHistory;
+  } | null>(null);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'error'>(
+    'loading',
+  );
+
+  const load = useCallback(async () => {
+    setStatus('loading');
+    try {
+      const res = await fetch(`/api/exercises/${params.id}`);
+      if (res.status === 404) {
+        setStatus('missing');
+        return;
+      }
+      if (!res.ok) throw new Error('exercise_failed');
+      setData(await res.json());
+      setStatus('ready');
+    } catch {
+      setStatus('error');
+    }
+  }, [params.id]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return (
+    <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
+      <Link
+        href="/ejercicios"
+        className="flex h-12 items-center gap-2 text-sm font-semibold text-text"
+      >
+        <ArrowLeft aria-hidden="true" className="h-5 w-5" />
+        Ejercicios
+      </Link>
+      {status === 'loading' && (
+        <p role="status" className="text-base text-muted">
+          Cargando ejercicio…
+        </p>
+      )}
+      {status === 'missing' && (
+        <p className="text-base text-text">Ese ejercicio no existe.</p>
+      )}
+      {status === 'error' && (
+        <div role="alert" className={CARD}>
+          <p className="text-base text-danger">No se pudo cargar el ejercicio.</p>
+          <button
+            type="button"
+            onClick={load}
+            className="mt-3 h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent"
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
+      {status === 'ready' && data && <Detail {...data} />}
+    </main>
+  );
+}
+
+function Detail({
+  exercise,
+  history,
+}: {
+  exercise: ExerciseDetail;
+  history: ExerciseHistory;
+}) {
+  const images = [
+    { url: exercise.imageStartUrl, label: 'Inicio' },
+    { url: exercise.imageEndUrl, label: 'Final' },
+  ].filter((image) => image.url);
+  const primary = muscleNames(exercise.primary_muscles) || exercise.muscle_groups.join(', ');
+  const secondary = muscleNames(exercise.secondary_muscles);
+  const facts = [
+    ['Músculos principales', primary],
+    ['Músculos secundarios', secondary],
+    ['Equipo', exercise.equipment.join(', ')],
+    ['Dificultad', exercise.difficulty ? DIFFICULTY[exercise.difficulty] : ''],
+  ].filter(([, value]) => value);
+  const disclaimer = benchPressDisclaimer(exercise.name);
+
+  return (
+    <>
+      <h1 className="break-words text-2xl font-bold text-text">{exercise.name}</h1>
+      {images.length > 0 && (
+        <div className="grid grid-cols-2 gap-2">
+          {images.map((image) => (
+            <figure key={image.label} className="flex flex-col gap-1">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={image.url!}
+                alt=""
+                loading="lazy"
+                className="aspect-square w-full rounded-lg bg-surface-muted object-contain"
+              />
+              <figcaption className="text-center text-sm text-muted">
+                {image.label}
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      )}
+      {exercise.description && (
+        <p className="text-base text-text">{exercise.description}</p>
+      )}
+      <dl className={`${CARD} flex flex-col gap-2`}>
+        {facts.map(([term, value]) => (
+          <div key={term}>
+            <dt className="text-sm text-muted">{term}</dt>
+            <dd className="text-base text-text">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {exercise.instructions.length > 0 && (
+        <section className={CARD}>
+          <h2 className="text-lg font-semibold text-text">Pasos</h2>
+          <ol className="mt-2 list-decimal pl-5 text-base text-text">
+            {exercise.instructions.map((step, i) => (
+              <li key={i} className="mt-1">
+                {step}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+      {exercise.tips.length > 0 && (
+        <section className={CARD}>
+          <h2 className="text-lg font-semibold text-text">Consejos</h2>
+          <ul className="mt-2 list-disc pl-5 text-base text-text">
+            {exercise.tips.map((tip, i) => (
+              <li key={i} className="mt-1">
+                {tip}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <section className={CARD}>
+        <h2 className="text-lg font-semibold text-text">Tu historial</h2>
+        {!history.best ? (
+          <p className="mt-2 text-base text-muted">Aún no lo has entrenado.</p>
+        ) : (
+          <>
+            {history.best.e1rmKg !== null ? (
+              <p className="mt-2 text-base text-text">
+                Mejor 1RM estimado: <strong>{history.best.e1rmKg.toFixed(1)} kg</strong>
+              </p>
+            ) : (
+              <p className="mt-2 text-base text-muted">
+                Sin 1RM estimado: solo se calcula con series de 1 a 10 reps.
+              </p>
+            )}
+            {disclaimer && <p className="text-sm text-muted">{disclaimer}</p>}
+            <p className="text-sm text-muted">
+              Peso máximo: {history.best.weightKg} kg · Mayor volumen en una sesión:{' '}
+              {Math.round(history.best.volumeKg)} kg
+            </p>
+            {history.e1rm.length >= 2 && <E1rmChart points={history.e1rm} />}
+            <ul className="mt-3 flex flex-col gap-3">
+              {history.sessions.map((session) => (
+                <li key={session.sessionId} className="border-t border-border pt-2">
+                  <p className="text-sm font-semibold text-text">
+                    {shortDate(session.date)}
+                  </p>
+                  <ol className="text-base text-text">
+                    {session.sets.map((set, i) => (
+                      <li key={i} className="flex flex-wrap items-center gap-x-2">
+                        <span>
+                          {loadText(set.weightKg)} × {set.reps}
+                          {set.rir !== null ? ` · RIR ${set.rir}` : ''}
+                        </span>
+                        {SET_TYPE[set.setType] && (
+                          <span className="text-sm text-muted">{SET_TYPE[set.setType]}</span>
+                        )}
+                        {set.isPr && (
+                          <span className="flex items-center gap-1 text-sm font-semibold text-success">
+                            <Trophy aria-hidden="true" className="h-4 w-4" />
+                            Récord
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+    </>
+  );
+}
+
+/** Línea del 1RM estimado. El eje no empieza en cero: va del mínimo al máximo. */
+function E1rmChart({ points }: { points: ExerciseHistory['e1rm'] }) {
+  const values = points.map((p) => p.kg);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const x = (i: number) => 4 + (i * 312) / (points.length - 1);
+  const y = (kg: number) => (max === min ? 50 : 92 - ((kg - min) / (max - min)) * 84);
+  const first = points[0];
+  const last = points[points.length - 1];
+
+  return (
+    <figure className="mt-3 flex flex-col gap-1">
+      <svg
+        viewBox="0 0 320 100"
+        role="img"
+        aria-label={`1RM estimado: de ${first.kg} kg el ${shortDate(first.date)} a ${last.kg} kg el ${shortDate(last.date)}`}
+        className="w-full"
+      >
+        <polyline
+          points={points.map((p, i) => `${x(i)},${y(p.kg)}`).join(' ')}
+          fill="none"
+          stroke="var(--color-accent)"
+          strokeWidth="2"
+        />
+        {points.map((p, i) => (
+          <circle key={i} cx={x(i)} cy={y(p.kg)} r="3" fill="var(--color-accent)" />
+        ))}
+      </svg>
+      <figcaption className="text-sm text-muted">
+        1RM estimado, {shortDate(first.date)} a {shortDate(last.date)} (entre {min} y {max} kg)
+      </figcaption>
+    </figure>
+  );
+}

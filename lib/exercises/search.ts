@@ -10,6 +10,7 @@
  * 'Sentadilla trasera con barra'). Los filtros son por coincidencia
  * exacta de elemento en muscle_groups / equipment.
  */
+import { groupsOf } from './muscles';
 
 export interface ExerciseRow {
   id?: string;
@@ -55,6 +56,27 @@ export interface ExerciseSearchOptions {
   userId?: string;
 }
 
+/** Ficha más historial: la respuesta de GET /api/exercises/[id]. */
+export interface ExerciseHistory {
+  /** Últimas sesiones terminadas, la más reciente primero. */
+  sessions: Array<{
+    sessionId: string;
+    /** YYYY-MM-DD en America/Mexico_City. */
+    date: string;
+    sets: Array<{
+      weightKg: number;
+      reps: number;
+      rir: number | null;
+      isPr: boolean;
+      setType: 'normal' | 'drop' | 'failure';
+    }>;
+  }>;
+  /** Mejor 1RM estimado por sesión, ascendente por fecha. */
+  e1rm: Array<{ date: string; kg: number }>;
+  /** e1rmKg es null si ninguna serie tiene de 1 a 10 reps. */
+  best: { e1rmKg: number | null; weightKg: number; volumeKg: number } | null;
+}
+
 /** Minúsculas, sin tildes, sin espacios extra. */
 export function normalize(value: string): string {
   return value
@@ -84,7 +106,8 @@ export function searchExercises(
   if (query) {
     found = found.filter(
       (row) =>
-        normalize(row.name).includes(query) ||
+        // Todas las palabras, en cualquier orden: «press mancuernas».
+        query.split(/\s+/).every((word) => normalize(row.name).includes(word)) ||
         row.muscle_groups.some((m) => normalize(m).includes(query)),
     );
   }
@@ -121,4 +144,47 @@ export function filterByGymEquipment(
   return rows.filter((row) =>
     row.equipment.some((e) => available.has(normalize(e))),
   );
+}
+
+/** Grupos de un ejercicio: los de sus músculos principales o, sin ellos, muscle_groups. */
+export function muscleGroupsOf(row: ExerciseRow): string[] {
+  const groups = groupsOf(row.primary_muscles ?? []);
+  return groups.length > 0 ? groups : row.muscle_groups;
+}
+
+/** Fuerza (y lo que no tiene categoría) primero; estiramientos y cardio al final. */
+function categoryRank(category: ExerciseCategory | undefined): number {
+  if (category === 'stretching' || category === 'cardio') return 2;
+  if (category === 'olympic' || category === 'plyometrics') return 1;
+  return 0;
+}
+
+/**
+ * Lista de la biblioteca: texto, grupo muscular y equipo. Sin texto se
+ * ordena por categoría; con texto van primero los nombres que empiezan
+ * por él, sea cual sea su categoría. Respeta el orden de entrada.
+ */
+export function filterLibrary(
+  rows: ExerciseRow[],
+  { q, muscle, equipment }: Omit<ExerciseSearchOptions, 'userId'> = {},
+): ExerciseRow[] {
+  const muscleNorm = muscle ? normalize(muscle) : '';
+  let found = searchExercises(rows, { q, equipment });
+  if (muscleNorm) {
+    found = found.filter((row) =>
+      muscleGroupsOf(row).some((g) => normalize(g) === muscleNorm),
+    );
+  }
+  const query = q ? normalize(q) : '';
+  const rank = query
+    ? (row: ExerciseRow) => {
+        // Primero el nombre exacto, luego los que empiezan igual y los
+        // que lo contienen; a igualdad, el nombre más corto.
+        const name = normalize(row.name);
+        const place =
+          name === query ? 0 : name.startsWith(query) ? 1 : name.includes(query) ? 2 : 3;
+        return place * 1000 + name.length;
+      }
+    : (row: ExerciseRow) => categoryRank(row.category);
+  return [...found].sort((a, b) => rank(a) - rank(b));
 }

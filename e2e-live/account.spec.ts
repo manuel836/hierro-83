@@ -220,3 +220,101 @@ test('no se puede salir en silencio con series sin subir', async ({
   await expect(page).toHaveURL(/\/entrar$/);
   await expect(page.getByText(/por sincronizar/)).toBeHidden();
 });
+
+test('un entreno libre se arma, se corrige y se descarta sin dejar récord', async ({
+  browser,
+}) => {
+  const { page } = await newAccount(browser);
+  const api = page.request;
+  // Con las plantillas a la vista, la página ya responde a los toques.
+  await expect(page.getByText('Día A — Sentadilla')).toBeVisible();
+  await page.getByRole('button', { name: 'Entreno libre' }).click();
+  await expect(page).toHaveURL(/\/entreno\/[0-9a-f-]{36}$/);
+  await page.getByRole('button', { name: /Añadir ejercicio/ }).click();
+  const panel = page.getByRole('dialog');
+  await panel.getByLabel(/Buscar/).first().fill('press de banca');
+  await panel.getByRole('button', { name: /^Press de banca/ }).first().click();
+  await page.getByLabel(/^Peso en kg, serie 1 de/).fill('100');
+  await page.getByLabel(/^Repeticiones, serie 1 de/).fill('5');
+  await page.getByRole('button', { name: 'Guardar serie' }).click();
+  await expect(page.getByText('Serie 1: 100 kg × 5')).toBeVisible();
+
+  await page.getByRole('button', { name: /^Editar serie 1/ }).click();
+  await page.getByLabel('Peso (kg)', { exact: true }).first().fill('90');
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(page.getByText('Serie 1: 90 kg × 5')).toBeVisible();
+  const prs = async () =>
+    JSON.stringify(await (await api.get('/api/progress/prs')).json());
+  expect(await prs()).toContain('90');
+  expect(await prs()).not.toContain('"weightKg":100');
+
+  const sessionPath = `/api/sessions/${page.url().split('/').pop()}`;
+  expect((await api.post(`${sessionPath}/discard`)).ok()).toBe(true);
+  expect(await prs()).not.toContain('"weightKg":90');
+});
+
+test('comer: guardar una comida, repetirla sin duplicar y copiar el día', async ({
+  browser,
+}) => {
+  const { page } = await newAccount(browser);
+  const api = page.request;
+  const { foods } = await (await api.get('/api/foods')).json();
+  const day = async (date: string) =>
+    (await (await api.get(`/api/nutrition/${date}`)).json()).logs as unknown[];
+  const logged = await api.post('/api/nutrition/log', {
+    data: {
+      clientId: randomUUID(),
+      foodId: foods[0].id,
+      logDate: '2026-12-20',
+      meal: 'desayuno',
+      servings: 2,
+    },
+  });
+  expect(logged.ok(), await logged.text()).toBe(true);
+  const saved = await api.post('/api/meals', {
+    data: { name: 'Mi desayuno', date: '2026-12-20', meal: 'desayuno' },
+  });
+  expect(saved.status(), await saved.text()).toBe(201);
+  const { meal } = await saved.json();
+  const again = {
+    data: { date: '2026-12-21', meal: 'cena', requestId: randomUUID() },
+  };
+  expect((await api.post(`/api/meals/${meal.id}/log`, again)).ok()).toBe(true);
+  await api.post(`/api/meals/${meal.id}/log`, again);
+  expect(await day('2026-12-21')).toHaveLength(1);
+  const copied = await api.post('/api/nutrition/copy', {
+    data: { fromDate: '2026-12-20', toDate: '2026-12-22', requestId: randomUUID() },
+  });
+  expect(copied.status(), await copied.text()).toBe(201);
+  expect(await day('2026-12-22')).toHaveLength(1);
+  const favorite = await api.post(`/api/foods/${foods[0].id}/favorite`);
+  expect(favorite.ok(), await favorite.text()).toBe(true);
+  expect((await (await api.get('/api/foods')).json()).favoriteIds).toEqual([
+    foods[0].id,
+  ]);
+});
+
+test('un programa crea sus días y empieza el primero con los pesos', async ({
+  browser,
+}) => {
+  const { page } = await newAccount(browser);
+  const api = page.request;
+  const { exercises } = await (await api.get('/api/exercises')).json();
+  // Los programas usan la biblioteca, que no viene en el repositorio.
+  test.skip(exercises.length < 100, 'falta npm run db:exercises');
+  const data = {
+    slug: '531',
+    maxes: { squat: 160, 'bench-press': 120, deadlift: 170, ohp: 70 },
+    startedOn: '2026-12-21',
+  };
+  const { catalog } = await (await api.get('/api/programs')).json();
+  data.slug = catalog[0].slug;
+  const created = await api.post('/api/programs', { data });
+  expect(created.status(), await created.text()).toBe(201);
+  expect((await api.post('/api/programs', { data })).status()).toBe(409);
+  await page.goto('/programas');
+  await page.getByRole('button', { name: 'Empezar entreno del programa' }).click();
+  await expect(page).toHaveURL(/\/entreno\/[0-9a-f-]{36}$/);
+  // 65 % de 144 kg (90 % de 160), a 2.5 kg.
+  await expect(page.getByText(/Programa: 5 × 92\.5 kg/)).toBeVisible();
+});

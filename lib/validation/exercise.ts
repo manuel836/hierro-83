@@ -25,5 +25,7 @@ export const exerciseQuerySchema = z.object({
   gym: z.enum(['infinity', 'all']).optional(),
 });
 
+export const exerciseIdSchema = z.string().uuid();
+
 export type ExerciseCreateInput = z.infer<typeof exerciseCreateSchema>;
 export type ExerciseQueryInput = z.infer<typeof exerciseQuerySchema>;

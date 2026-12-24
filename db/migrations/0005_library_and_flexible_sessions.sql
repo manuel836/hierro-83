@@ -5,7 +5,8 @@
 -- van en el repositorio: su licencia permite usarlos dentro de la app,
 -- con crédito visible, pero no republicarlos como base de datos.
 alter table public.exercises
-  add column slug text unique,
+  -- Solo la biblioteca lleva slug: si no, una cuenta podría ocuparlo.
+  add column slug text unique check (slug is null or user_id is null),
   add column category text not null default 'strength'
     check (category in ('strength', 'cardio', 'stretching', 'plyometrics', 'olympic')),
   add column difficulty text

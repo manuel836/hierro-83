@@ -10,6 +10,9 @@ const ANA = 'aaaaaaaa-0000-4000-8000-000000000001';
 const BETO = 'bbbbbbbb-0000-4000-8000-000000000002';
 const SESSION = 'aaaaaaaa-1111-4000-8000-000000000001';
 const LINK = 'aaaaaaaa-2222-4000-8000-000000000001';
+const FOOD = 'aaaaaaaa-3333-4000-8000-000000000001';
+const MEAL = 'aaaaaaaa-4444-4000-8000-000000000001';
+const PROGRAM = 'aaaaaaaa-5555-4000-8000-000000000001';
 
 let db: pg.Client;
 
@@ -153,4 +156,40 @@ test('cada cuenta recibe su copia de la semilla, una sola vez', async () => {
   expect(await count('nutrition_targets')).toBe(3);
   await actAs(BETO);
   expect(await count('workout_templates')).toBe(3);
+});
+
+test('una rutina, un programa o una comida ajenos no se leen ni se usan', async () => {
+  await db.query(`
+    insert into session_exercises (session_id, exercise_id)
+      select '${SESSION}', id from exercises where user_id is null limit 1;
+    insert into foods (id, user_id, name, serving_g, kcal, protein_g, carbs_g, fat_g, source)
+      values ('${FOOD}', '${ANA}', 'Secreto', 100, 100, 1, 1, 1, 'custom');
+    insert into favorite_foods (user_id, food_id) values ('${ANA}', '${FOOD}');
+    insert into saved_meals (id, user_id, name) values ('${MEAL}', '${ANA}', 'Cena');
+    insert into saved_meal_items (meal_id, food_id, servings)
+      values ('${MEAL}', '${FOOD}', 1);
+    insert into programs (id, user_id, name, weeks, slug)
+      values ('${PROGRAM}', '${ANA}', 'Fuerza', 4, '531');
+    insert into program_days (program_id, week, day, title)
+      values ('${PROGRAM}', 1, 1, 'Banca');`);
+  await actAs(BETO);
+  for (const table of [
+    'session_exercises',
+    'favorite_foods',
+    'saved_meals',
+    'saved_meal_items',
+    'programs',
+    'program_days',
+  ]) {
+    expect(await count(table), table).toBe(0);
+  }
+  await denied(`insert into session_exercises (session_id, exercise_id)
+    select '${SESSION}', id from exercises where user_id is null limit 1`);
+  await denied(`insert into saved_meal_items (meal_id, food_id, servings)
+    select '${MEAL}', id, 1 from foods where user_id is null limit 1`);
+  await denied(`insert into favorite_foods (user_id, food_id)
+    values ('${BETO}', '${FOOD}')`);
+  await denied(`insert into food_logs
+      (client_id, user_id, food_id, log_date, meal, servings, kcal, protein_g, carbs_g, fat_g)
+    values (gen_random_uuid(), '${BETO}', '${FOOD}', '2026-01-01', 'cena', 1, 1, 1, 1, 1)`);
 });

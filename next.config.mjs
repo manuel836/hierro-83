@@ -29,16 +29,17 @@ const nextConfig = {
           },
           {
             key: 'Permissions-Policy',
-            value: 'camera=(), microphone=(), geolocation=()',
+            value: 'camera=(self), microphone=(), geolocation=()',
           },
           {
             key: 'Content-Security-Policy',
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-inline'",
+              "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
               "style-src 'self' 'unsafe-inline'",
               `img-src 'self' data: blob:${filesOrigin}`,
               "font-src 'self'",
+              "media-src 'self' blob:",
               `connect-src 'self'${filesOrigin}`,
               "frame-ancestors 'none'",
               "object-src 'none'",

@@ -5,7 +5,13 @@ import {
   foodQuerySchema,
 } from '../../../lib/validation/food';
 import { searchFoods } from '../../../lib/foods/search';
-import { createFood, listFoods } from '../../../lib/foods/store';
+import {
+  createFood,
+  listFavoriteIds,
+  listFoods,
+  listRecentIds,
+} from '../../../lib/foods/store';
+import { localDate } from '../../../lib/nutrition/store';
 
 /**
  * GET /api/foods — buscar alimentos (base propia, S15).
@@ -34,9 +40,13 @@ export async function GET(request: Request) {
   }
 
   try {
-    const rows = await listFoods(client, user.id);
+    const [rows, favoriteIds, recentIds] = await Promise.all([
+      listFoods(client, user.id),
+      listFavoriteIds(client, user.id),
+      listRecentIds(client, user.id, localDate()),
+    ]);
     const foods = searchFoods(rows, { q, userId: user.id });
-    return NextResponse.json({ foods });
+    return NextResponse.json({ foods, favoriteIds, recentIds });
   } catch {
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }

@@ -16,6 +16,8 @@ export const templateExerciseSchema = z
     target_rep_max: z.number().int().min(1).max(100).optional(),
     target_rir: z.number().int().min(0).max(10).optional(),
     target_rest_s: z.number().int().min(0).max(900).optional(),
+    superset: z.number().int().min(1).max(20).nullable().optional(),
+    notes: z.string().trim().max(500).optional(),
   })
   .refine(
     (v) =>

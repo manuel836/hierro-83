@@ -88,17 +88,11 @@ interface SetCandidate {
   achievedAt: string | null;
 }
 
-/** ¿Es este candidato mejor que el PR guardado? */
-function isBetter(candidate: SetCandidate, current: PersonalRecord): boolean {
-  if (candidate.weightKg !== current.weightKg) {
-    return candidate.weightKg > current.weightKg;
-  }
-  return candidate.reps > current.reps;
-}
-
 /**
  * Recalcula los PRs de un ejercicio desde sus series efectivas
  * (sin calentamiento) y los persiste en personal_records.
+ * El resultado es siempre el que dan las series de hoy: si una se borra,
+ * se corrige o se descarta su entreno, el récord baja o desaparece.
  * Devuelve los PRs del ejercicio tras el recálculo.
  */
 export async function recomputePrs(
@@ -111,18 +105,33 @@ export async function recomputePrs(
   // La candidatura a PR filtra is_warmup en el bucle de abajo.
   const { data, error } = await client
     .from('sets')
-    .select('id,weight_kg,reps,is_warmup,is_pr,session_id,created_at')
+    .select('id,weight_kg,reps,is_warmup,is_pr,session_id,deleted_at,created_at')
     .eq('user_id', userId)
     .eq('exercise_id', exerciseId)
     .order('created_at', { ascending: false });
   if (error) throw new Error('server_error');
   const sets = (data ?? []) as Record<string, unknown>[];
+  const { data: discarded, error: discardedError } = await client
+    .from('workout_sessions')
+    .select('id')
+    .eq('user_id', userId)
+    .eq('status', 'abandoned');
+  if (discardedError) throw new Error('server_error');
+  const discardedIds = new Set(
+    ((discarded ?? []) as Record<string, unknown>[]).map((row) => row.id),
+  );
+  /** Ni calentamiento, ni sin peso, ni borrada, ni de un entreno descartado. */
+  const counts = (row: Record<string, unknown>) =>
+    row.is_warmup !== true &&
+    Number(row.weight_kg) > 0 &&
+    !row.deleted_at &&
+    !discardedIds.has(row.session_id);
 
   // Mejor serie por rango: mayor peso, desempate a más reps,
   // y a igualdad total, la primera alcanzada (la más antigua).
   const bestByRange = new Map<RepRange, SetCandidate>();
   for (const row of sets) {
-    if (row.is_warmup) continue; // el calentamiento nunca es candidato a PR
+    if (!counts(row)) continue;
     const range = repRangeOf(row.reps as number);
     const candidate: SetCandidate = {
       id: row.id as string,
@@ -140,6 +149,16 @@ export async function recomputePrs(
     ) {
       bestByRange.set(range, candidate);
     }
+  }
+
+  for (const saved of await getPrs(client, userId, exerciseId)) {
+    if (bestByRange.has(saved.repRange)) continue;
+    const { error: staleError } = await client
+      .from('personal_records')
+      .delete()
+      .eq('user_id', userId)
+      .eq('id', saved.id);
+    if (staleError) throw new Error('server_error');
   }
 
   for (const [range, candidate] of bestByRange) {
@@ -166,7 +185,11 @@ export async function recomputePrs(
           achieved_at: candidate.achievedAt ?? new Date().toISOString(),
         });
       if (insertError) throw new Error('server_error');
-    } else if (isBetter(candidate, existing)) {
+    } else if (
+      candidate.weightKg !== existing.weightKg ||
+      candidate.reps !== existing.reps ||
+      candidate.sessionId !== existing.sessionId
+    ) {
       const { error: updateError } = await client
         .from('personal_records')
         .update({
@@ -190,7 +213,7 @@ export async function recomputePrs(
   );
   for (const row of sets) {
     const shouldBePr =
-      row.is_warmup !== true && winningIds.has(row.id as string);
+      counts(row) && winningIds.has(row.id as string);
     if (Boolean(row.is_pr) !== shouldBePr) {
       const { error: flagError } = await client
         .from('sets')

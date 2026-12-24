@@ -80,6 +80,25 @@ aquí para no reabrirlas sin motivo.
 - **Cada cuenta recibe una copia de las plantillas y objetivos semilla**;
   el peso semilla no se copia, porque es un dato personal.
 
+## Biblioteca, programas y nutrición (24 dic 2026)
+
+- **RepDB para los ejercicios**: es ilustrada, en español y permite usarla
+  dentro de una app con crédito visible, pero no republicarla. Los datos se
+  cargan con un script y no se suben a este repositorio público.
+- **USDA para los alimentos comunes** (dominio público): los valores se
+  copian por script desde su archivo; ninguno se escribe a mano.
+- **Open Food Facts es una propuesta**, no un dato: la persona revisa los
+  valores con la etiqueta antes de guardar.
+- **La sesión guarda su propia lista de ejercicios** (`session_exercises`),
+  copiada al empezar: cambiar la rutina no altera lo ya entrenado.
+- **El récord refleja las series de hoy**: al corregir, borrar o descartar
+  puede bajar. Antes solo subía y quedaban récords sin serie.
+- **Al cambiar un ejercicio del programa se borran sus pesos previstos**:
+  eran del anterior y podían ser peligrosos en el nuevo.
+- **0 kg solo vale en ejercicios sin carga** (dominadas, planchas); con
+  barra, mancuernas o máquina se trata como un descuido.
+- **Los máximos de un programa solo cambian cuando la persona confirma.**
+
 ## Aprendizajes
 
 - **Verificación antes de completar, siempre.** Ningún "hecho"

@@ -181,5 +181,5 @@ test('F02: buscar pollo, añadir 2 porciones y corregir a 1', async ({
   await page.getByRole('button', { name: 'Corregir' }).click();
   await expect(page.getByText('156.4 de 2600 kcal')).toBeVisible();
   await expect(page.getByText('31 g / 200 g')).toBeVisible();
-  await expect(page.getByText('1 porciones · 156.4 kcal')).toBeVisible();
+  await expect(page.getByText('1 porción · 156.4 kcal')).toBeVisible();
 });

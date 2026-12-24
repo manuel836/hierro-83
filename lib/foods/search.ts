@@ -12,12 +12,22 @@
  * usa al corregir una porción ya registrada).
  */
 
+/** Porción casera: «1 pieza» = 50 g. */
+export interface FoodPortionDef {
+  label: string;
+  grams: number;
+}
+
 export interface FoodRow {
   id?: string;
   user_id: string | null;
   name: string;
   source: 'custom' | 'seed' | 'barcode';
   barcode?: string | null;
+  brand?: string;
+  category?: string;
+  portions?: FoodPortionDef[];
+  slug?: string | null;
   serving_g: number;
   kcal: number;
   protein_g: number;
@@ -52,7 +62,7 @@ export function visibleFoods(rows: FoodRow[], userId: string): FoodRow[] {
   return rows.filter((row) => row.user_id === null || row.user_id === userId);
 }
 
-/** Búsqueda por texto (nombre), combinable con visibilidad. */
+/** Búsqueda por texto (nombre o marca), combinable con visibilidad. */
 export function searchFoods(
   rows: FoodRow[],
   options: FoodSearchOptions = {},
@@ -62,7 +72,19 @@ export function searchFoods(
 
   const query = q ? normalize(q) : '';
   if (query) {
-    found = found.filter((row) => normalize(row.name).includes(query));
+    const words = query.split(/\s+/);
+    // Primero los que empiezan por lo escrito; a igualdad, el más corto.
+    const rank = (row: FoodRow) => {
+      const name = normalize(row.name);
+      const place = name.startsWith(query) ? 0 : name.includes(query) ? 1 : 2;
+      return place * 1000 + name.length;
+    };
+    found = found
+      .filter((row) => {
+        const text = normalize(`${row.name} ${row.brand ?? ''}`);
+        return words.every((word) => text.includes(word));
+      })
+      .sort((a, b) => rank(a) - rank(b));
   }
 
   return found;
@@ -77,4 +99,33 @@ export function scaleFoodMacros(food: FoodRow, servings: number): ScaledMacros {
     carbsG: round2(food.carbs_g * servings),
     fatG: round2(food.fat_g * servings),
   };
+}
+
+export type PortionUnit =
+  | { kind: 'servings' }
+  | { kind: 'grams' }
+  | { kind: 'portion'; grams: number };
+
+/**
+ * Porciones que se guardan (servings = gramos / serving_g), con los dos
+ * decimales de la columna. null si la cantidad no se puede registrar.
+ */
+export function servingsFor(
+  unit: PortionUnit,
+  amount: number,
+  servingG: number,
+): number | null {
+  if (!(amount > 0) || !(servingG > 0)) return null;
+  const raw =
+    unit.kind === 'servings'
+      ? amount
+      : unit.kind === 'grams'
+        ? amount / servingG
+        : (amount * unit.grams) / servingG;
+  const servings = Math.round(raw * 100) / 100;
+  return servings >= 0.01 && servings <= 100 ? servings : null;
+}
+
+export function gramsFor(servings: number, servingG: number): number {
+  return Math.round(servings * servingG * 10) / 10;
 }

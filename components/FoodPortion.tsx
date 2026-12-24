@@ -1,0 +1,130 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import {
+  gramsFor,
+  scaleFoodMacros,
+  servingsFor,
+  type FoodRow,
+  type PortionUnit,
+} from '../lib/foods/search';
+
+interface FoodPortionProps {
+  food: FoodRow;
+  onConfirm: (servings: number) => void;
+  onClose: () => void;
+}
+
+/**
+ * Elegir cuánto: porciones, gramos o una porción casera. Se guarda como
+ * servings = gramos / serving_g y los macros se ven antes de añadir.
+ */
+export default function FoodPortion({ food, onConfirm, onClose }: FoodPortionProps) {
+  const [choice, setChoice] = useState<'servings' | 'grams' | number>('servings');
+  const [amount, setAmount] = useState('1');
+  const portions = food.portions ?? [];
+  const servingG = Number(food.serving_g);
+
+  const unit: PortionUnit =
+    typeof choice === 'number'
+      ? { kind: 'portion', grams: portions[choice].grams }
+      : { kind: choice };
+  const servings = servingsFor(unit, Number(amount), servingG);
+  const scaled = servings === null ? null : scaleFoodMacros(food, servings);
+  const grams = servings === null ? 0 : gramsFor(servings, servingG);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') onClose();
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const units = [
+    { id: 'servings' as const, label: 'Porciones' },
+    { id: 'grams' as const, label: 'Gramos' },
+    ...portions.map((p, i) => ({ id: i, label: `${p.label} (${p.grams} g)` })),
+  ];
+  const inputLabel =
+    choice === 'servings' ? 'Porciones' : choice === 'grams' ? 'Gramos' : 'Cantidad';
+
+  return (
+    <div className="fixed inset-0 z-20 flex items-end justify-center">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={food.name}
+        className="flex max-h-full w-full max-w-md flex-col gap-3 overflow-y-auto rounded-lg border border-border bg-surface p-4"
+      >
+        <div>
+          <h3 className="break-words text-lg font-semibold text-text">{food.name}</h3>
+          {food.brand && <p className="text-sm text-muted">{food.brand}</p>}
+        </div>
+        <div role="group" aria-label="Medida" className="flex flex-wrap gap-2">
+          {units.map((u) => (
+            <button
+              key={u.id}
+              type="button"
+              aria-pressed={choice === u.id}
+              onClick={() => {
+                setChoice(u.id);
+                setAmount(u.id === 'grams' ? String(servingG) : '1');
+              }}
+              className={
+                choice === u.id
+                  ? 'min-h-[3rem] rounded-md bg-accent px-3 text-sm font-semibold text-on-accent'
+                  : 'min-h-[3rem] rounded-md border border-border-input bg-surface px-3 text-sm font-semibold text-text'
+              }
+            >
+              {u.label}
+            </button>
+          ))}
+        </div>
+        <label className="flex flex-col gap-2">
+          <span className="text-sm font-semibold text-text">{inputLabel}</span>
+          <input
+            type="number"
+            inputMode="decimal"
+            min={0}
+            step="any"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            aria-label={inputLabel}
+            className="h-12 rounded-md border border-border-input bg-surface px-3 text-base text-text"
+          />
+        </label>
+        {scaled ? (
+          <div aria-live="polite">
+            <p className="text-base text-text">
+              {scaled.kcal} kcal · P {scaled.proteinG} g · C {scaled.carbsG} g · G{' '}
+              {scaled.fatG} g
+            </p>
+            <p className="text-sm text-muted">
+              {grams} g · {servings} {servings === 1 ? 'porción' : 'porciones'} de {servingG} g
+            </p>
+          </div>
+        ) : (
+          <p className="text-sm text-danger">Escribe una cantidad válida (hasta 100 porciones).</p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={servings === null}
+            onClick={() => servings !== null && onConfirm(servings)}
+            className="h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent disabled:opacity-50"
+          >
+            {choice === 'servings' ? `Añadir ${servings ?? ''} ${servings === 1 ? 'porción' : 'porciones'}` : `Añadir ${grams} g`}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-12 rounded-md bg-surface px-5 text-sm font-semibold text-text"
+          >
+            Cancelar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

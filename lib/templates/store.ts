@@ -10,6 +10,7 @@
  * define replica/schema.sql.
  */
 import type { DbClient } from '../db/client';
+import { exerciseImageUrl } from '../exercises/images';
 import { normalize } from '../exercises/search';
 import type { TemplateCreateInput } from '../validation/template';
 import type {
@@ -23,7 +24,9 @@ export type TemplateStoreClient = DbClient;
 
 const TEMPLATE_COLUMNS = 'id,user_id,folder,name';
 const TEMPLATE_EXERCISE_COLUMNS =
-  'id,template_id,exercise_id,position,target_sets,target_rep_min,target_rep_max,target_rir,target_rest_s';
+  'id,template_id,exercise_id,position,target_sets,target_rep_min,target_rep_max,target_rir,target_rest_s,superset,notes';
+/** Ids por consulta .in(), para no pasarse del largo de la URL. */
+const IN_BATCH = 150;
 
 /** Plantillas propias con sus ejercicios, ordenadas por nombre. */
 export async function listTemplates(
@@ -63,36 +66,49 @@ export function filterTemplates<T extends TemplateRow>(
   return found;
 }
 
-/** Ejercicios de las plantillas dadas, con el nombre resuelto. */
+function batches<T>(items: T[]): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += IN_BATCH) {
+    out.push(items.slice(i, i + IN_BATCH));
+  }
+  return out;
+}
+
+/** Ejercicios de las plantillas dadas, con nombre e ilustración. */
 async function listTemplateExercises(
   client: TemplateStoreClient,
   templateIds: string[],
 ): Promise<TemplateExerciseRow[]> {
-  if (templateIds.length === 0) return [];
-  const { data, error } = await client
-    .from('template_exercises')
-    .select(TEMPLATE_EXERCISE_COLUMNS)
-    .in('template_id', templateIds)
-    .order('position');
-  if (error) throw new Error('template_exercises_failed');
-  const rows = (data ?? []) as TemplateExerciseRow[];
+  const rows: TemplateExerciseRow[] = [];
+  for (const batch of batches(templateIds)) {
+    const { data, error } = await client
+      .from('template_exercises')
+      .select(TEMPLATE_EXERCISE_COLUMNS)
+      .in('template_id', batch)
+      .order('position');
+    if (error) throw new Error('template_exercises_failed');
+    rows.push(...((data ?? []) as TemplateExerciseRow[]));
+  }
   const ids = [...new Set(rows.map((row) => row.exercise_id))];
-  if (ids.length > 0) {
-    const { data: exercises, error: exercisesError } = await client
+  const found = new Map<string, { name: string; image_start?: string | null }>();
+  for (const batch of batches(ids)) {
+    const { data, error } = await client
       .from('exercises')
-      .select('id,name')
-      .in('id', ids);
-    if (!exercisesError && exercises) {
-      const names = new Map(
-        (exercises as Array<{ id: string; name: string }>).map((e) => [
-          e.id,
-          e.name,
-        ]),
-      );
-      for (const row of rows) {
-        row.exercise_name = names.get(row.exercise_id);
-      }
+      .select('id,name,image_start')
+      .in('id', batch);
+    if (error || !data) continue;
+    for (const e of data as Array<{
+      id: string;
+      name: string;
+      image_start?: string | null;
+    }>) {
+      found.set(e.id, e);
     }
+  }
+  for (const row of rows) {
+    const exercise = found.get(row.exercise_id);
+    row.exercise_name = exercise?.name;
+    row.imageUrl = exerciseImageUrl(exercise?.image_start);
   }
   return rows;
 }
@@ -115,6 +131,32 @@ export async function getTemplateDetail(
   return { ...template, exercises };
 }
 
+/**
+ * Todas las filas llevan las mismas claves: en un insert múltiple,
+ * PostgREST manda null en la que falte, y notes es not null.
+ */
+async function insertTemplateExercises(
+  client: TemplateStoreClient,
+  templateId: string,
+  exercises: TemplateCreateInput['exercises'],
+): Promise<void> {
+  if (exercises.length === 0) return;
+  const rows = exercises.map((ex) => ({
+    template_id: templateId,
+    exercise_id: ex.exercise_id,
+    position: ex.position,
+    target_sets: ex.target_sets ?? null,
+    target_rep_min: ex.target_rep_min ?? null,
+    target_rep_max: ex.target_rep_max ?? null,
+    target_rir: ex.target_rir ?? null,
+    target_rest_s: ex.target_rest_s ?? null,
+    superset: ex.superset ?? null,
+    notes: ex.notes ?? '',
+  }));
+  const { error } = await client.from('template_exercises').insert(rows);
+  if (error) throw new Error('template_exercises_insert_failed');
+}
+
 /** Crea una plantilla propia: user_id siempre es el de la sesión. */
 export async function createTemplate(
   client: TemplateStoreClient,
@@ -132,16 +174,16 @@ export async function createTemplate(
     .single();
   if (error || !data) throw new Error('template_create_failed');
   const template = data as TemplateRow;
-  if (input.exercises.length > 0) {
-    const rows = input.exercises.map((ex) => ({
-      template_id: template.id,
-      ...ex,
-    }));
-    const { error: exercisesError } = await client
-      .from('template_exercises')
-      .insert(rows)
-      .select(TEMPLATE_EXERCISE_COLUMNS);
-    if (exercisesError) throw new Error('template_create_failed');
+  try {
+    await insertTemplateExercises(client, template.id!, input.exercises);
+  } catch {
+    // Sin esto, cada reintento dejaría otra rutina vacía.
+    await client
+      .from('workout_templates')
+      .delete()
+      .eq('id', template.id!)
+      .eq('user_id', userId);
+    throw new Error('template_create_failed');
   }
   return getTemplateDetail(client, userId, template.id!);
 }
@@ -168,8 +210,43 @@ export async function duplicateTemplate(
       target_rep_max: ex.target_rep_max ?? undefined,
       target_rir: ex.target_rir ?? undefined,
       target_rest_s: ex.target_rest_s ?? undefined,
+      superset: ex.superset ?? null,
+      notes: ex.notes ?? '',
     })),
   });
+}
+
+/**
+ * Reemplaza nombre, carpeta y ejercicios de una plantilla propia.
+ * No hay transacciones por PostgREST: primero se insertan las filas
+ * nuevas y después se borran las viejas por id, para que un fallo a
+ * la mitad nunca deje la rutina sin ejercicios. Las sesiones pasadas
+ * no se tocan.
+ */
+export async function updateTemplate(
+  client: TemplateStoreClient,
+  userId: string,
+  id: string,
+  input: TemplateCreateInput,
+): Promise<TemplateDetail> {
+  const current = await getTemplateDetail(client, userId, id);
+  const oldIds = current.exercises.map((ex) => ex.id!);
+  await insertTemplateExercises(client, id, input.exercises);
+  // Un solo delete por lote: cada uno es todo o nada.
+  for (const batch of batches(oldIds)) {
+    const { error } = await client
+      .from('template_exercises')
+      .delete()
+      .in('id', batch);
+    if (error) throw new Error('template_update_failed');
+  }
+  const { error } = await client
+    .from('workout_templates')
+    .update({ name: input.name, folder: input.folder ?? '' })
+    .eq('id', id)
+    .eq('user_id', userId);
+  if (error) throw new Error('template_update_failed');
+  return getTemplateDetail(client, userId, id);
 }
 
 /**
