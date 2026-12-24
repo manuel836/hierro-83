@@ -21,6 +21,7 @@ export function dayLabel(date: string): string {
 }
 
 interface TrainingCalendarProps {
+  /** AAAA-MM; vacío mientras no se sabe qué día es. */
   month: string;
   /** Fechas con al menos un entreno; una por entreno. */
   trained: string[];
@@ -53,7 +54,7 @@ export default function TrainingCalendar({
           <ChevronLeft aria-hidden="true" className="h-5 w-5" />
         </button>
         <h2 aria-live="polite" className="text-lg font-bold text-text first-letter:uppercase">
-          {monthLabel(month)}
+          {month ? monthLabel(month) : '\u00a0'}
         </h2>
         <button
           type="button"
@@ -65,13 +66,14 @@ export default function TrainingCalendar({
           <ChevronRight aria-hidden="true" className="h-5 w-5" />
         </button>
       </div>
-      <div className="grid grid-cols-7 gap-0.5 text-center">
+      {/* Alto de seis semanas: no brinca al cargar ni al cambiar de mes. */}
+      <div className="grid min-h-80 grid-cols-7 content-start gap-0.5 text-center">
         {WEEKDAYS.map((d) => (
           <span key={d} aria-hidden="true" className="text-sm text-muted">
             {d}
           </span>
         ))}
-        {monthGrid(month)
+        {(month ? monthGrid(month) : [])
           .flat()
           .map((date, i) => {
             if (!date) return <span key={`hueco-${i}`} />;
