@@ -47,6 +47,18 @@ export const logCreateSchema = z.object({
   clientId: z.string().uuid().optional(),
 });
 
+/** Varios alimentos de una misma comida. */
+export const logBatchSchema = z.strictObject({
+  logDate: dateParamSchema,
+  meal: mealSchema,
+  items: z
+    .array(z.strictObject({ foodId: z.uuid(), servings: servingsSchema }))
+    .min(1)
+    .max(25),
+  /** El mismo al reintentar: así no se duplica nada. */
+  requestId: z.uuid(),
+});
+
 export const logPatchSchema = z
   .object({
     servings: servingsSchema.optional(),

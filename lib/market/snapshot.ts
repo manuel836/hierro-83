@@ -18,3 +18,11 @@ export function savedOffers(good: string): Offer[] {
       source: 'estimate',
     }));
 }
+
+/** Precio de en medio por gramo entre todas las tiendas; null si no hay. */
+export function usualPerGram(good: string): number | null {
+  const prices = savedOffers(good)
+    .map((offer) => offer.price / offer.grams)
+    .sort((a, b) => a - b);
+  return prices[Math.floor(prices.length / 2)] ?? null;
+}

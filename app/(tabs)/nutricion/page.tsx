@@ -1,7 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Trash2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, PenLine, Plus, Trash2, X } from 'lucide-react';
+import { flushSync } from 'react-dom';
+import AskLink from '../../../components/ai/AskLink';
+import FoodWriter from '../../../components/ai/FoodWriter';
 import FoodSearch from '../../../components/FoodSearch';
 import MacroBar from '../../../components/MacroBar';
 import PlanCard from '../../../components/nutriplan/PlanCard';
@@ -52,8 +55,9 @@ const ICON_BUTTON = 'flex h-12 w-12 shrink-0 items-center justify-center rounded
 
 const PANEL_TABS = [
   ['buscar', 'Buscar'],
+  ['escribir', 'Escribir'],
   ['comidas', 'Mis comidas'],
-  ['copiar', 'Copiar día'],
+  ['copiar', 'Copiar'],
 ] as const;
 type PanelTab = (typeof PANEL_TABS)[number][0];
 
@@ -97,14 +101,13 @@ function Sheet({
   children: React.ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
-  useDialog(
-    open,
-    panel,
-    onClose,
-    () =>
-      panel.current?.querySelector<HTMLElement>('input[type="search"]') ??
-      panel.current?.querySelector<HTMLElement>('button'),
-  );
+  useDialog(open, panel, onClose, () => {
+    const search = panel.current?.querySelector<HTMLElement>('input[type="search"]');
+    // En otra pestaña el buscador está oculto y no recibe el foco.
+    return search?.getClientRects().length
+      ? search
+      : panel.current?.querySelector<HTMLElement>('button');
+  });
 
   return (
     <div className={`fixed inset-0 z-20 items-end justify-center ${open ? 'flex' : 'hidden'}`}>
@@ -235,6 +238,9 @@ export default function NutricionPage() {
   const [adding, setAdding] = useState(false);
   const [panelTab, setPanelTab] = useState<PanelTab>('buscar');
   const [goalOpen, setGoalOpen] = useState(false);
+  /** FoodWriter se monta al abrir su pestaña, para no pedir el permiso antes. */
+  const [writerUsed, setWriterUsed] = useState(false);
+  const searchPane = useRef<HTMLDivElement>(null);
   /** Registro abierto en el panel de corrección. */
   const [openLog, setOpenLog] = useState('');
   const [version, setVersion] = useState(0);
@@ -388,6 +394,31 @@ export default function NutricionPage() {
     await refresh();
   }
 
+  async function handleWritten(
+    items: { foodId: string; servings: number }[],
+    requestId: string,
+  ): Promise<boolean> {
+    const res = await send('/api/nutrition/logs', 'POST', { logDate: date, meal, items, requestId });
+    if (!res) {
+      // FoodWriter ya avisa: sin esto saldrían dos avisos.
+      setActionError('');
+      return false;
+    }
+    setAdding(false);
+    void refresh();
+    return true;
+  }
+
+  function searchFor(text: string) {
+    flushSync(() => setPanelTab('buscar'));
+    const input = searchPane.current?.querySelector<HTMLInputElement>('input[type="search"]');
+    if (!input) return;
+    // FoodSearch no recibe texto inicial: se escribe como si lo tecleara la persona.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, text);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.focus();
+  }
+
   async function handleCreate(input: FoodCreateInput): Promise<FoodRow | null> {
     const res = await send('/api/foods', 'POST', input);
     if (!res) return null;
@@ -472,9 +503,14 @@ export default function NutricionPage() {
 
   const portionsOnly = plan?.answers.tracking === 'portions';
 
-  function openAdd(target?: Meal) {
+  function showTab(tab: PanelTab) {
+    if (tab === 'escribir') setWriterUsed(true);
+    setPanelTab(tab);
+  }
+
+  function openAdd(target?: Meal, tab: PanelTab = 'buscar') {
     if (target) setMeal(target);
-    setPanelTab('buscar');
+    showTab(tab);
     setActionError('');
     setAdding(true);
   }
@@ -608,7 +644,17 @@ export default function NutricionPage() {
             Añadir comida
           </button>
 
+          <button
+            type="button"
+            onClick={() => openAdd(undefined, 'escribir')}
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-md bg-surface-muted px-4 text-sm font-semibold text-text"
+          >
+            <PenLine aria-hidden="true" className="h-5 w-5" />
+            Escribe lo que comiste
+          </button>
+
           <PlanCard plan={plan} />
+          <AskLink from="comida" />
 
           {portionsOnly ? (
             <details>
@@ -625,15 +671,15 @@ export default function NutricionPage() {
           )}
 
           <Sheet open={adding} label="Añadir alimento" onClose={() => setAdding(false)} tall>
-            <div role="tablist" aria-label="Formas de añadir" className="grid shrink-0 grid-cols-3 gap-1 rounded-md bg-surface-muted p-1">
+            <div role="tablist" aria-label="Formas de añadir" className="grid shrink-0 grid-cols-[auto_auto_auto_auto] gap-1 rounded-md bg-surface-muted p-1">
               {PANEL_TABS.map(([id, label]) => (
                 <button
                   key={id}
                   type="button"
                   role="tab"
                   aria-selected={panelTab === id}
-                  onClick={() => setPanelTab(id)}
-                  className={`h-11 rounded-md text-sm font-semibold ${
+                  onClick={() => showTab(id)}
+                  className={`h-11 whitespace-nowrap rounded-md px-1 text-sm font-semibold ${
                     panelTab === id ? 'bg-surface text-accent' : 'text-muted'
                   }`}
                 >
@@ -659,7 +705,7 @@ export default function NutricionPage() {
               </div>
             )}
             {errorText}
-            <div className={panelTab === 'buscar' ? '' : 'hidden'}>
+            <div ref={searchPane} className={panelTab === 'buscar' ? '' : 'hidden'}>
               <FoodSearch
                 foods={foods}
                 recentIds={recentIds}
@@ -672,7 +718,18 @@ export default function NutricionPage() {
                 onToggleFavorite={(id) => void toggleFavorite(id)}
               />
             </div>
-            <div className={panelTab === 'buscar' ? 'hidden' : ''}>
+            {writerUsed && (
+              <div className={panelTab === 'escribir' ? '' : 'hidden'}>
+                <FoodWriter
+                  foods={foods}
+                  noNumbers={portionsOnly}
+                  destination={`${date}:${meal}`}
+                  onSave={handleWritten}
+                  onSearch={searchFor}
+                />
+              </div>
+            )}
+            <div className={panelTab === 'comidas' || panelTab === 'copiar' ? '' : 'hidden'}>
               <SavedMeals
                 key={date}
                 view={panelTab === 'copiar' ? 'copy' : 'meals'}

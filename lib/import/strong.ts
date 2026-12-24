@@ -138,6 +138,8 @@ export interface ExportDump {
   waterLogs: Row[];
   shopPrices: Row[];
   shopPrefs: Row[];
+  aiAccess: Row[];
+  aiUse: Row[];
 }
 
 const LB_TO_KG = 0.45359237;
@@ -645,6 +647,8 @@ export async function exportMe(
     waterLogs,
     shopPrices,
     shopPrefs,
+    aiAccess,
+    aiUse,
   ] = await Promise.all([
     listIn(client, 'program_days', 'program_id', programIds),
     listIn(client, 'coach_messages', 'coach_client_id', coachClientIds),
@@ -658,6 +662,8 @@ export async function exportMe(
     listEq(client, 'water_logs', 'user_id', userId),
     listEq(client, 'shop_prices', 'user_id', userId),
     listEq(client, 'shop_prefs', 'user_id', userId),
+    listEq(client, 'ai_access', 'user_id', userId),
+    listEq(client, 'ai_use', 'user_id', userId),
   ]);
   const savedMealItems = await listIn(
     client,
@@ -700,6 +706,8 @@ export async function exportMe(
     waterLogs,
     shopPrices,
     shopPrefs,
+    aiAccess,
+    aiUse,
   };
 }
 
@@ -852,6 +860,8 @@ export async function deleteMe(
   deleted.water_logs = await deleteEq(client, 'water_logs', 'user_id', userId);
   deleted.shop_prices = await deleteEq(client, 'shop_prices', 'user_id', userId);
   deleted.shop_prefs = await deleteEq(client, 'shop_prefs', 'user_id', userId);
+  // ai_use no se puede borrar a mano (su tope dejaría de servir): se va con el perfil.
+  deleted.ai_access = await deleteEq(client, 'ai_access', 'user_id', userId);
   deleted.nutrition_reviews = await deleteEq(
     client,
     'nutrition_reviews',
@@ -931,6 +941,7 @@ export async function countMyRows(
     listEq(client, 'water_logs', 'user_id', userId),
     listEq(client, 'shop_prices', 'user_id', userId),
     listEq(client, 'shop_prefs', 'user_id', userId),
+    listEq(client, 'ai_access', 'user_id', userId),
   ]);
   const templateExercises = await listIn(
     client,

@@ -1,0 +1,169 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AI_LIMITS, type AiTask } from '../../lib/ai/store';
+
+interface Status {
+  available: boolean;
+  allowed: boolean;
+}
+
+/**
+ * `checking`: preguntando si hay permiso. `consent`: falta aceptar. `off`: la app
+ * no tiene la ayuda activada. `failed`: no se pudo saber. `ready`: lista.
+ */
+export type AiState = 'checking' | 'consent' | 'off' | 'failed' | 'ready';
+
+export interface Ai {
+  state: AiState;
+  sending: boolean;
+  /** Qué pasó, en palabras; vacío si todo va bien. */
+  problem: string;
+  /** Usos que quedan hoy; null hasta la primera respuesta. */
+  left: number | null;
+  /** Vuelve a preguntar si hay permiso. */
+  check: () => Promise<void>;
+  allow: () => Promise<void>;
+  /** Manda la consulta. Null si falló o se canceló: el porqué queda en `problem`. */
+  ask: <T>(body: object) => Promise<T | null>;
+  cancel: () => void;
+}
+
+const WAIT_MS = 65_000;
+const OFFLINE = 'Sin conexión. Esta ayuda necesita internet.';
+
+/** Lo que ya se sabe del permiso; dura lo que la página. */
+let known: Status | null = null;
+export const forgetAiStatus = () => {
+  known = null;
+};
+
+/** El cupo se renueva a medianoche UTC: aquí, en la hora de la persona. */
+const renewal = () =>
+  new Date(Math.ceil(Date.now() / 86_400_000) * 86_400_000).toLocaleTimeString('es-MX', {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+
+const USES: Record<AiTask, string> = {
+  food: 'comidas escritas',
+  ticket: 'tickets',
+  case: 'veces',
+  ask: 'dudas',
+};
+
+const stateOf = ({ available, allowed }: Status): AiState =>
+  available ? (allowed ? 'ready' : 'consent') : 'off';
+
+function explain(code: string | undefined, task: AiTask): string {
+  if (code === 'ai_limit') {
+    return `Ya usaste tus ${AI_LIMITS[task]} ${USES[task]} de hoy. Se renuevan a las ${renewal()}.`;
+  }
+  if (code === 'ai_quota') {
+    return `Se acabó el cupo gratuito de hoy. Se renueva a las ${renewal()}.`;
+  }
+  if (code === 'ai_busy') return 'Está tardando más de lo normal. Inténtalo otra vez.';
+  if (code === 'ai_off') return 'Esta ayuda todavía no está activada.';
+  if (code === 'unauthorized') return 'Tu sesión caducó. Vuelve a entrar.';
+  return 'No pude leerlo. Inténtalo otra vez.';
+}
+
+/** Permiso, envío y errores de una ayuda con IA. */
+export function useAi(task: AiTask): Ai {
+  const [state, setState] = useState<AiState>(known ? stateOf(known) : 'checking');
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [left, setLeft] = useState<number | null>(null);
+  const running = useRef<AbortController | null>(null);
+
+  const settle = useCallback((status: Status) => {
+    known = status;
+    setState(stateOf(status));
+  }, []);
+
+  const check = useCallback(async () => {
+    setState('checking');
+    setProblem('');
+    try {
+      const res = await fetch('/api/ai');
+      if (!res.ok) throw new Error('status_failed');
+      settle((await res.json()) as Status);
+    } catch {
+      setState('failed');
+    }
+  }, [settle]);
+
+  useEffect(() => {
+    if (!known) void check();
+    return () => running.current?.abort();
+  }, [check]);
+
+  const allow = useCallback(async () => {
+    setProblem('');
+    setSending(true);
+    try {
+      const res = await fetch('/api/ai', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ allowed: true }),
+      });
+      if (!res.ok) throw new Error('allow_failed');
+      settle((await res.json()) as Status);
+    } catch {
+      setProblem(navigator.onLine ? 'No se pudo activar. Inténtalo otra vez.' : OFFLINE);
+    } finally {
+      setSending(false);
+    }
+  }, [settle]);
+
+  const ask = useCallback(
+    async <T,>(body: object): Promise<T | null> => {
+      running.current?.abort();
+      const control = new AbortController();
+      running.current = control;
+      let late = false;
+      const timer = setTimeout(() => {
+        late = true;
+        control.abort();
+      }, WAIT_MS);
+      setProblem('');
+      setSending(true);
+      try {
+        const res = await fetch(`/api/ai/${task}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          signal: control.signal,
+        });
+        const answer = (await res.json().catch(() => ({}))) as { error?: string; left?: number };
+        if (!res.ok) {
+          if (answer.error === 'ai_not_allowed') settle({ available: true, allowed: false });
+          else setProblem(explain(answer.error, task));
+          return null;
+        }
+        setLeft(answer.left ?? null);
+        return answer as T;
+      } catch {
+        // La canceló la persona: no hay nada que avisar.
+        if (control.signal.aborted && !late) return null;
+        setProblem(navigator.onLine ? explain('ai_busy', task) : OFFLINE);
+        return null;
+      } finally {
+        clearTimeout(timer);
+        if (running.current === control) {
+          running.current = null;
+          setSending(false);
+        }
+      }
+    },
+    [settle, task],
+  );
+
+  const cancel = useCallback(() => {
+    running.current?.abort();
+    running.current = null;
+    setSending(false);
+  }, []);
+
+  return { state, sending, problem, left, check, allow, ask, cancel };
+}

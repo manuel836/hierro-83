@@ -1,0 +1,57 @@
+/** Recortar y partir la foto de un ticket. */
+import * as fc from 'fast-check';
+import { describe, expect, test } from 'vitest';
+import { bandsOf, paperColumns } from '../lib/ai/photo';
+
+const W = 160;
+const H = 200;
+/** Una foto con el papel claro entre dos columnas. */
+const photo = (from: number, to: number, paper: number, table: number, noise = 0) =>
+  Uint8Array.from({ length: W * H }, (_, i) => {
+    const x = i % W;
+    const base = x >= from && x < to ? paper : table;
+    // Los renglones impresos oscurecen parte del papel.
+    const ink = x >= from + 6 && x < to - 6 && Math.floor(i / W) % 8 < 2 ? 110 : 0;
+    return Math.max(0, Math.min(255, base - ink + ((i * 7919) % (noise * 2 + 1)) - noise));
+  });
+
+describe('recortar al papel', () => {
+  test('sobre una mesa oscura se queda con el ticket y un margen', () => {
+    const [left, right] = paperColumns(photo(50, 110, 225, 80, 12), W, H);
+    expect(left).toBeCloseTo(50 / W - 0.05, 1);
+    expect(right).toBeCloseTo(110 / W + 0.05, 1);
+    expect(left).toBeLessThan(50 / W);
+    expect(right).toBeGreaterThan(110 / W);
+  });
+
+  test.each([
+    ['mesa blanca', photo(50, 110, 230, 215, 8)],
+    ['el ticket llena la foto', photo(4, 156, 225, 80, 8)],
+    ['foto lisa', photo(0, W, 128, 128)],
+    ['un reflejo delgado', photo(70, 80, 250, 60)],
+  ])('%s: no recorta', (_, light) => {
+    expect(paperColumns(light, W, H)).toEqual([0, 1]);
+  });
+});
+
+describe('partir en bandas', () => {
+  test('una foto normal va entera; un ticket largo, en pedazos que se traslapan', () => {
+    expect(bandsOf(1000, 1200)).toEqual([[0, 1]]);
+    const bands = bandsOf(960, 2372);
+    expect(bands).toHaveLength(2);
+    expect(bandsOf(600, 1600)).toHaveLength(3);
+    expect(bands[0][1]).toBeGreaterThan(bands[1][0]);
+  });
+
+  test('con cualquier medida cubren toda la foto y son pocas', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 200, max: 9000 }), fc.integer({ min: 200, max: 9000 }), (w, h) => {
+        const bands = bandsOf(w, h);
+        expect(bands.length).toBeLessThanOrEqual(5);
+        expect(bands[0][0]).toBe(0);
+        expect(bands.at(-1)![1]).toBe(1);
+        for (let i = 1; i < bands.length; i += 1) expect(bands[i][0]).toBeLessThan(bands[i - 1][1]);
+      }),
+    );
+  });
+});

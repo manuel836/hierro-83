@@ -362,6 +362,8 @@ function seededFake() {
       nutrition_reviews: [{ id: 'nr-1', user_id: MANUEL_ID, plan_id: 'np-1', week: 1 }],
       shop_prices: [{ id: 'sp-1', user_id: MANUEL_ID, good: 'huevo' }],
       shop_prefs: [{ user_id: MANUEL_ID, prefs: {} }],
+      ai_access: [{ user_id: MANUEL_ID }],
+      ai_use: [{ user_id: MANUEL_ID, day: '2026-12-24', task: 'food', uses: 2 }],
       progress_photos: [],
       cardio_logs: [],
       sleep_logs: [],
@@ -555,6 +557,8 @@ describe('exportar y borrar (plan T9, paso 1b)', () => {
     expect(dump.waterLogs).toHaveLength(1);
     expect(dump.shopPrices).toHaveLength(1);
     expect(dump.shopPrefs).toHaveLength(1);
+    expect(dump.aiAccess).toHaveLength(1);
+    expect(dump.aiUse).toHaveLength(1);
 
     const result = await deleteMe(fake.client, MANUEL_ID);
     expect(result.anonymizedReviews).toBe(1);
@@ -567,6 +571,7 @@ describe('exportar y borrar (plan T9, paso 1b)', () => {
     expect(fake.tables.nutrition_reviews).toHaveLength(0);
     expect(fake.tables.shop_prices).toHaveLength(0);
     expect(fake.tables.shop_prefs).toHaveLength(0);
+    expect(fake.tables.ai_access).toHaveLength(0);
     // La revisión que escribí como coach se anonimiza, no se borra:
     // el cliente conserva el historial sin mi texto.
     expect(fake.tables.session_reviews).toHaveLength(1);

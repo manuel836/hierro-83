@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, Download, LogOut, Upload, UserRound } from 'lucide-react';
+import AiSetting from '../../../components/ai/AiSetting';
 import ThemePicker from '../../../components/ThemePicker';
 import { db, localSyncQueue } from '../../../lib/db/dexie';
 import { forgetPerson } from '../../../lib/device';
@@ -324,6 +325,8 @@ export default function AjustesPage() {
       </section>
 
       <ThemePicker />
+
+      <AiSetting />
 
       <section aria-label="Datos" className={GROUP}>
         <h2 className="py-3 text-lg font-bold text-text">Datos</h2>

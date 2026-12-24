@@ -1,7 +1,7 @@
 /** Lo que hay que comprar para los menús, y cómo se pide en la tienda. Puro. */
 import { count, num } from '../format';
 import type { DayMenu } from '../nutriplan/types';
-import { GOOD_BY_FOOD, GOOD_BY_ID, GOODS } from './goods';
+import { GOOD_BY_FOOD, GOOD_BY_ID, GOODS, type Good } from './goods';
 import type { Need } from './types';
 
 export function needsFor(menus: DayMenu[]): Need[] {
@@ -26,6 +26,11 @@ export function amountText(need: Need): string {
     return count(pieces, good.piece.one, good.piece.many);
   }
   const rounded = Math.max(1, Math.ceil(need.grams / 50)) * 50;
-  if (rounded < 1000) return `${num(rounded)} g`;
-  return `${num(Math.ceil(need.grams / 100) / 10, 1)} kg`;
+  return weightText(rounded < 1000 ? rounded : Math.ceil(need.grams / 100) * 100, good);
+}
+
+/** «700 g», «1.5 kg»; la leche y el aceite, en litros. */
+export function weightText(grams: number, good?: Pick<Good, 'liquid'>): string {
+  if (grams < 1000) return `${num(grams, 0)} ${good?.liquid ? 'ml' : 'g'}`;
+  return `${num(grams / 1000)} ${good?.liquid ? 'L' : 'kg'}`;
 }

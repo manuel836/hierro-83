@@ -19,15 +19,26 @@ export const shopPrefsSchema = z.strictObject({
   city: z.string().regex(/^\d{4}$/).nullable(),
 }) satisfies z.ZodType<ShopPrefs>;
 
-export const shopPriceSchema = z.strictObject({
+const paidOn = z.iso
+  .date()
+  .refine((value) => value <= toLocalDate(new Date()), 'Fecha futura');
+
+const paid = {
   clientId: z.uuid(),
-  store,
   good: z.string().refine((value) => GOOD_BY_ID.has(value), 'Producto desconocido'),
   label: z.string().trim().max(80).default(''),
   grams: z.number().positive().max(50000),
   loose: z.boolean(),
   price: z.number().positive().max(20000).multipleOf(0.01),
-  seenOn: z.iso.date().refine((value) => value <= toLocalDate(new Date()), 'Fecha futura'),
+};
+
+export const shopPriceSchema = z.strictObject({ ...paid, store, seenOn: paidOn });
+
+/** Los precios de un ticket: misma tienda y mismo día. */
+export const shopTicketSchema = z.strictObject({
+  store,
+  seenOn: paidOn,
+  prices: z.array(z.strictObject(paid)).min(1).max(80),
 });
 
 /** `?goods=huevo,arroz&city=0901` */
@@ -42,3 +53,4 @@ export const shopOffersSchema = z.object({
 export const shopPriceDeleteSchema = z.strictObject({ id: z.uuid() });
 
 export type ShopPriceInput = z.infer<typeof shopPriceSchema>;
+export type ShopTicketInput = z.infer<typeof shopTicketSchema>;

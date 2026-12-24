@@ -9,6 +9,7 @@ import type { NutriPlanView } from '../nutriplan/store';
 import type { DayMenu } from '../nutriplan/types';
 import { addDays } from '../stats/calendar';
 import { GOOD_BY_ID } from './goods';
+import { weightText } from './needs';
 import type { OwnPrice } from './store';
 import { STORES, type Choice, type Offer, type ShopPrefs, type StoreId } from './types';
 
@@ -182,7 +183,7 @@ export const placeName = (store: StoreId): string =>
 export function contentText(offer: Pick<Offer, 'good' | 'grams'>): string {
   const piece = GOOD_BY_ID.get(offer.good)?.piece;
   if (piece) return count(Math.max(1, Math.round(offer.grams / piece.grams)), piece.one, piece.many);
-  return offer.grams < 1000 ? `${num(offer.grams, 0)} g` : `${num(offer.grams / 1000)} kg`;
+  return weightText(offer.grams, GOOD_BY_ID.get(offer.good));
 }
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

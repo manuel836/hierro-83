@@ -13,6 +13,7 @@ import {
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import AskLink from '../../../components/ai/AskLink';
 import ProgramCard from '../../../components/ProgramCard';
 import TemplateCard from '../../../components/TemplateCard';
 import { requestDayStart } from '../../../lib/programs/client';
@@ -254,6 +255,8 @@ export default function EntrenoPage() {
         <Play aria-hidden="true" className="h-5 w-5" />
         Entreno libre
       </button>
+
+      <AskLink from="entreno" />
 
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-bold text-text">Mis rutinas</h2>

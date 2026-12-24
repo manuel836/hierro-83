@@ -43,7 +43,9 @@
     "db:migrate": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/migrate.mjs",
     "dev:backend": "npm --prefix dev/backend install --no-audit --no-fund && npm --prefix dev/backend start",
     "db:exercises": "node --experimental-strip-types --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/import-repdb.mjs",
-    "db:foods": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/import-foods.mjs"
+    "db:foods": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/import-foods.mjs",
+    "eval:ai": "vitest run -c vitest.eval.config.mts --",
+    "build:studies": "node scripts/build-ai-studies.mjs"
   },
   "version": "0.1.0"
 }

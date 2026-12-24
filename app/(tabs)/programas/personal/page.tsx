@@ -1,21 +1,35 @@
 'use client';
 
-import {
-  ArrowLeft,
-  Building2,
-  Dumbbell,
-  House,
-  PersonStanding,
-  Sparkles,
-  Trophy,
-} from 'lucide-react';
+import { ArrowLeft, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import CaseTeller from '../../../../components/ai/CaseTeller';
 import ExercisePicks from '../../../../components/planner/ExercisePicks';
-import OptionList, { type Option } from '../../../../components/planner/OptionList';
+import OptionList from '../../../../components/planner/OptionList';
+import {
+  AGES,
+  DAYS,
+  DEADLIFT_STYLES,
+  EQUIPMENT,
+  EXPERIENCE,
+  GOALS,
+  METHOD_IDS,
+  MINUTES,
+  PHASES,
+  PRIORITIES,
+  REPS,
+  SLEEP,
+  SPLIT_IDS,
+  SPORT,
+  STRESS,
+  SUPERSETS,
+  TOOLS,
+  VOLUMES,
+  WEEKDAYS,
+} from '../../../../components/planner/options';
 import Proposal from '../../../../components/planner/Proposal';
-import type { MuscleGroup } from '../../../../lib/exercises/muscles';
+import { answeredSteps, applyCase, type Understood } from '../../../../lib/ai/understood';
 import {
   COMP_LIFTS,
   fromAnswers,
@@ -23,9 +37,7 @@ import {
   stepsFor,
   toAnswers,
   type Draft,
-  type SleepHours,
   type StepId,
-  type StressLevel,
 } from '../../../../lib/planner/draft';
 import { AREA_OPTIONS } from '../../../../lib/planner/labels';
 import { METHODS, SPLITS } from '../../../../lib/planner/methods';
@@ -36,6 +48,7 @@ import { LIFT_LABELS } from '../../../../lib/programs/catalog';
 import { todayLocal } from '../../../../lib/programs/format';
 
 const DRAFT_KEY = 'h83-planner-draft';
+const TOLD_KEY = 'h83-planner-told';
 const PRIMARY =
   'flex h-14 w-full items-center justify-center gap-2 rounded-md bg-accent px-5 text-base font-semibold text-on-accent disabled:opacity-50';
 const SECONDARY =
@@ -46,58 +59,6 @@ const FIELD =
 const ROUND =
   'flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-muted text-text';
 
-const GOALS: Option<PlannerAnswers['goal']>[] = [
-  {
-    value: 'hypertrophy',
-    label: 'Ganar músculo',
-    hint: 'Hipertrofia: series por músculo, cerca del fallo',
-    Icon: Dumbbell,
-  },
-  {
-    value: 'powerlifting',
-    label: 'Subir mis levantamientos',
-    hint: 'Powerlifting: sentadilla, banca y peso muerto',
-    Icon: Trophy,
-  },
-];
-const EXPERIENCE: Option<PlannerAnswers['experience']>[] = [
-  { value: 'new', label: 'Menos de 6 meses', hint: 'O vuelvo después de mucho tiempo' },
-  { value: 'early', label: 'De 6 meses a 2 años' },
-  { value: 'intermediate', label: 'De 2 a 5 años' },
-  { value: 'advanced', label: 'Más de 5 años' },
-];
-const PHASES: Option<PlannerAnswers['phase']>[] = [
-  { value: 'surplus', label: 'Subiendo de peso', hint: 'Como un poco más de lo que gasto' },
-  { value: 'maintenance', label: 'Manteniéndome' },
-  { value: 'deficit', label: 'Bajando de peso', hint: 'Conservo el volumen, sin subirlo' },
-];
-const EQUIPMENT: Option<PlannerAnswers['equipment']>[] = [
-  { value: 'gym', label: 'En un gimnasio', hint: 'Barras, máquinas y poleas', Icon: Building2 },
-  { value: 'home-barbell', label: 'En casa, con barra', hint: 'Barra, rack y banco', Icon: House },
-  { value: 'dumbbells', label: 'Solo mancuernas', hint: 'Con un banco', Icon: Dumbbell },
-  { value: 'bodyweight', label: 'Con mi peso', hint: 'Y una barra de dominadas', Icon: PersonStanding },
-];
-const PRIORITIES: MuscleGroup[] = [
-  'pecho',
-  'espalda',
-  'hombros',
-  'bíceps',
-  'tríceps',
-  'glúteos',
-  'cuádriceps',
-  'isquiotibiales',
-  'pantorrillas',
-  'core',
-];
-const VOLUMES: Option<string>[] = [
-  { value: 'unknown', label: 'No sé' },
-  { value: 'none', label: 'Ahora no entreno' },
-  { value: '1-4', label: '1 a 4 series' },
-  { value: '5-10', label: '5 a 10 series' },
-  { value: '11-18', label: '11 a 18 series' },
-  { value: '19-plus', label: '19 o más' },
-];
-const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const SAFETY = [
   'Dolor en el pecho, mareos o desmayos',
   'Una enfermedad del corazón, presión alta u otra enfermedad crónica',
@@ -106,12 +67,6 @@ const SAFETY = [
   'Embarazo o parto reciente',
   'Un profesional de la salud te pidió entrenar con supervisión',
 ];
-
-const METHOD_IDS = {
-  hypertrophy: ['balanced', 'high-volume', 'low-volume-hard', 'top-set-backoff'],
-  powerlifting: ['undulating', 'block', 'linear', 'rpe-top-set'],
-} as const;
-const SPLIT_IDS = ['full-body', 'upper-lower', 'push-pull-legs', 'body-part'] as const;
 
 const toggle = <T,>(list: readonly T[], value: T): T[] =>
   list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
@@ -124,11 +79,23 @@ const addDays = (date: string, days: number) => {
   return d.toISOString().slice(0, 10);
 };
 
+/** De lo contado, quita los pasos cuya respuesta dejó de valer con un cambio posterior. */
+function stillTold(draft: Draft, told: StepId[]): StepId[] {
+  const { daysPerWeek: days, split } = draft;
+  return told.filter((id) => {
+    if (id === 'equipment') return Boolean(draft.equipment);
+    if (id === 'weekdays') return !days || draft.weekdays?.length === days;
+    if (id === 'split') return !days || !split || split === 'auto' || SPLITS[split].days.includes(days);
+    return true;
+  });
+}
+
 /** Cuestionario por secciones y propuesta de rutina a la medida. */
 export default function PersonalPlanPage() {
   const router = useRouter();
   const [draft, setDraft] = useState<Draft>({});
   const [step, setStep] = useState<StepId>('goal');
+  const [told, setTold] = useState<StepId[]>([]);
   const [concern, setConcern] = useState(false);
   const [estimated, setEstimated] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
@@ -143,7 +110,14 @@ export default function PersonalPlanPage() {
       // Borrador ilegible: se empieza de nuevo.
     }
     const again = new URLSearchParams(window.location.search).has('desde');
-    if (saved && !again) setDraft(saved);
+    if (saved && !again) {
+      setDraft(saved);
+      try {
+        setTold((JSON.parse(localStorage.getItem(TOLD_KEY) ?? 'null') as StepId[] | null) ?? []);
+      } catch {
+        // Sin lo contado se pregunta todo.
+      }
+    }
     let cancelled = false;
     // Sin sesión o sin red el cuestionario funciona igual, desde cero.
     void fetch('/api/planner')
@@ -178,10 +152,11 @@ export default function PersonalPlanPage() {
     if (Object.keys(draft).length === 0) return;
     try {
       localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+      localStorage.setItem(TOLD_KEY, JSON.stringify(told));
     } catch {
       // Sin almacenamiento, el borrador vive en la página.
     }
-  }, [draft]);
+  }, [draft, told]);
 
   useEffect(() => {
     if (!moved.current) return;
@@ -191,17 +166,42 @@ export default function PersonalPlanPage() {
 
   const steps = stepsFor(draft);
   const index = Math.max(0, steps.findIndex((s) => s.id === step));
-  const go = (delta: number, next: Draft = draft) => {
+  const go = (delta: number, next: Draft = draft, skip: StepId[] = told) => {
     moved.current = true;
     const list = stepsFor(next);
     const at = list.findIndex((s) => s.id === step);
-    setStep(list[Math.min(list.length - 1, Math.max(0, at + delta))].id);
+    let to = Math.min(list.length - 1, Math.max(0, at + delta));
+    // Solo al avanzar: hacia atrás se ven todos para poder corregirlos.
+    while (delta > 0 && to < list.length - 1 && skip.includes(list[to].id)) to += 1;
+    setStep(list[to].id);
   };
   /** Respuesta única: guarda y avanza. */
   const answer = (patch: Draft) => {
     const next = { ...draft, ...patch };
+    const skip = stillTold(next, told);
     setDraft(next);
-    go(1, next);
+    setTold(skip);
+    go(1, next, skip);
+  };
+  /** Lo que aceptó de su caso: se anota y se salta lo ya contestado. */
+  const accept = (items: Understood[]) => {
+    const next = applyCase(draft, items);
+    // Powerlifting necesita barra.
+    if (
+      next.goal === 'powerlifting' &&
+      next.equipment !== 'gym' &&
+      next.equipment !== 'home-barbell'
+    ) {
+      next.equipment = undefined;
+    }
+    // Los días marcados antes ya no cuadran con el número nuevo.
+    if (next.daysPerWeek && next.weekdays?.length && next.weekdays.length !== next.daysPerWeek) {
+      next.weekdays = [];
+    }
+    const skip = stillTold(next, answeredSteps(items) as StepId[]);
+    setDraft(next);
+    setTold(skip);
+    if (next.goal) go(1, next, skip);
   };
 
   const heading = (text: string, help?: string) => (
@@ -291,6 +291,7 @@ export default function PersonalPlanPage() {
               })
             }
           />
+          <CaseTeller kind="entreno" onAccept={accept} />
         </>
       )}
 
@@ -347,12 +348,9 @@ export default function PersonalPlanPage() {
           {heading('¿Cómo haces el peso muerto?')}
           <OptionList
             label="Estilo de peso muerto"
-            options={[
-              { value: 'conventional', label: 'Convencional', hint: 'Manos por fuera de las piernas' },
-              { value: 'sumo', label: 'Sumo', hint: 'Pies abiertos, manos por dentro' },
-            ]}
+            options={DEADLIFT_STYLES}
             selected={draft.deadliftStyle ?? null}
-            onSelect={(v) => answer({ deadliftStyle: v as 'conventional' | 'sumo' })}
+            onSelect={(deadliftStyle) => answer({ deadliftStyle })}
           />
         </>
       )}
@@ -489,7 +487,7 @@ export default function PersonalPlanPage() {
           <OptionList
             label="Días por semana"
             columns={2}
-            options={([2, 3, 4, 5, 6] as const).map((n) => ({ value: n, label: `${n} días` }))}
+            options={DAYS}
             selected={draft.daysPerWeek ?? null}
             onSelect={(daysPerWeek) =>
               answer({
@@ -532,10 +530,7 @@ export default function PersonalPlanPage() {
           <OptionList
             label="Minutos por entreno"
             columns={2}
-            options={([30, 45, 60, 75, 90] as const).map((n) => ({
-              value: n,
-              label: n === 90 ? '90 min o más' : `${n} min`,
-            }))}
+            options={MINUTES}
             selected={draft.minutes ?? null}
             onSelect={(minutes) => answer({ minutes })}
           />
@@ -581,13 +576,9 @@ export default function PersonalPlanPage() {
           {heading('¿Con qué te gusta entrenar?', 'Para crecer, máquinas y peso libre rinden parecido.')}
           <OptionList
             label="Preferencia de equipo"
-            options={[
-              { value: 'mixed', label: 'Un poco de todo' },
-              { value: 'free-weights', label: 'Más peso libre', hint: 'Barras y mancuernas' },
-              { value: 'machines', label: 'Más máquinas y poleas' },
-            ]}
+            options={TOOLS}
             selected={draft.tools ?? null}
-            onSelect={(v) => answer({ tools: v as PlannerAnswers['tools'] })}
+            onSelect={(tools) => answer({ tools })}
           />
         </>
       )}
@@ -669,13 +660,9 @@ export default function PersonalPlanPage() {
           )}
           <OptionList
             label="Rango de repeticiones"
-            options={[
-              { value: 'mixed', label: 'Mezcladas', hint: 'Pesadas primero, ligeras al final' },
-              { value: 'low', label: 'Pesadas', hint: 'De 5 a 8 repeticiones' },
-              { value: 'high', label: 'Largas', hint: 'De 10 a 20, más ligeras para las articulaciones' },
-            ]}
+            options={REPS}
             selected={draft.reps ?? null}
-            onSelect={(v) => answer({ reps: v as PlannerAnswers['reps'] })}
+            onSelect={(reps) => answer({ reps })}
           />
         </>
       )}
@@ -688,10 +675,7 @@ export default function PersonalPlanPage() {
           )}
           <OptionList
             label="Superseries"
-            options={[
-              { value: 'yes', label: 'Sí, cuando ahorren tiempo' },
-              { value: 'no', label: 'No, prefiero descansar' },
-            ]}
+            options={SUPERSETS}
             selected={draft.supersets === undefined ? null : draft.supersets ? 'yes' : 'no'}
             onSelect={(v) => answer({ supersets: v === 'yes' })}
           />
@@ -721,13 +705,9 @@ export default function PersonalPlanPage() {
           {heading('¿Cuánto duermes?', 'Casi todas las noches.')}
           <OptionList
             label="Horas de sueño"
-            options={[
-              { value: '7-plus', label: '7 horas o más' },
-              { value: '6-7', label: 'Entre 6 y 7' },
-              { value: 'less-6', label: 'Menos de 6' },
-            ]}
+            options={SLEEP}
             selected={draft.sleep ?? null}
-            onSelect={(v) => answer({ sleep: v as SleepHours })}
+            onSelect={(sleep) => answer({ sleep })}
           />
         </>
       )}
@@ -737,13 +717,9 @@ export default function PersonalPlanPage() {
           {heading('¿Qué tan cargados son tus días?', 'Trabajo, escuela, casa.')}
           <OptionList
             label="Estrés"
-            options={[
-              { value: 'low', label: 'Tranquilos' },
-              { value: 'medium', label: 'Normales' },
-              { value: 'high', label: 'Pesados', hint: 'Mucho estrés o trabajo físico' },
-            ]}
+            options={STRESS}
             selected={draft.stress ?? null}
-            onSelect={(v) => answer({ stress: v as StressLevel })}
+            onSelect={(stress) => answer({ stress })}
           />
         </>
       )}
@@ -753,13 +729,9 @@ export default function PersonalPlanPage() {
           {heading('¿Haces cardio u otro deporte?')}
           <OptionList
             label="Otro deporte"
-            options={[
-              { value: 'none', label: 'No' },
-              { value: 'light', label: 'Poco', hint: 'Camino o hago cardio suave' },
-              { value: 'hard', label: 'Bastante', hint: 'Corro, juego o entreno duro 2 veces o más' },
-            ]}
+            options={SPORT}
             selected={draft.otherSport ?? null}
-            onSelect={(v) => answer({ otherSport: v as PlannerAnswers['otherSport'] })}
+            onSelect={(otherSport) => answer({ otherSport })}
           />
         </>
       )}
@@ -787,14 +759,9 @@ export default function PersonalPlanPage() {
           <OptionList
             label="Edad"
             columns={2}
-            options={[
-              { value: 'under-18', label: 'Menos de 18' },
-              { value: '18-39', label: '18 a 39' },
-              { value: '40-59', label: '40 a 59' },
-              { value: '60-plus', label: '60 o más' },
-            ]}
+            options={AGES}
             selected={draft.age ?? null}
-            onSelect={(v) => answer({ age: v as PlannerAnswers['age'] })}
+            onSelect={(age) => answer({ age })}
           />
         </>
       )}
@@ -844,6 +811,7 @@ export default function PersonalPlanPage() {
           onDone={(id) => {
             try {
               localStorage.removeItem(DRAFT_KEY);
+              localStorage.removeItem(TOLD_KEY);
             } catch {
               // Nada que limpiar.
             }

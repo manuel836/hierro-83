@@ -1,0 +1,145 @@
+/**
+ * Prepara la foto de un ticket antes de mandarla: la recorta al papel y la parte
+ * en bandas, porque un ticket largo en una sola imagen no se alcanza a leer.
+ * Volver a dibujarla le quita también la ubicación y los demás datos ocultos.
+ */
+
+/** Ancho al que se manda cada banda; más no mejora la lectura. */
+const BAND_WIDTH = 1000;
+const MAX_BANDS = 5;
+/** Lo que se repite entre una banda y la siguiente, para no partir un renglón. */
+const OVERLAP = 0.12;
+const SAMPLE_WIDTH = 160;
+
+/** Brillo que mejor separa el papel de lo demás (método de Otsu). */
+function threshold(light: ArrayLike<number>): number {
+  const count = new Array<number>(256).fill(0);
+  let sum = 0;
+  for (let i = 0; i < light.length; i += 1) {
+    count[light[i]] += 1;
+    sum += light[i];
+  }
+  let best = 127;
+  let spread = -1;
+  let below = 0;
+  let sumBelow = 0;
+  for (let level = 0; level < 256; level += 1) {
+    below += count[level];
+    sumBelow += level * count[level];
+    const above = light.length - below;
+    if (below === 0 || above === 0) continue;
+    const gap = sumBelow / below - (sum - sumBelow) / above;
+    const between = below * above * gap * gap;
+    if (between > spread) {
+      spread = between;
+      best = level;
+    }
+  }
+  return best;
+}
+
+/**
+ * Entre qué columnas está el papel, de 0 a 1. Si no se distingue bien del fondo
+ * devuelve la foto completa: cortar un precio es peor que no recortar.
+ */
+export function paperColumns(
+  light: ArrayLike<number>,
+  width: number,
+  height: number,
+): [left: number, right: number] {
+  const limit = threshold(light);
+  const bright = Array.from({ length: width }, (_, x) => {
+    let n = 0;
+    for (let y = 0; y < height; y += 1) if (light[y * width + x] > limit) n += 1;
+    return n / height;
+  });
+  let best: [number, number] = [0, 0];
+  let from = -1;
+  for (let x = 0; x <= width; x += 1) {
+    if (x < width && bright[x] >= 0.4) {
+      if (from < 0) from = x;
+    } else if (from >= 0) {
+      if (x - from > best[1] - best[0]) best = [from, x];
+      from = -1;
+    }
+  }
+  const [left, right] = best;
+  const share = (right - left) / width;
+  if (share < 0.2 || share > 0.92) return [0, 1];
+  const mean = (test: (x: number) => boolean) => {
+    let sum = 0;
+    let n = 0;
+    for (let i = 0; i < light.length; i += 1) {
+      if (!test(i % width)) continue;
+      sum += light[i];
+      n += 1;
+    }
+    return sum / Math.max(1, n);
+  };
+  const inside = (x: number) => x >= left && x < right;
+  if (mean(inside) - mean((x) => !inside(x)) < 35) return [0, 1];
+  // Un margen, por si el papel está chueco.
+  return [Math.max(0, left / width - 0.05), Math.min(1, right / width + 0.05)];
+}
+
+/** Bandas de arriba a abajo, de 0 a 1, más o menos cuadradas. */
+export function bandsOf(width: number, height: number): [top: number, bottom: number][] {
+  const n = Math.min(MAX_BANDS, Math.max(1, Math.round(height / width)));
+  const step = 1 / n;
+  const extra = n > 1 ? (step * OVERLAP) / 2 : 0;
+  return Array.from({ length: n }, (_, i) => [
+    Math.max(0, i * step - extra),
+    Math.min(1, (i + 1) * step + extra),
+  ]);
+}
+
+function canvasOf(width: number, height: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(width));
+  canvas.height = Math.max(1, Math.round(height));
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) throw new Error('no_canvas');
+  return { canvas, context };
+}
+
+/** Las bandas de una foto, listas para mandar. Lanza si el teléfono no la puede abrir. */
+export async function ticketBands(file: File): Promise<string[]> {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    // El navegador la endereza según cómo se tomó.
+    await image.decode();
+    const { naturalWidth: width, naturalHeight: height } = image;
+
+    const small = canvasOf(SAMPLE_WIDTH, (SAMPLE_WIDTH * height) / width);
+    const { width: w, height: h } = small.canvas;
+    small.context.drawImage(image, 0, 0, w, h);
+    const { data } = small.context.getImageData(0, 0, w, h);
+    const light = Uint8Array.from({ length: w * h }, (_, i) =>
+      Math.round(data[i * 4] * 0.299 + data[i * 4 + 1] * 0.587 + data[i * 4 + 2] * 0.114),
+    );
+    const [left, right] = paperColumns(light, w, h);
+    const cutWidth = (right - left) * width;
+
+    return bandsOf(cutWidth, height).map(([top, bottom]) => {
+      const cutHeight = (bottom - top) * height;
+      const scale = Math.min(1, BAND_WIDTH / cutWidth);
+      const { canvas, context } = canvasOf(cutWidth * scale, cutHeight * scale);
+      context.drawImage(
+        image,
+        left * width,
+        top * height,
+        cutWidth,
+        cutHeight,
+        0,
+        0,
+        canvas.width,
+        canvas.height,
+      );
+      return canvas.toDataURL('image/jpeg', 0.72);
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}

@@ -1,8 +1,9 @@
 'use client';
 
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft, Camera, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import TicketReader from '../../../../components/ai/TicketReader';
 import BasketSummary, { type SummaryNote } from '../../../../components/market/BasketSummary';
 import GoodRow from '../../../../components/market/GoodRow';
 import GoodSheet from '../../../../components/market/GoodSheet';
@@ -48,6 +49,9 @@ const PRIMARY =
   'flex h-14 w-full items-center justify-center rounded-md bg-accent px-5 text-base font-semibold text-on-accent';
 const SECONDARY =
   'min-h-12 w-full rounded-md bg-surface-muted px-3 text-base font-semibold text-text';
+/** Dos botones en la misma fila: a 320 px solo caben con letra chica. */
+const HALF =
+  'flex min-h-12 min-w-0 items-center justify-center gap-1.5 rounded-md bg-surface-muted px-2 text-sm font-semibold text-text';
 const ARROW =
   'flex h-12 w-11 shrink-0 items-center justify-center text-text disabled:opacity-50';
 const AISLE_ORDER = Object.keys(AISLES) as Aisle[];
@@ -117,6 +121,7 @@ export default function ShoppingPage() {
   const [selected, setSelected] = useState<StoreId | null>(null);
   const [openGood, setOpenGood] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
+  const [reading, setReading] = useState(false);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -311,6 +316,16 @@ export default function ShoppingPage() {
             onSelect={setSelected}
           />
 
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setReading(true)} className={HALF}>
+              <Camera aria-hidden="true" className="h-5 w-5 shrink-0" />
+              Leer un ticket
+            </button>
+            <button type="button" onClick={() => setChoosing(true)} className={HALF}>
+              Mis tiendas
+            </button>
+          </div>
+
           {shopNeeds.length === 0 && (
             <p className={`${CARD} text-base text-text`}>Ya tienes todo lo de esta semana.</p>
           )}
@@ -372,9 +387,6 @@ export default function ShoppingPage() {
             </section>
           )}
 
-          <button type="button" onClick={() => setChoosing(true)} className={SECONDARY}>
-            Mis tiendas
-          </button>
           {(anyMark || cleared) && (
             <button
               type="button"
@@ -422,6 +434,20 @@ export default function ShoppingPage() {
               }
               onDeleted={(id) =>
                 setData((prev) => prev && { ...prev, prices: prev.prices.filter((p) => p.id !== id) })
+              }
+            />
+          )}
+
+          {reading && (
+            <TicketReader
+              stores={STORE_ORDER.filter((s) => data.prefs.stores.includes(s))}
+              today={now}
+              onClose={() => setReading(false)}
+              onSaved={(saved) =>
+                setData((prev) => {
+                  const added = new Set(saved.map((p) => p.id));
+                  return prev && { ...prev, prices: [...saved, ...prev.prices.filter((p) => !added.has(p.id))] };
+                })
               }
             />
           )}
