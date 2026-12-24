@@ -79,6 +79,16 @@ describe('rollingMean7: media móvil de 7 días por punto', () => {
     expect(out[3].mean7).toBeCloseTo((89 + 88.4) / 2, 1);
   });
 
+  test('con pesaje diario, el día 8 ya no incluye el día 1', () => {
+    const daily = Array.from({ length: 8 }, (_, i) => ({
+      logDate: `2026-12-0${i + 1}`,
+      weightKg: i === 0 ? 97 : 90,
+    }));
+    const out = rollingMean7(daily);
+    expect(out[6].mean7).toBe(91);
+    expect(out[7].mean7).toBe(90);
+  });
+
   test('sin puntos no hay medias', () => {
     expect(rollingMean7([])).toEqual([]);
   });

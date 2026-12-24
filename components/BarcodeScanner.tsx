@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { useDialog } from './useDialog';
 
 interface BarcodeScannerProps {
   onCode: (code: string) => void;
@@ -19,8 +20,11 @@ export default function BarcodeScanner({ onCode, onClose }: BarcodeScannerProps)
   const videoRef = useRef<HTMLVideoElement>(null);
   const [problem, setProblem] = useState('');
   const [manual, setManual] = useState('');
-  const callbacks = useRef({ onCode, onClose });
-  callbacks.current = { onCode, onClose };
+  const callbacks = useRef({ onCode });
+  callbacks.current = { onCode };
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useDialog(true, panelRef, onClose, () => closeRef.current);
 
   useEffect(() => {
     let stopped = false;
@@ -97,14 +101,8 @@ export default function BarcodeScanner({ onCode, onClose }: BarcodeScannerProps)
       setProblem('No se pudo iniciar el lector. Escribe el código abajo.');
     }
 
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') callbacks.current.onClose();
-    }
-
-    window.addEventListener('keydown', onKey);
     void start();
     return () => {
-      window.removeEventListener('keydown', onKey);
       stop();
     };
   }, []);
@@ -114,14 +112,16 @@ export default function BarcodeScanner({ onCode, onClose }: BarcodeScannerProps)
   return (
     <div className="fixed inset-0 z-20 flex items-end justify-center">
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label="Escanear código de barras"
-        className="flex max-h-full w-full max-w-md flex-col gap-3 overflow-y-auto rounded-lg border border-border bg-surface p-4"
+        className="flex max-h-full w-full max-w-md flex-col gap-3 overflow-y-auto overscroll-contain rounded-lg border border-border bg-surface p-4"
       >
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-lg font-semibold text-text">Escanear código</h2>
           <button
+            ref={closeRef}
             type="button"
             aria-label="Cerrar"
             onClick={onClose}

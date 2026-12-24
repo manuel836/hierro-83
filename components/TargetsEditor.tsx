@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { num } from '../lib/format';
 import { macroKcal, macrosMismatch } from '../lib/nutrition/totals';
 import type { NutritionTarget, TargetsByDay } from '../lib/foods/store';
 import type { AppliesTo } from '../lib/validation/food';
@@ -108,11 +109,11 @@ export default function TargetsEditor({ targets, labels, initial, onSaved }: Tar
         ))}
       </div>
       {!incomplete && (
-        <p className="text-sm text-muted">Tus macros suman {macroKcal(values)} kcal.</p>
+        <p className="text-sm text-muted">Tus macros suman {num(macroKcal(values), 0)} kcal.</p>
       )}
       {!incomplete && macrosMismatch(values) && (
-        <p role="alert" className="text-sm text-danger">
-          Aviso: difieren más de 5 % de las {values.kcal} kcal del objetivo.
+        <p role="status" className="text-sm text-danger">
+          Aviso: difieren más de 5 % de las {num(values.kcal, 0)} kcal del objetivo.
         </p>
       )}
       <button

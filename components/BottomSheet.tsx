@@ -1,7 +1,8 @@
 'use client';
 
 import { X } from 'lucide-react';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
+import { useDialog } from './useDialog';
 
 interface BottomSheetProps {
   open: boolean;
@@ -11,9 +12,6 @@ interface BottomSheetProps {
   tall?: boolean;
   children: ReactNode;
 }
-
-const FOCUSABLE =
-  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary';
 
 /** Panel inferior modal: atrapa el foco y cierra con Escape, el fondo o su botón. */
 export default function BottomSheet({
@@ -25,37 +23,7 @@ export default function BottomSheet({
 }: BottomSheetProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useEffect(() => {
-    if (!open) return;
-    const previousFocus = document.activeElement as HTMLElement | null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCloseRef.current();
-      if (e.key !== 'Tab' || !panelRef.current) return;
-      const items = panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE);
-      const first = items[0];
-      const last = items[items.length - 1];
-      const inside = panelRef.current.contains(document.activeElement);
-      if (e.shiftKey && (!inside || document.activeElement === first)) {
-        e.preventDefault();
-        last?.focus();
-      } else if (!e.shiftKey && (!inside || document.activeElement === last)) {
-        e.preventDefault();
-        first?.focus();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = previousOverflow;
-      previousFocus?.focus();
-    };
-  }, [open]);
+  useDialog(open, panelRef, onClose, () => closeRef.current);
 
   if (!open) return null;
 
@@ -89,7 +57,7 @@ export default function BottomSheet({
             <X aria-hidden="true" className="h-5 w-5" />
           </button>
         </div>
-        <div className="safe-bottom min-h-0 flex-1 overflow-y-auto">
+        <div className="safe-bottom min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <div className="px-3 pb-3">{children}</div>
         </div>
       </div>

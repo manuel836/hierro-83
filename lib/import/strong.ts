@@ -57,7 +57,7 @@ export type ImportStoreClient = DbClient;
 type Row = Record<string, unknown>;
 
 export interface UnmatchedRow {
-  /** Nº de línea en el archivo (cabecera = 1). */
+  /** Nº de fila del CSV (cabecera = 1). */
   row: number;
   exerciseName: string | null;
   date: string | null;
@@ -151,35 +151,94 @@ export function normalizeExerciseName(name: string): string {
     .replace(/\s+/g, ' ');
 }
 
-/** Una línea CSV con comillas y "" escapadas. */
-function parseCsvLine(line: string): string[] {
-  const out: string[] = [];
-  let cur = '';
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i];
-    if (inQuotes) {
-      if (ch === '"') {
-        if (line[i + 1] === '"') {
-          cur += '"';
-          i += 1;
-        } else {
-          inQuotes = false;
-        }
-      } else {
-        cur += ch;
+/** Tras la comilla de cierre solo quedan espacios y el fin del campo. */
+const FIELD_END = /[^\S\r\n]*(?:[,\r\n]|$)/y;
+/**
+ * Un renglón que parece otra fila: empieza con fecha y tiene tantas columnas
+ * como la cabecera. Una nota como «2026-11-20, rodilla, leve» no llega.
+ */
+function rowLike(columns: number): RegExp {
+  return new RegExp(
+    `[\\r\\n][^\\S\\r\\n]*"?\\d{4}[-/]\\d{2}[-/]\\d{2}[^,\\r\\n]*(?:,[^,\\r\\n]*){${Math.max(2, columns - 1)}}`,
+  );
+}
+
+/**
+ * Campo entre comillas que abre en `open`, o null si la comilla no se
+ * cierra (así no se traga el resto del archivo).
+ */
+function readQuoted(
+  text: string,
+  open: number,
+  row: RegExp,
+): { value: string; end: number } | null {
+  let value = '';
+  let multiline = false;
+  for (let i = open + 1; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === '"') {
+      if (text[i + 1] === '"') {
+        value += '"';
+        i += 1;
+        continue;
       }
-    } else if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === ',') {
-      out.push(cur);
-      cur = '';
+      // Si cruzó líneas y no cierra el campo, o si lo que abarca trae otras
+      // filas, es la comilla de otra fila: esta nunca se cerró.
+      FIELD_END.lastIndex = i + 1;
+      if (multiline && (!FIELD_END.test(text) || row.test(value))) {
+        return null;
+      }
+      return { value, end: i };
+    }
+    if (ch === '\r' || ch === '\n') multiline = true;
+    value += ch;
+  }
+  return null;
+}
+
+/** CSV completo a filas de celdas; ignora los renglones vacíos. */
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let cells: string[] = [];
+  let cur = '';
+  let quoted = false;
+  let rowStart = 0;
+  let row = rowLike(0);
+  const endCell = () => {
+    cells.push(cur.trim());
+    cur = '';
+    quoted = false;
+  };
+  const endRow = (end: number) => {
+    endCell();
+    if (text.slice(rowStart, end).trim() !== '') rows.push(cells);
+    if (rows.length === 1) row = rowLike(rows[0].length);
+    cells = [];
+  };
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    // La comilla abre campo solo si es lo primero (después de espacios).
+    if (ch === '"' && !quoted && cur.trim() === '') {
+      const field = readQuoted(text, i, row);
+      if (field) {
+        cur = field.value;
+        quoted = true;
+        i = field.end;
+        continue;
+      }
+    }
+    if (ch === ',') {
+      endCell();
+    } else if (ch === '\r' || ch === '\n') {
+      endRow(i);
+      if (ch === '\r' && text[i + 1] === '\n') i += 1;
+      rowStart = i + 1;
     } else {
       cur += ch;
     }
   }
-  out.push(cur);
-  return out.map((s) => s.trim());
+  endRow(text.length);
+  return rows;
 }
 
 /**
@@ -227,9 +286,9 @@ export function parseStrongCsv(
   exercises: Array<Pick<ExerciseRow, 'id' | 'name'>>,
   confirmedUnit: WeightUnit,
 ): ParsedStrongImport {
-  const lines = csv.split(/\r\n|\n|\r/).filter((line) => line.trim() !== '');
-  if (lines.length === 0) throw new Error('missing_columns');
-  const header = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
+  const rows = parseCsv(csv);
+  if (rows.length === 0) throw new Error('missing_columns');
+  const header = rows[0].map((h) => h.toLowerCase());
   const col = (name: string): number => header.indexOf(name);
   const dateCol = col('date');
   const workoutCol = col('workout name');
@@ -254,9 +313,9 @@ export function parseStrongCsv(
   const setCounters = new Map<string, number>();
   let totalRows = 0;
 
-  for (let i = 1; i < lines.length; i += 1) {
-    const lineNo = i + 1;
-    const cells = parseCsvLine(lines[i]);
+  for (let i = 1; i < rows.length; i += 1) {
+    const rowNo = i + 1;
+    const cells = rows[i];
     totalRows += 1;
     const rawDate = cells[dateCol] ?? '';
     const workoutName = cells[workoutCol] ?? '';
@@ -264,7 +323,7 @@ export function parseStrongCsv(
     const startedAt = parseStrongDate(rawDate);
     if (!startedAt) {
       unmatched.push({
-        row: lineNo,
+        row: rowNo,
         exerciseName: exerciseName || null,
         date: rawDate || null,
         reason: 'invalid_date',
@@ -274,7 +333,7 @@ export function parseStrongCsv(
     const matched = byName.get(normalizeExerciseName(exerciseName));
     if (!matched) {
       unmatched.push({
-        row: lineNo,
+        row: rowNo,
         exerciseName: exerciseName || null,
         date: rawDate || null,
         reason: 'exercise_not_matched',
@@ -285,7 +344,7 @@ export function parseStrongCsv(
     const weightRaw = Number.parseFloat(cells[weightCol] ?? '');
     if (!Number.isFinite(reps) || reps < 0) {
       unmatched.push({
-        row: lineNo,
+        row: rowNo,
         exerciseName,
         date: rawDate,
         reason: 'invalid_set',

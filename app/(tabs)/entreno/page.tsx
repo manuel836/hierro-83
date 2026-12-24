@@ -18,6 +18,7 @@ import TemplateCard from '../../../components/TemplateCard';
 import { requestDayStart } from '../../../lib/programs/client';
 import type { ActiveProgram } from '../../../lib/programs/store';
 import type { TemplateDetail } from '../../../lib/templates/types';
+import { rememberProgram } from '../../../lib/theme';
 
 const SHORTCUTS = [
   { href: '/ejercicios', label: 'Ejercicios', Icon: BookOpen },
@@ -87,6 +88,7 @@ export default function EntrenoPage() {
         if (!res.ok) throw new Error('programs_load_failed');
         const body = (await res.json()) as { active?: ActiveProgram | null };
         setProgram(body.active ?? null);
+        rememberProgram(Boolean(body.active));
       } catch {
         setProgram(null);
       }
@@ -206,7 +208,7 @@ export default function EntrenoPage() {
       {program === undefined ? (
         <div role="status">
           <span className="sr-only">Cargando…</span>
-          <div className="h-24 animate-pulse rounded-lg bg-surface-muted" />
+          <div className="h-[6.75rem] animate-pulse rounded-lg bg-surface-muted [[data-program]_&]:h-[15.25rem]" />
         </div>
       ) : program ? (
         <ProgramCard
@@ -265,6 +267,12 @@ export default function EntrenoPage() {
         </Link>
       </div>
 
+      {loading && folders.length === 0 && (
+        <div aria-hidden="true" className="-mt-2 flex h-[3.25rem] gap-2 p-1">
+          <div className="w-24 animate-pulse rounded-full bg-surface-muted" />
+          <div className="w-28 animate-pulse rounded-full bg-surface-muted" />
+        </div>
+      )}
       {folders.length > 0 && (
         <div
           className="-mt-2 flex gap-2 overflow-x-auto p-1"
@@ -294,7 +302,7 @@ export default function EntrenoPage() {
         </div>
       ) : error ? (
         <div role="alert" className="rounded-lg border border-border bg-surface p-4">
-          <p className="text-base text-text">No se pudieron cargar las plantillas.</p>
+          <p className="text-base text-text">No se pudieron cargar tus rutinas.</p>
           <button
             type="button"
             onClick={() => void load()}
@@ -305,7 +313,7 @@ export default function EntrenoPage() {
         </div>
       ) : visible.length === 0 ? (
         <div className="rounded-lg bg-surface-muted p-4">
-          <p className="text-base text-text">Sin plantillas</p>
+          <p className="text-base text-text">Sin rutinas aún</p>
           <p className="text-sm text-muted">
             Crea tu primera rutina para empezar a entrenar.
           </p>

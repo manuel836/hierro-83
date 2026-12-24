@@ -9,6 +9,7 @@ import {
   volumeOf,
   warmupSets,
 } from '../lib/calculators/calculators';
+import { num } from '../lib/format';
 import { estimateOneRepMax } from '../lib/prs/brzycki';
 
 /** Las 4 calculadoras de la sesión (DESIGN.md, CalculatorSheet). */
@@ -70,6 +71,10 @@ export default function CalculatorSheet({
   const plates =
     total != null ? platesFor(total, DEFAULT_PLATES_KG, BAR_KG) : [];
   const plateLoad = total != null ? total - BAR_KG : null;
+  const reachedKg = BAR_KG + 2 * plates.reduce((sum, p) => sum + p, 0);
+  // Solo avisa si se pidió más que la barra y los discos no alcanzan.
+  const short =
+    total != null && total > BAR_KG && Math.abs(total - reachedKg) > 0.001;
 
   const seriesWeight = parseNumber(setWeight);
   const seriesReps = parseNumber(setReps);
@@ -127,8 +132,8 @@ export default function CalculatorSheet({
             onClick={() => setTab(t)}
             className={
               tab === t
-                ? 'h-9 rounded-full bg-accent px-3.5 text-sm font-semibold text-on-accent'
-                : 'h-9 rounded-full bg-surface px-3.5 text-sm font-semibold text-text'
+                ? 'h-11 rounded-full bg-accent px-3.5 text-sm font-semibold text-on-accent'
+                : 'h-11 rounded-full bg-surface px-3.5 text-sm font-semibold text-text'
             }
           >
             {TAB_LABELS[t]}
@@ -151,9 +156,10 @@ export default function CalculatorSheet({
           <p className="text-sm text-muted">
             Barra: {BAR_KG} kg · Discos por lado:{' '}
             {plates.length > 0 ? plates.join(' + ') : '—'}
-            {plateLoad != null && plateLoad > 0
+            {!short && plateLoad != null && plateLoad > 0
               ? ` (${plateLoad} kg de discos)`
               : ''}
+            {short ? `. Con estos discos llegas a ${num(reachedKg)} kg.` : ''}
           </p>
         </div>
       )}

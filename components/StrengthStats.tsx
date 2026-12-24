@@ -80,9 +80,10 @@ export default function StrengthStats({ view }: { view: 'strength' | 'volume' | 
         </button>
       </section>
     ) : (
-      <div role="status">
+      <div role="status" className="flex flex-col gap-4">
         <span className="sr-only">Cargando…</span>
-        <div className="h-64 animate-pulse rounded-lg bg-surface-muted" />
+        <div className="h-56 animate-pulse rounded-lg bg-surface-muted" />
+        <div className="h-[44rem] animate-pulse rounded-lg bg-surface-muted" />
       </div>
     );
   }

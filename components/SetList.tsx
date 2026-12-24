@@ -70,16 +70,18 @@ export default function SetList({
   return (
     <ul className="flex flex-col divide-y divide-border">
       {sets.map((s) => {
-        // Cada lado lleva su propia cuenta, como la fila de captura.
+        // Cada lado lleva su propia cuenta y el calentamiento no cuenta,
+        // como en la fila de captura.
         const n = (numbers.get(s.side) ?? 0) + 1;
-        numbers.set(s.side, n);
+        if (!s.is_warmup) numbers.set(s.side, n);
+        const title = s.is_warmup ? 'Calentamiento' : `Serie ${n}`;
         const sideLabel =
           s.side === 'left'
             ? 'Izquierda'
             : s.side === 'right'
               ? 'Derecha'
               : null;
-        const name = `serie ${n}${sideLabel ? `, ${sideLabel}` : ''} de ${exerciseName}`;
+        const name = `${title.toLowerCase()}${sideLabel ? `, ${sideLabel}` : ''} de ${exerciseName}`;
 
         if (editing === s.client_id) {
           const fields = [
@@ -161,10 +163,9 @@ export default function SetList({
         const content = (
           <>
             <span className="numeric min-w-0 flex-1 text-base text-text">
-              Serie {n}: {summary}
+              {title}: {summary}
               {sideLabel ? ` · ${sideLabel}` : ''}
             </span>
-            {s.is_warmup && <span className={badgeClass}>Calentamiento</span>}
             {!s.is_warmup && s.set_type === 'drop' && (
               <span className={badgeClass}>Dropset</span>
             )}

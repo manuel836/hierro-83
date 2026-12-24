@@ -1,7 +1,7 @@
 'use client';
 
 import { Timer } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 const QUICK_DURATIONS = [
   { seconds: 30, label: '30 s' },
@@ -22,14 +22,23 @@ export interface RestTimerProps {
   defaultSeconds?: number;
   /** Descanso del ejercicio recién registrado; se aplica al arrancar. */
   restSeconds?: number | null;
+  /** El del ejercicio en turno, para el botón «Descanso». */
+  manualSeconds?: number | null;
   onFinished?: () => void;
+  /** Tiempo del entreno, que se ve cuando no hay descanso en marcha. */
+  clock?: ReactNode;
+  /** «En curso · 3 de 10 series». */
+  status?: string;
+  /** Avance del entreno, de 0 a 1. */
+  done?: number;
 }
 
 /**
- * RestTimer — temporizador de descanso (S10, T3).
- * En reposo solo es un botón «Descanso»; con un descanso en marcha o
- * terminado es una barra fija bajo la cabecera. Las duraciones rápidas
- * y la pausa están en un panel que se abre al tocar el tiempo.
+ * RestTimer — barra del entreno (S10, T3).
+ * Sin descanso muestra el tiempo y el avance de la sesión; al guardar una
+ * serie, el descanso ocupa ese mismo lugar, así el botón de guardar no se
+ * mueve bajo el dedo. Las duraciones rápidas y la pausa están en un panel
+ * que se abre al tocar el tiempo.
  *
  * Sigue en segundo plano: el resto no se acumula con ticks,
  * se calcula desde `endAt` (reloj de pared). Si la app pasa a
@@ -40,7 +49,11 @@ export default function RestTimer({
   startSignal,
   defaultSeconds = 180,
   restSeconds = null,
+  manualSeconds = null,
   onFinished,
+  clock,
+  status,
+  done = 0,
 }: RestTimerProps) {
   const [durationSeconds, setDurationSeconds] = useState(defaultSeconds);
   const [endAt, setEndAt] = useState<number | null>(null);
@@ -155,28 +168,38 @@ export default function RestTimer({
     </div>
   );
 
+  const small =
+    'h-12 shrink-0 rounded-md bg-surface-muted px-2 text-sm font-semibold text-text';
+
   if (!active) {
     return (
       <section
-        aria-label="Temporizador de descanso"
-        className="flex flex-col items-end gap-2"
+        aria-label="Avance del entreno"
+        className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-2"
       >
-        <button
-          type="button"
-          onClick={() => setPanel((v) => !v)}
-          aria-expanded={panel}
-          className="flex h-12 items-center gap-2 rounded-md px-3 text-sm font-semibold text-accent"
-        >
-          <Timer aria-hidden="true" size={18} />
-          Descanso
-        </button>
-        {panel && <div className="w-full">{durations}</div>}
+        <div className="flex items-center gap-1">
+          <div className="flex h-12 min-w-0 flex-1 flex-col justify-center pl-2">
+            <span className="text-2xl leading-7 text-text">{clock}</span>
+            <span className="truncate text-xs font-medium text-muted">{status}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => pickDuration(manualSeconds || durationSeconds)}
+            className={`${small} flex items-center gap-2 px-3`}
+          >
+            <Timer aria-hidden="true" size={18} />
+            Descanso
+          </button>
+        </div>
+        <div aria-hidden="true" className="h-1.5 rounded-full bg-surface-muted">
+          <div
+            className="h-full rounded-full bg-accent"
+            style={{ width: `${Math.min(1, done) * 100}%` }}
+          />
+        </div>
       </section>
     );
   }
-
-  const small =
-    'h-12 shrink-0 rounded-md bg-surface-muted px-2 text-sm font-semibold text-text';
 
   return (
     <section

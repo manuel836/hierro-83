@@ -18,7 +18,7 @@ import RestTimer from '../../../../components/RestTimer';
 import SessionFeedbackCard from '../../../../components/SessionFeedbackCard';
 import SessionSummary from '../../../../components/SessionSummary';
 import SetList, { type SetPatch } from '../../../../components/SetList';
-import SetRow from '../../../../components/SetRow';
+import SetRow, { SAVED_MS } from '../../../../components/SetRow';
 import SwapExerciseSheet from '../../../../components/SwapExerciseSheet';
 import WarmupPlan from '../../../../components/WarmupPlan';
 import type {
@@ -37,8 +37,10 @@ import {
 } from '../../../../lib/sessions/planned';
 import type { SwapReason } from '../../../../lib/exercises/alternatives';
 import type { ExerciseRow } from '../../../../lib/exercises/search';
+import { localSyncQueue } from '../../../../lib/db/dexie';
 import { forgetQueuedSet, saveSetOffline } from '../../../../lib/sync/queue';
 import { allowsNoLoad, loadText } from '../../../../lib/sessions/load';
+import { count } from '../../../../lib/format';
 
 type Side = 'both' | 'left' | 'right';
 
@@ -136,13 +138,13 @@ function previousText(sets: PreviousSet[]): string {
     .join(', ');
 }
 
+/** «3–6 reps · RIR 2»: lo que se busca en cada serie. */
 function targetText(exercise: SessionExerciseRow): string {
   const parts = [];
-  if (exercise.target_sets != null) parts.push(`${exercise.target_sets} series`);
   if (exercise.target_rep_min != null && exercise.target_rep_max != null) {
-    parts.push(`${exercise.target_rep_min}–${exercise.target_rep_max} reps`);
+    parts.push(`${exercise.target_rep_min}–${exercise.target_rep_max}\u00a0reps`);
   }
-  if (exercise.target_rir != null) parts.push(`RIR ${exercise.target_rir}`);
+  if (exercise.target_rir != null) parts.push(`RIR\u00a0${exercise.target_rir}`);
   return parts.join(' · ');
 }
 
@@ -168,6 +170,9 @@ export default function SessionPage() {
   );
   const [showCalculators, setShowCalculators] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** Pausa tras guardar: «Guardar serie» sigue bajo el dedo, también al pasar
+      al siguiente ejercicio, y un doble toque guardaba dos series. */
+  const [locked, setLocked] = useState(false);
   const [fieldError, setFieldError] = useState({ key: '', text: '' });
   const [notice, setNotice] = useState('');
   const [menu, setMenu] = useState<string | null>(null);
@@ -226,6 +231,18 @@ export default function SessionPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Cuando la cola termina de subir, las series dejan de decir «por sincronizar».
+  const waiting = Boolean(session?.sets.some((s) => !s.id));
+  useEffect(() => {
+    if (!waiting) return;
+    const onQueue = async () => {
+      if ((await localSyncQueue.pendingCount()) === 0) void refresh();
+    };
+    window.addEventListener('hierro83:sync-queue-changed', onQueue);
+    return () =>
+      window.removeEventListener('hierro83:sync-queue-changed', onQueue);
+  }, [waiting, refresh]);
 
   const open = session?.status === 'active' || session?.status === 'paused';
 
@@ -318,6 +335,8 @@ export default function SessionPage() {
       }
     };
     const append = (set: StoreSetRow) => {
+      setLocked(true);
+      setTimeout(() => setLocked(false), SAVED_MS);
       // Al completarse, el ejercicio se pliega aunque se hubiera abierto a mano.
       const before = session!.sets;
       if (
@@ -404,9 +423,6 @@ export default function SessionPage() {
           set_type: value.setType,
           notes: '',
         });
-        setNotice(
-          'Guardada sin conexión · se sincronizará al recuperar la conexión.',
-        );
         rest();
         return true;
       } catch {
@@ -637,6 +653,7 @@ export default function SessionPage() {
   const exerciseIds = exercisesInOrder.map((e) => e.exercise_id);
   const progress = sessionProgress(exercisesInOrder, session.sets);
   const allDone = progress.total > 0 && progress.done >= progress.total;
+  const progressText = `${progress.done} de ${count(progress.total, 'serie', 'series')}`;
   const complete = (exercise: SessionExerciseRow) =>
     exerciseProgress(exercise, session.sets).complete;
   // Abierto queda el primer incompleto; en superserie, sus compañeros también.
@@ -666,13 +683,18 @@ export default function SessionPage() {
     const rows: Side[] = exercise.unilateral ? ['left', 'right'] : ['both'];
     const previous = session!.previous?.[id] ?? [];
     const target = targetText(exercise);
-    const plan = exercise.planned_sets?.length
+    const planned = exercise.planned_sets?.length
       ? `Programa: ${plannedText(exercise.planned_sets)}`
-      : target && `Objetivo: ${target}`;
+      : '';
     const { done, target: total, complete: finished } = exerciseProgress(
       exercise,
       session!.sets,
     );
+    const plan =
+      planned ||
+      [total ? count(total, 'serie', 'series') : '', target]
+        .filter(Boolean)
+        .join(' · ');
     const shown = isOpen(exercise);
     const toggle = () => setExpanded((prev) => ({ ...prev, [id]: !shown }));
 
@@ -691,6 +713,7 @@ export default function SessionPage() {
           >
             {finished ? (
               <Check
+                role="img"
                 aria-label="Completado"
                 className="h-5 w-5 shrink-0 text-success"
               />
@@ -756,7 +779,7 @@ export default function SessionPage() {
             aria-expanded={true}
             className="flex min-h-12 min-w-0 flex-1 items-center gap-1 text-left"
           >
-            <h2 className="min-w-0 flex-1 break-words text-lg font-bold text-text">
+            <h2 className="min-w-0 flex-1 hyphens-auto break-words text-base font-bold text-text min-[360px]:text-lg">
               {name}
             </h2>
             <ChevronDown
@@ -770,7 +793,7 @@ export default function SessionPage() {
               onClick={() => setMenu((m) => (m === id ? null : id))}
               aria-expanded={menu === id}
               aria-label={`Opciones de ${name}`}
-              className="flex h-12 w-10 shrink-0 items-center justify-center rounded-md text-text"
+              className="flex h-12 w-11 shrink-0 items-center justify-center rounded-md text-text"
             >
               <MoreVertical aria-hidden="true" size={20} />
             </button>
@@ -810,7 +833,65 @@ export default function SessionPage() {
             )}
           </div>
         )}
-        {plan && <p className="text-sm text-muted">{plan}</p>}
+        {/* Con la captura abierta, el objetivo va en la fila de la serie. */}
+        {(open ? planned : plan) && (
+          <p className="text-sm text-muted">{open ? planned : plan}</p>
+        )}
+        {exercise.notes && (
+          <p className="whitespace-pre-line rounded-md bg-surface-muted p-2 text-sm text-text">
+            {exercise.notes}
+          </p>
+        )}
+
+        {open &&
+          rows.map((side) => {
+            const work = setsOf(id, side).filter((s) => !s.is_warmup);
+            const last = work[work.length - 1];
+            return (
+              <SetRow
+                key={side}
+                setNumber={work.length + 1}
+                targetSets={total}
+                target={planned ? undefined : target}
+                justSaved={
+                  last && {
+                    weightKg: last.weight_kg,
+                    reps: last.reps,
+                    pending: !last.id,
+                  }
+                }
+                exerciseName={name}
+                side={side}
+                lastSet={lastSetOf(id, side)}
+                prefill={prefillFor(exercise, side)}
+                step={weightStep(exercise.equipment ?? [])}
+                bodyweight={allowsNoLoad(exercise.equipment)}
+                disabled={saving || locked}
+                fieldError={
+                  fieldError.key === `${id}:${side}` ? fieldError.text : undefined
+                }
+                onSave={(value) => handleSaveSet(exercise, value, startRest)}
+              />
+            );
+          })}
+
+        {/* Lo guardado crece debajo: «Guardar serie» se queda en su lugar. */}
+        {saved.length > 0 ? (
+          <SetList
+            sets={saved}
+            exerciseName={name}
+            editable={session!.status !== 'abandoned'}
+            onUpdate={handleUpdateSet}
+            onDelete={(set) => void handleDeleteSet(set)}
+          />
+        ) : (
+          !open && <p className="text-sm text-muted">Sin series aún</p>
+        )}
+        {previous.length > 0 && (
+          <p className="text-sm text-muted">
+            Anterior: {previousText(previous)}
+          </p>
+        )}
         {open && (
           <button
             type="button"
@@ -820,47 +901,6 @@ export default function SessionPage() {
             ¿No está en tu gym?
           </button>
         )}
-        {previous.length > 0 && (
-          <p className="text-sm text-muted">
-            Anterior: {previousText(previous)}
-          </p>
-        )}
-        {exercise.notes && (
-          <p className="whitespace-pre-line rounded-md bg-surface-muted p-2 text-sm text-text">
-            {exercise.notes}
-          </p>
-        )}
-
-        {saved.length === 0 ? (
-          <p className="text-sm text-muted">Sin series aún</p>
-        ) : (
-          <SetList
-            sets={saved}
-            exerciseName={name}
-            editable={session!.status !== 'abandoned'}
-            onUpdate={handleUpdateSet}
-            onDelete={(set) => void handleDeleteSet(set)}
-          />
-        )}
-
-        {open &&
-          rows.map((side) => (
-            <SetRow
-              key={side}
-              setNumber={setsOf(id, side).length + 1}
-              exerciseName={name}
-              side={side}
-              lastSet={lastSetOf(id, side)}
-              prefill={prefillFor(exercise, side)}
-              step={weightStep(exercise.equipment ?? [])}
-              bodyweight={allowsNoLoad(exercise.equipment)}
-              disabled={saving}
-              fieldError={
-                fieldError.key === `${id}:${side}` ? fieldError.text : undefined
-              }
-              onSave={(value) => handleSaveSet(exercise, value, startRest)}
-            />
-          ))}
 
         {open && exercise.equipment?.includes('barra') && (
           <WarmupPlan
@@ -897,34 +937,17 @@ export default function SessionPage() {
             session.programDayTitle ??
             (session.program_day_id ? 'Entreno del programa' : 'Entreno libre')}
         </h1>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-          <span className="rounded-full bg-surface-muted px-2 py-1 text-xs font-medium">
-            {session.status === 'active'
-              ? 'En curso'
-              : session.status === 'paused'
-                ? 'En pausa'
-                : session.status === 'abandoned'
-                  ? 'Descartada'
-                  : 'Terminada'}
-          </span>
-          {session.started_at && (
-            <Elapsed from={session.started_at} to={session.ended_at} />
-          )}
-          {progress.total > 0 && (
-            <span className="ml-auto">
-              {progress.done} de {progress.total} series
+        {!open && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+            <span className="rounded-full bg-surface-muted px-2 py-1 text-xs font-medium">
+              {session.status === 'abandoned' ? 'Descartada' : 'Terminada'}
             </span>
-          )}
-        </div>
-        {progress.total > 0 && (
-          <div
-            aria-hidden="true"
-            className="h-1.5 rounded-full bg-surface-muted"
-          >
-            <div
-              className="h-full rounded-full bg-accent"
-              style={{ width: `${(progress.done / progress.total) * 100}%` }}
-            />
+            {session.started_at && (
+              <Elapsed from={session.started_at} to={session.ended_at} />
+            )}
+            {progress.total > 0 && (
+              <span className="ml-auto">{progressText}</span>
+            )}
           </div>
         )}
       </div>
@@ -967,6 +990,19 @@ export default function SessionPage() {
             <RestTimer
               startSignal={timer?.at ?? null}
               restSeconds={timer?.rest}
+              manualSeconds={current?.items[0].target_rest_s}
+              clock={
+                session.started_at && <Elapsed from={session.started_at} />
+              }
+              status={
+                [
+                  session.status === 'paused' && 'En pausa',
+                  progress.total > 0 && progressText,
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || 'En curso'
+              }
+              done={progress.total ? progress.done / progress.total : 0}
             />
           )}
 
@@ -998,8 +1034,6 @@ export default function SessionPage() {
               exerciseCard(group.items[0], true)
             ),
           )}
-
-          {saving && <p className="text-base text-muted">Guardando…</p>}
 
           {open && (
             <div className="flex flex-col gap-2">

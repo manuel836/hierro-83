@@ -5,6 +5,7 @@ import { ScanBarcode, Star } from 'lucide-react';
 import BarcodeScanner from './BarcodeScanner';
 import FoodPortion from './FoodPortion';
 import { searchFoods, type FoodRow } from '../lib/foods/search';
+import { num } from '../lib/format';
 import type { FoodProposal } from '../lib/foods/openfoodfacts';
 import type { FoodCreateInput } from '../lib/validation/food';
 
@@ -227,6 +228,7 @@ export default function FoodSearch({
         <span className="sr-only">Buscar alimento</span>
         <input
           type="search"
+          enterKeyHint="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Buscar alimento"
@@ -244,7 +246,10 @@ export default function FoodSearch({
         Escanear código de barras
       </button>
 
-      {looking && <p className="text-sm text-muted">Buscando el producto…</p>}
+      {/* Siempre montada para que el lector de pantalla anuncie los cambios. */}
+      <p role="status" className={looking || notice ? 'text-sm text-muted' : 'sr-only'}>
+        {looking ? 'Buscando el producto…' : notice}
+      </p>
       {failedCode && (
         <div role="alert" className="flex flex-col gap-2">
           <p className="text-base text-text">No se pudo consultar el código {failedCode}.</p>
@@ -261,9 +266,11 @@ export default function FoodSearch({
       {draft && (
         <div className="flex flex-col gap-3 border-t border-border pt-4">
           <h3 className="text-lg font-semibold text-text">Crear alimento propio</h3>
-          <p className="text-sm text-muted">
-            {notice || 'Solo lo verás tú. Se guarda con tu usuario, no en la base compartida.'}
-          </p>
+          {!notice && (
+            <p className="text-sm text-muted">
+              Solo lo verás tú. Se guarda con tu usuario, no en la base compartida.
+            </p>
+          )}
           {draft.barcode && <p className="text-sm text-muted">Código: {draft.barcode}</p>}
           {draft.proposal && (
             <p className="text-sm text-muted">
@@ -361,7 +368,7 @@ export default function FoodSearch({
 
       {query.trim() === '' && foods.length > BROWSE_LIMIT ? (
         <p className="text-sm text-muted">
-          Escribe para buscar entre {foods.length} alimentos.
+          Escribe para buscar entre {num(foods.length)} alimentos.
         </p>
       ) : filtered.length === 0 ? (
         <div className="rounded-md bg-surface-muted p-4">
@@ -372,7 +379,7 @@ export default function FoodSearch({
       )}
       {query.trim() !== '' && filtered.length > MAX_RESULTS && (
         <p className="text-sm text-muted">
-          Se muestran {MAX_RESULTS} de {filtered.length}. Escribe para acotar.
+          Se muestran {MAX_RESULTS} de {num(filtered.length)}. Escribe para acotar.
         </p>
       )}
 

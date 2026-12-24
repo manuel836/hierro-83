@@ -71,6 +71,16 @@ describe('discos (platesFor)', () => {
   });
 });
 
+describe('discos repetidos (platesFor)', () => {
+  test('180 kg con barra de 20 repite discos: 80 kg por lado', () => {
+    expect(platesFor(180, DEFAULT_PLATES_KG, 20)).toEqual([25, 25, 25, 5]);
+  });
+  test('300 kg con barra de 20 suman 140 kg por lado', () => {
+    const side = platesFor(300, DEFAULT_PLATES_KG, 20);
+    expect(side.reduce((sum, p) => sum + p, 0)).toBe(140);
+  });
+});
+
 describe('calentamiento, %1RM y volumen', () => {
   test('warmupSets(100) sube 40 x 5, 60 x 3, 80 x 1', () => {
     expect(warmupSets(100)).toEqual([

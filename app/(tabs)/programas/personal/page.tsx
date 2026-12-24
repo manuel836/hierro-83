@@ -264,7 +264,7 @@ export default function PersonalPlanPage() {
             className="h-2 overflow-hidden rounded-full bg-surface-muted"
           >
             <div
-              className="h-full rounded-full bg-accent transition-all duration-300"
+              className="h-full rounded-full bg-accent transition-[width] duration-300"
               style={{ width: `${((index + 1) / steps.length) * 100}%` }}
             />
           </div>

@@ -15,6 +15,7 @@ import {
   progressToGoal,
   type WeightPointWithMean,
 } from '../../../lib/weight/weight';
+import { count } from '../../../lib/format';
 import type { MeasurementMetric, PhotoSide } from '../../../lib/validation/weight';
 
 const METRICS: MeasurementMetric[] = [
@@ -340,7 +341,7 @@ export default function ProgresoPage() {
                     Media 7 días:{' '}
                     {data?.mean7 === null || data?.mean7 === undefined
                       ? 'sin pesajes en los últimos 7 días'
-                      : `${data.mean7.toFixed(1)} kg (media de ${data.daysCounted} días con pesaje)`}
+                      : `${data.mean7.toFixed(1)} kg (media de ${count(data.daysCounted, 'día', 'días')} con pesaje)`}
                   </p>
                 <svg
                   viewBox={`0 0 ${W} ${H}`}

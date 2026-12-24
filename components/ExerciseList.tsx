@@ -118,8 +118,8 @@ export default function ExerciseList({
     ) : (
       <div role="status" className="flex flex-col gap-3 pt-3">
         <span className="sr-only">Cargando ejercicios…</span>
-        <div className="h-12 animate-pulse rounded-lg bg-surface-muted" />
-        <div className="h-64 animate-pulse rounded-lg bg-surface-muted" />
+        <div className="h-28 animate-pulse rounded-lg bg-surface-muted" />
+        <div className="h-[44rem] animate-pulse rounded-lg bg-surface-muted" />
       </div>
     );
   }
@@ -141,6 +141,7 @@ export default function ExerciseList({
               setLimit(PAGE);
             }}
             placeholder="Buscar ejercicio"
+            enterKeyHint="search"
             className={`${FIELD} pl-10`}
           />
         </label>

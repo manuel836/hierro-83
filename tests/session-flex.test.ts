@@ -482,6 +482,51 @@ describe('suggestNext', () => {
     expect(next(sets(2, 3))).toEqual([2, 6]);
   });
 
+  test('si llegó al fallo, baja aunque el peso sea ligero', () => {
+    const range = { repMin: 6, repMax: 8, rir: 2 };
+    const s = suggestNext({
+      previous: [{ weightKg: 20, reps: 5, rir: 0 }],
+      target: range,
+      equipment: ['barra'],
+    });
+    expect(s?.weightKg).toBe(17.5);
+  });
+
+  test('con lastre no sabe cuánto pesa el cuerpo: baja el escalón de siempre', () => {
+    const s = suggestNext({
+      previous: sets(10, 3),
+      target,
+      equipment: ['barra dominadas'],
+      bodyweight: true,
+    });
+    expect(s?.weightKg).toBe(7.5);
+  });
+
+  test('las mancuernas ligeras van de kilo en kilo', () => {
+    expect(next(sets(10, 4), ['mancuernas'])).toEqual([9, 6]);
+    expect(next(sets(15, 3), ['mancuernas'])).toEqual([12.5, 6]);
+    expect(next(sets(5, 10), ['mancuernas'])).toEqual([6, 6]);
+  });
+
+  test('si subir es un salto enorme, primero suma repeticiones', () => {
+    // De 5 a 7.5 kg en polea hay un 50 %.
+    expect(next(sets(5, 10), ['polea'])).toEqual([5, 11]);
+    expect(next(sets(5, 17), ['polea'])).toEqual([7.5, 6]);
+  });
+
+  test('sentadilla ligera: 2.5 kg si 5 son demasiados', () => {
+    const fives = { repMin: 5, repMax: 5, rir: 2 };
+    const squat = (weightKg: number) =>
+      suggestNext({
+        previous: sets(weightKg, 5, 5, 5),
+        target: fives,
+        equipment: ['barra'],
+        name: 'Sentadilla trasera con barra',
+      })?.weightKg;
+    expect(squat(40)).toBe(42.5);
+    expect(squat(100)).toBe(105);
+  });
+
   test('ignora dropsets y sin historial u objetivo es null', () => {
     expect(
       next([...sets(100, 8), { weightKg: 140, reps: 2, rir: 0, setType: 'drop' } as never]),
@@ -490,6 +535,24 @@ describe('suggestNext', () => {
     expect(
       suggestNext({ previous: sets(100, 8), target: {}, equipment: [] }),
     ).toBeNull();
+  });
+});
+
+describe('suggestNext con pesos ligeros', () => {
+  const target = { repMin: 6, repMax: 10, rir: 2 };
+  const next = (weightKg: number) =>
+    suggestNext({
+      previous: [{ weightKg, reps: 4, rir: 2 }],
+      target,
+      equipment: ['barra'],
+    })?.weightKg;
+
+  test('5 kg con 4 reps: bajar a 2.5 quedaría muy fácil, se repite', () => {
+    expect(next(5)).toBe(5);
+  });
+
+  test('20 kg con 4 reps: baja a 17.5 sin pasarse del rango', () => {
+    expect(next(20)).toBe(17.5);
   });
 });
 

@@ -36,6 +36,12 @@ marca como «evidencia limitada».
 - **Subir el volumen.** Ensayo de 2025 en entrenados
   (doi 10.1152/japplphysiol.00476.2024, B; solo 29 terminaron): sumar 30 % o
   60 % no hizo crecer más que mantenerlo. Por eso no se sube por sistema.
+- **Subir peso o repeticiones.** Plotkin et al. 2022 (doi 10.7717/peerj.14142,
+  B; 43 personas con experiencia, 8 semanas): progresar en una u otra cosa dio
+  resultados parecidos. Por eso, cuando el siguiente peso es un salto grande (de
+  5 a 7.5 kg), la app pide primero más repeticiones. El punto exacto es práctico:
+  si el escalón pasa del 10 %, sube solo cuando, según Brzycki, llegaría al menos
+  al 90 % del mínimo.
 - **Longitud del músculo.** Varović et al. 2025 (doi 10.1055/a-2615-4935, A):
   diferencia trivial. No condiciona la elección de ejercicios.
 - **Variar ejercicios.** Kassiano et al. 2022 (doi 10.1519/JSC.0000000000004258):
