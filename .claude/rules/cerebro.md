@@ -72,7 +72,7 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App
 
 ## Pendientes
 
-- Neon: proyecto `hierro-83` en `aws-us-east-1`, plan gratuito. Migraciones 0001 a 0006 y bibliotecas cargadas (2026-12-24); la 0007 debe aplicarse ANTES de publicar las rutinas personalizadas, o Hoy falla. El registro con contraseña está desactivado a propósito: la app solo usa código. La vista previa de Vercel usa la misma base que producción.
+- Neon: proyecto `hierro-83` en `aws-us-east-1`, plan gratuito. Migraciones 0001 a 0007 y bibliotecas cargadas (2026-12-24); crear una rutina a la medida ya se comprobó ahí. Fusionar publica al momento: aplica cada migración nueva ANTES de marcar listo el pull request. El registro con contraseña está desactivado a propósito: la app solo usa código. La vista previa de Vercel usa la misma base que producción.
 - Borrar en Vercel las variables `NEXT_PUBLIC_SUPABASE_*`, que ya nada lee.
 - Sin conexión solo se guardan series. `saveFoodLogOffline`, `saveWeightLogOffline` y `applyPulledChanges` no se usan en pantalla.
 - No hay límite de peticiones en la API, aunque `replica/architecture.md` lo especifica.
