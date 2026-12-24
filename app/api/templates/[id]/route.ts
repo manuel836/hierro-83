@@ -14,10 +14,8 @@ const paramsSchema = z.object({ id: z.string().uuid() });
  * GET /api/templates/[id] — una plantilla propia con sus ejercicios.
  * Si no es suya, 404 genérico.
  */
-export async function GET(
-  _request: Request,
-  { params }: { params: { id: string } },
-) {
+export async function GET(_request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const parsed = paramsSchema.safeParse(params);
   if (!parsed.success) {
     return NextResponse.json({ error: 'invalid_input' }, { status: 400 });
@@ -51,10 +49,8 @@ export async function GET(
  * PUT /api/templates/[id] — reemplazar nombre, carpeta y ejercicios.
  * user_id lo pone el servidor desde la sesión, nunca del body.
  */
-export async function PUT(
-  request: Request,
-  { params }: { params: { id: string } },
-) {
+export async function PUT(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const parsedParams = paramsSchema.safeParse(params);
   const body: unknown = await request.json().catch(() => null);
   const parsed = templateCreateSchema.safeParse(body);
@@ -96,10 +92,8 @@ export async function PUT(
  * La confirmación la pide la UI (TemplateCard) antes de llamar.
  * Si no es suya, 404 genérico.
  */
-export async function DELETE(
-  _request: Request,
-  { params }: { params: { id: string } },
-) {
+export async function DELETE(_request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const parsed = paramsSchema.safeParse(params);
   if (!parsed.success) {
     return NextResponse.json({ error: 'invalid_input' }, { status: 400 });

@@ -15,10 +15,8 @@ import {
  * inexistente o de otro cliente → 404. La nota aparece en la
  * siguiente sesión del cliente (S10).
  */
-export async function POST(
-  request: Request,
-  { params }: { params: { id: string } },
-) {
+export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   if (!coachClientIdSchema.safeParse(params.id).success) {
     return NextResponse.json({ error: 'invalid_input' }, { status: 400 });
   }

@@ -242,9 +242,9 @@ describe('rutas GET y PUT /api/templates/[id]', () => {
 
   test('400 con id o cuerpo inválidos; 500 genérico sin entorno', async () => {
     const { GET, PUT } = await import('../app/api/templates/[id]/route');
-    expect((await GET(request(), { params: { id: 'x' } })).status).toBe(400);
-    expect((await PUT(request({ name: '' }), { params: { id: TEMPLATE_ID } })).status).toBe(400);
-    expect((await GET(request(), { params: { id: TEMPLATE_ID } })).status).toBe(500);
-    expect((await PUT(request(INPUT), { params: { id: TEMPLATE_ID } })).status).toBe(500);
+    expect((await GET(request(), { params: Promise.resolve({ id: 'x' }) })).status).toBe(400);
+    expect((await PUT(request({ name: '' }), { params: Promise.resolve({ id: TEMPLATE_ID }) })).status).toBe(400);
+    expect((await GET(request(), { params: Promise.resolve({ id: TEMPLATE_ID }) })).status).toBe(500);
+    expect((await PUT(request(INPUT), { params: Promise.resolve({ id: TEMPLATE_ID }) })).status).toBe(500);
   });
 });

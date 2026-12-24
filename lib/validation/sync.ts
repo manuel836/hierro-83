@@ -15,7 +15,7 @@ export const syncChangeSchema = z.object({
   entity: syncEntitySchema,
   clientId: z.string().uuid(),
   operation: z.enum(['create', 'update', 'delete']).default('create'),
-  payload: z.record(z.unknown()),
+  payload: z.record(z.string(), z.unknown()),
   updatedAt: z.string().datetime({ offset: true }),
 });
 

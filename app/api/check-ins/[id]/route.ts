@@ -15,10 +15,8 @@ import {
  * plan T11 (como el DELETE extra de T2): sin esta ruta el
  * cliente no podría contestar lo que el coach crea.
  */
-export async function PATCH(
-  request: Request,
-  { params }: { params: { id: string } },
-) {
+export async function PATCH(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   if (!coachClientIdSchema.safeParse(params.id).success) {
     return NextResponse.json({ error: 'invalid_input' }, { status: 400 });
   }

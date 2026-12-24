@@ -8,7 +8,8 @@ import { invalidInput, withUser } from '../../../../../lib/nutrition/route';
  * GET /api/foods/barcode/[code] — alimento propio con ese código
  * ({ food }) o propuesta de Open Food Facts ({ proposal }), sin guardar.
  */
-export async function GET(_request: Request, { params }: { params: { code: string } }) {
+export async function GET(_request: Request, props: { params: Promise<{ code: string }> }) {
+  const params = await props.params;
   const code = barcodeSchema.safeParse(params.code);
   if (!code.success) return invalidInput();
   return withUser(async (client, userId) => {

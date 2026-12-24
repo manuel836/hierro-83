@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, use } from 'react';
 import ExerciseThumb from '../../../../components/ExerciseThumb';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -25,7 +25,8 @@ function setText(s: HistorySet): string {
 }
 
 /** Un entreno terminado, con opción de repetirlo. */
-export default function HistorialDetallePage({ params }: { params: { id: string } }) {
+export default function HistorialDetallePage(props: { params: Promise<{ id: string }> }) {
+  const params = use(props.params);
   const router = useRouter();
   const [session, setSession] = useState<HistoryDetail | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');

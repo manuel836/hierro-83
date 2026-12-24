@@ -9,10 +9,8 @@ const paramsSchema = z.object({ id: z.string().uuid() });
  * POST /api/templates/[id]/duplicate — duplicar plantilla propia (S12).
  * La copia se llama "<nombre> (copia)". Si no es suya, 404 genérico.
  */
-export async function POST(
-  _request: Request,
-  { params }: { params: { id: string } },
-) {
+export async function POST(_request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const parsed = paramsSchema.safeParse(params);
   if (!parsed.success) {
     return NextResponse.json({ error: 'invalid_input' }, { status: 400 });

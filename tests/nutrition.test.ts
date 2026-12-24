@@ -481,7 +481,7 @@ describe('rutas sin entorno de Neon', () => {
   test('GET /api/nutrition/[date] con fecha inválida: 400 invalid_input', async () => {
     const { GET } = await import('../app/api/nutrition/[date]/route');
     const res = await GET(new Request('http://localhost/api/nutrition/no-fecha'), {
-      params: { date: 'no-fecha' },
+      params: Promise.resolve({ date: 'no-fecha' }),
     });
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'invalid_input' });
@@ -491,7 +491,7 @@ describe('rutas sin entorno de Neon', () => {
     const { GET } = await import('../app/api/nutrition/[date]/route');
     const res = await GET(
       new Request('http://localhost/api/nutrition/2026-12-14'),
-      { params: { date: '2026-12-14' } },
+      { params: Promise.resolve({ date: '2026-12-14' }) },
     );
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: 'server_error' });
@@ -533,7 +533,7 @@ describe('rutas sin entorno de Neon', () => {
         method: 'PATCH',
         body: JSON.stringify({}),
       }),
-      { params: { id: '123' } },
+      { params: Promise.resolve({ id: '123' }) },
     );
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'invalid_input' });
@@ -546,7 +546,7 @@ describe('rutas sin entorno de Neon', () => {
         method: 'PATCH',
         body: JSON.stringify({ servings: 1 }),
       }),
-      { params: { id: 'no-uuid' } },
+      { params: Promise.resolve({ id: 'no-uuid' }) },
     );
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'invalid_input' });

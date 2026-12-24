@@ -7,10 +7,8 @@ import { ApiError } from '../../../../lib/sessions/store';
 const paramsSchema = z.object({ id: z.string().uuid() });
 
 /** GET /api/history/[id] — sesión terminada propia; si no, 404. */
-export async function GET(
-  _request: Request,
-  { params }: { params: { id: string } },
-) {
+export async function GET(_request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const parsed = paramsSchema.safeParse(params);
   if (!parsed.success) {
     return NextResponse.json({ error: 'invalid_input' }, { status: 400 });

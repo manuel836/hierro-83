@@ -10,10 +10,8 @@ const paramsSchema = z.object({ id: z.string().uuid() });
  * POST /api/sessions/[id]/exercises — añade un ejercicio al final.
  * 409 `already_added` o `session_finished`.
  */
-export async function POST(
-  request: Request,
-  { params }: { params: { id: string } },
-) {
+export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const paramsParsed = paramsSchema.safeParse(params);
   if (!paramsParsed.success) {
     return NextResponse.json({ error: 'invalid_input' }, { status: 400 });

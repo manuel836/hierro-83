@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, use } from 'react';
 import RoutineEditor from '../../../../../components/RoutineEditor';
 import {
   draftFromTemplate,
@@ -10,11 +10,12 @@ import {
 import type { TemplateDetail } from '../../../../../lib/templates/types';
 
 /** Editar una rutina: la carga y la entrega a RoutineEditor. */
-export default function EditarRutinaPage({
-  params,
-}: {
-  params: { id: string };
-}) {
+export default function EditarRutinaPage(
+  props: {
+    params: Promise<{ id: string }>;
+  }
+) {
+  const params = use(props.params);
   const [draft, setDraft] = useState<RoutineDraft | null>(null);
   const [status, setStatus] = useState<'loading' | 'error' | 'missing'>(
     'loading',

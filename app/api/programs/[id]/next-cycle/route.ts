@@ -13,10 +13,8 @@ import {
  * POST /api/programs/[id]/next-cycle. Sin máximos devuelve la propuesta
  * y no cambia nada; con `maxes` y `startedOn` crea el ciclo.
  */
-export async function POST(
-  request: Request,
-  { params }: { params: { id: string } },
-) {
+export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const ids = programIdSchema.safeParse(params);
   const body: unknown = await request.json().catch(() => null);
   const parsed = nextCycleSchema.safeParse(body);

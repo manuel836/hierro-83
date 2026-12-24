@@ -5,6 +5,9 @@ const filesOrigin = process.env.AWS_ENDPOINT_URL_S3
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Que `next dev` no escriba AGENTS.md: las reglas viven en .claude/rules.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   // Cabeceras de seguridad (T14, revisión ECC security-review).
   // Solo en producción: en desarrollo Next.js/React usan eval
   // (source maps / HMR) y una CSP sin 'unsafe-eval' rompe el

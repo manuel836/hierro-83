@@ -12,8 +12,9 @@ import {
  */
 export async function POST(
   request: Request,
-  { params }: { params: { id: string; dayId: string } },
+  props: { params: Promise<{ id: string; dayId: string }> }
 ) {
+  const params = await props.params;
   const ids = programDaySchema.safeParse(params);
   const body: unknown = await request.json().catch(() => null);
   const parsed = programStartSchema.safeParse(body);

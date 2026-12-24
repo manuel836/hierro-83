@@ -4,10 +4,8 @@ import { getProgram } from '../../../../lib/programs/store';
 import { programIdSchema } from '../../../../lib/validation/program';
 
 /** GET /api/programs/[id] — programa con sus días y el estado de cada uno. */
-export async function GET(
-  _request: Request,
-  { params }: { params: { id: string } },
-) {
+export async function GET(_request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const parsed = programIdSchema.safeParse(params);
   if (!parsed.success) return invalidInput();
   return withUser(async (client, userId) =>

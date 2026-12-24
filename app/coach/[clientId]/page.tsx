@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, use } from 'react';
 import CheckInCard from '../../../components/CheckInCard';
 import type { CheckIn } from '../../../lib/coach/checkins';
 import type { CoachMessage } from '../../../lib/coach/messages';
@@ -14,11 +14,12 @@ import type { ClientOverview } from '../../../lib/coach/store';
  * (feedback + nota para la siguiente sesión), check-ins y
  * mensajería.
  */
-export default function CoachClientPage({
-  params,
-}: {
-  params: { clientId: string };
-}) {
+export default function CoachClientPage(
+  props: {
+    params: Promise<{ clientId: string }>;
+  }
+) {
+  const params = use(props.params);
   const [overview, setOverview] = useState<ClientOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

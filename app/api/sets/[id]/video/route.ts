@@ -15,10 +15,8 @@ import {
  */
 const paramsSchema = z.object({ id: z.string().uuid() });
 
-export async function POST(
-  request: Request,
-  { params }: { params: { id: string } },
-) {
+export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   if (!paramsSchema.safeParse(params).success) {
     return NextResponse.json({ error: 'invalid_input' }, { status: 400 });
   }

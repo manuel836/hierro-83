@@ -1,14 +1,12 @@
-/* Hierro 83 — service worker T0.
-   Cachea el shell (manifest, iconos); /api/* siempre va a red
-   (network-only); el resto es stale-while-revalidate.
-   Fix round 1/5 (I-2): '/' NO está en el precache — no hay ruta '/'
-   hasta que una tarea de pantallas cree app/page.tsx, y cache.addAll
-   es atómico (un 404 aborta todo el install). El install cachea por
-   entrada con try/catch y log, y nunca falla por una entrada suelta.
-   Deuda T0: los PNG 192/512 del manifest aún no existen; se
-   generarán antes del deploy (por ahora solo hay /icons/icon.svg). */
+/* Hierro 83 — service worker.
+   - /api/*: siempre a red, nunca se guarda.
+   - Páginas: primero la red, para no abrir una versión vieja tras
+     publicar; sin red o si tarda más de 4 s, la copia guardada.
+   - /_next/static/*: primero la copia; su nombre cambia con el contenido.
+   El precache va entrada por entrada: addAll falla entero por un 404. */
 
-const CACHE = 'hierro83-shell-v1';
+const CACHE = 'hierro83-shell-v2';
+const PAGE_TIMEOUT_MS = 4000;
 const SHELL = ['/manifest.webmanifest', '/icons/icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -40,24 +38,49 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
-  // /api/* nunca se cachea: siempre a red.
-  if (url.pathname.startsWith('/api/')) return;
-  if (event.request.method !== 'GET') return;
+async function store(request, response) {
+  if (response.ok && !response.redirected) {
+    const copy = response.clone();
+    const cache = await caches.open(CACHE);
+    await cache.put(request, copy);
+  }
+  return response;
+}
 
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const network = fetch(event.request)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(event.request, copy));
-          }
-          return res;
-        })
-        .catch(() => cached);
-      return cached || network;
-    }),
-  );
+async function page(event) {
+  const { request } = event;
+  const cached = await caches.match(request);
+  const network = fetch(request).then((response) => store(request, response));
+  // La red puede fallar después de haber respondido con la copia.
+  event.waitUntil(network.catch(() => {}));
+  if (!cached) {
+    return network.catch(async (error) => {
+      // `/` solo redirige y no se puede guardar.
+      if (new URL(request.url).pathname === '/' && (await caches.match('/entreno'))) {
+        return Response.redirect('/entreno');
+      }
+      throw error;
+    });
+  }
+  const late = new Promise((resolve) => {
+    setTimeout(() => resolve(cached), PAGE_TIMEOUT_MS);
+  });
+  return Promise.race([network.catch(() => cached), late]);
+}
+
+async function asset(request) {
+  const cached = await caches.match(request);
+  return cached ?? store(request, await fetch(request));
+}
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/')) return;
+  if (request.mode === 'navigate') {
+    event.respondWith(page(event));
+  } else if (url.pathname.startsWith('/_next/static/') || SHELL.includes(url.pathname)) {
+    event.respondWith(asset(request));
+  }
 });

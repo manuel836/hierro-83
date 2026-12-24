@@ -14,10 +14,8 @@ import { getTargets } from '../../../../lib/foods/store';
  * hay registros. Errores genéricos: el cliente solo ve el
  * código tipado.
  */
-export async function GET(
-  _request: Request,
-  { params }: { params: { date: string } },
-) {
+export async function GET(_request: Request, props: { params: Promise<{ date: string }> }) {
+  const params = await props.params;
   const parsed = dateParamSchema.safeParse(params.date);
   if (!parsed.success) {
     return NextResponse.json({ error: 'invalid_input' }, { status: 400 });

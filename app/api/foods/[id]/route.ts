@@ -3,10 +3,11 @@ import { foodIdSchema, foodPatchSchema } from '../../../../lib/validation/food';
 import { deleteFood, updateFood } from '../../../../lib/foods/store';
 import { invalidInput, withUser } from '../../../../lib/nutrition/route';
 
-type Context = { params: { id: string } };
+type Context = { params: Promise<{ id: string }> };
 
 /** PATCH /api/foods/[id] — corregir un alimento propio. */
-export async function PATCH(request: Request, { params }: Context) {
+export async function PATCH(request: Request, props: Context) {
+  const params = await props.params;
   const id = foodIdSchema.safeParse(params.id);
   const body = foodPatchSchema.safeParse(await request.json().catch(() => null));
   if (!id.success || !body.success) return invalidInput();
@@ -16,7 +17,8 @@ export async function PATCH(request: Request, { params }: Context) {
 }
 
 /** DELETE /api/foods/[id] — borrar un alimento propio sin uso (409 si lo tiene). */
-export async function DELETE(_request: Request, { params }: Context) {
+export async function DELETE(_request: Request, props: Context) {
+  const params = await props.params;
   const id = foodIdSchema.safeParse(params.id);
   if (!id.success) return invalidInput();
   return withUser(async (client, userId) => {

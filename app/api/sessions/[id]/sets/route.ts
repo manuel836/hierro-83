@@ -13,10 +13,8 @@ const paramsSchema = z.object({ id: z.string().uuid() });
  * Peso 0 o reps 0 → 400 `invalid_input` con `fieldErrors`
  * vinculado al campo. Sesión no activa → 409.
  */
-export async function POST(
-  request: Request,
-  { params }: { params: { id: string } },
-) {
+export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const paramsParsed = paramsSchema.safeParse(params);
   if (!paramsParsed.success) {
     return NextResponse.json({ error: 'invalid_input' }, { status: 400 });

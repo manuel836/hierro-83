@@ -62,8 +62,7 @@ datos no se borran. Guarda copias con Ajustes → Exportar datos.
       `'unsafe-inline'` en script/style (deuda documentada en
       `next.config.mjs` y `DECISIONS.md`); solo aplica en
       producción. Migrar a nonces de Next en v1.5.
-- [ ] `npm audit --omit=dev`: `next` 14.2.18 tiene avisos, uno crítico.
-      Actualizar Next antes de abrir la app a terceros.
+- [ ] `npm audit`: sin avisos (24 dic 2026).
 
 ## 7. Nunca en producción
 

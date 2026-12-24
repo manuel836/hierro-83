@@ -863,7 +863,7 @@ describe('rutas /api/sessions sin entorno de Neon', () => {
   test('GET /api/sessions/[id] con id no-uuid: 400; con uuid sin entorno: 500', async () => {
     const { GET } = await import('../app/api/sessions/[id]/route');
     const bad = await GET(new Request('http://localhost/api/sessions/x'), {
-      params: { id: 'x' },
+      params: Promise.resolve({ id: 'x' }),
     });
     expect(bad.status).toBe(400);
     expect(await bad.json()).toEqual({ error: 'invalid_input' });
@@ -872,7 +872,7 @@ describe('rutas /api/sessions sin entorno de Neon', () => {
       new Request(
         'http://localhost/api/sessions/00000000-0000-4000-8000-000000000001',
       ),
-      { params: { id: '00000000-0000-4000-8000-000000000001' } },
+      { params: Promise.resolve({ id: '00000000-0000-4000-8000-000000000001' }) },
     );
     expect(ok.status).toBe(500);
     expect(await ok.json()).toEqual({ error: 'server_error' });
@@ -897,7 +897,7 @@ describe('rutas /api/sessions sin entorno de Neon', () => {
           }),
         },
       ),
-      { params: { id: '00000000-0000-4000-8000-000000000001' } },
+      { params: Promise.resolve({ id: '00000000-0000-4000-8000-000000000001' }) },
     );
     expect(res.status).toBe(400);
     const body = (await res.json()) as {
@@ -927,7 +927,7 @@ describe('rutas /api/sessions sin entorno de Neon', () => {
           }),
         },
       ),
-      { params: { id: '00000000-0000-4000-8000-000000000001' } },
+      { params: Promise.resolve({ id: '00000000-0000-4000-8000-000000000001' }) },
     );
     expect(res.status).toBe(400);
     const body = (await res.json()) as {
@@ -944,7 +944,7 @@ describe('rutas /api/sessions sin entorno de Neon', () => {
         'http://localhost/api/sessions/00000000-0000-4000-8000-000000000001/pause',
         { method: 'POST', body: JSON.stringify({ action: 'terminar' }) },
       ),
-      { params: { id: '00000000-0000-4000-8000-000000000001' } },
+      { params: Promise.resolve({ id: '00000000-0000-4000-8000-000000000001' }) },
     );
     expect(bad.status).toBe(400);
     expect(await bad.json()).toEqual({ error: 'invalid_input' });
@@ -954,7 +954,7 @@ describe('rutas /api/sessions sin entorno de Neon', () => {
         'http://localhost/api/sessions/00000000-0000-4000-8000-000000000001/pause',
         { method: 'POST', body: JSON.stringify({ action: 'pause' }) },
       ),
-      { params: { id: '00000000-0000-4000-8000-000000000001' } },
+      { params: Promise.resolve({ id: '00000000-0000-4000-8000-000000000001' }) },
     );
     expect(ok.status).toBe(500);
     expect(await ok.json()).toEqual({ error: 'server_error' });
@@ -967,7 +967,7 @@ describe('rutas /api/sessions sin entorno de Neon', () => {
         'http://localhost/api/sessions/00000000-0000-4000-8000-000000000001/finish',
         { method: 'POST', body: JSON.stringify({}) },
       ),
-      { params: { id: '00000000-0000-4000-8000-000000000001' } },
+      { params: Promise.resolve({ id: '00000000-0000-4000-8000-000000000001' }) },
     );
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: 'server_error' });

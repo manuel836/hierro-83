@@ -9,10 +9,8 @@ const paramsSchema = z.object({ id: z.string().uuid() });
  * GET /api/sessions/[id] — sesión con series y plantilla (F01).
  * Solo la propia: si no es suya, 404 genérico.
  */
-export async function GET(
-  _request: Request,
-  { params }: { params: { id: string } },
-) {
+export async function GET(_request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const parsed = paramsSchema.safeParse(params);
   if (!parsed.success) {
     return NextResponse.json({ error: 'invalid_input' }, { status: 400 });

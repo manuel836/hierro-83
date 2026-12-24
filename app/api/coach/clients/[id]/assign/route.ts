@@ -17,10 +17,8 @@ import {
  * target?: { applies_to?, kcal, protein_g, carbs_g, fat_g } },
  * al menos uno de los dos. Sin relación activa → 403.
  */
-export async function POST(
-  request: Request,
-  { params }: { params: { id: string } },
-) {
+export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   if (!coachClientIdSchema.safeParse(params.id).success) {
     return NextResponse.json({ error: 'invalid_input' }, { status: 400 });
   }

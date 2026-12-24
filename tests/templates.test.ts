@@ -592,7 +592,7 @@ describe('rutas /api/templates sin entorno de Neon', () => {
       new Request('http://localhost/api/templates/no-existe/duplicate', {
         method: 'POST',
       }),
-      { params: { id: 'no-existe' } },
+      { params: Promise.resolve({ id: 'no-existe' }) },
     );
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'invalid_input' });
@@ -607,7 +607,7 @@ describe('rutas /api/templates sin entorno de Neon', () => {
         'http://localhost/api/templates/00000000-0000-4000-8000-000000000001/duplicate',
         { method: 'POST' },
       ),
-      { params: { id: '00000000-0000-4000-8000-000000000001' } },
+      { params: Promise.resolve({ id: '00000000-0000-4000-8000-000000000001' }) },
     );
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: 'server_error' });
@@ -619,7 +619,7 @@ describe('rutas /api/templates sin entorno de Neon', () => {
       new Request('http://localhost/api/templates/no-existe', {
         method: 'DELETE',
       }),
-      { params: { id: 'no-existe' } },
+      { params: Promise.resolve({ id: 'no-existe' }) },
     );
     expect(bad.status).toBe(400);
     expect(await bad.json()).toEqual({ error: 'invalid_input' });
@@ -629,7 +629,7 @@ describe('rutas /api/templates sin entorno de Neon', () => {
         'http://localhost/api/templates/00000000-0000-4000-8000-000000000001',
         { method: 'DELETE' },
       ),
-      { params: { id: '00000000-0000-4000-8000-000000000001' } },
+      { params: Promise.resolve({ id: '00000000-0000-4000-8000-000000000001' }) },
     );
     expect(ok.status).toBe(500);
     expect(await ok.json()).toEqual({ error: 'server_error' });

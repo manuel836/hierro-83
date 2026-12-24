@@ -21,7 +21,7 @@ const responseSchema = z.object({
       product_name: z.unknown().optional(),
       product_name_es: z.unknown().optional(),
       brands: z.unknown().optional(),
-      nutriments: z.record(z.unknown()).optional().catch(undefined),
+      nutriments: z.record(z.string(), z.unknown()).optional().catch(undefined),
       serving_quantity: z.unknown().optional(),
       serving_size: z.unknown().optional(),
     })

@@ -88,7 +88,7 @@ export const pauseSchema = z.object({
 });
 
 export const finishSchema = z.object({
-  surveyPost: z.record(z.unknown()).optional(),
+  surveyPost: z.record(z.string(), z.unknown()).optional(),
 });
 
 /**
