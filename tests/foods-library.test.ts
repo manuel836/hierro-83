@@ -38,8 +38,9 @@ const CATEGORIES = [
 
 // El alcohol aporta 7 kcal/g y no es proteína, carbohidrato ni grasa. La
 // cocoa es casi 60 % carbohidrato y fibra poco digeribles, y USDA le aplica
-// factores propios muy por debajo de 4/4/9.
-const NOT_ATWATER = ['cerveza', 'cerveza-light', 'vino-tinto', 'destilado', 'cocoa'];
+// factores propios muy por debajo de 4/4/9. A la proteína de soya aislada le
+// asigna 3.47 kcal/g en lugar de 4.
+const NOT_ATWATER = ['cerveza', 'cerveza-light', 'vino-tinto', 'destilado', 'cocoa', 'proteina-soya'];
 
 describe('biblioteca de alimentos de USDA', () => {
   it('tiene al menos 220 filas', () => {
@@ -81,6 +82,15 @@ describe('biblioteca de alimentos de USDA', () => {
       expect(food.kcal, food.slug).toBeGreaterThanOrEqual(low - tolerance);
       expect(food.kcal, food.slug).toBeLessThanOrEqual(full + tolerance);
     }
+  });
+
+  it('una fracción de taza pesa su fracción, no la taza entera', () => {
+    const grams = (slug: string, label: string) =>
+      foods.find((f) => f.slug === slug)?.portions.find((p) => p.label === label)?.grams;
+    // USDA: 0.33 taza de suero = 32 g; 0.5 taza de pepino = 52 g; 0.5 de ricotta = 129 g.
+    expect(grams('proteina-suero', '1 medida (1/3 taza)')).toBe(32);
+    expect(grams('pepino', '1/2 taza rebanadas')).toBe(52);
+    expect(grams('queso-ricotta', '1/2 taza')).toBe(129);
   });
 
   it('las porciones tienen etiqueta y gramos mayores que cero', () => {

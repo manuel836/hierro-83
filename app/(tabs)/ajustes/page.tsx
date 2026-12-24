@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, Download, LogOut, Upload, UserRound } from 'lucide-react';
 import ThemePicker from '../../../components/ThemePicker';
 import { db, localSyncQueue } from '../../../lib/db/dexie';
+import { forgetPerson } from '../../../lib/device';
 import { syncNowViaApi } from '../../../lib/sync/queue';
 import { count, num } from '../../../lib/format';
 
@@ -184,6 +185,16 @@ export default function AjustesPage() {
     }
   }
 
+  /** Nada de la persona se queda en este teléfono. */
+  async function forgetDevice() {
+    await db.delete();
+    try {
+      forgetPerson(window.localStorage);
+    } catch {
+      // Modo privado: no se guardó nada.
+    }
+  }
+
   async function handleDelete() {
     if (!deleteConfirmed) return;
     setDeleting(true);
@@ -195,7 +206,7 @@ export default function AjustesPage() {
         body: JSON.stringify({ confirm: true }),
       });
       if (!res.ok) throw new Error('delete_failed');
-      await db.delete();
+      await forgetDevice();
       setDeleteStep('done');
     } catch {
       setDeleteError(true);
@@ -223,7 +234,7 @@ export default function AjustesPage() {
       }
       const res = await fetch('/api/auth/sign-out', { method: 'POST' });
       if (!res.ok) throw new Error('sign_out_failed');
-      await db.delete();
+      await forgetDevice();
       window.location.assign('/entrar');
     } catch {
       setSignOutError(true);

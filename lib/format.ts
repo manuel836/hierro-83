@@ -19,3 +19,14 @@ export function macros(
 export function count(n: number, one: string, many: string): string {
   return `${num(n)} ${n === 1 ? one : many}`;
 }
+
+/**
+ * Número escrito a mano: «12.50», «12,50» o «1,250». La coma es de miles solo si
+ * separa de tres en tres. NaN si no es un número.
+ */
+export function parseNumber(text: string): number {
+  const clean = text.trim();
+  if (clean === '') return NaN;
+  const thousands = /^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(clean);
+  return Number(thousands ? clean.replaceAll(',', '') : clean.replace(',', '.'));
+}

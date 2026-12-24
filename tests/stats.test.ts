@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { monthGrid, shiftMonth, toLocalDate, weekStartOf, weekStreak } from '../lib/stats/calendar';
+import { monthGrid, shiftMonth, toLocalDate, weekStartOf, weekStreak, dateParam } from '../lib/stats/calendar';
 import { dots, liftTrend, totalOf } from '../lib/stats/powerlifting';
 import { setGroups, volumeLevel, weeklySetsByGroup } from '../lib/stats/volume';
 
@@ -104,5 +104,14 @@ describe('powerlifting', () => {
     expect(dots(500, 30, 'male')).toBe(dots(500, 40, 'male'));
     expect(dots(500, 250, 'male')).toBe(dots(500, 210, 'male'));
     expect(dots(300, 180, 'female')).toBe(dots(300, 150, 'female'));
+  });
+});
+
+describe('dateParam', () => {
+  test('acepta solo fechas que existen', () => {
+    expect(dateParam('2026-12-27')).toBe('2026-12-27');
+    for (const bad of [null, undefined, '', '2026-02-31', '2026-13-01', '27/12/2026', '2026-12-27T00:00']) {
+      expect(dateParam(bad), String(bad)).toBeNull();
+    }
   });
 });

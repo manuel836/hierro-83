@@ -4,16 +4,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Trash2, X } from 'lucide-react';
 import FoodSearch from '../../../components/FoodSearch';
 import MacroBar from '../../../components/MacroBar';
+import PlanCard from '../../../components/nutriplan/PlanCard';
+import PortionGuide from '../../../components/nutriplan/PortionGuide';
 import SavedMeals from '../../../components/SavedMeals';
 import TargetsEditor from '../../../components/TargetsEditor';
 import { useDialog } from '../../../components/useDialog';
 import { gramsFor, type FoodRow } from '../../../lib/foods/search';
 import type { NutritionTarget, TargetsByDay } from '../../../lib/foods/store';
 import type { FoodLogDetail, WeekSummary } from '../../../lib/nutrition/store';
+import type { NutriPlanView } from '../../../lib/nutriplan/store';
 import { count, macros, num } from '../../../lib/format';
 import { dayStatus, type MacroTotals } from '../../../lib/nutrition/totals';
 import type { Meal } from '../../../lib/validation/nutrition';
 import type { AppliesTo, FoodCreateInput } from '../../../lib/validation/food';
+import { dateParam } from '../../../lib/stats/calendar';
 
 const MEAL_ORDER: Meal[] = [
   'desayuno',
@@ -218,6 +222,8 @@ export default function NutricionPage() {
   const [meal, setMeal] = useState<Meal>('desayuno');
   const [favorites, setFavorites] = useState<string[]>([]);
   const [recentIds, setRecentIds] = useState<string[]>([]);
+  /** Plan de alimentación a la medida; null si no hay. */
+  const [plan, setPlan] = useState<NutriPlanView | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [actionError, setActionError] = useState('');
@@ -243,10 +249,16 @@ export default function NutricionPage() {
     if (!silent) setLoading(true);
     setError(false);
     try {
-      const [dayRes, foodsRes, targetRes] = await Promise.all([
+      const [dayRes, foodsRes, targetRes, planBody] = await Promise.all([
         fetch(`/api/nutrition/${day}`),
         fetch('/api/foods'),
         fetch('/api/nutrition/targets'),
+        // El plan es un extra: si falla, el diario se muestra igual.
+        fetch('/api/nutrition/plan')
+          .then(async (res) =>
+            res.ok ? ((await res.json()) as { plan: NutriPlanView | null }) : null,
+          )
+          .catch(() => null),
       ]);
       if (!dayRes.ok || !foodsRes.ok || !targetRes.ok) {
         throw new Error('nutrition_load_failed');
@@ -270,11 +282,19 @@ export default function NutricionPage() {
       setFoods(foodsBody.foods ?? []);
       setFavorites(foodsBody.favoriteIds ?? []);
       setRecentIds(foodsBody.recentIds ?? []);
+      // Si esta vez no llegó, se conserva el que había.
+      if (planBody) setPlan(planBody.plan ?? null);
     } catch {
       if (latest.current === day) setError(true);
     } finally {
       if (latest.current === day) setLoading(false);
     }
+  }, []);
+
+  // «Ver diario», desde el menú de otro día.
+  useEffect(() => {
+    const day = dateParam(new URLSearchParams(window.location.search).get('fecha'));
+    if (day) setDate(day);
   }, []);
 
   useEffect(() => {
@@ -450,12 +470,74 @@ export default function NutricionPage() {
     </p>
   );
 
+  const portionsOnly = plan?.answers.tracking === 'portions';
+
   function openAdd(target?: Meal) {
     if (target) setMeal(target);
     setPanelTab('buscar');
     setActionError('');
     setAdding(true);
   }
+
+  const diary = (
+    <div className={`${CARD} flex flex-col divide-y divide-border py-1`}>
+      {MEAL_ORDER.map((m) => {
+        const mealLogs = grouped.find((g) => g.meal === m)?.logs ?? [];
+        if (m === 'otro' && mealLogs.length === 0) return null;
+        return (
+          <section key={m} aria-label={MEAL_LABELS[m]} className="py-1">
+            <div className="flex items-center gap-2">
+              <h2 className="min-w-0 flex-1 text-base font-bold text-text">{MEAL_LABELS[m]}</h2>
+              {mealLogs.length > 0 && (
+                <span className="text-sm tabular-nums text-muted">
+                  {num(mealLogs.reduce((sum, l) => sum + l.kcal, 0), 0)} kcal
+                </span>
+              )}
+              <button
+                type="button"
+                aria-label={`Añadir a ${MEAL_LABELS[m].toLowerCase()}`}
+                onClick={() => openAdd(m)}
+                className={`${ICON_BUTTON} -mr-2 text-accent`}
+              >
+                <Plus aria-hidden="true" className="h-5 w-5" />
+              </button>
+            </div>
+            {mealLogs.length > 0 && (
+              <ul className="flex flex-col">
+                {mealLogs.map((log) => (
+                  <li key={log.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBadServings('');
+                        setActionError('');
+                        setEditing((prev) => {
+                          const next = { ...prev };
+                          delete next[log.id];
+                          return next;
+                        });
+                        setOpenLog(log.id);
+                      }}
+                      className="flex min-h-[3.5rem] w-full items-center gap-3 py-1 text-left"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block break-words text-base text-text">{log.foodName}</span>
+                        <span className="block break-words text-sm text-muted">
+                          {count(log.servings, 'porción', 'porciones')}
+                          {gramsLabel(log)} · {macros(log)}
+                        </span>
+                      </span>
+                      <span className="numeric shrink-0 text-base text-text">{num(log.kcal, 0)} kcal</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
@@ -493,6 +575,8 @@ export default function NutricionPage() {
         <div role="status" className="flex flex-col gap-4">
           <span className="sr-only">Cargando diario…</span>
           <div className="h-56 animate-pulse rounded-lg bg-surface-muted" />
+          <div className="h-14 animate-pulse rounded-md bg-surface-muted" />
+          <div className="h-[5.25rem] animate-pulse rounded-lg bg-surface-muted" />
           <div className="h-64 animate-pulse rounded-lg bg-surface-muted" />
         </div>
       ) : error ? (
@@ -505,79 +589,40 @@ export default function NutricionPage() {
         </div>
       ) : (
         <>
-          <MacroBar
-            totals={totals}
-            target={target}
-            status={status}
-            isToday={isToday}
-            targetLabel={TARGET_LABELS[targetType]}
-            onTargetPress={() => setGoalOpen(true)}
-          />
+          {portionsOnly ? (
+            <PortionGuide target={target} method={plan.answers.method} isToday={isToday} />
+          ) : (
+            <MacroBar
+              totals={totals}
+              target={target}
+              status={status}
+              isToday={isToday}
+              targetLabel={TARGET_LABELS[targetType]}
+              onTargetPress={() => setGoalOpen(true)}
+              onlyProtein={plan?.answers.tracking === 'protein'}
+            />
+          )}
 
           <button type="button" onClick={() => openAdd()} className={PRIMARY}>
             <Plus aria-hidden="true" className="h-5 w-5" />
             Añadir comida
           </button>
 
-          <div className={`${CARD} flex flex-col divide-y divide-border py-1`}>
-            {MEAL_ORDER.map((m) => {
-              const mealLogs = grouped.find((g) => g.meal === m)?.logs ?? [];
-              if (m === 'otro' && mealLogs.length === 0) return null;
-              return (
-                <section key={m} aria-label={MEAL_LABELS[m]} className="py-1">
-                  <div className="flex items-center gap-2">
-                    <h2 className="min-w-0 flex-1 text-base font-bold text-text">{MEAL_LABELS[m]}</h2>
-                    {mealLogs.length > 0 && (
-                      <span className="text-sm tabular-nums text-muted">
-                        {num(mealLogs.reduce((sum, l) => sum + l.kcal, 0), 0)} kcal
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      aria-label={`Añadir a ${MEAL_LABELS[m].toLowerCase()}`}
-                      onClick={() => openAdd(m)}
-                      className={`${ICON_BUTTON} -mr-2 text-accent`}
-                    >
-                      <Plus aria-hidden="true" className="h-5 w-5" />
-                    </button>
-                  </div>
-                  {mealLogs.length > 0 && (
-                    <ul className="flex flex-col">
-                      {mealLogs.map((log) => (
-                        <li key={log.id}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setBadServings('');
-                              setActionError('');
-                              setEditing((prev) => {
-                                const next = { ...prev };
-                                delete next[log.id];
-                                return next;
-                              });
-                              setOpenLog(log.id);
-                            }}
-                            className="flex min-h-[3.5rem] w-full items-center gap-3 py-1 text-left"
-                          >
-                            <span className="min-w-0 flex-1">
-                              <span className="block break-words text-base text-text">{log.foodName}</span>
-                              <span className="block break-words text-sm text-muted">
-                                {count(log.servings, 'porción', 'porciones')}
-                                {gramsLabel(log)} · {macros(log)}
-                              </span>
-                            </span>
-                            <span className="numeric shrink-0 text-base text-text">{num(log.kcal, 0)} kcal</span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              );
-            })}
-          </div>
+          <PlanCard plan={plan} />
 
-          <WeeklySummary date={date} version={version} />
+          {portionsOnly ? (
+            <details>
+              <summary className="flex min-h-12 cursor-pointer items-center justify-center rounded-md bg-surface-muted px-4 text-sm font-semibold text-text">
+                Mi diario con números
+              </summary>
+              <div className="pt-4">{diary}</div>
+            </details>
+          ) : (
+            <>
+              {diary}
+              <WeeklySummary date={date} version={version} />
+            </>
+          )}
 
           <Sheet open={adding} label="Añadir alimento" onClose={() => setAdding(false)} tall>
             <div role="tablist" aria-label="Formas de añadir" className="grid shrink-0 grid-cols-3 gap-1 rounded-md bg-surface-muted p-1">

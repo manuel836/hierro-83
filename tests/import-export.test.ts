@@ -357,6 +357,11 @@ function seededFake() {
         { id: 'w-1', user_id: MANUEL_ID, log_date: '2026-12-14', weight_kg: 90 },
       ],
       body_measurements: [],
+      water_logs: [{ id: 'wa-1', user_id: MANUEL_ID, log_date: '2026-12-14', ml: 500 }],
+      nutrition_plans: [{ id: 'np-1', user_id: MANUEL_ID, status: 'active' }],
+      nutrition_reviews: [{ id: 'nr-1', user_id: MANUEL_ID, plan_id: 'np-1', week: 1 }],
+      shop_prices: [{ id: 'sp-1', user_id: MANUEL_ID, good: 'huevo' }],
+      shop_prefs: [{ user_id: MANUEL_ID, prefs: {} }],
       progress_photos: [],
       cardio_logs: [],
       sleep_logs: [],
@@ -544,6 +549,12 @@ describe('exportar y borrar (plan T9, paso 1b)', () => {
     expect(dump.weightLogs).toHaveLength(1);
     expect(dump.profile?.name).toBe('Manuel');
     expect(dump.nutritionTargets).toHaveLength(1);
+    expect(dump.nutritionPlans).toHaveLength(1);
+    expect(dump.nutritionReviews).toHaveLength(1);
+    // Defecto que había: el agua no salía en la exportación.
+    expect(dump.waterLogs).toHaveLength(1);
+    expect(dump.shopPrices).toHaveLength(1);
+    expect(dump.shopPrefs).toHaveLength(1);
 
     const result = await deleteMe(fake.client, MANUEL_ID);
     expect(result.anonymizedReviews).toBe(1);
@@ -551,6 +562,11 @@ describe('exportar y borrar (plan T9, paso 1b)', () => {
     expect(fake.tables.food_logs).toHaveLength(0);
     expect(fake.tables.workout_sessions).toHaveLength(0);
     expect(fake.tables.profiles).toHaveLength(0);
+    expect(fake.tables.water_logs).toHaveLength(0);
+    expect(fake.tables.nutrition_plans).toHaveLength(0);
+    expect(fake.tables.nutrition_reviews).toHaveLength(0);
+    expect(fake.tables.shop_prices).toHaveLength(0);
+    expect(fake.tables.shop_prefs).toHaveLength(0);
     // La revisión que escribí como coach se anonimiza, no se borra:
     // el cliente conserva el historial sin mi texto.
     expect(fake.tables.session_reviews).toHaveLength(1);

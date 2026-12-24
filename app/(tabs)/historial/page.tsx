@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import TrainingCalendar, { dayLabel } from '../../../components/TrainingCalendar';
 import type { HistorySession } from '../../../lib/history/store';
-import { shiftMonth, toLocalDate } from '../../../lib/stats/calendar';
+import { useToday } from '../../../components/useToday';
+import { shiftMonth } from '../../../lib/stats/calendar';
 
 function monthShort(date: string): string {
   return new Intl.DateTimeFormat('es-MX', { month: 'short', timeZone: 'UTC' }).format(
@@ -15,8 +16,10 @@ function monthShort(date: string): string {
 
 /** Historial de entrenos: calendario del mes, racha y lista. */
 export default function HistorialPage() {
-  const [today] = useState(() => toLocalDate(new Date()));
-  const [month, setMonth] = useState(() => today.slice(0, 7));
+  const today = useToday();
+  /** null: el mes en curso. */
+  const [chosen, setMonth] = useState<string | null>(null);
+  const month = chosen ?? today.slice(0, 7);
   const [selected, setSelected] = useState<string | null>(null);
   const [data, setData] = useState<{
     month: string;
@@ -42,6 +45,7 @@ export default function HistorialPage() {
   }, []);
 
   useEffect(() => {
+    if (!month) return;
     const controller = new AbortController();
     void load(month, controller.signal);
     return () => controller.abort();

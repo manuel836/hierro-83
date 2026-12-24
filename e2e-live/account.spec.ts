@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { expect, test, type APIResponse } from '@playwright/test';
-import { newAccount, signIn } from './cuenta';
+import { newAccount, NUTRITION_ANSWERS, signIn } from './cuenta';
 
 test('sin sesión la API responde 401 y la cabecera ofrece entrar', async ({
   page,
@@ -468,4 +468,73 @@ test('rutina a la medida: se crea, se revisa la semana y se cambia una máquina'
   expect(JSON.stringify(pending)).not.toContain(`"${from}"`);
   const { start } = await (await api.get('/api/planner')).json();
   expect(start.gym).toEqual({ unavailable: [from], missingStations: ['leg-press'] });
+});
+
+test('plan de alimentación: se crea, se registra el menú, se exporta y se borra', async ({
+  browser,
+}) => {
+  const { page } = await newAccount(browser);
+  const api = page.request;
+  const slugs = ['pollo-pechuga-sin-piel-asada', 'limon'];
+  const { foods } = await (await api.get('/api/foods')).json();
+  test.skip(
+    !slugs.every((slug) => foods.some((f: { slug: string | null }) => f.slug === slug)),
+    'falta npm run db:foods',
+  );
+  const answers = NUTRITION_ANSWERS;
+  const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Mexico_City',
+  }).format(new Date());
+  const data = { id: randomUUID(), answers, startedOn: today };
+  const created = await api.post('/api/nutrition/plan', { data });
+  expect(created.status(), await created.text()).toBe(201);
+  const { plan } = await created.json();
+  // Reintentar da el mismo; otro plan choca con el activo.
+  const retry = await api.post('/api/nutrition/plan', { data });
+  expect((await retry.json()).plan.id).toBe(plan.id);
+  const other = { ...data, id: randomUUID(), answers: { ...answers, goal: 'maintain' } };
+  expect((await api.post('/api/nutrition/plan', { data: other })).status()).toBe(409);
+  const replaced = await api.post('/api/nutrition/plan', {
+    data: { ...other, replace: true },
+  });
+  expect(replaced.status(), await replaced.text()).toBe(201);
+  const next = (await replaced.json()).plan;
+  expect(next.targets.default.kcal).toBeGreaterThan(plan.targets.default.kcal);
+  const { targets } = await (await api.get('/api/nutrition/targets')).json();
+  expect(targets).toEqual(next.targets);
+
+  const meal = {
+    data: {
+      date: today,
+      meal: 'comida',
+      items: slugs.map((slug) => ({ slug, grams: 100 })),
+      requestId: randomUUID(),
+    },
+  };
+  const logged = await api.post('/api/nutrition/plan/log', meal);
+  expect(logged.status(), await logged.text()).toBe(201);
+  expect((await api.post('/api/nutrition/plan/log', meal)).status()).toBe(201);
+  expect((await (await api.get(`/api/nutrition/${today}`)).json()).logs).toHaveLength(2);
+  const marked = await api.patch('/api/nutrition/plan', {
+    data: { planId: next.id, slug: 'limon', list: 'excluded', on: true },
+  });
+  expect((await marked.json()).plan.answers.excluded).toEqual(['limon']);
+
+  const dump = await (await api.get('/api/export')).json();
+  expect(dump.nutritionPlans).toHaveLength(2);
+  expect(dump.nutritionReviews).toEqual([]);
+  expect(dump.waterLogs).toEqual([]);
+
+  const { profile } = await (await api.get('/api/me')).json();
+  expect((await api.delete('/api/me', { data: { confirm: true } })).ok()).toBe(true);
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    for (const table of ['nutrition_plans', 'nutrition_reviews', 'water_logs']) {
+      const { rows } = await db.query(`select 1 from ${table} where user_id = $1`, [profile.id]);
+      expect(rows, table).toEqual([]);
+    }
+  } finally {
+    await db.end();
+  }
 });

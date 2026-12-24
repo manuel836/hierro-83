@@ -6,7 +6,7 @@
  */
 import pg from 'pg';
 import { expect, test, type Browser, type BrowserContext } from '@playwright/test';
-import { newAccount } from './cuenta';
+import { newAccount, nutritionPlan } from './cuenta';
 
 const LIMIT = 0.02;
 
@@ -158,4 +158,18 @@ test('con un programa en marcha, nada brinca al cargar con internet lento', asyn
 test('sin programa tampoco brincan Hoy ni Entreno', async ({ browser }) => {
   const state = await prepare(browser, false);
   expect(await measure(browser, state, ['/hoy', '/entreno'])).toEqual([]);
+});
+
+test('con plan de alimentación tampoco brincan sus pantallas', async ({ browser }) => {
+  const { page, email } = await newAccount(browser);
+  // Ocho días después ya toca la revisión: Hoy y Nutrición muestran su aviso.
+  await nutritionPlan(page, email, 8);
+  await page.goto('/nutricion/menu');
+  await page.waitForLoadState('networkidle');
+  const state = await page.context().storageState();
+  const moving = await Promise.all([
+    measure(browser, state, ['/nutricion', '/nutricion/menu', '/hoy']),
+    measure(browser, state, ['/nutricion/plan', '/nutricion/revision', '/nutricion/super']),
+  ]);
+  expect(moving.flat()).toEqual([]);
 });

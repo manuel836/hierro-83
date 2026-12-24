@@ -15,6 +15,8 @@ interface MacroBarProps {
   isToday?: boolean;
   /** Abre el panel del objetivo desde el renglón «Objetivo: …». */
   onTargetPress?: () => void;
+  /** Para quien solo cuenta calorías y proteína. */
+  onlyProtein?: boolean;
 }
 
 const STATUS_TEXT: Record<ReturnType<typeof dayStatus>, string> = {
@@ -38,6 +40,7 @@ export default function MacroBar({
   targetLabel,
   isToday = true,
   onTargetPress,
+  onlyProtein = false,
 }: MacroBarProps) {
   const state = status ?? dayStatus(totals, target);
   const emptyText = isToday ? STATUS_TEXT.empty : 'Sin registros este día';
@@ -46,7 +49,7 @@ export default function MacroBar({
     { label: 'Proteína', value: totals.proteinG, goal: target.proteinG },
     { label: 'Carbohidratos', value: totals.carbsG, goal: target.carbsG },
     { label: 'Grasa', value: totals.fatG, goal: target.fatG },
-  ];
+  ].slice(0, onlyProtein ? 1 : 3);
 
   const left = Math.round(target.kcal - totals.kcal);
 

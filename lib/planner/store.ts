@@ -17,6 +17,7 @@ import {
 import { ApiError } from '../sessions/store';
 import { addDays, toLocalDate } from '../stats/calendar';
 import type { PlannerCreateInput, ProgramSwapInput } from '../validation/planner';
+import { seenOf } from '../reviews';
 import { applySuggestions } from './apply';
 import { buildPlan } from './plan';
 import { alternativesFor, findExercise, liftOf } from './pool';
@@ -48,6 +49,8 @@ export interface ReviewState {
   week: number | null;
   suggestions: Suggestion[];
   accepted: string[];
+  /** Huella de las sugerencias: decidir la devuelve. */
+  seen: string;
   /** Molestias que ya contó al terminar sus entrenos de esa semana. */
   reported: { area: SoreArea; level: number }[];
 }
@@ -319,6 +322,7 @@ const NOTHING: ReviewState = {
   week: null,
   suggestions: [],
   accepted: [],
+  seen: '',
   reported: [],
 };
 
@@ -330,6 +334,7 @@ function stateOf({ week, reviews }: Loaded): ReviewState {
     week,
     suggestions: saved?.suggestions ?? [],
     accepted: saved?.accepted ?? [],
+    seen: seenOf(saved?.suggestions ?? []),
     reported: [],
   };
 }
@@ -541,17 +546,26 @@ export async function submitReview(
 
   // Responder otra vez antes de decidir sustituye las sugerencias.
   const row = { answers: input.answers, suggestions };
-  const { error } = saved
-    ? await client.from('program_reviews').update(row).eq('id', saved.id)
+  const { data: rows, error } = saved
+    ? await client
+        .from('program_reviews')
+        .update(row)
+        .eq('id', saved.id)
+        .is('decided_at', null)
+        .select('id')
     : await client
         .from('program_reviews')
-        .insert({ user_id: userId, program_id: programId, week: input.week, ...row });
-  if (error) throw new ApiError(500, 'server_error');
+        .insert({ user_id: userId, program_id: programId, week: input.week, ...row })
+        .select('id');
+  if (error && error.code !== '23505') throw new ApiError(500, 'server_error');
+  // Otra pantalla contestó al mismo tiempo, o ya la decidió.
+  if (error || !rows?.length) throw new ApiError(409, 'review_changed');
   return {
     status: 'suggestions',
     week: input.week,
     suggestions,
     accepted: [],
+    seen: seenOf(suggestions),
     reported: [],
   };
 }
@@ -560,7 +574,7 @@ export async function decideReview(
   client: DbClient,
   userId: string,
   programId: string,
-  input: { week: number; accepted: string[] },
+  input: { week: number; accepted: string[]; seen?: string },
   now: Date = new Date(),
 ): Promise<ReviewState> {
   const loaded = await load(client, userId, programId, now);
@@ -569,6 +583,10 @@ export async function decideReview(
   // Una pestaña vieja no aplica en la semana 3 lo que era para la 2.
   if (loaded.week !== input.week) throw new ApiError(409, 'review_not_due');
   if (saved.decided) return stateOf(loaded);
+  // Se contestó otra vez en otra pantalla: lo que se acepta ya no es lo que se vio.
+  if (input.seen !== undefined && input.seen !== seenOf(saved.suggestions)) {
+    throw new ApiError(409, 'review_changed');
+  }
 
   const { config, plan, days } = loaded;
   const accepted = saved.suggestions.filter((s) => input.accepted.includes(s.id));
@@ -625,6 +643,7 @@ export async function decideReview(
     week: input.week,
     suggestions: saved.suggestions,
     accepted: accepted.map((s) => s.id),
+    seen: seenOf(saved.suggestions),
     reported: [],
   };
 }

@@ -134,6 +134,8 @@ export const reviewSubmitSchema = z.object({
 export const reviewDecideSchema = z.object({
   week: z.number().int().min(1).max(52),
   accepted: z.array(z.string().min(1).max(120)).max(12),
+  /** La huella que llegó con las sugerencias; una versión vieja de la app no la manda. */
+  seen: z.string().max(5000).optional(),
 });
 
 export const sessionFeedbackSchema = z.object({

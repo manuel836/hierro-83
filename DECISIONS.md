@@ -117,6 +117,77 @@ aquí para no reabrirlas sin motivo.
   o nada, y un cambio hecho sobre datos viejos se rechaza.
 - **Hoy es la pantalla de inicio**: responde «qué me toca» sin navegar.
 
+## Plan de alimentación a la medida (24 dic 2026)
+
+- **El mismo trato que las rutinas**: reglas fijas con su fuente, la app
+  propone y la persona decide. Evidencia en `docs/evidencia-nutricion.md`.
+- **Quien no debe usarlo no recibe plan**: trastorno de la alimentación,
+  embarazo o lactancia, enfermedad del riñón, cirugía para bajar de peso,
+  tres meses sin regla, menos de 18 años o bajo peso al querer bajar. La
+  condición marcada nunca se guarda; solo queda si hay que ir con cuidado
+  o con poca sal.
+- **Una señal de alarma termina el recorte**: la revisión propone comer lo
+  que se gasta y, sin regla o en bajo peso, lo aplica al contestar. Volver a
+  bajar exige rehacer el plan y sus preguntas de salud.
+- **El mínimo de calorías no se salta** ni con un gasto medido muy bajo.
+- **Decidir una revisión exige haber visto esas cifras** (`lib/reviews.ts`):
+  con dos pantallas abiertas se aceptaba en una lo que otra ya cambió.
+- **Al salir o entrar con otra cuenta, el teléfono olvida** borradores y
+  cambios del menú (`lib/device.ts`); solo se queda el tema.
+- **Tres formas de llevarlo**: todo, solo proteína o sin números. En la
+  última, ninguna pantalla muestra calorías ni pide báscula.
+- **El gasto se corrige con datos propios**: la ecuación es el punto de
+  partida; desde la segunda semana pesan el peso y lo registrado, con
+  cambios de hasta 200 kcal que salen del carbohidrato (en cetogénica, de
+  la grasa) y sin bajar del mínimo.
+- **El menú se calcula en el teléfono y es determinista**: el mismo día da
+  el mismo menú, y quitar un alimento no baraja el resto.
+- **Las cantidades caseras se revisaron contra USDA**: una fracción de taza
+  se había leído como taza entera («1/3 taza» de proteína en polvo valía
+  97 g en vez de 32 g). Una prueba vigila que no vuelva a pasar.
+
+## Lista del súper y canasta semanal (24 dic 2026)
+
+- **Precios de PROFECO y los que anota la persona.** Son datos abiertos, con
+  crédito visible. No se recorren los sitios de las tiendas: piden a los robots
+  no usar su buscador. Sam's no publica; entra con precios anotados.
+- **Fuera de sus 38 ciudades se estima** con Ciudad de México y Morelia, y la
+  pantalla lo dice. La misma cadena cobra casi igual entre ciudades (mediana 1.00
+  en 68 productos frescos; ocho de cada diez entre 0.89 y 1.13).
+- **«Mercado» es mercado público, no Central de Abasto**: por lo mismo, la central
+  cobra 21 % menos, y mezclarlas pintaba el mercado mejor de lo que es. Contra el
+  súper, el mercado público sale 21 a 27 % más barato en verdura, 10 a 16 % en
+  fruta y 23 a 42 % más caro en carne (precios del 22 dic 2026).
+- **El ahorro anunciado se puede comprobar**: solo cuenta lo que tiene precio en las
+  dos opciones. Otra parada entra si además ahorra lo pedido por lo que sí se va a
+  usar: una bolsa de chía que dura cinco semanas no es gasto de esta.
+- **Los precios guardados salen al instante** y los de hoy se piden por detrás: PROFECO
+  admite 60 consultas por minuto y a veces no contesta. Si solo cambian montos entran
+  solos; si un producto cambiaría de tienda, la app avisa y la persona decide cuándo,
+  para que nada se mueva bajo el dedo. Lo incompleto se junta tienda por tienda y un
+  estimado no reemplaza un precio de su ciudad.
+- **La memoria compartida lleva el periodo en su clave**: al caducar, `unstable_cache`
+  contesta una vez más con lo viejo, y quien compra cada viernes vería siempre los
+  precios del viernes anterior.
+- **Lo marcado dura una compra (seis días)**, no un día: la despensa se revisa el
+  viernes y se compra el sábado.
+- **La tienda base cubre casi toda la lista.** El mercado es barato, pero ahí no
+  está ni la leche ni la avena: entra como segunda parada.
+- **Calidad-precio**: se descartan imitaciones, atún con soya, aceite en aerosol y
+  cortes que no son; entre sucursales cuenta el precio de en medio.
+- **El menú se piensa para una compra por semana.** Con un sorteo distinto cada día
+  pedía 56 productos y siete carnes para una persona, y el presupuesto ajustado no
+  ahorraba. Ahora dos, tres o cinco días tipo (según el presupuesto) se alternan,
+  cada semana se estrena uno y los productos salen de una canasta corta: unos 33,
+  o 28 con presupuesto ajustado. Si un día no cuadra así, se arma con todo.
+- **El costo de cada alimento sale de precios reales**: 30 g de proteína cuestan 10
+  pesos en huevo o sardina, 14 a 17 en tilapia, atún o cerdo, 22 en pollo y 33 a 35
+  en res.
+- **Atún una vez al día y solo en uno de los días tipo**, por el mercurio, salvo que las
+  alergias no dejen otro platillo.
+- **Ninguna página escribe la fecha al compilar** (`components/useToday.ts`): se compila
+  un día y se abre otro, y React rehacía la pantalla.
+
 ## Aprendizajes
 
 - **Verificación antes de completar, siempre.** Ningún "hecho"

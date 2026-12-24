@@ -12,6 +12,10 @@
 > **PWA web instalable, uso personal, slice Completo — entreno +
 > nutrición + coaching**. Sin Marketplace, sin Roscoe IA, sin Apple
 > Watch/widgets/HealthKit, sin pagos en v1.
+> Ampliado por él el 24 dic 2026: rutinas y plan de alimentación a la
+> medida, lista del súper con precios, y después IA gratuita (dudas,
+> tickets y cuestionarios) y análisis de técnica por video. La IA nunca
+> decide cargas ni calorías, y nada se guarda sin que él lo confirme.
 
 ## Platform
 
