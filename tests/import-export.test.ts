@@ -435,6 +435,56 @@ describe('parseStrongCsv (puro, sin red)', () => {
   });
 });
 
+describe('parseStrongCsv: comillas y saltos de línea', () => {
+  const row = (order: number, notes: string) =>
+    `2026-12-01 17:00:00,Día A,Sentadilla trasera con barra,${order},100,kg,5,,,,,${notes},,3600`;
+  const notesOf = (rows: string[], eol = '\n') => {
+    const parsed = parseStrongCsv(
+      [HEADER, ...rows].join(eol),
+      SEED_EXERCISES,
+      'kg',
+    );
+    expect(parsed.unmatched).toEqual([]);
+    return parsed.sessions.flatMap((s) => s.sets.map((x) => x.notes));
+  };
+
+  test('una nota con salto de línea y comillas no rompe las filas', () => {
+    for (const eol of ['\n', '\r\n', '\r']) {
+      expect(
+        notesOf([row(1, '"bajé ""lento"",\nbien"'), row(2, 'ok')], eol),
+      ).toEqual(['bajé "lento",\nbien', 'ok']);
+    }
+  });
+
+  test('una comilla sin cerrar no se traga las filas siguientes', () => {
+    expect(notesOf([row(1, '"sin cerrar'), row(2, 'ok')])).toEqual([
+      '"sin cerrar',
+      'ok',
+    ]);
+    expect(notesOf([row(1, '"sin cerrar'), row(2, '"otra"')])).toEqual([
+      '"sin cerrar',
+      'otra',
+    ]);
+  });
+
+  test('una nota con una fecha y comas dentro no se toma por otra fila', () => {
+    const note = 'dolió\n2026-11-20, rodilla, leve';
+    expect(notesOf([row(1, `"${note}"`), row(2, 'ok')])).toEqual([note, 'ok']);
+  });
+
+  test('miles de renglones vacíos en una nota no cuelgan el importador', () => {
+    const note = `a${'\n'.repeat(200_000)}b`;
+    expect(notesOf([row(1, `"${note}"`), row(2, 'ok')])).toEqual([note, 'ok']);
+  });
+
+  test('una comilla en medio de un campo es texto normal', () => {
+    expect(notesOf([row(1, 'Curl 21"s'), row(2, 'ok')])).toEqual([
+      'Curl 21"s',
+      'ok',
+    ]);
+  });
+});
+
 describe('importStrong (plan T9, paso 1a)', () => {
   test('CSV Strong con fecha rota se reporta sin emparejar, no rompe la importación', async () => {
     const fake = fakeDb({ exercises: seedExerciseRows() }, MANUEL_ID);

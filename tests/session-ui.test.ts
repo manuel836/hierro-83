@@ -50,7 +50,7 @@ describe('prefillSet', () => {
       today: [done(70, 5)],
     });
     expect(result).toMatchObject({ weightKg: 90, reps: 3, rir: 1 });
-    expect(result.reason).toContain('Serie 2 de 2 del programa');
+    expect(result.reason).toBe('Haz 3 o más: todas las repeticiones buenas que puedas.');
   });
 
   test('prevista sin peso: sugiere con las series de la vez anterior', () => {
@@ -60,6 +60,20 @@ describe('prefillSet', () => {
       previous: [{ weightKg: 60, reps: 10, rir: 3 }],
     });
     expect(result).toMatchObject({ weightKg: 62.5, reps: 8, rir: 2 });
+  });
+
+  test('las series iguales siguen a la anterior y no vuelven al mínimo', () => {
+    const planned = [
+      { reps: 8, repsMax: 12, weightKg: null, rir: 2 },
+      { reps: 8, repsMax: 12, weightKg: null, rir: 2 },
+      { reps: 15, weightKg: null, rir: 1 },
+    ];
+    const reps = (today: PrefillInput['today']) =>
+      prefillSet({ ...base, planned, today }).reps;
+    expect(reps([done(60, 11)])).toBe(11);
+    expect(reps([done(60, 6)])).toBe(8);
+    // La tercera es distinta: manda lo previsto.
+    expect(reps([done(60, 11), done(60, 11)])).toBe(15);
   });
 
   test('prevista sin peso y sin historial: explica cómo elegirlo', () => {

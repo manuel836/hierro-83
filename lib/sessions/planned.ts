@@ -54,16 +54,15 @@ export function prefillSet({
   const work = today.filter((s) => !s.is_warmup);
   const next = planned[work.length];
   const rir = next?.rir ?? target.rir ?? null;
-  const ofPlan = next
-    ? `Serie ${work.length + 1} de ${planned.length} del programa`
-    : null;
 
   if (next && next.weightKg != null) {
     return {
       weightKg: next.weightKg,
       reps: next.reps,
       rir,
-      reason: `${ofPlan}${next.amrap ? ': todas las repeticiones buenas que puedas' : ''}`,
+      reason: next.amrap
+        ? `Haz ${next.reps} o más: todas las repeticiones buenas que puedas.`
+        : 'Es lo que marca tu programa.',
     };
   }
 
@@ -83,9 +82,17 @@ export function prefillSet({
     };
   }
   if (last) {
+    // Series iguales siguen a la anterior: si volvieran al mínimo del rango, la
+    // peor serie nunca lo completaría y el peso no subiría jamás.
+    const before = planned[work.length - 1];
+    const same = next && before?.reps === next.reps && before.repsMax === next.repsMax;
     return {
       weightKg: last.weight_kg,
-      reps: next?.reps ?? last.reps,
+      reps: next
+        ? same
+          ? Math.max(next.reps, last.reps)
+          : next.reps
+        : last.reps,
       rir,
       reason: 'Como tu serie anterior de hoy.',
     };
@@ -94,13 +101,19 @@ export function prefillSet({
   const range = next
     ? { repMin: next.reps, repMax: next.repsMax ?? next.reps, rir }
     : target;
-  const suggestion = suggestNext({ previous, target: range, equipment, name });
+  const suggestion = suggestNext({
+    previous,
+    target: range,
+    equipment,
+    name,
+    bodyweight,
+  });
   if (suggestion) {
     return {
       weightKg: suggestion.weightKg,
       reps: suggestion.reps,
       rir,
-      reason: ofPlan ? `${ofPlan}. ${suggestion.reason}` : suggestion.reason,
+      reason: suggestion.reason,
     };
   }
 

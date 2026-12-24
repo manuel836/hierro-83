@@ -55,7 +55,7 @@ export function rollingMean7(points: WeightPoint[]): WeightPointWithMean[] {
   return sorted.map((point) => {
     const day = toDays(point.logDate);
     const window = sorted.filter(
-      (p) => toDays(p.logDate) <= day && toDays(p.logDate) >= day - 7,
+      (p) => toDays(p.logDate) <= day && toDays(p.logDate) >= day - 6,
     );
     return {
       ...point,

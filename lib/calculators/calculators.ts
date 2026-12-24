@@ -6,8 +6,10 @@
  * muestra en la sesión. Reglas duras:
  * - platesFor devuelve los discos DE UN LADO: suman weightKg / 2.
  *   weightKg es la carga de discos; la barra la resta quien llama
- *   (20 kg olímpica). Cada denominación se usa como mucho una
- *   vez por lado: la semilla trae un par de cada disco.
+ *   (20 kg olímpica). Primero se intenta con un disco de cada
+ *   denominación por lado; si así no sale exacto, se repiten
+ *   discos de mayor a menor y gana la opción con menos faltante
+ *   (en empate, la de uno de cada uno).
  * - 1RM estimado solo Brzycki (lib/prs/brzycki.ts), reps 1–10.
  * - TDEE Mifflin-St Jeor; sin sexo ni actividad se asume hombre
  *   activo (6 días/semana, el caso de Manuel).
@@ -17,6 +19,24 @@ export const DEFAULT_PLATES_KG = [25, 20, 15, 10, 5, 2.5, 1.25];
 
 /** Barra olímpica del gimnasio, en kg. */
 export const BAR_KG = 20;
+
+/** Tope para repetir discos: la ruta no acota el peso pedido. */
+const MAX_REPEAT_SIDE_CENTS = 500 * 100;
+
+/** Llena un lado de mayor a menor; `repeat` permite repetir discos. */
+function fillSide(sideCents: number, sorted: number[], repeat: boolean) {
+  let missing = sideCents;
+  const plates: number[] = [];
+  for (const plate of sorted) {
+    const plateCents = Math.round(plate * 100);
+    while (plateCents > 0 && missing >= plateCents) {
+      plates.push(plate);
+      missing -= plateCents;
+      if (!repeat) break;
+    }
+  }
+  return { plates, missing };
+}
 
 /** Discos de un lado para una carga de discos, en orden descendente. */
 export function platesFor(
@@ -28,17 +48,14 @@ export function platesFor(
   const plateLoadKg = weightKg - barKg;
   if (plateLoadKg <= 0) return [];
   // Céntimos para no acumular error de coma flotante (2.5, 1.25).
-  let remainderCents = Math.round((plateLoadKg / 2) * 100);
-  const plates: number[] = [];
+  const sideCents = Math.round((plateLoadKg / 2) * 100);
   const sorted = [...availablePlates].sort((a, b) => b - a);
-  for (const plate of sorted) {
-    const plateCents = Math.round(plate * 100);
-    if (plateCents > 0 && remainderCents >= plateCents) {
-      plates.push(plate);
-      remainderCents -= plateCents;
-    }
+  const single = fillSide(sideCents, sorted, false);
+  if (single.missing === 0 || sideCents > MAX_REPEAT_SIDE_CENTS) {
+    return single.plates;
   }
-  return plates;
+  const repeated = fillSide(sideCents, sorted, true);
+  return repeated.missing < single.missing ? repeated.plates : single.plates;
 }
 
 export interface WarmupSet {
