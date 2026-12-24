@@ -230,13 +230,47 @@ const NOTHING: NutriReviewState = {
   seen: '',
 };
 
-/** Lo que se guarda de una consulta no dice cuál fue la señal. */
+/** Lo que se guarda no dice cuál fue la señal: ni el texto ni que era obligatorio. */
 const forRecord = (suggestions: NutriSuggestion[], signs: NutriWeekAnswers['signs']) =>
-  suggestions.map((s) =>
-    s.kind === 'consult' && signs.length
-      ? { ...s, reason: { ...s.reason, text: 'Marcaste algo que conviene consultar. La app no diagnostica.' } }
-      : s,
-  );
+  suggestions.map((s): NutriSuggestion => {
+    if (s.kind === 'consult' && signs.length) {
+      const text = 'Marcaste algo que conviene consultar. La app no diagnostica.';
+      return { ...s, reason: { ...s.reason, text } };
+    }
+    if (s.kind !== 'maintain') return s;
+    const { required: _required, ...rest } = s;
+    return rest;
+  });
+
+interface Accepted {
+  review: string;
+  plan: PlanRow;
+  data: NutriWeekData;
+  suggestions: NutriSuggestion[];
+  /** Todo lo aceptado y, de eso, lo que falta aplicar. */
+  accepted: string[];
+  fresh: string[];
+  /** false: la revisión sigue abierta para decidir lo demás. */
+  final: boolean;
+}
+
+/** Aplica lo aceptado, todo o nada. false: otra petición la decidió antes. */
+async function applyAccepted(client: DbClient, a: Accepted): Promise<boolean> {
+  const next = applyNutriSuggestions(a.data, a.suggestions, a.fresh);
+  const { data: applied, error } = await client.rpc('apply_nutrition_review', {
+    p_review: a.review,
+    p_was: a.plan.updatedAt,
+    p_accepted: a.accepted,
+    p_answers: next.answers,
+    p_state: next.state,
+    // Sin cambios aceptados no se reescriben: pudieron editarse mientras tanto.
+    p_targets: a.fresh.length > 0 ? next.targets : null,
+    p_final: a.final,
+  });
+  if (error?.code === 'PT409') throw new NutritionError(409, 'plan_changed');
+  if (error) throw new NutritionError(500, 'server_error');
+  return applied !== false;
+}
 
 function stateOf(week: number | null, reviews: ReviewRow[]): NutriReviewState {
   if (week === null) return NOTHING;
@@ -478,19 +512,38 @@ export async function submitNutriReview(
   const suggestions = reviewNutrition({ ...data, current: input.answers });
   // Responder otra vez antes de decidir sustituye las sugerencias. Las señales
   // de salud se usan para calcular y no se guardan.
-  const row = {
-    answers: { ...input.answers, signs: [] },
-    suggestions: forRecord(suggestions, input.answers.signs),
-  };
-  const { error } = saved
-    ? await client.from('nutrition_reviews').update(row).eq('id', saved.id)
+  const record = forRecord(suggestions, input.answers.signs);
+  const row = { answers: { ...input.answers, signs: [] }, suggestions: record, accepted: [] };
+  const { data: rows, error } = saved
+    ? await client
+        .from('nutrition_reviews')
+        .update(row)
+        .eq('id', saved.id)
+        .is('decided_at', null)
+        .select('id')
     : await client
         .from('nutrition_reviews')
-        .insert({ user_id: userId, plan_id: planId, week, ...row });
-  // Otra pantalla contestó al mismo tiempo.
-  if (error?.code === '23505') throw new NutritionError(409, 'review_changed');
-  if (error) throw new NutritionError(500, 'server_error');
-  return { status: 'suggestions', week, suggestions, accepted: [], seen: seenOf(suggestions) };
+        .insert({ user_id: userId, plan_id: planId, week, ...row })
+        .select('id');
+  if (error && error.code !== '23505') throw new NutritionError(500, 'server_error');
+  const review = (rows as Row[] | null)?.[0]?.id;
+  // Otra pantalla contestó al mismo tiempo, o ya la decidió.
+  if (error || !review) throw new NutritionError(409, 'review_changed');
+
+  // Lo que es por salud no espera al botón: se aplica al contestar.
+  const urgent = suggestions.filter((s) => 'required' in s && s.required).map((s) => s.id);
+  if (urgent.length > 0) {
+    await applyAccepted(client, {
+      review: String(review),
+      plan,
+      data,
+      suggestions,
+      accepted: urgent,
+      fresh: urgent,
+      final: false,
+    });
+  }
+  return { status: 'suggestions', week, suggestions, accepted: urgent, seen: seenOf(record) };
 }
 
 export async function decideNutriReview(
@@ -511,24 +564,20 @@ export async function decideNutriReview(
   if (input.seen !== seenOf(saved.suggestions)) throw new NutritionError(409, 'review_changed');
 
   const data = await weekData(client, userId, plan, week, reviews, today);
+  // Lo que se aplicó al contestar se queda, y no se vuelve a aplicar.
   const accepted = saved.suggestions
-    .filter((s) => ('required' in s && s.required) || input.accepted.includes(s.id))
+    .filter((s) => saved.accepted.includes(s.id) || input.accepted.includes(s.id))
     .map((s) => s.id);
-  const next = applyNutriSuggestions(data, saved.suggestions, accepted);
-  const { data: applied, error } = await client.rpc('apply_nutrition_review', {
-    p_review: saved.id,
-    p_was: plan.updatedAt,
-    p_accepted: accepted,
-    p_answers: next.answers,
-    p_state: next.state,
-    // Sin cambios aceptados no se reescriben: pudieron editarse mientras tanto.
-    p_targets: accepted.length > 0 ? next.targets : null,
+  const applied = await applyAccepted(client, {
+    review: saved.id,
+    plan,
+    data,
+    suggestions: saved.suggestions,
+    accepted,
+    fresh: accepted.filter((id) => !saved.accepted.includes(id)),
+    final: true,
   });
-  if (error) {
-    if (error.code === 'PT409') throw new NutritionError(409, 'plan_changed');
-    throw new NutritionError(500, 'server_error');
-  }
   // Otra petición decidió antes: se muestra lo que quedó, no lo de esta.
-  if (applied === false) return getNutriReview(client, userId, planId, now);
+  if (!applied) return getNutriReview(client, userId, planId, now);
   return { status: 'done', week, suggestions: saved.suggestions, accepted, seen: input.seen };
 }

@@ -546,14 +546,20 @@ export async function submitReview(
 
   // Responder otra vez antes de decidir sustituye las sugerencias.
   const row = { answers: input.answers, suggestions };
-  const { error } = saved
-    ? await client.from('program_reviews').update(row).eq('id', saved.id)
+  const { data: rows, error } = saved
+    ? await client
+        .from('program_reviews')
+        .update(row)
+        .eq('id', saved.id)
+        .is('decided_at', null)
+        .select('id')
     : await client
         .from('program_reviews')
-        .insert({ user_id: userId, program_id: programId, week: input.week, ...row });
-  // Otra pantalla contestó al mismo tiempo.
-  if (error?.code === '23505') throw new ApiError(409, 'review_changed');
-  if (error) throw new ApiError(500, 'server_error');
+        .insert({ user_id: userId, program_id: programId, week: input.week, ...row })
+        .select('id');
+  if (error && error.code !== '23505') throw new ApiError(500, 'server_error');
+  // Otra pantalla contestó al mismo tiempo, o ya la decidió.
+  if (error || !rows?.length) throw new ApiError(409, 'review_changed');
   return {
     status: 'suggestions',
     week: input.week,

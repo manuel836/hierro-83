@@ -196,7 +196,7 @@ app solo calcula si el ritmo alcanza y **no da cortes de agua**.
   medido o el que diga la persona sea menor: casi siempre es un registro incompleto.
 - En la revisión, mareos, atracones, angustia, falta de regla o bajo peso piden consultar
   y proponen comer lo que se gasta. Sin regla o en bajo peso, que al inicio impiden el
-  plan, el cambio se aplica siempre. Para volver a bajar hay que rehacer el plan y pasar
+  plan, el cambio se aplica en cuanto se contesta. Para volver a bajar hay que rehacer el plan y pasar
   otra vez por las preguntas de salud.
 
 ## Alimentos

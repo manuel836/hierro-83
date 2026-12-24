@@ -124,13 +124,16 @@ $$;
 -- 5. Aplica lo aceptado de una revisión. false = ya estaba decidida.
 -- p_was es el updated_at del plan que se leyó: si otro cambio llegó antes,
 -- se rechaza en vez de pisarlo. p_targets nulo = las metas no cambian.
+-- p_final falso la deja abierta: lo que por salud no espera ya se aplicó y
+-- falta que la persona decida lo demás.
 create function public.apply_nutrition_review(
   p_review uuid,
   p_was timestamptz,
   p_accepted text[],
   p_answers jsonb,
   p_state jsonb,
-  p_targets jsonb
+  p_targets jsonb,
+  p_final boolean default true
 ) returns boolean
 language plpgsql security invoker set search_path = ''
 as $$
@@ -152,7 +155,7 @@ begin
     raise exception 'plan_changed' using errcode = 'PT409';
   end if;
   update public.nutrition_reviews
-    set accepted = p_accepted, decided_at = now()
+    set accepted = p_accepted, decided_at = case when p_final then now() end
     where id = p_review;
   update public.nutrition_plans
     set answers = p_answers, state = p_state, updated_at = now()
@@ -215,7 +218,7 @@ begin
   foreach f in array array[
     'public.set_nutrition_targets(uuid, jsonb)',
     'public.create_nutrition_plan(uuid, uuid, date, jsonb, jsonb, jsonb, boolean)',
-    'public.apply_nutrition_review(uuid, timestamptz, text[], jsonb, jsonb, jsonb)',
+    'public.apply_nutrition_review(uuid, timestamptz, text[], jsonb, jsonb, jsonb, boolean)',
     'public.mark_nutrition_food(uuid, text, text, boolean)'
   ] loop
     execute format('revoke all on function %s from public', f);

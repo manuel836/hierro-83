@@ -16,12 +16,16 @@ export function forgetPerson(storage: Store): void {
   }
 }
 
-/** Al entrar: si la última cuenta de este teléfono era otra, lo suyo se borra. */
+/**
+ * Al entrar: si la última cuenta de este teléfono era otra, lo suyo se borra.
+ * Sin cuenta anterior se conserva: es lo que contestó antes de entrar.
+ */
 export async function rememberAccount(storage: Store, email: string): Promise<void> {
   const bytes = new TextEncoder().encode(email.trim().toLowerCase());
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   // Una huella, no el correo.
   const mark = [...digest.slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  if (storage.getItem(ACCOUNT_KEY) !== mark) forgetPerson(storage);
+  const last = storage.getItem(ACCOUNT_KEY);
+  if (last !== null && last !== mark) forgetPerson(storage);
   storage.setItem(ACCOUNT_KEY, mark);
 }

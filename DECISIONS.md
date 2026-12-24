@@ -127,7 +127,7 @@ aquí para no reabrirlas sin motivo.
   condición marcada nunca se guarda; solo queda si hay que ir con cuidado
   o con poca sal.
 - **Una señal de alarma termina el recorte**: la revisión propone comer lo
-  que se gasta y, sin regla o en bajo peso, lo aplica siempre. Volver a
+  que se gasta y, sin regla o en bajo peso, lo aplica al contestar. Volver a
   bajar exige rehacer el plan y sus preguntas de salud.
 - **El mínimo de calorías no se salta** ni con un gasto medido muy bajo.
 - **Decidir una revisión exige haber visto esas cifras** (`lib/reviews.ts`):

@@ -324,7 +324,9 @@ describe('revisión semanal', () => {
     const from = client.from.bind(client);
     client.from = ((table: string) =>
       table === 'nutrition_reviews'
-        ? Object.assign(from(table), { insert: async () => ({ error: { code: '23505' } }) })
+        ? Object.assign(from(table), {
+            insert: () => ({ select: async () => ({ data: null, error: { code: '23505' } }) }),
+          })
         : from(table)) as typeof client.from;
     await expect(
       submitNutriReview(client, USER, PLAN, { week: 1, answers: week }, NOW),
@@ -357,6 +359,7 @@ describe('revisión semanal', () => {
       p_answers: next.answers,
       p_state: next.state,
       p_targets: next.targets,
+      p_final: true,
     });
   });
 
@@ -375,16 +378,46 @@ describe('revisión semanal', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  test('lo obligatorio por salud se aplica aunque no se elija', async () => {
+  test('lo obligatorio por salud se aplica al contestar y no deja rastro', async () => {
     const stop: NutriSuggestion = {
       ...suggestion, id: 'stop', kind: 'maintain', title: 'Pausa la dieta', toKcal: 2700, required: true,
     };
-    const { client } = db({ ...seed(), nutrition_reviews: [{ ...saved, suggestions: [stop] }] });
-    vi.mocked(applyNutriSuggestions).mockReturnValue({ answers, state: {}, targets: {} } as never);
-    const input = { week: 1, accepted: [], seen: seenOf([stop]) };
-    expect(await decideNutriReview(client, USER, PLAN, input, NOW)).toMatchObject({
+    const { client, rpc, tables } = db(seed());
+    vi.mocked(reviewNutrition).mockReturnValue([stop, suggestion]);
+    vi.mocked(applyNutriSuggestions).mockReturnValue({ answers, state: {}, targets: { a: 1 } } as never);
+    const input = { week: 1, answers: { ...week, signs: ['no-period' as const] } };
+    const state = await submitNutriReview(client, USER, PLAN, input, NOW);
+    expect(state).toMatchObject({ status: 'suggestions', accepted: ['stop'] });
+    expect(vi.mocked(applyNutriSuggestions).mock.calls[0][2]).toEqual(['stop']);
+    expect(rpc.mock.calls[0][1]).toMatchObject({
+      p_accepted: ['stop'],
+      p_targets: { a: 1 },
+      p_final: false,
+    });
+    expect(JSON.stringify(tables.nutrition_reviews)).not.toMatch(/required|no-period/);
+
+    // Al decidir lo demás, la pausa se queda y no se aplica dos veces.
+    tables.nutrition_reviews[0].accepted = ['stop'];
+    const done = { week: 1, accepted: [], seen: state.seen };
+    expect(await decideNutriReview(client, USER, PLAN, done, NOW)).toMatchObject({
+      status: 'done',
       accepted: ['stop'],
     });
+    expect(vi.mocked(applyNutriSuggestions).mock.calls[1][2]).toEqual([]);
+    expect(rpc.mock.calls[1][1]).toMatchObject({ p_accepted: ['stop'], p_targets: null, p_final: true });
+  });
+
+  test('si otra pantalla la decidió mientras se contestaba, no la reescribe', async () => {
+    const { client, tables } = db({ ...seed(), nutrition_reviews: [saved] });
+    // Se decide justo después de leerla.
+    vi.mocked(reviewNutrition).mockImplementation(() => {
+      tables.nutrition_reviews[0].decided_at = 'ahora';
+      return [suggestion];
+    });
+    await expect(
+      submitNutriReview(client, USER, PLAN, { week: 1, answers: { ...week, hunger: 'high' } }, NOW),
+    ).rejects.toMatchObject({ status: 409, code: 'review_changed' });
+    expect(tables.nutrition_reviews[0].answers).toEqual(week);
   });
 
   test('ya decidida no se repite, y si el plan cambió es 409', async () => {

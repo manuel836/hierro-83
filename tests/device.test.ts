@@ -32,6 +32,17 @@ test('al salir se borra todo lo de la persona y queda el tema y lo ajeno', () =>
   expect(Object.fromEntries(storage.map)).toEqual({ [THEME_KEY]: 'dark', otra: 'x' });
 });
 
+test('lo contestado antes de entrar se conserva', async () => {
+  const storage = memory(PERSONAL);
+  await rememberAccount(storage, 'ana@example.com');
+  for (const [key, value] of Object.entries(PERSONAL)) expect(storage.getItem(key), key).toBe(value);
+  // También después de cerrar sesión: ya no hay cuenta anterior.
+  forgetPerson(storage);
+  storage.setItem('h83-nutriplan-draft', 'nuevo');
+  await rememberAccount(storage, 'beto@example.com');
+  expect(storage.getItem('h83-nutriplan-draft')).toBe('nuevo');
+});
+
 test('la misma cuenta conserva sus borradores; otra no los hereda', async () => {
   const storage = memory({});
   await rememberAccount(storage, 'ana@example.com');

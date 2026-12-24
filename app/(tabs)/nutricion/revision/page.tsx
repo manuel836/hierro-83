@@ -69,9 +69,6 @@ const DECIDABLE: NutriSuggestion['kind'][] = [
   'meals',
 ];
 
-/** Por salud se aplica aunque no se elija. */
-const isRequired = (s: NutriSuggestion) => 'required' in s && s.required === true;
-
 type Form = {
   [K in Exclude<keyof NutriWeekAnswers, 'signs'>]: NutriWeekAnswers[K] | null;
 } & { signs: WarningSign[] | null };
@@ -138,7 +135,11 @@ export default function RevisionComidaPage() {
 
   const show = useCallback((next: NutriReviewState) => {
     setReview(next);
-    setChosen(next.suggestions.filter((s) => DECIDABLE.includes(s.kind)).map((s) => s.id));
+    setChosen(
+      next.suggestions
+        .filter((s) => DECIDABLE.includes(s.kind) && !next.accepted.includes(s.id))
+        .map((s) => s.id),
+    );
   }, []);
 
   const load = useCallback(async () => {
@@ -208,9 +209,11 @@ export default function RevisionComidaPage() {
   const suggestions = [...(review?.suggestions ?? [])].sort(
     (a, b) => Number(b.kind === 'consult') - Number(a.kind === 'consult'),
   );
-  const decidable = suggestions.some((s) => DECIDABLE.includes(s.kind) && !isRequired(s));
-  const required = suggestions.some(isRequired);
-  const applied = suggestions.filter((s) => review?.accepted.includes(s.id));
+  /** Por salud se aplicó al contestar; lo demás espera a que la persona decida. */
+  const isApplied = (s: NutriSuggestion) => review?.accepted.includes(s.id) ?? false;
+  const paused = suggestions.some(isApplied);
+  const decidable = suggestions.some((s) => DECIDABLE.includes(s.kind) && !isApplied(s));
+  const applied = suggestions.filter(isApplied);
   const decide = (accepted: string[]) =>
     void send('PATCH', { week: review?.week, accepted, seen: review?.seen });
 
@@ -313,6 +316,11 @@ export default function RevisionComidaPage() {
                 onClick={() => setForm({ ...form, signs: [] })}
               />
             </div>
+            {form.signs?.includes('no-period') && (
+              <p role="status" className="text-sm text-muted">
+                Al continuar, tu plan deja de recortar comida.
+              </p>
+            )}
           </Question>
           <button
             type="button"
@@ -328,16 +336,16 @@ export default function RevisionComidaPage() {
           <div>
             <h1 className="text-3xl font-extrabold text-text">Mis sugerencias</h1>
             <p className="text-base text-muted">
-              {required
-                ? 'Por tu salud, tu plan deja de recortar comida.'
+              {paused
+                ? 'Por tu salud, tu plan ya no recorta comida.'
                 : decidable
                   ? 'Marca las que quieras. Nada cambia sin que lo apliques.'
                   : 'Esta semana no hay cambios que aplicar.'}
             </p>
           </div>
           {suggestions.map((s) => {
-            const choosable = DECIDABLE.includes(s.kind) && !isRequired(s);
-            const on = chosen.includes(s.id) || isRequired(s);
+            const choosable = DECIDABLE.includes(s.kind) && !isApplied(s);
+            const on = isApplied(s) || (choosable && chosen.includes(s.id));
             return (
               <section
                 key={s.id}
@@ -372,17 +380,15 @@ export default function RevisionComidaPage() {
             <div className="flex flex-col gap-2">
               <button
                 type="button"
-                disabled={busy || (chosen.length === 0 && !required)}
+                disabled={busy || chosen.length === 0}
                 onClick={() => decide(chosen)}
                 className={PRIMARY}
               >
                 {busy ? 'Guardando…' : 'Aplicar lo elegido'}
               </button>
-              {!required && (
-                <button type="button" disabled={busy} onClick={() => decide([])} className={SECONDARY}>
-                  Dejar todo igual
-                </button>
-              )}
+              <button type="button" disabled={busy} onClick={() => decide([])} className={SECONDARY}>
+                {paused ? 'Dejar lo demás igual' : 'Dejar todo igual'}
+              </button>
             </div>
           ) : (
             <button type="button" disabled={busy} onClick={() => decide([])} className={PRIMARY}>
