@@ -219,6 +219,7 @@ const PAGES = [
   '/nutricion/revision',
   '/progreso',
   '/programas',
+  '/dudas',
   '/ajustes',
 ];
 const userId = (email: string) => one('select id from profiles where email = $1', [email]);
@@ -247,6 +248,7 @@ test('con datos larguísimos nada se sale ni se corta', async ({ browser }) => {
       new URL(page.url()).pathname,
       [new URL(page.url()).pathname, 'Calculadoras'],
       ['/nutricion', 'Añadir comida'],
+      ['/nutricion', 'Escribe lo que comiste'],
       ['/nutricion', 'Objetivo: Normal'],
       `/historial/${session}`,
       `/ejercicios/${exercise}`,

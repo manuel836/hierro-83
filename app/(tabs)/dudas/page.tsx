@@ -26,6 +26,8 @@ const MIXED = [...TRAINING.slice(0, 2), ...FOOD.slice(0, 2)];
 interface Turn {
   id: string;
   question: string;
+  /** Lo que lleva escrito mientras contesta. */
+  partial?: string;
   answer?: AskAnswer;
 }
 
@@ -75,9 +77,13 @@ export default function DudasPage() {
     const id = crypto.randomUUID();
     setTurns((list) => [...list, { id, question }]);
     setDraft('');
-    const answer = await ai.ask<AskAnswer>({ question, before });
-    if (answer) {
-      setTurns((list) => list.map((t) => (t.id === id ? { ...t, answer } : t)));
+    const patch = (next: Partial<Turn>) =>
+      setTurns((list) => list.map((t) => (t.id === id ? { ...t, ...next } : t)));
+    const reply = await ai.ask<{ answer: AskAnswer }>({ question, before }, (partial) =>
+      patch({ partial }),
+    );
+    if (reply) {
+      patch({ answer: reply.answer });
     } else {
       setTurns((list) => list.filter((t) => t.id !== id));
       // Si ya escribió otra cosa mientras esperaba, no se le pisa.
@@ -123,7 +129,13 @@ export default function DudasPage() {
             </div>
           )}
 
-          <div role="log" aria-label="Conversación" className="flex flex-col gap-4">
+          {/* aria-busy: el lector de pantalla espera a que termine de escribirse. */}
+          <div
+            role="log"
+            aria-label="Conversación"
+            aria-busy={ai.sending}
+            className="flex flex-col gap-4"
+          >
             {turns.map((turn, i) => (
               <div
                 key={turn.id}
@@ -136,9 +148,17 @@ export default function DudasPage() {
                 {turn.answer ? (
                   <AnswerCard answer={turn.answer} />
                 ) : (
+                  turn.partial && (
+                    <AnswerCard
+                      writing
+                      answer={{ topic: 'entreno', text: turn.partial, sources: [], practical: false }}
+                    />
+                  )
+                )}
+                {!turn.answer && (
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p role="status" className="text-base text-muted">
-                      Buscando en los estudios…
+                      {turn.partial ? 'Escribiendo…' : 'Buscando en los estudios…'}
                     </p>
                     <button
                       type="button"

@@ -3,11 +3,15 @@
  * opciones dice de qué trata (`topics.ts`): si es de salud, dolor o algo ajeno, la
  * respuesta es un texto fijo de la app y el modelo que escribe ni la ve. Puro.
  */
+import { COMPOUND_REST, ISOLATION_REST } from '../planner/hypertrophy';
+import { HEAVY_REST } from '../planner/powerlifting';
 import { SOURCES, STUDIES, type Source } from './studies';
+
+const minutes = (seconds: number) => `${seconds / 60} min`;
 
 const APP_GUIDE = `- Hoy: lo que toca entrenar y comer.
 - Entreno: empezar o seguir una sesión, rutinas propias y programas. «Rutina a la medida» hace preguntas y arma la rutina; cada semana propone ajustes. Ahí se dice qué máquina no hay, qué duele y qué día se entrena.
-- En la sesión: peso sugerido, series, descanso y calculadora de discos.
+- En la sesión: peso sugerido, series, descanso y calculadora de discos. Sus rutinas ponen ${minutes(HEAVY_REST)} de descanso en las series pesadas de powerlifting, ${minutes(COMPOUND_REST)} en ejercicios de varias articulaciones y ${minutes(ISOLATION_REST)} en los de una sola; es criterio práctico.
 - Nutrición: diario de comida, código de barras, plan de alimentación, menú del día con cambios («No lo tengo») y lista del súper con precios.
 - Progreso: marcas, 1RM estimado, volumen por músculo y peso corporal.
 - Ajustes: perfil, tema, importar de Strong, exportar datos, apagar esta ayuda.`;
@@ -17,7 +21,7 @@ export function askPrompt(facts: readonly string[], noNumbers: boolean): string 
   return `Eres el ayudante de Hierro 83, una app de entreno y nutrición. Contestas dudas en español de México, de tú, claro y directo, a alguien que no es experto.
 
 Cómo contestas:
-- Primero la respuesta, en una frase. Después lo necesario para entenderla y usarla. Entre 40 y 130 palabras, en párrafos cortos. Una lista solo si son pasos u opciones. Sin saludo, títulos ni negritas.
+- Primero la respuesta, en una frase, con su número si preguntan cuánto. Después lo necesario para entenderla y usarla. Entre 40 y 130 palabras, en párrafos cortos. Una lista solo si son pasos u opciones. Sin saludo, títulos ni negritas.
 - Si los ESTUDIOS tratan el tema, contesta con ellos y pon la clave al final de la frase que la usa, así: [R4]. Usa solo claves que estén abajo y no cambies sus cifras.
 - Si no lo tratan, contesta con lo que se sabe en general, sin claves, y di si hay desacuerdo. No avises que no hay estudios: la app ya lo dice. Nunca menciones un estudio que no esté abajo.
 - Explica cada sigla la primera vez: RIR son las repeticiones que te quedan.
@@ -46,6 +50,13 @@ export interface Answer {
   /** Citó un criterio de la app que no viene de un estudio. */
   practical: boolean;
 }
+
+/** Lo que ya se puede enseñar mientras se escribe: sin claves, ni a medias. */
+export const previewAnswer = (raw: string): string =>
+  raw
+    .replace(/\*\*/g, '')
+    .replace(/\s*\[[^\]]*(?:\]|$)/g, '')
+    .trim();
 
 const NUMBERS = /\d[\d,.]*\s*(?:k?cal|calor|g\b|gr\b|gramos)/i;
 

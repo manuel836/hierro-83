@@ -6,7 +6,13 @@
 
 /** Ancho al que se manda cada banda; más no mejora la lectura. */
 const BAND_WIDTH = 1000;
-const MAX_BANDS = 5;
+/** Bandas de una foto. */
+const PHOTO_BANDS = 5;
+/** Bandas de todo el ticket y tamaño de cada una en base64: Vercel recibe 4.5 MB. */
+export const MAX_BANDS = 10;
+export const MAX_BAND_CHARS = 420_000;
+/** De más a menos nítida, hasta que la banda quepa. */
+const QUALITIES = [0.72, 0.55, 0.4, 0.25];
 /** Lo que se repite entre una banda y la siguiente, para no partir un renglón. */
 const OVERLAP = 0.12;
 const SAMPLE_WIDTH = 160;
@@ -82,9 +88,13 @@ export function paperColumns(
   return [Math.max(0, left / width - 0.05), Math.min(1, right / width + 0.05)];
 }
 
-/** Bandas de arriba a abajo, de 0 a 1, más o menos cuadradas. */
-export function bandsOf(width: number, height: number): [top: number, bottom: number][] {
-  const n = Math.min(MAX_BANDS, Math.max(1, Math.round(height / width)));
+/** Bandas de arriba a abajo, de 0 a 1, más o menos cuadradas; `most` como mucho. */
+export function bandsOf(
+  width: number,
+  height: number,
+  most = PHOTO_BANDS,
+): [top: number, bottom: number][] {
+  const n = Math.min(most, PHOTO_BANDS, Math.max(1, Math.round(height / width)));
   const step = 1 / n;
   const extra = n > 1 ? (step * OVERLAP) / 2 : 0;
   return Array.from({ length: n }, (_, i) => [
@@ -102,8 +112,17 @@ function canvasOf(width: number, height: number) {
   return { canvas, context };
 }
 
+function jpegOf(canvas: HTMLCanvasElement): string {
+  let url = '';
+  for (const quality of QUALITIES) {
+    url = canvas.toDataURL('image/jpeg', quality);
+    if (url.length <= MAX_BAND_CHARS) break;
+  }
+  return url;
+}
+
 /** Las bandas de una foto, listas para mandar. Lanza si el teléfono no la puede abrir. */
-export async function ticketBands(file: File): Promise<string[]> {
+export async function ticketBands(file: File, most = PHOTO_BANDS): Promise<string[]> {
   const url = URL.createObjectURL(file);
   try {
     const image = new Image();
@@ -122,7 +141,7 @@ export async function ticketBands(file: File): Promise<string[]> {
     const [left, right] = paperColumns(light, w, h);
     const cutWidth = (right - left) * width;
 
-    return bandsOf(cutWidth, height).map(([top, bottom]) => {
+    return bandsOf(cutWidth, height, most).map(([top, bottom]) => {
       const cutHeight = (bottom - top) * height;
       const scale = Math.min(1, BAND_WIDTH / cutWidth);
       const { canvas, context } = canvasOf(cutWidth * scale, cutHeight * scale);
@@ -137,7 +156,7 @@ export async function ticketBands(file: File): Promise<string[]> {
         canvas.width,
         canvas.height,
       );
-      return canvas.toDataURL('image/jpeg', 0.72);
+      return jpegOf(canvas);
     });
   } finally {
     URL.revokeObjectURL(url);

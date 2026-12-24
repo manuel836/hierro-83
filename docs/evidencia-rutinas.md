@@ -30,7 +30,8 @@ marca como «evidencia limitada».
 - **Carga.** Lopez et al. 2021 (doi 10.1249/MSS.0000000000002585): si se llega
   cerca del fallo, crece parecido con pocas o muchas repeticiones.
 - **Descanso.** Singer et al. 2024 (doi 10.3389/fspor.2024.1429789): pequeña
-  ventaja con más de 60 s; sin diferencia apreciable por encima de 90 s.
+  ventaja para crecer con más de 60 s; sin diferencia apreciable por encima de
+  90 s. Para fuerza, el descanso de la app es criterio práctico.
 - **División o cuerpo completo.** Ramos-Campo et al. 2024
   (doi 10.1519/JSC.0000000000004774, A): a igual volumen, resultado similar.
 - **Subir el volumen.** Ensayo de 2025 en entrenados

@@ -64,20 +64,24 @@ export default function AiSetting() {
         Escribe tu comida, lee tickets, cuenta tu caso y resuelve dudas. Corre en Cloudflare, que
         no guarda lo que mandas.
       </p>
-      {/* Alto reservado para que lo de abajo no brinque al cargar. */}
+      {/* Alto reservado y claves propias: si React reusa el hueco para los botones, brincan. */}
       <div className="flex min-h-12 items-center">
         {failed ? (
           <button type="button" onClick={() => void load()} className={CHOICE_OFF}>
             Reintentar
           </button>
         ) : !status ? (
-          <div role="status" className="h-12 w-full animate-pulse rounded-md bg-surface-muted">
+          <div
+            key="loading"
+            role="status"
+            className="h-12 w-full animate-pulse rounded-md bg-surface-muted"
+          >
             <span className="sr-only">Cargando…</span>
           </div>
         ) : !status.available ? (
           <p className="text-base text-text">Todavía no está activada en esta app.</p>
         ) : (
-          <div role="group" aria-label="Ayuda con IA" className="flex w-full gap-2">
+          <div key="choice" role="group" aria-label="Ayuda con IA" className="flex w-full gap-2">
             {[
               [true, 'Encendida'] as const,
               [false, 'Apagada'] as const,

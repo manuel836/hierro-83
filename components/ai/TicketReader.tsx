@@ -3,7 +3,7 @@
 import { ChevronDown, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import type { TicketLine } from '../../lib/ai/ticket';
-import { ticketBands } from '../../lib/ai/photo';
+import { MAX_BANDS, ticketBands } from '../../lib/ai/photo';
 import { count } from '../../lib/format';
 import type { OwnPrice } from '../../lib/market/store';
 import { STORES, STORE_ORDER, type StoreId } from '../../lib/market/types';
@@ -34,7 +34,7 @@ interface Row {
 }
 
 const MAX_PHOTOS = 3;
-const MAX_BANDS = 8;
+const UNREADABLE = 'No pude abrir esa foto. Prueba con otra.';
 
 const FIELD = 'h-12 w-full min-w-0 rounded-md border border-border-input bg-surface px-3 text-base text-text';
 const LABEL = 'flex min-w-0 flex-col gap-1 text-sm font-semibold text-text';
@@ -46,8 +46,7 @@ const SECONDARY =
 /** Foto del ticket → la persona revisa lo leído → se guarda como sus precios. */
 export default function TicketReader({ stores, today, onClose, onSaved }: TicketReaderProps) {
   const ai = useAi('ticket');
-  /** Las bandas de cada foto. */
-  const [photos, setPhotos] = useState<string[][]>([]);
+  const [photos, setPhotos] = useState<{ file: File; bands: string[] }[]>([]);
   const [opening, setOpening] = useState(false);
   const [photoError, setPhotoError] = useState('');
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -72,7 +71,7 @@ export default function TicketReader({ stores, today, onClose, onSaved }: Ticket
     if (done) doneRef.current?.focus();
   }, [done]);
 
-  const tooMany = photos.length > MAX_PHOTOS || photos.flat().length > MAX_BANDS;
+  const tooMany = photos.length > MAX_PHOTOS;
   const options = STORE_ORDER.filter((s) => stores.includes(s) || s === store);
   const listed = rows?.filter((r) => r.line.good !== null) ?? [];
   const others = rows?.filter((r) => r.line.good === null) ?? [];
@@ -94,16 +93,30 @@ export default function TicketReader({ stores, today, onClose, onSaved }: Ticket
     for (const file of files) {
       try {
         const bands = await ticketBands(file);
-        setPhotos((prev) => [...prev, bands]);
+        setPhotos((prev) => [...prev, { file, bands }]);
       } catch {
-        setPhotoError('No pude abrir esa foto. Prueba con otra.');
+        setPhotoError(UNREADABLE);
       }
     }
     setOpening(false);
   }
 
   async function read() {
-    const answer = await ai.ask<Answer>({ photos: photos.flat() });
+    let bands = photos.flatMap((photo) => photo.bands);
+    if (bands.length > MAX_BANDS) {
+      // Varias fotos largas: cada una en menos bandas, para que quepan todas.
+      const most = Math.floor(MAX_BANDS / photos.length);
+      setOpening(true);
+      try {
+        bands = (await Promise.all(photos.map(({ file }) => ticketBands(file, most)))).flat();
+      } catch {
+        setPhotoError(UNREADABLE);
+        return;
+      } finally {
+        setOpening(false);
+      }
+    }
+    const answer = await ai.ask<Answer>({ photos: bands });
     if (!answer) return;
     setStore(answer.store ?? '');
     setDate(answer.date ?? today);
@@ -271,7 +284,7 @@ export default function TicketReader({ stores, today, onClose, onSaved }: Ticket
 
         {photos.length > 0 && (
           <ul className="grid grid-cols-3 gap-2">
-            {photos.map((bands, i) => (
+            {photos.map(({ bands }, i) => (
               <li key={i} className="flex min-w-0 flex-col gap-1">
                 {/* eslint-disable-next-line @next/next/no-img-element -- es un data: local */}
                 <img
@@ -297,7 +310,7 @@ export default function TicketReader({ stores, today, onClose, onSaved }: Ticket
           </ul>
         )}
 
-        {tooMany && <p role="alert" className="text-sm text-danger">Son demasiadas fotos: quita una.</p>}
+        {tooMany && <p role="alert" className="text-sm text-danger">Caben 3 fotos: quita una.</p>}
         {photoError && <p role="alert" className="text-sm text-danger">{photoError}</p>}
         {opening && <p role="status" className="text-sm text-muted">Abriendo la foto…</p>}
 

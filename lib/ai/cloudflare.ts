@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 
-/** Un solo lugar para cambiar de modelo. Medidos con `scripts/eval-ai.mjs`. */
+/** Un solo lugar para cambiar de modelo. Se miden con `npm run eval:ai`. */
 export const MODELS = {
   /** Escribe texto y ve imágenes: comida, tickets y dudas. */
   text: '@cf/google/gemma-4-26b-a4b-it',
@@ -52,10 +52,44 @@ export interface RunOptions {
 
 const failureSchema = z.object({ errors: z.array(z.object({ code: z.number() })) });
 
-async function failureOf(res: Response): Promise<AiErrorCode> {
+async function failureOf(res: Response, model: string): Promise<AiErrorCode> {
   const parsed = failureSchema.safeParse(await res.json().catch(() => null));
-  if (parsed.success && parsed.data.errors.some((e) => e.code === QUOTA)) return 'ai_quota';
-  return res.status === 408 || res.status === 429 || res.status >= 500 ? 'ai_busy' : 'ai_failed';
+  const codes = parsed.success ? parsed.data.errors.map((e) => e.code) : [];
+  if (codes.includes(QUOTA)) return 'ai_quota';
+  if (res.status === 408 || res.status === 429 || res.status >= 500) return 'ai_busy';
+  // Clave mala (10000), modelo retirado (5028) o de pago (5035). Nunca lo que se mandó.
+  console.error('Workers AI rechazó la consulta', { model, status: res.status, codes });
+  return 'ai_failed';
+}
+
+/** Manda la consulta. Si está saturado insiste una vez, mientras quede tiempo. */
+async function post(
+  model: string,
+  input: unknown,
+  { keys = aiKeys(), fetcher = fetch }: RunOptions,
+  signal: AbortSignal,
+): Promise<Response> {
+  if (!keys) throw new AiError('ai_off');
+  const once = async () => {
+    const res = await fetcher(`${API}/${keys.accountId}/ai/run/${model}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${keys.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+      signal,
+      cache: 'no-store',
+    }).catch(() => {
+      throw new AiError('ai_busy');
+    });
+    if (!res.ok) throw new AiError(await failureOf(res, model));
+    return res;
+  };
+  try {
+    return await once();
+  } catch (error) {
+    if (!(error instanceof AiError) || error.code !== 'ai_busy' || signal.aborted) throw error;
+    await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS));
+    return once();
+  }
 }
 
 /** Llama a un modelo y comprueba la forma de lo que contesta. */
@@ -63,36 +97,16 @@ export async function runModel<T>(
   model: string,
   input: unknown,
   schema: z.ZodType<T>,
-  { timeoutMs, keys = aiKeys(), fetcher = fetch }: RunOptions,
+  options: RunOptions,
 ): Promise<T> {
-  if (!keys) throw new AiError('ai_off');
-  const signal = AbortSignal.timeout(timeoutMs);
-  const once = async () => {
-    let res: Response;
-    try {
-      res = await fetcher(`${API}/${keys.accountId}/ai/run/${model}`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${keys.token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(input),
-        signal,
-        cache: 'no-store',
-      });
-      if (!res.ok) throw new AiError(await failureOf(res));
-      const parsed = z.object({ result: schema }).safeParse(await res.json());
-      if (!parsed.success) throw new AiError('ai_failed');
-      return parsed.data.result;
-    } catch (error) {
-      throw error instanceof AiError ? error : new AiError('ai_busy');
-    }
-  };
-  try {
-    return await once();
-  } catch (error) {
-    // Solo se insiste si está saturado y todavía queda tiempo.
-    if (!(error instanceof AiError) || error.code !== 'ai_busy' || signal.aborted) throw error;
-    await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS));
-    return once();
-  }
+  const res = await post(model, input, options, AbortSignal.timeout(options.timeoutMs));
+  const body: unknown = await res.json().catch(() => {
+    // Se cortó a la mitad.
+    throw new AiError('ai_busy');
+  });
+  const parsed = z.object({ result: schema }).safeParse(body);
+  if (!parsed.success) throw new AiError('ai_failed');
+  return parsed.data.result;
 }
 
 const chatSchema = z.object({
@@ -120,31 +134,77 @@ export interface ChatReply {
   cut: boolean;
 }
 
-/** Una pregunta y su respuesta en texto, sin que el modelo piense en voz alta. */
+function chatBody({ system, user, images = [], maxTokens }: ChatInput) {
+  return {
+    messages: [
+      { role: 'system', content: system },
+      {
+        role: 'user',
+        content: images.length
+          ? [
+              ...images.map((url) => ({ type: 'image_url', image_url: { url } })),
+              { type: 'text', text: user },
+            ]
+          : user,
+      },
+    ],
+    max_tokens: maxTokens,
+    temperature: 0,
+    // Que no piense en voz alta: gasta cupo y tarda más.
+    chat_template_kwargs: { enable_thinking: false },
+  };
+}
+
+/** Una pregunta y su respuesta en texto. */
 export async function chat(input: ChatInput, options: RunOptions): Promise<ChatReply> {
-  const { system, user, images = [], maxTokens } = input;
-  const content = images.length
-    ? [
-        ...images.map((url) => ({ type: 'image_url', image_url: { url } })),
-        { type: 'text', text: user },
-      ]
-    : user;
-  const reply = await runModel(
-    MODELS.text,
-    {
-      messages: [
-        { role: 'system', content: system },
-        { role: 'user', content },
-      ],
-      max_tokens: maxTokens,
-      temperature: 0,
-      chat_template_kwargs: { enable_thinking: false },
-    },
-    chatSchema,
-    options,
-  );
+  const reply = await runModel(MODELS.text, chatBody(input), chatSchema, options);
   const [{ message, finish_reason: end }] = reply.choices;
   return { text: message.content ?? '', cut: end === 'length' };
+}
+
+const chunkSchema = z.object({
+  choices: z.array(
+    z.object({
+      delta: z.object({ content: z.string().nullish() }),
+      finish_reason: z.string().nullish(),
+    }),
+  ),
+});
+
+/** Lo mismo, conforme se escribe: cada paso trae todo el texto que lleva. */
+export async function* chatStream(
+  input: ChatInput,
+  options: RunOptions,
+): AsyncGenerator<string, ChatReply> {
+  const control = new AbortController();
+  const signal = AbortSignal.any([control.signal, AbortSignal.timeout(options.timeoutMs)]);
+  const reply: ChatReply = { text: '', cut: false };
+  try {
+    const res = await post(MODELS.text, { ...chatBody(input), stream: true }, options, signal);
+    if (!res.body) throw new AiError('ai_failed');
+    const decoder = new TextDecoder();
+    let pending = '';
+    for await (const bytes of res.body as unknown as AsyncIterable<Uint8Array>) {
+      const lines = (pending + decoder.decode(bytes, { stream: true })).split('\n');
+      pending = lines.pop() ?? '';
+      const before = reply.text;
+      for (const line of lines) {
+        if (!line.startsWith('data: {')) continue;
+        const chunk = chunkSchema.safeParse(JSON.parse(line.slice(6)));
+        // Al final llegan renglones de consumo, sin texto.
+        const choice = chunk.success ? chunk.data.choices[0] : undefined;
+        reply.text += choice?.delta.content ?? '';
+        if (choice?.finish_reason === 'length') reply.cut = true;
+      }
+      if (reply.text !== before) yield reply.text;
+    }
+    return reply;
+  } catch (error) {
+    throw error instanceof AiError ? error : new AiError('ai_busy');
+  } finally {
+    // Si dejan de leer, que el modelo deje de escribir.
+    control.abort();
+  }
 }
 
 export interface ChoiceQuestion {

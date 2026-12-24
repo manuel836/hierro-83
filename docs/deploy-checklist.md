@@ -24,7 +24,7 @@ en tu equipo (README, «Probar en tu equipo»).
 - [ ] Añadir el dominio de producción a los de confianza:
       `npx neon@latest neon-auth domain add https://hierro-83.vercel.app`.
       Si no, el envío del código falla con `INVALID_ORIGIN`.
-- [ ] Comprobar en la base: 29 tablas en `public`, todas con RLS.
+- [ ] Comprobar en la base: 35 tablas en `public`, todas con RLS.
 - [ ] Biblioteca, en este orden: `npm run db:foods`; clonar
       https://github.com/sergei-argutin/exercise-dataset fuera del
       proyecto; comprobar que el bucket `exercise-images` es de lectura
@@ -41,6 +41,10 @@ Producción y vista previa, como en `.env.local.example`:
 - [ ] `NEON_AUTH_BASE_URL`, `NEON_DATA_API_URL`
 - [ ] `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`
 - [ ] `NEXT_PUBLIC_APP_URL` = `https://hierro-83.vercel.app`
+- [ ] `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_AI_TOKEN`, solo si se quiere la
+      ayuda con IA. Salen del panel de Cloudflare: Workers AI → Use REST API →
+      Create a Workers AI API Token. El token se marca como «Sensitive». En el
+      plan Workers Free, al agotarse el cupo da error; nunca cobra.
 - [ ] **No** poner `DATABASE_URL`: la app no la usa y se salta RLS.
 - [ ] Borrar las antiguas `NEXT_PUBLIC_SUPABASE_*`.
 - [ ] Volver a desplegar: las variables solo entran en despliegues nuevos.
@@ -54,7 +58,8 @@ datos no se borran. Guarda copias con Ajustes → Exportar datos.
 
 ## 4. Rate limiting + CSP con nonces (pendientes de T14 — NO fingir que existen)
 
-- [ ] **Rate limiting: NO EXISTE en v1** (grep vacío en T14).
+- [ ] **Rate limiting: NO EXISTE en v1** (grep vacío en T14), salvo en la
+      ayuda con IA, que cuenta usos por persona y día.
       Riesgo bajo para uso personal, pero es bloqueador antes de
       exponer la app a terceros. Añadirlo antes del primer deploy
       público (o dejar el deploy solo para Manuel).
@@ -74,8 +79,7 @@ datos no se borran. Guarda copias con Ajustes → Exportar datos.
       el seed trae solo ejercicios/alimentos/objetivos de Manuel
       y su peso inicial 90 kg del 14 dic 2026; son semilla, no
       historial inventado.
-- [ ] No hay pagos, Marketplace ni coach IA en v1: no activar
-      Stripe ni nada parecido.
+- [ ] No hay pagos ni Marketplace: no activar Stripe ni nada parecido.
 
 ## 8. Verificación en vivo (después del primer deploy)
 

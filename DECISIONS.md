@@ -188,6 +188,30 @@ aquí para no reabrirlas sin motivo.
 - **Ninguna página escribe la fecha al compilar** (`components/useToday.ts`): se compila
   un día y se abre otro, y React rehacía la pantalla.
 
+## Ayuda con IA (24 dic 2026)
+
+- **La IA entiende; la app decide.** El modelo dice «3, huevo, pieza»; los gramos, las
+  calorías, los precios y el plan salen de los catálogos y motores de siempre. Así un error
+  suyo se ve en la pantalla de revisión en vez de esconderse en una cifra.
+- **Cloudflare Workers AI, plan gratuito**: no guarda lo que se le manda ni entrena con
+  ello, y al agotarse da error en vez de cobrar. El plan gratuito de Google usa los datos.
+- **Un modelo para cada cosa, según lo medido** (`npm run eval:ai`). Para los cuestionarios
+  uno que solo puede elegir entre opciones y dice qué tan seguro está: el que escribe puso
+  una bebida donde la persona dijo dos.
+- **Al modelo se le pide copiar, no interpretar.** El ticket se copia renglón por renglón y
+  la app saca contenido, kilos y fecha; pedírselo ya interpretado falló casi todo.
+- **Las dudas pasan antes por un filtro.** Urgencia, crisis, problema con la comida, dolor,
+  salud, fármacos y corte de peso reciben un texto fijo; el modelo que escribe ni las ve.
+- **Una cita que no existe se borra**: el modelo pone claves de una lista cerrada de
+  estudios, y la app las cambia por enlaces.
+- **El tope diario vive en la base**, no en la app: el cupo gratuito es de todos, y una
+  cuenta no debe poder gastarlo. El uso se cuenta al empezar, para que muchas peticiones a
+  la vez no lo pasen; si la IA falla, ese uso se pierde.
+- **La respuesta se ve conforme se escribe**: empieza en un segundo y medio, y un pico del
+  servicio llegó a 20. Con el plan por porciones se espera al final, porque antes no se
+  sabe si trae calorías.
+- **Permiso y uso van en tablas propias**: el coach lee el perfil, y esto no es asunto suyo.
+
 ## Aprendizajes
 
 - **Verificación antes de completar, siempre.** Ningún "hecho"

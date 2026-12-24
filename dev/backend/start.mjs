@@ -118,8 +118,11 @@ AWS_REGION=us-east-2
 AWS_ACCESS_KEY_ID=local-access
 AWS_SECRET_ACCESS_KEY=local-secret-key
 NEXT_PUBLIC_APP_URL=http://localhost:3000
+CLOUDFLARE_ACCOUNT_ID=local
+CLOUDFLARE_AI_TOKEN=local
 
 Los correos con el código llegan a ${MAIL}
+Las pantallas de IA se ven, pero para que conteste pon tus claves de Cloudflare.
 `);
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

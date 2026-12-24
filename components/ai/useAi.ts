@@ -24,8 +24,11 @@ export interface Ai {
   /** Vuelve a preguntar si hay permiso. */
   check: () => Promise<void>;
   allow: () => Promise<void>;
-  /** Manda la consulta. Null si falló o se canceló: el porqué queda en `problem`. */
-  ask: <T>(body: object) => Promise<T | null>;
+  /**
+   * Manda la consulta. Null si falló o se canceló: el porqué queda en `problem`.
+   * `onPartial` recibe lo que lleva escrito, cuando la respuesta llega por partes.
+   */
+  ask: <T>(body: object, onPartial?: (text: string) => void) => Promise<T | null>;
   cancel: () => void;
 }
 
@@ -51,6 +54,32 @@ const USES: Record<AiTask, string> = {
   case: 'veces',
   ask: 'dudas',
 };
+
+interface Step {
+  partial?: string;
+  error?: string;
+  left?: number;
+}
+
+/** Junta una respuesta que llega en renglones JSON; el último trae los usos que quedan. */
+async function gather(res: Response, onPartial?: (text: string) => void): Promise<Step> {
+  const reader = res.body!.getReader();
+  const decoder = new TextDecoder();
+  let all: Step = {};
+  let pending = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    const lines = (pending + decoder.decode(value, { stream: !done })).split('\n');
+    pending = lines.pop() ?? '';
+    for (const line of lines) {
+      const step = JSON.parse(line) as Step;
+      if (step.partial) onPartial?.(step.partial);
+      all = { ...all, ...step };
+    }
+    // Sin el renglón final se cortó a la mitad.
+    if (done) return all.left === undefined && !all.error ? { error: 'ai_busy' } : all;
+  }
+}
 
 const stateOf = ({ available, allowed }: Status): AiState =>
   available ? (allowed ? 'ready' : 'consent') : 'off';
@@ -117,7 +146,7 @@ export function useAi(task: AiTask): Ai {
   }, [settle]);
 
   const ask = useCallback(
-    async <T,>(body: object): Promise<T | null> => {
+    async <T,>(body: object, onPartial?: (text: string) => void): Promise<T | null> => {
       running.current?.abort();
       const control = new AbortController();
       running.current = control;
@@ -135,8 +164,11 @@ export function useAi(task: AiTask): Ai {
           body: JSON.stringify(body),
           signal: control.signal,
         });
-        const answer = (await res.json().catch(() => ({}))) as { error?: string; left?: number };
-        if (!res.ok) {
+        const byParts = res.headers.get('Content-Type')?.includes('ndjson');
+        const answer = byParts
+          ? await gather(res, onPartial)
+          : ((await res.json().catch(() => ({}))) as Step);
+        if (!res.ok || answer.error) {
           if (answer.error === 'ai_not_allowed') settle({ available: true, allowed: false });
           else setProblem(explain(answer.error, task));
           return null;

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import * as fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
-import { askPrompt, readAnswer } from '../lib/ai/ask';
+import { askPrompt, previewAnswer, readAnswer } from '../lib/ai/ask';
 import { factsOf } from '../lib/ai/facts';
 import { buildStudies, SOURCES, STUDIES } from '../lib/ai/studies';
 import { FIXED_ANSWERS, isFixed, topicOf, TOPIC_QUESTION, type AskTopic } from '../lib/ai/topics';
@@ -106,6 +106,12 @@ describe('respuesta', () => {
       expect(readAnswer(text, false)).not.toBeNull();
     }
     expect(readAnswer('Una palma de pollo y 2 puños de verdura, 3 veces al día.', true)).not.toBeNull();
+  });
+
+  test('mientras se escribe no se asoma ninguna clave, ni a medias', () => {
+    const raw = `**Sí** [${first.id}]. También esto [${second.id}, ${first.id}].`;
+    for (let i = 0; i <= raw.length; i += 1) expect(previewAnswer(raw.slice(0, i))).not.toMatch(/[[\]]|\*\*/);
+    expect(previewAnswer(raw)).toBe('Sí. También esto.');
   });
 
   test('vacía no es respuesta', () => {

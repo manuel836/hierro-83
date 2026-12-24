@@ -1,7 +1,7 @@
 /** Recortar y partir la foto de un ticket. */
 import * as fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
-import { bandsOf, paperColumns } from '../lib/ai/photo';
+import { bandsOf, MAX_BANDS, paperColumns } from '../lib/ai/photo';
 
 const W = 160;
 const H = 200;
@@ -43,11 +43,18 @@ describe('partir en bandas', () => {
     expect(bands[0][1]).toBeGreaterThan(bands[1][0]);
   });
 
+  test('tres fotos largas caben en una consulta', () => {
+    const most = Math.floor(MAX_BANDS / 3);
+    expect(bandsOf(600, 3000)).toHaveLength(5);
+    expect(bandsOf(600, 3000, most).length * 3).toBeLessThanOrEqual(MAX_BANDS);
+  });
+
   test('con cualquier medida cubren toda la foto y son pocas', () => {
+    const size = fc.integer({ min: 200, max: 9000 });
     fc.assert(
-      fc.property(fc.integer({ min: 200, max: 9000 }), fc.integer({ min: 200, max: 9000 }), (w, h) => {
-        const bands = bandsOf(w, h);
-        expect(bands.length).toBeLessThanOrEqual(5);
+      fc.property(size, size, fc.integer({ min: 1, max: 9 }), (w, h, most) => {
+        const bands = bandsOf(w, h, most);
+        expect(bands.length).toBeLessThanOrEqual(Math.min(5, most));
         expect(bands[0][0]).toBe(0);
         expect(bands.at(-1)![1]).toBe(1);
         for (let i = 1; i < bands.length; i += 1) expect(bands[i][0]).toBeLessThan(bands[i - 1][1]);

@@ -201,8 +201,10 @@ app solo calcula si el ritmo alcanza y **no da cortes de agua**.
 
 ## Alimentos
 
-USDA FoodData Central (dominio público), por script. En los menús, las medidas caseras
-son de USDA salvo donde no las trae. «Soya texturizada» usa los valores de la harina
+USDA FoodData Central (dominio público), por script. Los platillos preparados (tacos,
+chilaquiles, pozole…) vienen de su encuesta FNDDS: son recetas típicas, no la de cada
+cocina. Lo que se sirve cuando la persona no dice cuánto es el «Quantity not specified» de
+esa encuesta. En los menús, las medidas caseras son de USDA salvo donde no las trae. «Soya texturizada» usa los valores de la harina
 de soya desgrasada, de la que está hecha.
 
 ## Práctico (sin estudio que lo fije)

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { isComplete, lookupBarcode, toProposal } from '../lib/foods/openfoodfacts';
-import { gramsFor, searchFoods, servingsFor, type FoodRow } from '../lib/foods/search';
+import { gramsFor, nudgeAmount, searchFoods, servingsFor, type FoodRow } from '../lib/foods/search';
 import {
   createFood,
   deleteFood,
@@ -519,5 +519,31 @@ describe('reintentos y entradas límite', () => {
     const p = toProposal('1', { product_name: `a${'🍎'.repeat(120)}` });
     expect(p.name).toBe(`a${'🍎'.repeat(99)}`);
     expect(foodCreateSchema.safeParse({ ...input, name: p.name }).success).toBe(true);
+  });
+});
+
+describe('botones de más y menos', () => {
+  test.each([
+    ['tres huevos, uno menos', 3, -1, false, 2],
+    ['una taza, menos', 1, -1, false, 0.5],
+    ['media taza, menos', 0.5, -1, false, 0.5],
+    ['media taza, más', 0.5, 1, false, 1],
+    ['una taza, más', 1, 1, false, 2],
+    ['gramos de diez en diez', 85, 1, true, 95],
+    ['pocos gramos, menos', 5, -1, true, 5],
+    ['campo vacío', NaN, 1, false, 1],
+  ] as const)('%s', (_, amount, direction, grams, expected) => {
+    expect(nudgeAmount(amount, direction, grams)).toBe(expected);
+  });
+
+  test('«−» nunca sube, «+» nunca baja y siempre queda algo', () => {
+    for (let cents = 1; cents <= 3000; cents += 7) {
+      for (const grams of [true, false]) {
+        const amount = cents / 100;
+        expect(nudgeAmount(amount, -1, grams)).toBeLessThanOrEqual(amount);
+        expect(nudgeAmount(amount, -1, grams)).toBeGreaterThan(0);
+        expect(nudgeAmount(amount, 1, grams)).toBeGreaterThan(amount);
+      }
+    }
   });
 });

@@ -4,14 +4,8 @@ import { AI_LIMITS, hasAiAccess, setAiAccess, takeAiUse } from '../lib/ai/store'
 import type { DbClient } from '../lib/db/client';
 import { addTicket, getShopping } from '../lib/market/store';
 import { addDays, toLocalDate } from '../lib/stats/calendar';
-import {
-  aiAskSchema,
-  aiCaseSchema,
-  aiFoodSchema,
-  aiTicketSchema,
-  MAX_PHOTO_CHARS,
-  MAX_PHOTOS,
-} from '../lib/validation/ai';
+import { MAX_BAND_CHARS, MAX_BANDS } from '../lib/ai/photo';
+import { aiAskSchema, aiCaseSchema, aiFoodSchema, aiTicketSchema } from '../lib/validation/ai';
 import { shopTicketSchema } from '../lib/validation/market';
 import { logBatchSchema } from '../lib/validation/nutrition';
 import { readFileSync } from 'node:fs';
@@ -121,12 +115,12 @@ describe('lo que se acepta', () => {
     const ok = (photos: unknown[]) => aiTicketSchema.safeParse({ photos }).success;
     expect(ok([photo])).toBe(true);
     expect(ok([])).toBe(false);
-    expect(ok(Array(MAX_PHOTOS + 1).fill(photo))).toBe(false);
+    expect(ok(Array(MAX_BANDS + 1).fill(photo))).toBe(false);
     expect(ok(['https://ejemplo.com/ticket.jpg'])).toBe(false);
     expect(ok(['data:image/svg+xml;base64,PHN2Zz4='])).toBe(false);
-    expect(ok([`data:image/jpeg;base64,${'A'.repeat(MAX_PHOTO_CHARS)}`])).toBe(false);
+    expect(ok([`data:image/jpeg;base64,${'A'.repeat(MAX_BAND_CHARS)}`])).toBe(false);
     // Vercel no recibe más de 4.5 MB por petición.
-    expect(MAX_PHOTOS * MAX_PHOTO_CHARS).toBeLessThan(4.5 * 1024 * 1024);
+    expect(MAX_BANDS * MAX_BAND_CHARS).toBeLessThan(4.4e6);
   });
 
   test('varios alimentos de una comida', () => {

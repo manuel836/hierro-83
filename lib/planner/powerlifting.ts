@@ -40,7 +40,7 @@ import type {
 } from './types';
 
 const LIFTS: CompLift[] = ['squat', 'bench-press', 'deadlift'];
-const HEAVY_REST = 180;
+export const HEAVY_REST = 180;
 const LIGHT_REST = 150;
 const SESSION_CAP = 11;
 const WEEKLY_CAP = 20;

@@ -126,6 +126,19 @@ export function servingsFor(
   return servings >= 0.01 && servings <= 100 ? servings : null;
 }
 
+/**
+ * Lo que deja el botón «+» o «−»: de una en una y, por debajo de una, de media en
+ * media; los gramos, de diez en diez. «−» nunca sube.
+ */
+export function nudgeAmount(amount: number, direction: 1 | -1, grams: boolean): number {
+  if (!(amount > 0)) return grams ? 10 : 1;
+  const least = grams ? 10 : 0.5;
+  const small = amount < 1 || (amount === 1 && direction < 0);
+  const next = amount + direction * (grams ? 10 : small ? 0.5 : 1);
+  const kept = direction < 0 ? Math.max(next, Math.min(amount, least)) : next;
+  return Math.round(kept * 100) / 100;
+}
+
 export function gramsFor(servings: number, servingG: number): number {
   return Math.round(servings * servingG * 10) / 10;
 }

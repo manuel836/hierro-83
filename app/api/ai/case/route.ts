@@ -8,11 +8,11 @@ export const maxDuration = 60;
 /** POST /api/ai/case — un caso contado → respuestas del cuestionario. No guarda nada. */
 export async function POST(request: Request) {
   return aiRoute(request, 'case', aiCaseSchema, async ({ kind, text }) => {
-    const limit = { timeoutMs: 20_000 };
     const [chances, numbers, lists] = await Promise.allSettled([
-      decide(text, caseQuestions(kind), limit),
-      extractNumbers(text, caseNumbers(kind), limit),
-      chat({ system: listPrompt(kind), user: text, maxTokens: 300 }, limit),
+      decide(text, caseQuestions(kind), { timeoutMs: 20_000 }),
+      // Lo que ayuda pero no es indispensable no hace esperar de más.
+      extractNumbers(text, caseNumbers(kind), { timeoutMs: 12_000 }),
+      chat({ system: listPrompt(kind), user: text, maxTokens: 300 }, { timeoutMs: 12_000 }),
     ]);
     // Sin las respuestas no hay nada que enseñar; lo demás es ganancia.
     if (chances.status === 'rejected') throw chances.reason;

@@ -76,7 +76,13 @@ function blocks(text: string): { list: boolean; lines: string[] }[] {
   return out;
 }
 
-export default function AnswerCard({ answer }: { answer: AskAnswer }) {
+interface AnswerCardProps {
+  answer: AskAnswer;
+  /** Todavía se está escribiendo: sin estudios ni avisos. */
+  writing?: boolean;
+}
+
+export default function AnswerCard({ answer, writing = false }: AnswerCardProps) {
   const fixed = isFixed(answer.topic);
   const rich = (line: string) => (fixed ? withPhones(line) : withCites(line, answer.sources));
   return (
@@ -120,7 +126,7 @@ export default function AnswerCard({ answer }: { answer: AskAnswer }) {
         </div>
       )}
 
-      {!fixed && answer.sources.length === 0 && (
+      {!fixed && !writing && answer.sources.length === 0 && (
         <p className="text-sm text-muted">
           Consejo general: esto no viene en los estudios que revisé.
         </p>

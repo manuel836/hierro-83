@@ -4,6 +4,7 @@ import { Minus, Plus, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
+  nudgeAmount,
   scaleFoodMacros,
   servingsFor,
   type FoodRow,
@@ -137,10 +138,8 @@ export default function FoodWriter({
   }
 
   function step(row: Row, direction: 1 | -1) {
-    const size = row.portion === null ? 10 : 1;
-    const now = parseNumber(row.amount);
-    const next = Number.isFinite(now) ? now + direction * size : size;
-    change(row.key, { amount: String(round2(Math.max(size, next))) });
+    const next = nudgeAmount(parseNumber(row.amount), direction, row.portion === null);
+    change(row.key, { amount: String(next) });
   }
 
   /** Cambiar de medida conserva los gramos, más o menos. */
@@ -228,7 +227,9 @@ export default function FoodWriter({
             </button>
           )}
           {ai.left !== null && ai.left <= 5 && (
-            <p className="text-sm text-muted">Te quedan {ai.left} hoy.</p>
+            <p className="text-sm text-muted">
+              {ai.left === 1 ? 'Te queda' : 'Te quedan'} {ai.left} hoy.
+            </p>
           )}
         </div>
       ) : (
@@ -340,8 +341,8 @@ export default function FoodWriter({
           <button type="button" onClick={rewrite} className={SECONDARY}>
             Cambiar lo que escribí
           </button>
-          {/* Guardar se queda a la vista aunque la lista sea larga. */}
-          <div className="sticky bottom-0 z-[1] -mx-4 flex flex-col gap-2 border-t border-border bg-surface px-4 pt-3">
+          {/* Guardar se queda a la vista; tapa también el margen de abajo de la hoja. */}
+          <div className="sticky bottom-[calc(-1*max(1rem,env(safe-area-inset-bottom)))] z-[1] -mx-4 mb-[calc(-1*max(1rem,env(safe-area-inset-bottom)))] flex flex-col gap-2 border-t border-border bg-surface px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
             {!noNumbers && valid && (
               <p className="text-base font-semibold text-text">
                 Total: {num(total.kcal, 0)} kcal · {num(total.proteinG, 0)} g de proteína

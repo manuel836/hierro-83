@@ -83,7 +83,9 @@ function Panel({ kind, text, onText, onAccept, onClose }: PanelProps) {
             </p>
           )}
           {ai.left !== null && ai.left <= 2 && (
-            <p className="text-sm text-muted">Te quedan {ai.left} hoy.</p>
+            <p className="text-sm text-muted">
+              {ai.left === 1 ? 'Te queda' : 'Te quedan'} {ai.left} hoy.
+            </p>
           )}
           <button type="submit" disabled={ai.sending || text.trim().length < 2} className={PRIMARY}>
             {ai.sending ? 'Leyendo…' : 'Entender'}

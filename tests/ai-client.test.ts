@@ -1,6 +1,6 @@
 /** Cliente de Cloudflare: errores, reintento y forma de las respuestas. */
 import { describe, expect, test, vi } from 'vitest';
-import { AiError, aiKeys, chat, decide, extractNumbers, MODELS } from '../lib/ai/cloudflare';
+import { AiError, aiKeys, chat, chatStream, decide, extractNumbers, MODELS } from '../lib/ai/cloudflare';
 
 const keys = { accountId: 'cuenta', token: 'clave-de-prueba' };
 const json = (body: object, status = 200) => new Response(JSON.stringify(body), { status });
@@ -59,9 +59,22 @@ describe('errores', () => {
     ['modelo retirado', () => failure(5028, 410)],
     ['otra forma de respuesta', () => json({ result: { texto: 'hola' } })],
   ])('%s: falla sin insistir', async (_, reply) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const fetcher = vi.fn(async () => reply());
     await expect(ask(fetcher)).rejects.toMatchObject({ code: 'ai_failed' });
     expect(fetcher).toHaveBeenCalledTimes(1);
+    log.mockRestore();
+  });
+
+  test('el registro dice qué falló, nunca lo que escribió la persona', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const input = { system: 's', user: 'dos tacos de pastor', maxTokens: 10 };
+    await chat(input, { keys, fetcher: async () => failure(5028, 410), timeoutMs: 100 }).catch(() => {});
+    const written = JSON.stringify(log.mock.calls);
+    log.mockRestore();
+    expect(written).toContain('5028');
+    expect(written).not.toContain('tacos');
+    expect(written).not.toContain(keys.token);
   });
 });
 
@@ -118,5 +131,70 @@ describe('consultas', () => {
       banca: null,
       edad: null,
     });
+  });
+});
+
+describe('conforme se escribe', () => {
+  const chunk = (content: string, finish_reason: string | null = null) =>
+    `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content }, finish_reason }] })}\n\n`;
+  const stream = (parts: string[]) =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          for (const part of parts) controller.enqueue(new TextEncoder().encode(part));
+          controller.close();
+        },
+      }),
+    );
+  const read = async (parts: string[]) => {
+    const steps: string[] = [];
+    const writing = chatStream({ system: 's', user: 'u', maxTokens: 9 }, { keys, fetcher: async () => stream(parts), timeoutMs: 1000 });
+    let step = await writing.next();
+    for (; !step.done; step = await writing.next()) steps.push(step.value);
+    return { steps, reply: step.value };
+  };
+
+  test('cada paso trae todo lo que lleva, aunque un renglón llegue partido', async () => {
+    const whole = chunk('Hola') + chunk(' año') + chunk('', 'stop') + 'data: {"response":"","usage":{}}\n\ndata: [DONE]\n\n';
+    const bytes = new TextEncoder().encode(whole);
+    // Un corte a la mitad del renglón y de la «ñ».
+    const cut = whole.indexOf('ñ');
+    const at = new TextEncoder().encode(whole.slice(0, cut)).length + 1;
+    const halves = [bytes.slice(0, at), bytes.slice(at)];
+    const response = new Response(
+      new ReadableStream({
+        start(controller) {
+          halves.forEach((half) => controller.enqueue(half));
+          controller.close();
+        },
+      }),
+    );
+    const writing = chatStream({ system: '', user: 'u', maxTokens: 9 }, { keys, fetcher: async () => response, timeoutMs: 1000 });
+    const steps: string[] = [];
+    let step = await writing.next();
+    for (; !step.done; step = await writing.next()) steps.push(step.value);
+    expect(steps).toEqual(['Hola', 'Hola año']);
+    expect(step.value).toEqual({ text: 'Hola año', cut: false });
+  });
+
+  test('avisa si se quedó sin espacio', async () => {
+    expect((await read([chunk('Es'), chunk(' largo', 'length')])).reply).toEqual({ text: 'Es largo', cut: true });
+  });
+
+  test('sin cupo falla antes de escribir', async () => {
+    const writing = chatStream({ system: '', user: 'u', maxTokens: 9 }, { keys, fetcher: async () => failure(3036, 429), timeoutMs: 1000 });
+    await expect(writing.next()).rejects.toMatchObject({ code: 'ai_quota' });
+  });
+
+  test('si dejan de leer, corta la consulta', async () => {
+    let signal: AbortSignal | undefined;
+    const fetcher = (async (_url: unknown, init?: RequestInit) => {
+      signal = init!.signal!;
+      return stream([chunk('Hola'), chunk(' y más')]);
+    }) as unknown as typeof fetch;
+    const writing = chatStream({ system: '', user: 'u', maxTokens: 9 }, { keys, fetcher, timeoutMs: 1000 });
+    await writing.next();
+    await writing.return({ text: '', cut: true });
+    expect(signal!.aborted).toBe(true);
   });
 });
