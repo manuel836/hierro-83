@@ -56,6 +56,7 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App
 - Neon guarda cifrados los códigos de acceso: para probar la app contra Neon real hace falta que entre el usuario. `NEXT_PUBLIC_APP_URL` se fija al compilar.
 - En Next 16, `cookies()` y `params` son promesas: usa `await` (en páginas de cliente, `use(props.params)`). Su documentación viene en `node_modules/next/dist/docs/`. En zod 4, `z.record` pide clave y valor.
 - Neon Auth rechaza con `INVALID_ORIGIN` si `NEXT_PUBLIC_APP_URL` no es dominio de confianza.
+- En una función SQL, rechaza con `errcode = 'PT409'`, nunca `40001`: PostgREST lo reintenta sin fin.
 - En un insert múltiple por PostgREST todas las filas deben llevar las mismas claves: la que falte llega como null.
 - `food_logs` y `sets` tienen `deleted_at`: toda lectura nueva debe filtrarlo.
 - Al actualizar `barcode-detector`, vuelve a copiar su WASM a `public/zxing_reader.wasm`.

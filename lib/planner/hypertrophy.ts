@@ -610,6 +610,8 @@ function trimExcess(
   days: Days,
   over: (group: MuscleGroup) => number,
   keep: (group: MuscleGroup) => number,
+  /** Solo quita trabajo directo del músculo que sobra, no el que lo roza. */
+  directOnly = false,
 ) {
   const groups = (b: Block) => [...b.exercise.direct, ...b.exercise.indirect];
   for (;;) {
@@ -621,12 +623,18 @@ function trimExcess(
           limits.requirements.every(
             (r) => !r.counts(b.exercise) || countOf(days, r) - 1 >= r.min,
           ) &&
-          groups(b).some((g) => weekVolume(days, g) > over(g)) &&
+          (directOnly ? b.exercise.direct : groups(b)).some(
+            (g) => weekVolume(days, g) > over(g),
+          ) &&
           groups(b).every(
             (g) => weekVolume(days, g) - contribution(b.exercise, g) >= keep(g),
           ),
       )
-      .sort((a, b) => b.sets - a.sets)[0];
+      .sort(
+        (a, b) =>
+          Number(isPriority(limits, a.exercise)) - Number(isPriority(limits, b.exercise)) ||
+          b.sets - a.sets,
+      )[0];
     if (!block) break;
     block.sets -= 1;
   }
@@ -826,11 +834,8 @@ function fillSpare(
   const limit = limits.answers.minutes * 60;
   const cap = currentCap(limits.answers);
   const tooMuch = (e: PoolExercise) =>
-    MUSCLE_GROUPS.some(
-      (g) =>
-        targets[g] &&
-        contribution(e, g) > 0 &&
-        weekVolume(days, g) + contribution(e, g) > Math.max(cap, targets[g]!),
+    e.direct.some(
+      (g) => targets[g] && weekVolume(days, g) + 1 > Math.max(cap, targets[g]!),
     );
   const add = (): boolean => {
     const short = ORDER.filter(
@@ -1279,6 +1284,7 @@ export function buildHypertrophy(answers: PlannerAnswers): {
       days,
       (g) => (targets[g] ? Math.max(cap, targets[g]!) : Infinity),
       (g) => Math.min(keep(g), 4),
+      true,
     );
   }
   const trimmed = fitTime(limits, days, targets);

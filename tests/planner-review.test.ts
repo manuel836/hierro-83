@@ -586,8 +586,14 @@ describe('seguridad', () => {
   const easy = [{ rirGap: 3 }, { rirGap: 3 }];
 
   test('1: menos repeticiones o menos peso nunca sube', () => {
-    const short = lifting(easy.map((s) => ({ ...s, repsShort: true })));
+    // Corto pero con reserva de sobra: ni sube ni baja.
+    const spare = lifting(easy.map((s) => ({ ...s, repsShort: true })));
+    expect(ids(spare)).toEqual(['keep']);
+    const short = lifting([{ repsShort: true }, { repsShort: true }]);
     expect(short).toMatchObject([{ kind: 'max', toKg: 97.5 }]);
+    // Un salto de discos (122.5 previsto, 120 hecho) no baja el máximo.
+    const plates = { lighter: true, kgShort: 2.5 };
+    expect(ids(lifting([plates, plates]))).toEqual(['keep:max:squat']);
     const light = lifting(easy.map((s) => ({ ...s, lighter: true })));
     expect(ids(light)).toEqual(['keep:max:squat']);
     expect(light[0].reason.text).toContain('menos del peso previsto');
@@ -874,4 +880,30 @@ describe('simulación de 6 semanas', () => {
       });
     }
   }
+});
+
+test('descarga y bajar carga juntas: el ajuste espera a la semana normal', () => {
+  const day = (week: number) => ({
+    week,
+    day: 1,
+    exercises: [
+      {
+        slug: 'press',
+        name: 'Press',
+        restS: 120,
+        sets: [{ reps: 8, repsMax: 12, weightKg: null, pct: null, rir: 2 }],
+      },
+    ],
+  });
+  const why = { title: '', text: '', evidence: [] };
+  const out = applySuggestions(
+    [day(2), day(3)],
+    [
+      { id: 'load:press', kind: 'load', slug: 'press', percent: -5, title: '', reason: why },
+      { id: 'deload', kind: 'deload', title: '', reason: why },
+    ],
+    { trainingMaxBefore: {}, trainingMaxAfter: {}, roundTo: 2.5 },
+  );
+  expect(out[0].exercises[0].notes).toBe('Usa el mismo peso de la semana pasada.');
+  expect(out[1].exercises[0].notes).toContain('~5 % menos');
 });

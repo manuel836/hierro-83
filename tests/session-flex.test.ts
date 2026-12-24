@@ -422,6 +422,27 @@ describe('vez anterior', () => {
     expect(detail.lastSets[SQUAT]).toEqual({ weightKg: 100, reps: 4, rir: null });
   });
 
+  test('una descarga no es la referencia para progresar', async () => {
+    const fake = setup();
+    const normal = await start(fake, TEMPLATE);
+    await save(fake, normal.id!, 60, 10);
+    await finishSession(fake.client, USER, normal.id!, {});
+    const easy = await start(fake, TEMPLATE);
+    for (const row of fake.tables.session_exercises) {
+      if (row.session_id === easy.id && row.exercise_id === SQUAT) {
+        row.planned_sets = [{ reps: 6, weightKg: null, pct: null, rir: 4, deload: true }];
+      }
+    }
+    await save(fake, easy.id!, 60, 6);
+    await finishSession(fake.client, USER, easy.id!, {});
+    fake.tables.workout_sessions[0].started_at = '2026-01-01T00:00:00Z';
+    fake.tables.workout_sessions[1].started_at = '2026-01-08T00:00:00Z';
+    const next = await start(fake);
+    await addSessionExercise(fake.client, USER, next.id!, SQUAT);
+    const detail = await getSession(fake.client, USER, next.id!);
+    expect(detail.previous[SQUAT].map((s) => [s.weightKg, s.reps])).toEqual([[60, 10]]);
+  });
+
   test('las series de un ejercicio fuera de la lista no se ocultan', async () => {
     const fake = setup();
     const session = await start(fake);

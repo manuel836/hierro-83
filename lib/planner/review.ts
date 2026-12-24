@@ -120,6 +120,7 @@ function lastTwo(trend: ExerciseTrend | undefined, after: number | undefined) {
     ),
     missed: sessions.every(unfinished),
     lighter: sessions.every((s) => s.lighter === true),
+    kgShort: Math.min(...sessions.map((s) => s.kgShort ?? Infinity)),
   };
 }
 
@@ -311,10 +312,14 @@ export function reviewWeek(input: ReviewInput): Suggestion[] {
       if (!from || !slug || swapped.has(slug)) continue;
       const recent = lastTwo(trendOf(slug), adjusted[lift]);
       if (!recent) continue;
-      const { high, low, met, missed, lighter } = recent;
+      const { high, low, met, lighter } = recent;
+      // Dejar una serie con reserva de sobra es falta de tiempo, no de fuerza.
+      const missed = recent.missed && !(high !== null && high >= 1.5 - EPS);
       const name = LIFT_LABELS[lift];
       const heavy = low !== null && low <= -1.5 + EPS;
-      const behind = lighter && low !== null && low <= EPS;
+      // Un salto de discos de diferencia no es señal de nada.
+      const behind =
+        lighter && recent.kgShort > input.roundTo + EPS && low !== null && low <= EPS;
       if (heavy || missed || behind) {
         const percent =
           (heavy && missed) || (low !== null && low <= -2.5) ? 5 : 2.5;

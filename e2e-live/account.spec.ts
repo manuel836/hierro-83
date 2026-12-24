@@ -4,6 +4,7 @@
  * (`npm run dev:backend`) y su buzón; crea cuentas en cada corrida.
  */
 import { randomUUID } from 'node:crypto';
+import pg from 'pg';
 import {
   expect,
   test,
@@ -466,6 +467,41 @@ test('rutina a la medida: se crea, se revisa la semana y se cambia una máquina'
   });
   expect(swapped.ok(), await swapped.text()).toBe(true);
   expect((await swapped.json()).changedDays).toBeGreaterThan(0);
+
+  // Otra pestaña cambia el día entre que se lee y se escribe: 409, no se pisa.
+  const later = (await days()).find((d: { status: string }) => d.status === 'pending');
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    await db.query('begin');
+    await db.query('select 1 from programs where id = $1 for update', [program.id]);
+    await db.query(
+      `update program_days set prescription = jsonb_set(prescription, '{0,restS}', '77')
+        where id = $1`,
+      [later.id],
+    );
+    const slug = later.prescription[0].slug;
+    const { rows } = await db.query('select id from exercises where slug = $1', [slug]);
+    const clash = api.post('/api/programs/swap', {
+      data: {
+        programDayId: later.id,
+        fromExerciseId: rows[0].id,
+        toExerciseId: exercises.find((e: { id: string }) => !inUse.has(e.id)).id,
+        reason: 'dislike',
+      },
+      timeout: 10_000,
+    });
+    await expect(async () => {
+      const waiting = await db.query(
+        `select 1 from pg_stat_activity where wait_event_type = 'Lock'`,
+      );
+      expect(waiting.rowCount).toBeGreaterThan(0);
+    }).toPass({ timeout: 8_000 });
+    await db.query('commit');
+    expect((await clash).status()).toBe(409);
+  } finally {
+    await db.end();
+  }
   const pending = (await days()).filter((d: { status: string }) => d.status === 'pending');
   expect(JSON.stringify(pending)).not.toContain(`"${from}"`);
   const { start } = await (await api.get('/api/planner')).json();

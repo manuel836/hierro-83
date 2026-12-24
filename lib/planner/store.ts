@@ -79,7 +79,7 @@ async function loadGym(client: DbClient, userId: string): Promise<GymProfile> {
 
 /** Otro cambio llegó antes: se avisa para releer, en vez de pisarlo. */
 function rpcError(error: { code?: string; message?: string }): ApiError {
-  if (error.code === '40001') return new ApiError(409, 'program_changed');
+  if (error.code === 'PT409') return new ApiError(409, 'program_changed');
   if (error.code === '23505') return new ApiError(409, 'active_program_exists');
   return new ApiError(500, 'server_error');
 }

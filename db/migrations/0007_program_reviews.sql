@@ -107,6 +107,7 @@ $$;
 
 -- 4. Cambia la prescripción de días que faltan. Cada fila trae la que se
 -- leyó (`was`): si otro cambio llegó antes, se rechaza en vez de pisarlo.
+-- PT409 = HTTP 409 en PostgREST; con 40001 reintentaría sin fin.
 -- Un día con entreno empezado o terminado no se toca.
 create function public.update_program_days(p_program uuid, p_days jsonb)
 returns void
@@ -119,7 +120,7 @@ begin
     join public.program_days d on d.id = x.id and d.program_id = p_program
     where d.prescription is distinct from x.was
   ) then
-    raise exception 'program_changed' using errcode = '40001';
+    raise exception 'program_changed' using errcode = 'PT409';
   end if;
   update public.program_days d
     set prescription = x.prescription

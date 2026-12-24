@@ -231,7 +231,7 @@ test('molestias y revisiones son solo de su dueño, ni el coach las ve', async (
   await actAs(ANA);
   // Si el día cambió desde que se leyó, no se aplica nada.
   await db.query('savepoint viejo');
-  await expect(db.query(apply('ana', '[9]'))).rejects.toMatchObject({ code: '40001' });
+  await expect(db.query(apply('ana', '[9]'))).rejects.toMatchObject({ code: 'PT409' });
   await db.query('rollback to viejo');
   expect((await db.query(apply('ana'))).rows[0].ok).toBe(true);
   expect((await db.query(apply('otra vez'))).rows[0].ok).toBe(false);

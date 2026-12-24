@@ -188,29 +188,6 @@ export function applySuggestions(
     }
   }
 
-  for (const s of accepted) {
-    if (s.kind === 'load') {
-      changeLoad(out, s.slug, s.percent, roundTo);
-    } else if (s.kind === 'max') {
-      const max = context.trainingMaxAfter[s.lift] ?? s.toKg;
-      const before = context.trainingMaxBefore[s.lift];
-      if (max === before) continue;
-      for (const day of out) {
-        for (const exercise of day.exercises) {
-          if (liftOf(exercise.slug) !== s.lift) continue;
-          for (const set of exercise.sets) {
-            if (set.pct == null) continue;
-            // El sumo puede llevar su propio factor: se escala lo que tenía.
-            set.weightKg =
-              exercise.slug !== s.lift && before && set.weightKg !== null
-                ? roundLoad((set.weightKg * max) / before, roundTo)
-                : roundLoad((max * set.pct) / 100, roundTo);
-          }
-        }
-      }
-    }
-  }
-
   const weeks = [...new Set(out.map((d) => d.week))];
   const total = (week: number) =>
     days
@@ -235,6 +212,29 @@ export function applySuggestions(
     for (const day of out) {
       if (day.week === next) {
         deloadDay(day, roundTo);
+      }
+    }
+  }
+  // Después de la descarga: el ajuste espera a la primera semana normal.
+  for (const s of accepted) {
+    if (s.kind === 'load') {
+      changeLoad(out, s.slug, s.percent, roundTo);
+    } else if (s.kind === 'max') {
+      const max = context.trainingMaxAfter[s.lift] ?? s.toKg;
+      const before = context.trainingMaxBefore[s.lift];
+      if (max === before) continue;
+      for (const day of out) {
+        for (const exercise of day.exercises) {
+          if (liftOf(exercise.slug) !== s.lift) continue;
+          for (const set of exercise.sets) {
+            if (set.pct == null) continue;
+            // El sumo puede llevar su propio factor: se escala lo que tenía.
+            set.weightKg =
+              exercise.slug !== s.lift && before && set.weightKg !== null
+                ? roundLoad((set.weightKg * max) / before, roundTo)
+                : roundLoad((max * set.pct) / 100, roundTo);
+          }
+        }
       }
     }
   }

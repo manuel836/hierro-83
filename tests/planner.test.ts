@@ -699,3 +699,24 @@ describe('casos calculados a mano', () => {
     expect(alternativesFor('no-existe', answers())).toEqual([]);
   });
 });
+
+describe('la prioridad se nota', () => {
+  const big = ['pecho', 'espalda', 'cuádriceps', 'isquiotibiales'] as const;
+  test.each(['none', '1-4', '5-10', '11-18', '19-plus', null] as const)(
+    'con volumen actual %s, un músculo que ayuda no le quita series',
+    (currentVolume) => {
+      const setsOf = (a: PlannerAnswers, g: MuscleGroup) =>
+        buildPlan(a, { startDate: '2026-12-28', roundTo: 2.5 }).summary.muscles.find((m) => m.group === g)?.sets ?? 0;
+      for (const daysPerWeek of [3, 4, 5] as const) {
+        for (const group of big) {
+          const plain = answers({ currentVolume, daysPerWeek, minutes: 75 });
+          const first = { ...plain, priorities: [group] };
+          const got = setsOf(first, group);
+          const label = `${group} ${daysPerWeek} días`;
+          expect(got, label).toBeGreaterThanOrEqual(setsOf(plain, group));
+          expect(got, label).toBeGreaterThanOrEqual(targetsFor(first)[group]! * 0.8);
+        }
+      }
+    },
+  );
+});

@@ -28,6 +28,8 @@ export type TrendSession = ExerciseTrend['sessions'][number] & {
   repsShort: boolean;
   /** Alguna serie con menos peso que el previsto. */
   lighter: boolean;
+  /** Kilos que faltaron en la serie que más lejos quedó de su peso. */
+  kgShort: number;
 };
 
 function summarize(sets: TrendSet[]): TrendSession {
@@ -54,6 +56,7 @@ function summarize(sets: TrendSet[]): TrendSession {
     lighter: sets.some(
       (s) => s.plannedWeightKg !== null && s.weightKg < s.plannedWeightKg - 1e-9,
     ),
+    kgShort: Math.max(0, ...sets.map((s) => (s.plannedWeightKg ?? 0) - s.weightKg)),
   };
 }
 
