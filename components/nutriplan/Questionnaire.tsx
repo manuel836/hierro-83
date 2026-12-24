@@ -246,11 +246,13 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
   const accept = (items: Understood[]) => {
     const next = applyCase(draft, items);
     const skip = answeredSteps(items) as StepId[];
-    if (next.goal !== draft.goal) setResume(null);
+    // Lo que cambió hay que confirmarlo en su pantalla: ya no se brinca a donde iba.
+    setResume(null);
     touched.current = true;
     setDraft(next);
     setTold(skip);
-    if (next.goal) go(1, next, skip);
+    // Si quitó el objetivo, se queda aquí para elegirlo.
+    if (skip.includes('goal')) go(1, next, skip);
   };
 
   const question = step === 'plan' ? null : O.QUESTIONS[step];

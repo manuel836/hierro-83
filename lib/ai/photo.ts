@@ -84,6 +84,13 @@ export function paperColumns(
   };
   const inside = (x: number) => x >= left && x < right;
   if (mean(inside) - mean((x) => !inside(x)) < 35) return [0, 1];
+  // Junto al corte hay algo más claro que la orilla: papel en sombra, con sus precios.
+  const strip = Math.max(2, Math.round(width * 0.08));
+  const between = (from: number, to: number) => mean((x) => x >= from && x < to);
+  const shadeLeft = left >= strip && between(left - strip, left) - between(0, strip) > 15;
+  const shadeRight =
+    width - right >= strip && between(right, right + strip) - between(width - strip, width) > 15;
+  if (shadeLeft || shadeRight) return [0, 1];
   // Un margen, por si el papel está chueco.
   return [Math.max(0, left / width - 0.05), Math.min(1, right / width + 0.05)];
 }

@@ -201,7 +201,8 @@ export default function PersonalPlanPage() {
     const skip = stillTold(next, answeredSteps(items) as StepId[]);
     setDraft(next);
     setTold(skip);
-    if (next.goal) go(1, next, skip);
+    // Si quitó el objetivo, se queda aquí para elegirlo.
+    if (skip.includes('goal')) go(1, next, skip);
   };
 
   const heading = (text: string, help?: string) => (

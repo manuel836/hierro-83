@@ -67,7 +67,7 @@ describe('preguntas', () => {
   });
 
   test.each(KINDS)('%s: toda pregunta se puede contestar «no lo dice»', (kind) => {
-    for (const question of Object.values(caseQuestions(kind))) {
+    for (const question of Object.values(caseQuestions(kind, 'soy hombre'))) {
       if (question.type === 'choice') expect(question.criteria).toHaveProperty('nada');
     }
     expect(Object.keys(caseNumbers(kind)).length).toBeGreaterThan(0);
@@ -148,8 +148,11 @@ describe('lo que se contradice se pregunta', () => {
 describe('alimentos y ejercicios', () => {
   const at = (slug: string) => FOODS.findIndex((f) => f.slug === slug) + 1;
 
+  const ex = (name: string) => EXERCISES.findIndex((e) => e.name === name) + 1;
+
   test('pasa los números a su nombre', () => {
-    const lists = readLists('comida', `no: ${at('brocoli-cocido')}, 9999\nsí: ${at('aguacate-hass')}`);
+    const reply = `no|brócoli|${at('brocoli-cocido')}, 9999\nsí|aguacates|${at('aguacate-hass')}`;
+    const lists = readLists('comida', reply, 'Odio el BROCOLI y me encanta el aguacate');
     expect(lists).toEqual({ excluded: ['brocoli-cocido'], favorites: ['aguacate-hass'] });
     const items = understand('comida', {}, {}, lists);
     expect(items.map((i) => [i.label, i.said, i.step, i.always])).toEqual([
@@ -160,12 +163,50 @@ describe('alimentos y ejercicios', () => {
 
   test('si sale en las dos, gana que no lo come', () => {
     const n = at('brocoli-cocido');
-    expect(readLists('comida', `no: ${n}\nsi: ${n}`)).toEqual({ excluded: ['brocoli-cocido'], favorites: [] });
+    expect(readLists('comida', `si|brócoli|${n}\nno|brócoli|${n}`, 'el brócoli ni me gusta ni lo como')).toEqual({
+      excluded: ['brocoli-cocido'],
+      favorites: [],
+    });
+  });
+
+  test('sin las palabras de la persona no se marca nada', () => {
+    const reply = `no|pescado|${at('tilapia-cocida')}\nno||${at('huevo-pochado')}`;
+    expect(readLists('comida', reply, 'Quiero bajar de peso')).toEqual({ excluded: [], favorites: [] });
+    expect(readLists('comida', reply, 'No como pescado').excluded).toEqual(['tilapia-cocida']);
+  });
+
+  test.each([
+    ['entreno', 'Tengo 45 años y me molesta la rodilla', 'no|la rodilla|'],
+    ['entreno', 'Quiero que me crezca la espalda y los hombros', 'sí|espalda y hombros|'],
+    ['entreno', 'Prefiero las máquinas y no hay polea', 'sí|las máquinas|'],
+    ['comida', 'Soy vegetariana', 'no|vegetariana|'],
+    ['comida', 'Soy intolerante a la lactosa', 'no|intolerante a la lactosa|'],
+  ] as const)('%s: «%s» no es un gusto', (kind, said, row) => {
+    expect(readLists(kind, `${row}1, 2, 3`, said)).toEqual({ excluded: [], favorites: [] });
+  });
+
+  test('con sus nombres de aquí', () => {
+    const prompt = listPrompt('entreno');
+    expect(prompt).toContain(`${ex('Push-up')} Push-up (lagartija)`);
+    expect(prompt).toContain(`${ex('Zancada inversa')} Zancada inversa (desplante)`);
+    expect(readLists('entreno', `no|lagartijas|${ex('Push-up')}`, 'Odio las lagartijas').excluded).toEqual([
+      EXERCISES[ex('Push-up') - 1].slug,
+    ]);
+  });
+
+  test('el sexo solo se pregunta si lo menciona', () => {
+    expect(caseQuestions('comida', 'Mi esposa quiere bajar de peso')).not.toHaveProperty('sex');
+    expect(caseQuestions('comida', 'Soy Mujer, 34 años')).toHaveProperty('sex');
+    expect(caseQuestions('comida', 'Tengo 34 años')).toHaveProperty('goal');
+  });
+
+  test('cómo llevar la cuenta se confirma: antes se pregunta si contar le angustia', () => {
+    expect(EATING_CASE.find((q) => q.field === 'tracking')).toMatchObject({ always: true });
   });
 
   test('«nada» o cualquier otra cosa deja las listas vacías', () => {
-    for (const text of ['no: nada\nsí: nada', '', 'No sabría decir 3 cosas']) {
-      expect(readLists('entreno', text)).toEqual({ excluded: [], favorites: [] });
+    for (const text of ['nada', '', 'No sabría decir 3 cosas', 'no|sentadillas', '|||', 'quizá|sentadillas|1']) {
+      expect(readLists('entreno', text, 'sentadillas')).toEqual({ excluded: [], favorites: [] });
     }
   });
 

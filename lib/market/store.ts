@@ -129,18 +129,39 @@ export async function addPrice(
   return (await savePrices(client, userId, [input], 'manual'))[0];
 }
 
-/** Los precios de un ticket ya revisados por la persona. */
+type Paid = Pick<OwnPrice, 'good' | 'grams' | 'loose' | 'price'>;
+const samePrice = (a: Paid, b: Paid) =>
+  a.good === b.good && a.grams === b.grams && a.loose === b.loose && a.price === b.price;
+
+/** Los precios de un ticket ya revisados por la persona. Leerlo dos veces no los repite. */
 export async function addTicket(
   client: DbClient,
   userId: string,
   { store, seenOn, prices }: ShopTicketInput,
 ): Promise<OwnPrice[]> {
-  return savePrices(
+  const { data, error } = await client
+    .from('shop_prices')
+    .select(PRICE_COLUMNS)
+    .eq('user_id', userId)
+    .eq('store', store)
+    .eq('seen_on', seenOn);
+  if (error) throw new NutritionError(500, 'server_error');
+  const already = ((data ?? []) as Row[])
+    .map(toPrice)
+    .filter((old) => prices.some((price) => samePrice(old, price)));
+  const fresh = prices.filter(
+    (price, i) =>
+      !already.some((old) => samePrice(old, price)) &&
+      prices.findIndex((other) => samePrice(other, price)) === i,
+  );
+  if (fresh.length === 0) return already;
+  const saved = await savePrices(
     client,
     userId,
-    prices.map((price) => ({ ...price, store, seenOn })),
+    fresh.map((price) => ({ ...price, store, seenOn })),
     'ticket',
   );
+  return [...already, ...saved];
 }
 
 export async function deletePrice(client: DbClient, userId: string, id: string): Promise<void> {

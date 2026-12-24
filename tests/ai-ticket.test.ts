@@ -17,7 +17,7 @@ describe('renglones', () => {
     ['huevos con «C/30»', 'huevo', 'HUEVO BCO C/30', '-', '92.00', 1500, false, 92],
     ['huevos sin unidad', 'huevo', 'HUEVO SAN JUAN 12', '-', '41.00', 600, false, 41],
     ['un litro', 'leche', 'LECHE LALA LIGHT 1L', '-', '29.50', 1000, false, 29.5],
-    ['mililitros', 'aceite-oliva', 'ACEITE OLIVA CARB 500ML', '-', '149.00', 500, false, 149],
+    ['mililitros de aceite, que pesan menos', 'aceite-oliva', 'ACEITE OLIVA CARB 500ML', '-', '149.00', 460, false, 149],
     ['kilos con decimales', 'almendra', 'ALMENDRA NAT 1.36K', '-', '298.50', 1360, false, 298.5],
     ['dos iguales: el precio es de uno', 'leche', 'LECHE LALA 1L', '2 X 29.50', '59.00', 1000, false, 29.5],
     ['dos iguales con el total mal copiado', 'leche', 'LECHE LALA 1L', '2 X 29.50', '29.50', 1000, false, 29.5],
@@ -27,6 +27,10 @@ describe('renglones', () => {
     ['por peso, otro formato', 'papa', 'PAPA BLANCA', '1.500 KG X 41.50', '62.25', 1000, true, 41.5],
     ['sin contenido', 'aguacate', 'AGUACATE HASS', '-', '31.30', null, false, 31.3],
     ['más de mil pesos', 'arroz', 'ARROZ 5K', '-', '$1,148.90', 5000, false, 1148.9],
+    ['dos iguales, sin centavos', 'huevo', 'HUEVO BCO 18PZ', '2 X 59', '118.00', 900, false, 59],
+    ['tres piezas, sin la x', 'huevo', 'HUEVO BCO 12P', '3 PZA 39.00', '117.00', 600, false, 39],
+    ['el contenido en el detalle no es un precio', 'atun', 'ATUN AGUA 4X140G', '4 X 140G', '80.00', 560, false, 80],
+    ['kilos con coma', 'jitomate', 'JITOMATE SALADET', '1,245 KG', '37.23', 1000, true, 29.9],
   ])('%s', (_, id, text, detail, total, grams, loose, price) => {
     expect(line(id, text, detail, total)).toEqual({ good: id, text, grams, loose, price, doubt: false });
   });
@@ -38,6 +42,14 @@ describe('renglones', () => {
   test('si los kilos y el total no cuadran, lo marca', () => {
     expect(line('jitomate', 'JITOMATE', '1.245 KG @ 39.90/KG', '94.68').doubt).toBe(true);
     expect(line('leche', 'LECHE 1L', '3 X 29.50', '59.00').doubt).toBe(true);
+  });
+
+  test('si dice cuántos fueron y no a cómo, no se da por bueno', () => {
+    expect(line('huevo', 'HUEVO BCO 18PZ', '2 PZ', '118.00')).toMatchObject({ price: 118, doubt: true });
+    expect(line('leche', 'LECHE LALA 1L', 'CANT 6', '165.00').doubt).toBe(true);
+    // Repetir lo que trae el paquete no es comprar varios.
+    expect(line('huevo', 'HUEVO BCO 18PZ', '18 PZ', '59.00').doubt).toBe(false);
+    expect(line('huevo', 'HUEVO BCO 18PZ', '1 PZ', '59.00').doubt).toBe(false);
   });
 
   test('un precio imposible no entra', () => {

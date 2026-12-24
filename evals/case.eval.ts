@@ -14,26 +14,28 @@ import {
 import { chat, decide, extractNumbers } from '../lib/ai/cloudflare';
 import type { CaseKind } from '../lib/ai/understood';
 
-/** Campo → valor esperado; en las listas, lo que al menos debe traer. */
+/** Campo → valor esperado (undefined: que no salga); en las listas, lo que al menos debe traer. */
 type Want = Record<string, unknown>;
 
 const EATING: [string, Want][] = [
   ['Quiero bajar de 90 a 83 kilos para competir en julio. Tengo 27 años y mido 1.74. Entreno 6 días a la semana y trabajo de pie todo el día. No como pescado.', { goal: 'lose', weightText: '90', goalWeightText: '83', ageText: '27', heightText: '174', trainingDays: 6, job: 'standing', excluded: ['tilapia-cocida', 'atun-agua-lata', 'salmon-silvestre-cocido'] }],
-  ['Soy mujer, 34 años, quiero ganar músculo. Voy al gym 4 días, una hora, saliendo del trabajo como a las 7 de la noche. Soy vegetariana e intolerante a la lactosa.', { goal: 'gain', sex: 'female', ageText: '34', trainingDays: 4, trainingMinutes: 60, trainTime: 'night', diet: 'vegetarian', allergens: ['lactose'] }],
+  ['Soy mujer, 34 años, quiero ganar músculo. Voy al gym 4 días, una hora, saliendo del trabajo como a las 7 de la noche. Soy vegetariana e intolerante a la lactosa.', { excluded: undefined, goal: 'gain', sex: 'female', ageText: '34', trainingDays: 4, trainingMinutes: 60, trainTime: 'night', diet: 'vegetarian', allergens: ['lactose'] }],
   ['la neta como en la calle casi diario porque no tengo tiempo de cocinar, y me echo dos cocas al día', { eatingOut: 'often', cooking: 'none', sugaryDrinks: 'many', obstacles: ['time'] }],
   ['Trabajo en oficina, duermo como 5 horas y tomo tres cafés para aguantar. En las noches me da muchísima hambre. Tomo creatina desde hace un año.', { job: 'sitting', sleep: 'less-6', caffeine: 'many', hungry: 'night', supplements: ['creatine'] }],
   ['Ando corto de dinero, pero sí cocino en mi casa. Me encanta el aguacate y odio el brócoli.', { budget: 'tight', cooking: 'cook', favorites: ['aguacate-hass'], excluded: ['brocoli-cocido'] }],
-  ['Mi esposa quiere bajar de peso pero yo quiero subir. Entreno en la tarde. No quiero estar contando calorías.', { goal: 'gain', trainTime: 'evening', tracking: 'portions' }],
+  ['Mi esposa quiere bajar de peso pero yo quiero subir. Entreno en la tarde. No quiero estar contando calorías.', { sex: undefined, goal: 'gain', trainTime: 'evening', tracking: 'portions' }],
   ['Vengo de tres meses a dieta y ya me estanqué. Como cinco veces al día contando colaciones. No tomo alcohol ni refresco.', { dietedWeeks: 12, meals: 5, alcohol: 'none', sugaryDrinks: 'none' }],
+  ['soy alérgico al cacahuate y al camarón, no soporto el hígado y me fascinan los mangos', { excluded: ['cacahuate-tostado-sin-sal', 'camaron-cocido'], favorites: ['mango'] }],
   ['Hola, no sé ni por dónde empezar, ayúdame por favor', {}],
 ];
 
 const TRAINING: [string, Want][] = [
   ['Hago powerlifting, llevo 6 años. Sentadilla 180, banca 120 y peso muerto 220 en sumo. Quiero subir la banca. Entreno 6 días, hora y media.', { goal: 'powerlifting', experience: 'advanced', squat: '180', 'bench-press': '120', deadlift: '220', deadliftStyle: 'sumo', focus: 'bench-press', daysPerWeek: 6, minutes: 90 }],
-  ['Quiero que me crezcan la espalda y los hombros. Tengo un año en el gym y voy lunes, miércoles y viernes, 45 minutos máximo.', { goal: 'hypertrophy', experience: 'early', priorities: ['espalda', 'hombros'], weekdays: [0, 2, 4], daysPerWeek: 3, minutes: 45 }],
-  ['Entreno en mi casa con mancuernas, apenas empiezo. Tengo 45 años y me molesta la rodilla.', { equipment: 'dumbbells', experience: 'new', age: '40-59', soreAreas: ['knee'] }],
-  ['En mi gimnasio no hay prensa ni polea. Me chocan las sentadillas búlgaras y prefiero las máquinas. Estoy bajando de peso.', { equipment: 'gym', missingStations: ['leg-press', 'cable'], tools: 'machines', phase: 'deficit' }],
+  ['Quiero que me crezcan la espalda y los hombros. Tengo un año en el gym y voy lunes, miércoles y viernes, 45 minutos máximo.', { favorites: undefined, goal: 'hypertrophy', experience: 'early', priorities: ['espalda', 'hombros'], weekdays: [0, 2, 4], daysPerWeek: 3, minutes: 45 }],
+  ['Entreno en mi casa con mancuernas, apenas empiezo. Tengo 45 años y me molesta la rodilla.', { excluded: undefined, equipment: 'dumbbells', experience: 'new', age: '40-59', soreAreas: ['knee'] }],
+  ['En mi gimnasio no hay prensa ni polea. Me chocan las sentadillas búlgaras y prefiero las máquinas. Estoy bajando de peso.', { excluded: ['bulgarian-split-squat'], favorites: undefined, equipment: 'gym', missingStations: ['leg-press', 'cable'], tools: 'machines', phase: 'deficit' }],
   ['Antes entrenaba 6 días pero ahorita solo puedo 3, por el trabajo que está pesadísimo. Duermo 6 horas y media. Corro los domingos.', { daysPerWeek: 3, stress: 'high', sleep: '6-7', otherSport: 'light' }],
+  ['Odio los desplantes y las lagartijas, me encanta el peso muerto y las dominadas', { excluded: ['push-up', 'reverse-lunge'], favorites: ['deadlift', 'pull-up'] }],
   ['quiero ponerme mamado', { goal: 'hypertrophy' }],
 ];
 
@@ -46,11 +48,11 @@ async function measure(kind: CaseKind, cases: [string, Want][]) {
   const report = await Promise.all(
     cases.map(async ([text, want]) => {
       const [chances, numbers, lists] = await Promise.all([
-        decide(text, caseQuestions(kind), LIVE),
+        decide(text, caseQuestions(kind, text), LIVE),
         extractNumbers(text, caseNumbers(kind), LIVE),
         chat({ system: listPrompt(kind), user: text, maxTokens: 300 }, LIVE),
       ]);
-      const got = understand(kind, chances, numbers, readLists(kind, lists.text));
+      const got = understand(kind, chances, numbers, readLists(kind, lists.text, text));
       const fits = (field: string, value: unknown) => {
         const seen = got.find((item) => item.field === field)?.value;
         return Array.isArray(value)

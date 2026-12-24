@@ -157,8 +157,8 @@ export default function FoodWriter({
   function remove(key: number) {
     setFailed(false);
     setRows((prev) => (prev ?? []).filter((row) => row.key !== key));
-    // El botón desaparece: el foco no debe irse al fondo.
-    heading.current?.focus();
+    // El botón desaparece: el foco no debe irse al fondo, ni la hoja brincar arriba.
+    heading.current?.focus({ preventScroll: true });
   }
 
   function rewrite() {
@@ -228,7 +228,7 @@ export default function FoodWriter({
           )}
           {ai.left !== null && ai.left <= 5 && (
             <p className="text-sm text-muted">
-              {ai.left === 1 ? 'Te queda' : 'Te quedan'} {ai.left} hoy.
+              {ai.left === 1 ? 'Te queda' : 'Te quedan'} {count(ai.left, 'uso', 'usos')} hoy.
             </p>
           )}
         </div>

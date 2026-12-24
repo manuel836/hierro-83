@@ -202,11 +202,19 @@ aquí para no reabrirlas sin motivo.
   la app saca contenido, kilos y fecha; pedírselo ya interpretado falló casi todo.
 - **Las dudas pasan antes por un filtro.** Urgencia, crisis, problema con la comida, dolor,
   salud, fármacos y corte de peso reciben un texto fijo; el modelo que escribe ni las ve.
+  Las probabilidades de esos temas se suman, porque un mensaje puede tocar varios, y se
+  filtra junto con la pregunta anterior: «¿y cuánta tomo?» sola no dice de qué.
+- **Lo que no come o no quiere hacer necesita sus palabras.** El modelo cita con cuáles lo
+  dijo y la app las busca en el texto: sin eso, «me molesta la rodilla» quitaba casi todos
+  los ejercicios de pierna y «soy vegetariana», también el huevo y la leche.
+- **Los litros son litros.** Un litro de aceite pesa 920 g; se anota y se muestra en litros y
+  se compara por lo que pesa, igual que los precios publicados.
 - **Una cita que no existe se borra**: el modelo pone claves de una lista cerrada de
   estudios, y la app las cambia por enlaces.
 - **El tope diario vive en la base**, no en la app: el cupo gratuito es de todos, y una
   cuenta no debe poder gastarlo. El uso se cuenta al empezar, para que muchas peticiones a
-  la vez no lo pasen; si la IA falla, ese uso se pierde.
+  la vez no lo pasen; si la IA falla, ese uso se pierde. Quien borre su perfil o abra otra
+  cuenta empieza de cero: el límite que nadie se salta es el de Cloudflare, que no cobra.
 - **La respuesta se ve conforme se escribe**: empieza en un segundo y medio, y un pico del
   servicio llegó a 20. Con el plan por porciones se espera al final, porque antes no se
   sabe si trae calorías.

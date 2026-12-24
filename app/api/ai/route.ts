@@ -6,9 +6,11 @@ import { aiAccessSchema } from '../../../lib/validation/ai';
 
 /** GET /api/ai — si hay ayuda con IA y si la persona la aceptó. */
 export async function GET() {
-  return withUser(async (client, userId) =>
-    NextResponse.json({ available: aiKeys() !== null, allowed: await hasAiAccess(client, userId) }),
-  );
+  return withUser(async (client, userId) => {
+    // Sin claves no se pregunta a la base: la app puede publicarse antes que su tabla.
+    const available = aiKeys() !== null;
+    return NextResponse.json({ available, allowed: available && (await hasAiAccess(client, userId)) });
+  });
 }
 
 /** PUT /api/ai — aceptar o apagar. */

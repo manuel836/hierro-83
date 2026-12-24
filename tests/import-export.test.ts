@@ -560,6 +560,16 @@ describe('exportar y borrar (plan T9, paso 1b)', () => {
     expect(dump.aiAccess).toHaveLength(1);
     expect(dump.aiUse).toHaveLength(1);
 
+    // Sin la tabla más nueva (falta su migración) falla antes de borrar nada.
+    const broken = {
+      from: (table: string) =>
+        table === 'ai_access'
+          ? { delete: () => ({ eq: async () => ({ data: null, error: { code: 'PGRST205' } }) }) }
+          : fake.client.from(table),
+    } as unknown as typeof fake.client;
+    await expect(deleteMe(broken, MANUEL_ID)).rejects.toMatchObject({ status: 500 });
+    expect(await exportMe(fake.client, MANUEL_ID)).toEqual({ ...dump, exportedAt: expect.any(String) });
+
     const result = await deleteMe(fake.client, MANUEL_ID);
     expect(result.anonymizedReviews).toBe(1);
     expect(await countMyRows(fake.client, MANUEL_ID)).toBe(0);

@@ -34,6 +34,30 @@ describe('recortar al papel', () => {
   });
 });
 
+describe('sombra a lo largo del ticket', () => {
+  /** Papel de 40 a 120; desde `edge`, en sombra. La mesa es oscura. */
+  const shaded = (edge: number, shadow: number, side: 'right' | 'left' = 'right') =>
+    Uint8Array.from({ length: W * H }, (_, i) => {
+      const x = side === 'right' ? i % W : W - 1 - (i % W);
+      const noise = ((i * 7919) % 11) - 5;
+      if (x < 40 || x >= 120) return 60 + noise;
+      const ink = Math.floor(i / W) % 8 < 2 && x % 5 < 3 ? 60 : 0;
+      return (x < edge ? 225 : shadow) - ink + noise;
+    });
+
+  test.each([
+    ['media sombra a la derecha', 80, 120, 'right'],
+    ['media sombra a la izquierda', 80, 120, 'left'],
+    ['un tercio, más clara', 95, 140, 'right'],
+    ['un tercio, muy oscura', 95, 100, 'right'],
+    ['sombra suave', 80, 170, 'right'],
+  ] as const)('%s: nunca corta la columna de precios', (_, edge, shadow, side) => {
+    const [left, right] = paperColumns(shaded(edge, shadow, side), W, H);
+    expect(left).toBeLessThanOrEqual(40 / W);
+    expect(right).toBeGreaterThanOrEqual(120 / W);
+  });
+});
+
 describe('partir en bandas', () => {
   test('una foto normal va entera; un ticket largo, en pedazos que se traslapan', () => {
     expect(bandsOf(1000, 1200)).toEqual([[0, 1]]);

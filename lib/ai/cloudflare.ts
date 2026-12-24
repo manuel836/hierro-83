@@ -40,22 +40,28 @@ export function aiKeys(env: Record<string, string | undefined> = process.env): A
 }
 
 const API = 'https://api.cloudflare.com/client/v4/accounts';
-const QUOTA = 3036;
+/** Cupo del día agotado: el que da (4006, visto el 24 dic 2026) y el de su documentación. */
+const QUOTA = [4006, 3036];
 const RETRY_AFTER_MS = 500;
 
 export interface RunOptions {
   /** Tope para toda la consulta, reintento incluido. */
   timeoutMs: number;
+  /** Para dejar de esperar si la persona cancela. */
+  signal?: AbortSignal;
   keys?: AiKeys | null;
   fetcher?: typeof fetch;
 }
+
+const limitOf = ({ timeoutMs, signal }: RunOptions, ...more: AbortSignal[]) =>
+  AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(signal ? [signal] : []), ...more]);
 
 const failureSchema = z.object({ errors: z.array(z.object({ code: z.number() })) });
 
 async function failureOf(res: Response, model: string): Promise<AiErrorCode> {
   const parsed = failureSchema.safeParse(await res.json().catch(() => null));
   const codes = parsed.success ? parsed.data.errors.map((e) => e.code) : [];
-  if (codes.includes(QUOTA)) return 'ai_quota';
+  if (codes.some((code) => QUOTA.includes(code))) return 'ai_quota';
   if (res.status === 408 || res.status === 429 || res.status >= 500) return 'ai_busy';
   // Clave mala (10000), modelo retirado (5028) o de pago (5035). Nunca lo que se mandó.
   console.error('Workers AI rechazó la consulta', { model, status: res.status, codes });
@@ -99,7 +105,7 @@ export async function runModel<T>(
   schema: z.ZodType<T>,
   options: RunOptions,
 ): Promise<T> {
-  const res = await post(model, input, options, AbortSignal.timeout(options.timeoutMs));
+  const res = await post(model, input, options, limitOf(options));
   const body: unknown = await res.json().catch(() => {
     // Se cortó a la mitad.
     throw new AiError('ai_busy');
@@ -177,10 +183,11 @@ export async function* chatStream(
   options: RunOptions,
 ): AsyncGenerator<string, ChatReply> {
   const control = new AbortController();
-  const signal = AbortSignal.any([control.signal, AbortSignal.timeout(options.timeoutMs)]);
   const reply: ChatReply = { text: '', cut: false };
+  let finished = false;
   try {
-    const res = await post(MODELS.text, { ...chatBody(input), stream: true }, options, signal);
+    const body = { ...chatBody(input), stream: true };
+    const res = await post(MODELS.text, body, options, limitOf(options, control.signal));
     if (!res.body) throw new AiError('ai_failed');
     const decoder = new TextDecoder();
     let pending = '';
@@ -194,10 +201,13 @@ export async function* chatStream(
         // Al final llegan renglones de consumo, sin texto.
         const choice = chunk.success ? chunk.data.choices[0] : undefined;
         reply.text += choice?.delta.content ?? '';
+        if (choice?.finish_reason) finished = true;
         if (choice?.finish_reason === 'length') reply.cut = true;
       }
       if (reply.text !== before) yield reply.text;
     }
+    // Se cortó la conexión o falló a medias: lo que llegó no es una respuesta.
+    if (!finished) throw new AiError('ai_busy');
     return reply;
   } catch (error) {
     throw error instanceof AiError ? error : new AiError('ai_busy');

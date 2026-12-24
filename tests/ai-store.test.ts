@@ -91,6 +91,21 @@ describe('guardar un ticket', () => {
     expect((await getShopping(db, USER)).prices).toHaveLength(2);
   });
 
+  test('leer dos veces el mismo ticket no repite precios, y uno nuevo sí entra', async () => {
+    const { client, tables } = fakeDb({ shop_prices: [], shop_prefs: [] }, USER);
+    const db = client as unknown as DbClient;
+    await addTicket(db, USER, ticket);
+    const again = ticket.prices.map((price, i) => ({ ...price, clientId: uuid(50 + i) }));
+    const milk = { ...again[0], clientId: uuid(60), good: 'leche', grams: 1000, price: 31.5 };
+    const saved = await addTicket(db, USER, { ...ticket, prices: [...again, milk, { ...milk, clientId: uuid(61) }] });
+    expect(saved.map((p) => p.good).sort()).toEqual(['arroz', 'huevo', 'leche']);
+    expect(tables.shop_prices).toHaveLength(3);
+    // El mismo producto con otro precio, u otro día, es otro precio.
+    await addTicket(db, USER, { ...ticket, prices: [{ ...again[0], clientId: uuid(70), price: 170 }] });
+    await addTicket(db, USER, { ...ticket, seenOn: addDays(today, -2), prices: [{ ...again[0], clientId: uuid(71) }] });
+    expect(tables.shop_prices).toHaveLength(5);
+  });
+
   test('rechaza producto desconocido, fecha futura, vacío y campos de más', () => {
     const ok = (patch: object) => shopTicketSchema.safeParse({ ...ticket, ...patch }).success;
     expect(ok({})).toBe(true);

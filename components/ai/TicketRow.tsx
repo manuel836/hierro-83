@@ -2,26 +2,31 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { TicketLine } from '../../lib/ai/ticket';
-import { parseNumber } from '../../lib/format';
-import { AISLES, GOODS, GOOD_BY_ID, type Aisle, type Good } from '../../lib/market/goods';
+import { defaultUnit, entryOf, readEntry, unitsOf, type Entry, type Unit } from '../../lib/market/entry';
+import { AISLES, GOODS, GOOD_BY_ID, type Aisle } from '../../lib/market/goods';
 import { contentText } from '../../lib/market/week';
 
-/** `loose`: se paga por peso; las demás, por el paquete completo. */
-type Unit = 'loose' | 'kg' | 'g' | 'pieces';
+/** El formulario abierto: el botón fijo de abajo lo envía. */
+export const FIX_FORM = 'corregir-renglon';
 
 interface TicketRowProps {
   line: TicketLine;
   checked: boolean;
   /** Recién corregido: el foco vuelve a su botón, aunque haya cambiado de lista. */
   focus: boolean;
+  /** Se está corrigiendo este renglón. */
+  open: boolean;
+  /** Se está corrigiendo otro: de uno en uno, para no perder lo escrito. */
+  locked: boolean;
   onToggle: () => void;
+  onOpen: () => void;
+  onCancel: () => void;
   onFix: (line: TicketLine) => void;
 }
 
 const FIELD = 'h-12 w-full min-w-0 rounded-md border border-border-input bg-surface px-3 text-base text-text';
 const LABEL = 'flex min-w-0 flex-col gap-1 text-sm font-semibold text-text';
 const AISLE_ORDER = Object.keys(AISLES) as Aisle[];
-const WEIGHED: Aisle[] = ['carnes', 'pescados', 'verduras', 'frutas'];
 
 function priceText({ good, price, grams, loose }: TicketLine): string {
   const cost = `$${price.toFixed(2)}`;
@@ -31,70 +36,110 @@ function priceText({ good, price, grams, loose }: TicketLine): string {
   return loose ? `${cost} por ${content} a granel` : `${cost} por ${content}`;
 }
 
-interface Draft {
-  good: string;
-  price: string;
-  content: string;
-  unit: Unit;
-}
-
-/** Los campos como si la persona escribiera el precio desde cero. */
-function draftOf(line: TicketLine): Draft {
-  const good = line.good ? GOOD_BY_ID.get(line.good) : undefined;
-  const { grams } = line;
-  let unit: Unit = 'g';
-  if (line.loose) unit = 'loose';
-  else if (good?.piece && (grams === null || grams % good.piece.grams === 0)) unit = 'pieces';
-  // Sin contenido impreso, la fruta o la carne se pagó por peso.
-  else if (grams === null && good && WEIGHED.includes(good.aisle)) unit = 'loose';
-  const per = unit === 'loose' ? 1000 : unit === 'pieces' ? good!.piece!.grams : 1;
-  return {
-    good: line.good ?? '',
-    price: line.price.toFixed(2),
-    content: grams === null ? '' : String(grams / per),
-    unit,
-  };
-}
-
-/** Un renglón leído del ticket: se marca para guardarlo o se corrige ahí mismo. */
-export default function TicketRow({ line, checked, focus, onToggle, onFix }: TicketRowProps) {
-  const [draft, setDraft] = useState<Draft | null>(null);
+/** Los campos de un renglón, como si la persona los escribiera desde cero. */
+function FixForm({ line, onCancel, onFix }: Pick<TicketRowProps, 'line' | 'onCancel' | 'onFix'>) {
+  const [id, setId] = useState(line.good ?? '');
+  const good = GOOD_BY_ID.get(id);
+  const [entry, setEntry] = useState<Entry>(() => entryOf(good, line));
   const [error, setError] = useState('');
-  const fixRef = useRef<HTMLButtonElement>(null);
-  const formRef = useRef<HTMLFormElement>(null);
-  const editing = draft !== null;
-  const good: Good | undefined = line.good ? GOOD_BY_ID.get(line.good) : undefined;
-  const chosen = draft ? GOOD_BY_ID.get(draft.good) : undefined;
+  const form = useRef<HTMLFormElement>(null);
 
+  // Se abre debajo del renglón: sin esto queda tapado por el botón fijo.
   useEffect(() => {
-    if (focus && !editing) fixRef.current?.focus();
-  }, [focus, editing]);
-  // Los campos se abren debajo: sin esto quedan tapados por el botón de guardar.
-  useEffect(() => {
-    if (editing) formRef.current?.scrollIntoView({ block: 'center' });
-  }, [editing]);
+    form.current?.scrollIntoView({ block: 'center' });
+  }, []);
+
+  function choose(next: string) {
+    setId(next);
+    const chosen = GOOD_BY_ID.get(next)!;
+    // Las piezas o los litros de un producto no son los de otro.
+    const same = entry.unit !== 'pieces' && unitsOf(chosen).some(([unit]) => unit === entry.unit);
+    if (!same) setEntry({ ...entry, unit: defaultUnit(chosen), content: '' });
+  }
 
   function done(event: FormEvent) {
     event.preventDefault();
-    if (!draft) return;
-    const cost = Math.round(parseNumber(draft.price) * 100) / 100;
-    const perUnit = draft.unit === 'g' ? 1 : draft.unit === 'pieces' ? (chosen?.piece?.grams ?? 1) : 1000;
-    const grams = parseNumber(draft.content) * perUnit;
-    if (!chosen) {
+    if (!good) {
       setError('Elige el producto.');
       return;
     }
-    if (!(cost > 0 && cost <= 20000)) {
-      setError('Escribe el precio en pesos, por ejemplo 32.50.');
-      return;
-    }
-    if (!(grams > 0 && grams <= 50000)) {
-      setError('Escribe cuánto trae, con números. Lo máximo son 50 kg.');
-      return;
-    }
-    setDraft(null);
-    onFix({ ...line, good: chosen.id, grams, loose: draft.unit === 'loose', price: cost, doubt: false });
+    const paid = readEntry(good, entry);
+    if ('error' in paid) setError(paid.error);
+    else onFix({ ...line, ...paid, good: good.id, doubt: false });
   }
+
+  return (
+    <form id={FIX_FORM} ref={form} onSubmit={done} noValidate className="flex flex-col gap-3 py-2">
+      <label className={LABEL}>
+        Producto
+        <select autoFocus value={id} onChange={(e) => choose(e.target.value)} className={FIELD}>
+          <option value="" disabled>
+            Elige el producto
+          </option>
+          {AISLE_ORDER.map((aisle) => (
+            <optgroup key={aisle} label={AISLES[aisle]}>
+              {GOODS.filter((g) => g.aisle === aisle).map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      <label className={LABEL}>
+        Precio en pesos
+        <input
+          inputMode="decimal"
+          autoComplete="off"
+          value={entry.price}
+          onChange={(e) => setEntry({ ...entry, price: e.target.value })}
+          className={FIELD}
+        />
+      </label>
+      <div className="grid grid-cols-2 gap-2">
+        <label className={LABEL}>
+          Cuánto trae
+          <input
+            inputMode="decimal"
+            autoComplete="off"
+            value={entry.content}
+            onChange={(e) => setEntry({ ...entry, content: e.target.value })}
+            className={FIELD}
+          />
+        </label>
+        <label className={LABEL}>
+          Unidad
+          <select
+            value={entry.unit}
+            onChange={(e) => setEntry({ ...entry, unit: e.target.value as Unit })}
+            className={FIELD}
+          >
+            {unitsOf(good).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      <button type="button" onClick={onCancel} className="min-h-11 text-sm font-semibold text-accent">
+        Dejarlo como estaba
+      </button>
+    </form>
+  );
+}
+
+/** Un renglón leído del ticket: se marca para guardarlo o se corrige ahí mismo. */
+export default function TicketRow(props: TicketRowProps) {
+  const { line, checked, focus, open, locked, onToggle, onOpen, onCancel, onFix } = props;
+  const fixRef = useRef<HTMLButtonElement>(null);
+  const good = line.good ? GOOD_BY_ID.get(line.good) : undefined;
+
+  useEffect(() => {
+    if (focus && !open) fixRef.current?.focus();
+  }, [focus, open]);
 
   const printed = <span className="block break-words text-sm text-muted">{line.text}</span>;
   const amount = <span className="numeric block text-base text-text">{priceText(line)}</span>;
@@ -125,97 +170,20 @@ export default function TicketRow({ line, checked, focus, onToggle, onFix }: Tic
             {amount}
           </div>
         )}
-        {!draft && (
+        {!open && (
           <button
             ref={fixRef}
             type="button"
+            disabled={locked}
             aria-label={`Corregir ${line.text}`}
-            onClick={() => {
-              setDraft(draftOf(line));
-              setError('');
-            }}
-            className="min-h-11 shrink-0 px-1 text-sm font-semibold text-accent underline"
+            onClick={onOpen}
+            className="min-h-11 shrink-0 px-1 text-sm font-semibold text-accent underline disabled:opacity-50"
           >
             Corregir
           </button>
         )}
       </div>
-
-      {draft && (
-        <form ref={formRef} onSubmit={done} noValidate className="flex flex-col gap-3 py-2">
-          <label className={LABEL}>
-            Producto
-            <select
-              autoFocus
-              value={draft.good}
-              onChange={(e) => {
-                const piece = GOOD_BY_ID.get(e.target.value)?.piece;
-                // Las piezas de un producto no son las de otro: se vuelve a escribir cuánto trae.
-                const reset = draft.unit === 'pieces';
-                setDraft({
-                  ...draft,
-                  good: e.target.value,
-                  unit: reset ? (piece ? 'pieces' : 'g') : draft.unit,
-                  content: reset ? '' : draft.content,
-                });
-              }}
-              className={FIELD}
-            >
-              <option value="" disabled>
-                Elige el producto
-              </option>
-              {AISLE_ORDER.map((aisle) => (
-                <optgroup key={aisle} label={AISLES[aisle]}>
-                  {GOODS.filter((g) => g.aisle === aisle).map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
-          <label className={LABEL}>
-            Precio en pesos
-            <input
-              inputMode="decimal"
-              autoComplete="off"
-              value={draft.price}
-              onChange={(e) => setDraft({ ...draft, price: e.target.value })}
-              className={FIELD}
-            />
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            <label className={LABEL}>
-              Cuánto trae
-              <input
-                inputMode="decimal"
-                autoComplete="off"
-                value={draft.content}
-                onChange={(e) => setDraft({ ...draft, content: e.target.value })}
-                className={FIELD}
-              />
-            </label>
-            <label className={LABEL}>
-              Unidad
-              <select
-                value={draft.unit}
-                onChange={(e) => setDraft({ ...draft, unit: e.target.value as Unit })}
-                className={FIELD}
-              >
-                <option value="loose">kg a granel</option>
-                <option value="kg">kg, paquete</option>
-                <option value="g">g, paquete</option>
-                {chosen?.piece && <option value="pieces">{chosen.piece.many}</option>}
-              </select>
-            </label>
-          </div>
-          {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-          <button type="submit" className="min-h-12 rounded-md bg-surface-muted px-3 text-base font-semibold text-text">
-            Listo
-          </button>
-        </form>
-      )}
+      {open && <FixForm line={line} onCancel={onCancel} onFix={onFix} />}
     </li>
   );
 }

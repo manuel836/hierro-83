@@ -68,12 +68,13 @@ const CONTENT =
   /(?:(\d{1,3})\s*(?:pzas?|pz|pk|pack|p|x|\/)\s*)?(\d+(?:[.,]\d+)?)\s*(kgs?|k|grs?|g|mls?|lts?|l|pzas?|pzs?|piezas?|p)\b/g;
 const EGG_BOXES = /\b(6|12|18|24|30|36|60|90)\b/;
 
-const gramsPer = (unit: string, good: Good | null): number | null =>
-  /^k/.test(unit) || /^l/.test(unit)
-    ? 1000
-    : /^g/.test(unit) || /^ml/.test(unit)
-      ? 1
-      : (good?.piece?.grams ?? null);
+function gramsPer(unit: string, good: Good | null): number | null {
+  if (/^k/.test(unit)) return 1000;
+  if (/^g/.test(unit)) return 1;
+  if (/^l/.test(unit)) return 1000 * (good?.liquid ?? 1);
+  if (/^ml/.test(unit)) return good?.liquid ?? 1;
+  return good?.piece?.grams ?? null;
+}
 
 /** Lo que trae un paquete, en gramos: 18 huevos son 900. */
 function contentOf(printed: string, good: Good | null): number | null {
@@ -106,9 +107,16 @@ export function ticketDate(text: string, today: string): string | null {
   return null;
 }
 
-const WEIGHED = /(\d+[.,]\d{1,3})\s*kgs?\b/;
+/** En un ticket los kilos llevan tres decimales: «1,245 KG» no son mil. */
+const WEIGHED = /(\d+)[.,](\d{1,3})\s*kgs?\b/;
 const PER_KILO = /(\d[\d,]*[.,]\d{2})\s*\/\s*kg|kgs?\s*[@x*]\s*\$?\s*(\d[\d,]*[.,]\d{2})/;
-const COUNTED = /(?:^|\s)(\d{1,3})\s*(?:pzas?|pzs?|un)?\s*[x@*]\s*\$?\s*(\d[\d,]*[.,]\d{2})/;
+const PIECES = 'pzas?|pzs?|piezas?|un|unid';
+// «2 X 29.50», «2 x 59» o «3 PZA 39.00»; no «4 X 140G», que es lo que trae.
+const COUNTED = new RegExp(
+  `(?:^|\\s)(\\d{1,3})\\s*(?:(?:${PIECES})?\\s*[x@*]|(?:${PIECES})\\b)\\s*\\$?\\s*(\\d[\\d,]*(?:[.,]\\d{2})?)(?![\\d.,]|\\s*(?:g|gr|grs|kgs?|k|mls?|lts?|l)\\b)`,
+);
+/** Cuántos fueron, sin decir a cómo: «2 PZ», «CANT 6». */
+const HOW_MANY = new RegExp(`(?:^|\\s)(\\d{1,3})\\s*(?:${PIECES})\\b|cant\\D{0,3}(\\d{1,3})`);
 
 function lineOf(parts: string[]): TicketLine[] {
   if (parts.length < 4 || !/^\d+$/.test(parts[0])) return [];
@@ -120,8 +128,9 @@ function lineOf(parts: string[]): TicketLine[] {
   const detail = normalize(parts[2]);
   const base = { good: good?.id ?? null, text };
 
-  const kilos = toNumber(WEIGHED.exec(detail)?.[1]);
-  if (kilos !== null) {
+  const weighed = WEIGHED.exec(detail);
+  const kilos = weighed && toNumber(`${weighed[1]}.${weighed[2]}`);
+  if (kilos) {
     const perKilo = PER_KILO.exec(detail);
     const quoted = toNumber(perKilo?.[1] ?? perKilo?.[2]);
     const price = cents(total / kilos);
@@ -133,9 +142,13 @@ function lineOf(parts: string[]): TicketLine[] {
   const count = counted ? Number(counted[1]) : 1;
   const each = toNumber(counted?.[2]);
   const price = each ?? total;
-  // Con «2 X 29.50» el total es 59.00; si copió 29.50, el precio es el mismo.
-  const doubt = each !== null && !close(each * count, total) && !close(each, total);
   const grams = contentOf(printed, good);
+  const many = HOW_MANY.exec(detail);
+  const pieces = many ? many[1] ?? many[2] : '1';
+  // Varios, sin decir a cómo: el total no es el precio de uno. «18 PZ» de un 18PZ sí.
+  const bundled = each === null && Number(pieces) > 1 && !printed.includes(pieces);
+  // Con «2 X 29.50» el total es 59.00; si copió 29.50, el precio es el mismo.
+  const doubt = bundled || (each !== null && !close(each * count, total) && !close(each, total));
   return price <= MAX_PRICE ? [{ ...base, grams, loose: false, price: cents(price), doubt }] : [];
 }
 

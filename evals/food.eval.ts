@@ -14,6 +14,7 @@ const foods = listedFoods(
     ...food,
     user_id: null,
   })),
+  '',
 );
 
 /** Qué alimento (cualquiera de esos) y entre cuántos gramos. */

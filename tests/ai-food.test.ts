@@ -64,9 +64,13 @@ describe('cantidades', () => {
     expect(label('pieza grande')).toBe('1 pieza grande');
   });
 
-  test('sin ninguna porción supone 100 g y lo dice', () => {
-    expect(amountOf(own(1), null, '')).toEqual({ portion: null, amount: 100, grams: 100, guessed: true });
-    expect(amountOf(own(1), 2, 'taza')).toMatchObject({ grams: 200, guessed: true });
+  test('un alimento propio va por su porción', () => {
+    const powder = { ...own(1), serving_g: 30 };
+    expect(amountOf(powder, 2, 'medida')).toEqual({ portion: null, amount: 60, grams: 60, guessed: false });
+    expect(amountOf(powder, null, '')).toEqual({ portion: null, amount: 30, grams: 30, guessed: true });
+    expect(amountOf(powder, 45, 'g')).toMatchObject({ grams: 45, guessed: false });
+    // Una taza no es su porción: se supone y se dice.
+    expect(amountOf(powder, 2, 'taza')).toMatchObject({ grams: 60, guessed: true });
   });
 
   test('los gramos siempre salen de la porción elegida', () => {
@@ -123,9 +127,26 @@ describe('renglones del modelo', () => {
 describe('lo que ve el modelo', () => {
   test('la biblioteca y hasta 80 propios; no los compartidos repetidos', () => {
     const old = { ...own(0), user_id: null, slug: null, name: 'Atún viejo' };
-    const listed = listedFoods([old, ...library, ...Array.from({ length: 90 }, (_, i) => own(i + 1))]);
+    const mine = Array.from({ length: 90 }, (_, i) => own(i + 1));
+    const listed = listedFoods([old, ...library, ...mine], 'dos recetas y atún');
     expect(listed).toHaveLength(library.length + 80);
     expect(listed.some((f) => f.name === 'Atún viejo')).toBe(false);
+  });
+
+  test('de los propios solo viajan los que se parecen a lo que escribió', () => {
+    const mine = ['Licuado para la diabetes', 'Choco milk', 'Pan de mi mamá', 'Proteína Gold'].map((name, i) => ({
+      ...own(i),
+      name,
+    }));
+    const sent = (said: string) =>
+      listedFoods([...library, ...mine], said)
+        .filter((f) => f.user_id !== null)
+        .map((f) => f.name);
+    expect(sent('3 huevos con frijoles y café')).toEqual([]);
+    expect(sent('un CHOCO y dos panes')).toEqual(['Choco milk', 'Pan de mi mamá']);
+    expect(sent('la proteina de siempre')).toEqual(['Proteína Gold']);
+    // «de», «la» y «mi» no cuentan como parecido.
+    expect(sent('arroz de la olla de mi tía')).toEqual([]);
   });
 
   test('el ejemplo usa los números de esta lista', () => {

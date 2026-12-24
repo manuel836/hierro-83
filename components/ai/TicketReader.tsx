@@ -9,7 +9,7 @@ import type { OwnPrice } from '../../lib/market/store';
 import { STORES, STORE_ORDER, type StoreId } from '../../lib/market/types';
 import BottomSheet from '../BottomSheet';
 import AiGate from './AiGate';
-import TicketRow from './TicketRow';
+import TicketRow, { FIX_FORM } from './TicketRow';
 import { useAi } from './useAi';
 
 interface TicketReaderProps {
@@ -53,7 +53,11 @@ export default function TicketReader({ stores, today, onClose, onSaved }: Ticket
   const [cut, setCut] = useState(false);
   const [store, setStore] = useState<StoreId | ''>('');
   const [date, setDate] = useState(today);
+  /** Renglón que se está corrigiendo, y el último que se corrigió. */
+  const [fixing, setFixing] = useState<number | null>(null);
   const [fixed, setFixed] = useState<number | null>(null);
+  /** Quiso cerrar con la revisión sin guardar. */
+  const [leaving, setLeaving] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState('');
@@ -78,6 +82,11 @@ export default function TicketReader({ stores, today, onClose, onSaved }: Ticket
   const picked = listed.filter((r) => r.checked && r.line.grams !== null);
 
   function close() {
+    // Un toque en el fondo no debe tirar lo leído y corregido.
+    if (listed.length > 0 && !done && !leaving) {
+      setLeaving(true);
+      return;
+    }
     ai.cancel();
     onClose();
   }
@@ -108,7 +117,9 @@ export default function TicketReader({ stores, today, onClose, onSaved }: Ticket
       const most = Math.floor(MAX_BANDS / photos.length);
       setOpening(true);
       try {
-        bands = (await Promise.all(photos.map(({ file }) => ticketBands(file, most)))).flat();
+        bands = [];
+        // De una en una: tres fotos abiertas a la vez no caben en la memoria de un teléfono.
+        for (const { file } of photos) bands.push(...(await ticketBands(file, most)));
       } catch {
         setPhotoError(UNREADABLE);
         return;
@@ -127,6 +138,7 @@ export default function TicketReader({ stores, today, onClose, onSaved }: Ticket
   }
 
   function restart() {
+    setLeaving(false);
     setRows(null);
     setPhotos([]);
     setPhotoError('');
@@ -177,8 +189,19 @@ export default function TicketReader({ stores, today, onClose, onSaved }: Ticket
       line={row.line}
       checked={row.checked}
       focus={fixed === row.id}
+      open={fixing === row.id}
+      locked={fixing !== null}
       onToggle={() => change(row.id, { checked: !row.checked })}
+      onOpen={() => {
+        setFixing(row.id);
+        setFixed(null);
+      }}
+      onCancel={() => {
+        setFixing(null);
+        setFixed(row.id);
+      }}
       onFix={(line) => {
+        setFixing(null);
         setFixed(row.id);
         change(row.id, { line, checked: true });
       }}
@@ -248,14 +271,33 @@ export default function TicketReader({ stores, today, onClose, onSaved }: Ticket
               )}
               <div className="sticky bottom-0 -mx-3 -mb-3 flex flex-col gap-2 border-t border-border bg-bg p-3">
                 {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-                <button
-                  type="button"
-                  disabled={sending || !store || !date || date > today || picked.length === 0}
-                  onClick={() => void save()}
-                  className={PRIMARY}
-                >
-                  {sending ? 'Guardando…' : `Guardar ${count(picked.length, 'precio', 'precios')}`}
-                </button>
+                {leaving ? (
+                  <>
+                    <p role="alert" className="text-base text-text">
+                      Si sales, se pierde lo que leí y lo que corregiste.
+                    </p>
+                    <button type="button" autoFocus onClick={() => setLeaving(false)} className={PRIMARY}>
+                      Seguir revisando
+                    </button>
+                    <button type="button" onClick={close} className={SECONDARY}>
+                      Salir sin guardar
+                    </button>
+                  </>
+                ) : fixing !== null ? (
+                  // Con un renglón abierto no se guarda: la corrección se perdería.
+                  <button type="submit" form={FIX_FORM} className={PRIMARY}>
+                    Listo
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={sending || !store || !date || date > today || picked.length === 0}
+                    onClick={() => void save()}
+                    className={PRIMARY}
+                  >
+                    {sending ? 'Guardando…' : `Guardar ${count(picked.length, 'precio', 'precios')}`}
+                  </button>
+                )}
               </div>
             </>
           )}

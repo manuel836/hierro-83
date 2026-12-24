@@ -1,6 +1,7 @@
 'use client';
 
 import { ShieldCheck } from 'lucide-react';
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { Ai } from './useAi';
 
@@ -11,7 +12,7 @@ const SECONDARY =
 
 const PROMISES = [
   'Lo que escribas aquí, o la foto de tu ticket, se manda a Cloudflare, la empresa que corre la IA.',
-  'No van tu nombre ni tu correo. En las dudas sí van tu meta, tu plan y tu rutina.',
+  'No van tu nombre ni tu correo. En las dudas sí van tu meta, tu plan y tu rutina; en la comida, los alimentos que tú creaste y se parezcan a lo que escribes.',
   'Cloudflare no lo guarda ni entrena con ello, y la app tampoco lo guarda.',
   'Puede equivocarse: nada se anota sin que tú lo revises.',
 ];
@@ -32,6 +33,16 @@ export default function AiGate({ ai, onDecline, children }: AiGateProps) {
         <span className="sr-only">Abriendo…</span>
         <div className="h-24 animate-pulse rounded-md bg-surface-muted" />
         <div className="h-14 animate-pulse rounded-md bg-surface-muted" />
+      </div>
+    );
+  }
+  if (ai.state === 'expired') {
+    return (
+      <div role="alert" className="flex flex-col gap-3 rounded-lg bg-surface-muted p-4">
+        <p className="text-base text-text">Tu sesión caducó.</p>
+        <Link href="/entrar" className={PRIMARY}>
+          Volver a entrar
+        </Link>
       </div>
     );
   }

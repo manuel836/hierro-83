@@ -30,6 +30,8 @@ export interface OneOf extends Base {
   always?: boolean;
   /** Probabilidad desde la que se da por entendido. */
   sure?: number;
+  /** Solo se pregunta si el texto, sin acentos, trae alguna de estas palabras. */
+  onlyIf?: RegExp;
 }
 
 /** Varias respuestas: cada opción es una pregunta de sí o no. */
@@ -65,7 +67,7 @@ const one = (
   label: string,
   ask: string,
   options: OneOf['options'],
-  extra: Pick<OneOf, 'always' | 'sure'> = {},
+  extra: Pick<OneOf, 'always' | 'sure' | 'onlyIf'> = {},
 ): OneOf => ({ kind: 'one', field, step, label, ask, options, ...extra });
 
 const any = (
@@ -89,9 +91,10 @@ const figure = (
 
 export const EATING_CASE: CaseQuestion[] = [
   one('goal', 'goal', 'Objetivo', '¿Qué quiere lograr con su cuerpo?', plain(Nutri.GOALS)),
-  // Decir «mi esposa» no dice si es hombre o mujer.
   one('sex', 'sex', 'Sexo', '¿Dice si es hombre o mujer?', plain(Nutri.SEXES, ['unspecified']), {
     sure: 0.9,
+    // «Mi esposa» no dice si es hombre o mujer, y el modelo lo da por hecho.
+    onlyIf: /\b(hombre|mujer|varon|masculino|femenin[oa]|chav[oa]|muchach[oa]|chic[oa]|senora?)\b/,
   }),
   figure('ageText', 'body', 'Edad', 'Edad de la persona', 'años', [14, 95], true),
   figure(
@@ -158,7 +161,13 @@ export const EATING_CASE: CaseQuestion[] = [
     '¿Viene de una dieta? ¿Cuánto tiempo seguido lleva comiendo de menos?',
     plain(Nutri.DIETED),
   ),
-  one('diet', 'diet', 'Tipo de dieta', '¿Come carne, pescado y lácteos?', plain(Nutri.DIETS)),
+  one(
+    'diet',
+    'diet',
+    'Tipo de dieta',
+    '¿Dice que es vegetariana, vegana o que come de todo?',
+    plain(Nutri.DIETS),
+  ),
   one(
     'method',
     'method',
@@ -192,7 +201,8 @@ export const EATING_CASE: CaseQuestion[] = [
     'Cómo llevar la cuenta',
     '¿Dice si quiere contar calorías y proteína, o no contar nada?',
     plain(Nutri.TRACKING),
-    { sure: 0.7 },
+    // Si contar le angustia, eso manda: se confirma después de esa pregunta.
+    { sure: 0.7, always: true },
   ),
   any(
     'obstacles',

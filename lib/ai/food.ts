@@ -4,15 +4,23 @@
  * con las porciones de la biblioteca. Puro.
  */
 import { normalize, type FoodPortionDef, type FoodRow } from '../foods/search';
+import { singular, wordsOf } from './words';
 
 /** Más propios que estos alargan la consulta sin ayudar. */
 const OWN_LIMIT = 80;
 
-/** Los que conoce el modelo: la biblioteca y los propios. Los compartidos sin slug son repetidos viejos. */
-export function listedFoods(foods: readonly FoodRow[]): FoodRow[] {
+/**
+ * Los que conoce el modelo: la biblioteca y, de los propios, solo los que comparten
+ * una palabra con lo que escribió; el nombre de los demás no tiene por qué salir de
+ * la app. Los compartidos sin slug son repetidos viejos.
+ */
+export function listedFoods(foods: readonly FoodRow[], said: string): FoodRow[] {
+  const mentioned = new Set(wordsOf(said));
   return [
     ...foods.filter((food) => food.user_id === null && food.slug),
-    ...foods.filter((food) => food.user_id !== null).slice(0, OWN_LIMIT),
+    ...foods
+      .filter((food) => food.user_id !== null && wordsOf(food.name).some((word) => mentioned.has(word)))
+      .slice(0, OWN_LIMIT),
   ];
 }
 
@@ -113,8 +121,8 @@ const GRAMS: Record<string, number> = {
   litro: 1000,
 };
 const VOLUME = /taza|cucharad|vaso|hoja/;
-/** Lo que se sirve si nada dice cuánto pesa. */
-const DEFAULT_GRAMS = 100;
+/** Con estas palabras se cuenta la porción de un alimento propio. */
+const OWN_PORTION = /^(pieza|medida|porcion|envase|botella|lata|bolsa)?$/;
 /** Lo que se pide por orden y viene en varias piezas. */
 const BY_ORDER = /taco|flauta|enchilada|doblada/;
 const PIECES_PER_ORDER = 4;
@@ -131,7 +139,6 @@ const USUAL_CUP: Record<string, number> = {
 /** Nadie come 50 piezas de algo: es el tamaño en gramos o mililitros. */
 const TOO_MANY_PIECES = 50;
 
-const singular = (word: string) => word.replace(/(?<=[aeo])s$|(?<=[lnr])es$/, '');
 const round1 = (value: number) => Math.round(value * 10) / 10;
 
 /** «1/2 taza» son 0.5; «10 piezas», 10. */
@@ -139,7 +146,7 @@ const countOf = (label: string) => readNumber(/^[\d/]+/.exec(label)?.[0] ?? '1')
 
 /** Pasa «3 | pieza» a una porción de ese alimento, en gramos. */
 export function amountOf(
-  food: Pick<FoodRow, 'portions' | 'category'>,
+  food: Pick<FoodRow, 'portions' | 'category' | 'serving_g'>,
   quantity: number | null,
   unit: string,
 ): Amount {
@@ -206,5 +213,6 @@ export function amountOf(
     return inPortion(piece, times * many, vague || !counted);
   }
   if (portions.length > 0) return inPortion(0, times, true);
-  return inGrams(times * DEFAULT_GRAMS, true);
+  // Los propios no traen medidas: su porción es la que la persona les puso.
+  return inGrams(times * Number(food.serving_g), vague || !OWN_PORTION.test(asked));
 }

@@ -3,6 +3,7 @@
 import { MessageSquareText, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CaseKind, Understood } from '../../lib/ai/understood';
+import { count } from '../../lib/format';
 import BottomSheet from '../BottomSheet';
 import AiGate from './AiGate';
 import { useAi } from './useAi';
@@ -28,13 +29,15 @@ interface CaseTellerProps {
 interface PanelProps extends CaseTellerProps {
   text: string;
   onText: (text: string) => void;
+  /** Lo que se entendió; null mientras escribe. */
+  items: Understood[] | null;
+  onItems: (items: Understood[] | null) => void;
   onClose: () => void;
 }
 
 /** Contenido del panel; solo existe abierto, para no preguntar el permiso antes. */
-function Panel({ kind, text, onText, onAccept, onClose }: PanelProps) {
+function Panel({ kind, text, onText, items, onItems, onAccept, onClose }: PanelProps) {
   const ai = useAi('case');
-  const [items, setItems] = useState<Understood[] | null>(null);
   const [editing, setEditing] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
   const reviewing = items !== null;
@@ -46,11 +49,11 @@ function Panel({ kind, text, onText, onAccept, onClose }: PanelProps) {
   const send = async (event: React.FormEvent) => {
     event.preventDefault();
     const answer = await ai.ask<{ items: Understood[] }>({ kind, text });
-    if (answer) setItems(answer.items);
+    if (answer) onItems(answer.items);
   };
 
   const remove = (field: string) => {
-    setItems((items ?? []).filter((item) => item.field !== field));
+    onItems((items ?? []).filter((item) => item.field !== field));
     // El botón desaparece: el foco no debe quedarse sin lugar.
     title.current?.focus({ preventScroll: true });
   };
@@ -84,7 +87,7 @@ function Panel({ kind, text, onText, onAccept, onClose }: PanelProps) {
           )}
           {ai.left !== null && ai.left <= 2 && (
             <p className="text-sm text-muted">
-              {ai.left === 1 ? 'Te queda' : 'Te quedan'} {ai.left} hoy.
+              {ai.left === 1 ? 'Te queda' : 'Te quedan'} {count(ai.left, 'uso', 'usos')} hoy.
             </p>
           )}
           <button type="submit" disabled={ai.sending || text.trim().length < 2} className={PRIMARY}>
@@ -152,7 +155,7 @@ function Panel({ kind, text, onText, onAccept, onClose }: PanelProps) {
             type="button"
             onClick={() => {
               setEditing(true);
-              setItems(null);
+              onItems(null);
             }}
             className={SECONDARY}
           >
@@ -168,6 +171,8 @@ function Panel({ kind, text, onText, onAccept, onClose }: PanelProps) {
 export default function CaseTeller({ kind, onAccept }: CaseTellerProps) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
+  // Aquí y no en el panel: cerrarlo sin querer no debe gastar otro uso.
+  const [items, setItems] = useState<Understood[] | null>(null);
   const close = () => setOpen(false);
 
   return (
@@ -191,7 +196,12 @@ export default function CaseTeller({ kind, onAccept }: CaseTellerProps) {
             kind={kind}
             text={text}
             onText={setText}
-            onAccept={onAccept}
+            items={items}
+            onItems={setItems}
+            onAccept={(accepted) => {
+              setItems(null);
+              onAccept(accepted);
+            }}
             onClose={close}
           />
         )}

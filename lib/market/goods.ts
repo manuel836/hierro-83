@@ -33,8 +33,8 @@ export interface Good {
   foods: Record<string, number>;
   /** Cuando se compra por pieza: una, varias y gramos de una. */
   piece?: { one: string; many: string; grams: number };
-  /** Se vende por litro; aquí un mililitro cuenta como un gramo. */
-  liquid?: true;
+  /** Se vende por litro: gramos que pesa un mililitro. */
+  liquid?: number;
   /** Días que aguanta en casa sin congelar. */
   keeps: number;
   /** Se puede comprar de más y congelar. */
@@ -102,8 +102,8 @@ add('lacteos', 14, [
   ['hummus', 'Hummus', { hummus: 1 }],
 ]);
 add('lacteos', 60, [
-  ['leche', 'Leche light o descremada', { 'leche-descremada': 1 }, { liquid: true, search: 'leche ultrapasteurizada', match: /light|, descremada/, reject: /sabor|chocolate|\b(190|200|250) ml/ }],
-  ['leche-soya', 'Bebida de soya sin azúcar', { 'leche-soya': 1 }, { liquid: true }],
+  ['leche', 'Leche light o descremada', { 'leche-descremada': 1 }, { liquid: 1, search: 'leche ultrapasteurizada', match: /light|, descremada/, reject: /sabor|chocolate|\b(190|200|250) ml/ }],
+  ['leche-soya', 'Bebida de soya sin azúcar', { 'leche-soya': 1 }, { liquid: 1 }],
 ]);
 add('tortilleria', 5, [
   ['tortilla', 'Tortilla de maíz', { 'tortilla-maiz-comercial': 1 }, { freezes: true, search: 'tortilla de maiz', match: /^tortilla de maiz/ }],
@@ -127,8 +127,8 @@ add('despensa', 365, [
   ['granola', 'Granola', { 'granola-casera': 1 }, { search: 'granola', match: /^granola/ }],
   ['maiz-pozolero', 'Maíz pozolero precocido', { 'maiz-pozolero-lata': 1 }, { search: 'maiz pozolero', match: /bolsa/ }],
   ['soya', 'Soya texturizada', { 'soya-texturizada-seca': 1 }, { search: 'soya', match: /texturizada/ }],
-  ['aceite-oliva', 'Aceite de oliva', { 'aceite-oliva': 1 }, { liquid: true, search: 'aceite de oliva', match: /^aceite de oliva/, reject: /aerosol/ }],
-  ['aceite', 'Aceite de canola', { 'aceite-canola': 1 }, { liquid: true, search: 'aceite', match: /canola/, reject: /aerosol/ }],
+  ['aceite-oliva', 'Aceite de oliva', { 'aceite-oliva': 1 }, { liquid: 0.92, search: 'aceite de oliva', match: /^aceite de oliva/, reject: /aerosol/ }],
+  ['aceite', 'Aceite de canola', { 'aceite-canola': 1 }, { liquid: 0.92, search: 'aceite', match: /canola/, reject: /aerosol/ }],
   ['mayonesa', 'Mayonesa', { mayonesa: 1 }, { search: 'mayonesa', match: /^mayonesa/ }],
   ['cacahuate', 'Cacahuate tostado con cáscara', { 'cacahuate-tostado-sin-sal': 1.45 }, { search: 'cacahuates', match: /con cascara/ }],
   ['crema-cacahuate', 'Crema de cacahuate', { 'crema-cacahuate': 1 }, { search: 'crema de cacahuate', match: /^crema de cacahuate/ }],

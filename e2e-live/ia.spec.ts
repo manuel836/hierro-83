@@ -115,6 +115,17 @@ test('escribir la comida: permiso, revisión y guardar sin duplicar', async ({ b
   const logs = await day();
   expect(logs.map((l: { servings: number }) => Number(l.servings))).toHaveLength(2);
   expect(asked).toBe(1);
+
+  // Cambiar de día no tira una revisión a medias.
+  await page.getByRole('button', { name: 'Escribe lo que comiste' }).click();
+  await page.getByLabel('¿Qué comiste?').fill('3 huevos con frijoles y chapulines');
+  await page.getByRole('button', { name: 'Entender' }).click();
+  await expect(page.getByRole('heading', { name: 'Esto entendí' })).toBeVisible();
+  await page.getByRole('button', { name: 'Cerrar' }).click();
+  await page.getByRole('button', { name: 'Día anterior' }).click();
+  await page.getByRole('button', { name: 'Escribe lo que comiste' }).click();
+  await expect(page.getByRole('heading', { name: 'Esto entendí' })).toBeVisible();
+  expect(asked).toBe(2);
 });
 
 test('leer un ticket: solo se guarda lo que la persona revisó', async ({ browser }) => {
@@ -159,10 +170,18 @@ test('leer un ticket: solo se guarda lo que la persona revisó', async ({ browse
   // Lo dudoso y lo incompleto llegan sin marcar; el papel de baño, aparte.
   await expect(page.getByRole('checkbox', { name: /ARROZ SOS/ })).not.toBeChecked();
   await expect(page.getByRole('checkbox', { name: /AGUACATE HASS/ })).toBeDisabled();
+  // Con un renglón abierto no se puede guardar: la corrección se perdería.
+  const save = page.getByRole('button', { name: /^Guardar \d+ precios?$/ });
+  await expect(save).toHaveText('Guardar 1 precio');
   await page.getByRole('button', { name: 'Corregir AGUACATE HASS' }).click();
+  await expect(save).toHaveCount(0);
   await page.getByRole('textbox', { name: 'Cuánto trae' }).fill('0.8');
   await page.getByRole('button', { name: 'Listo' }).click();
-  await page.getByRole('button', { name: 'Guardar 2 precios' }).click();
+  // Un toque en «Cerrar» no tira lo leído.
+  await page.getByRole('button', { name: 'Cerrar' }).click();
+  await expect(page.getByText('se pierde lo que leí', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Seguir revisando' }).click();
+  await save.click();
   await expect(page.getByText('Listo: guardé 2 precios de Walmart.')).toBeVisible();
 
   const { prices } = await (await page.request.get('/api/market')).json();

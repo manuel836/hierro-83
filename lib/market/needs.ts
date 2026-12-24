@@ -25,12 +25,15 @@ export function amountText(need: Need): string {
     const pieces = Math.max(1, Math.ceil(need.grams / good.piece.grams));
     return count(pieces, good.piece.one, good.piece.many);
   }
-  const rounded = Math.max(1, Math.ceil(need.grams / 50)) * 50;
-  return weightText(rounded < 1000 ? rounded : Math.ceil(need.grams / 100) * 100, good);
+  const each = good.liquid ?? 1;
+  const amount = need.grams / each;
+  const rounded = Math.max(1, Math.ceil(amount / 50)) * 50;
+  return weightText((rounded < 1000 ? rounded : Math.ceil(amount / 100) * 100) * each, good);
 }
 
 /** «700 g», «1.5 kg»; la leche y el aceite, en litros. */
 export function weightText(grams: number, good?: Pick<Good, 'liquid'>): string {
-  if (grams < 1000) return `${num(grams, 0)} ${good?.liquid ? 'ml' : 'g'}`;
-  return `${num(grams / 1000)} ${good?.liquid ? 'L' : 'kg'}`;
+  const amount = Math.round(grams / (good?.liquid ?? 1));
+  if (amount < 1000) return `${num(amount)} ${good?.liquid ? 'ml' : 'g'}`;
+  return `${num(amount / 1000)} ${good?.liquid ? 'L' : 'kg'}`;
 }

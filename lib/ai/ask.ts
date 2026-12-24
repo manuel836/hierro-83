@@ -58,15 +58,38 @@ export const previewAnswer = (raw: string): string =>
     .replace(/\s*\[[^\]]*(?:\]|$)/g, '')
     .trim();
 
-const NUMBERS = /\d[\d,.]*\s*(?:k?cal|calor|g\b|gr\b|gramos)/i;
+/** Calorías o gramos, con cifra o sin ella. Los kilos de la barra sí se dicen. */
+const COUNTING = /k?cal\b|calor[ií]a|\d\s*(?:g|gr|grs)\b|gramos?\b/i;
+/** Para quien lleva su comida por porciones, si la respuesta era una cifra. */
+export const PORTIONS_ANSWER =
+  'Como llevas tu comida por porciones, no te lo contesto con números. En Nutrición, toca «Mi plan»: ahí está cuántas porciones te tocan en cada comida y de qué tamaño son.';
+
+const sentences = (line: string) => line.split(/(?<=[.!?…])\s+/);
+
+/** Quita las frases con calorías o gramos. Null si la respuesta misma era eso. */
+function withoutCounting(text: string): string | null {
+  if (COUNTING.test(sentences(text.split('\n')[0])[0])) return null;
+  return text
+    .split('\n')
+    .map((line) => sentences(line).filter((sentence) => !COUNTING.test(sentence)).join(' '))
+    .filter((line) => line.replace(/^\s*[-*]\s*/, '').trim())
+    .join('\n');
+}
+
+/** Hasta el final de la última frase completa. */
+const wholeSentences = (text: string) => text.slice(0, Math.max(0, text.search(/[.!?…][^.!?…]*$/) + 1));
 
 /**
  * Cambia las claves del modelo por números y saca sus estudios; una clave que no
- * existe se borra. Con el plan por porciones, una respuesta con calorías no sale.
+ * existe se borra. Con el plan por porciones no sale ni una caloría. `cut`: se quedó
+ * sin espacio y la última frase está a medias.
  */
-export function readAnswer(raw: string, noNumbers: boolean): Answer | null {
-  const text = raw.replace(/\*\*/g, '').replace(/^#+\s*/gm, '').trim();
-  if (!text || (noNumbers && NUMBERS.test(text))) return null;
+export function readAnswer(raw: string, noNumbers: boolean, cut = false): Answer | null {
+  const clean = raw.replace(/\*\*/g, '').replace(/^#+\s*/gm, '').trim();
+  const whole = cut ? wholeSentences(clean) : clean;
+  if (!whole) return null;
+  const text = noNumbers ? withoutCounting(whole) : whole;
+  if (!text) return { text: PORTIONS_ANSWER, sources: [], practical: false };
   const byId = new Map(STUDIES.map((study) => [study.id, study]));
   const sources: Source[] = [];
   let practical = false;

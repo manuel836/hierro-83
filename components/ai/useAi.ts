@@ -10,9 +10,10 @@ interface Status {
 
 /**
  * `checking`: preguntando si hay permiso. `consent`: falta aceptar. `off`: la app
- * no tiene la ayuda activada. `failed`: no se pudo saber. `ready`: lista.
+ * no tiene la ayuda activada. `expired`: la sesión caducó. `failed`: no se pudo
+ * saber. `ready`: lista.
  */
-export type AiState = 'checking' | 'consent' | 'off' | 'failed' | 'ready';
+export type AiState = 'checking' | 'consent' | 'off' | 'expired' | 'failed' | 'ready';
 
 export interface Ai {
   state: AiState;
@@ -32,7 +33,8 @@ export interface Ai {
   cancel: () => void;
 }
 
-const WAIT_MS = 65_000;
+/** El servidor corta a los 60 s; un ticket, además, tarda en subir. */
+const WAIT_MS: Record<AiTask, number> = { food: 65_000, case: 65_000, ask: 65_000, ticket: 110_000 };
 const OFFLINE = 'Sin conexión. Esta ayuda necesita internet.';
 
 /** Lo que ya se sabe del permiso; dura lo que la página. */
@@ -41,12 +43,11 @@ export const forgetAiStatus = () => {
   known = null;
 };
 
-/** El cupo se renueva a medianoche UTC: aquí, en la hora de la persona. */
+/** El cupo se renueva a medianoche UTC: aquí, en la hora de la persona y con su punto final. */
 const renewal = () =>
-  new Date(Math.ceil(Date.now() / 86_400_000) * 86_400_000).toLocaleTimeString('es-MX', {
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+  new Date(Math.ceil(Date.now() / 86_400_000) * 86_400_000)
+    .toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })
+    .replace(/\.?$/, '.');
 
 const USES: Record<AiTask, string> = {
   food: 'comidas escritas',
@@ -86,15 +87,15 @@ const stateOf = ({ available, allowed }: Status): AiState =>
 
 function explain(code: string | undefined, task: AiTask): string {
   if (code === 'ai_limit') {
-    return `Ya usaste tus ${AI_LIMITS[task]} ${USES[task]} de hoy. Se renuevan a las ${renewal()}.`;
+    return `Ya usaste tus ${AI_LIMITS[task]} ${USES[task]} de hoy. Se renuevan a las ${renewal()}`;
   }
   if (code === 'ai_quota') {
-    return `Se acabó el cupo gratuito de hoy. Se renueva a las ${renewal()}.`;
+    return `Se acabó el cupo gratuito de hoy. Se renueva a las ${renewal()}`;
   }
   if (code === 'ai_busy') return 'Está tardando más de lo normal. Inténtalo otra vez.';
   if (code === 'ai_off') return 'Esta ayuda todavía no está activada.';
   if (code === 'unauthorized') return 'Tu sesión caducó. Vuelve a entrar.';
-  return 'No pude leerlo. Inténtalo otra vez.';
+  return task === 'ask' ? 'No pude contestar. Inténtalo otra vez.' : 'No pude leerlo. Inténtalo otra vez.';
 }
 
 /** Permiso, envío y errores de una ayuda con IA. */
@@ -115,6 +116,10 @@ export function useAi(task: AiTask): Ai {
     setProblem('');
     try {
       const res = await fetch('/api/ai');
+      if (res.status === 401) {
+        setState('expired');
+        return;
+      }
       if (!res.ok) throw new Error('status_failed');
       settle((await res.json()) as Status);
     } catch {
@@ -136,6 +141,10 @@ export function useAi(task: AiTask): Ai {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ allowed: true }),
       });
+      if (res.status === 401) {
+        setState('expired');
+        return;
+      }
       if (!res.ok) throw new Error('allow_failed');
       settle((await res.json()) as Status);
     } catch {
@@ -154,7 +163,7 @@ export function useAi(task: AiTask): Ai {
       const timer = setTimeout(() => {
         late = true;
         control.abort();
-      }, WAIT_MS);
+      }, WAIT_MS[task]);
       setProblem('');
       setSending(true);
       try {

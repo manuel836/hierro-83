@@ -9,10 +9,11 @@ export const maxDuration = 60;
 
 /** POST /api/ai/ticket — foto del ticket → precios. No guarda ni la foto ni los precios. */
 export async function POST(request: Request) {
-  return aiRoute(request, 'ticket', aiTicketSchema, async ({ photos }) => {
+  return aiRoute(request, 'ticket', aiTicketSchema, async ({ photos }, { signal }) => {
     const reply = await chat(
       { system: TICKET_PROMPT, user: TICKET_ASK, images: photos, maxTokens: 3000 },
-      { timeoutMs: 55_000 },
+      // Con la sesión y la base cabe en los 60 s de la función.
+      { timeoutMs: 50_000, signal },
     );
     const { store, date, lines } = readTicket(reply.text, localDate());
     return {

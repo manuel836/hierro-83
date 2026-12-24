@@ -197,6 +197,24 @@ function WeeklySummary({ date, version }: { date: string; version: number }) {
   );
 }
 
+const PORTIONS_KEY = 'h83-porciones';
+/** Si la última vez su plan iba por porciones: para saberlo aunque hoy no cargue. */
+function isPortions(): boolean {
+  try {
+    return localStorage.getItem(PORTIONS_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+function rememberPortions(on: boolean) {
+  try {
+    if (on) localStorage.setItem(PORTIONS_KEY, '1');
+    else localStorage.removeItem(PORTIONS_KEY);
+  } catch {
+    // Modo privado: se pregunta cada vez.
+  }
+}
+
 /**
  * Página de nutrición — diario por comida (S14, T6; F02).
  * MacroBar con totales frente al objetivo del tipo de día y diario
@@ -227,7 +245,11 @@ export default function NutricionPage() {
   const [recentIds, setRecentIds] = useState<string[]>([]);
   /** Plan de alimentación a la medida; null si no hay. */
   const [plan, setPlan] = useState<NutriPlanView | null>(null);
+  /** Ya se supo si hay plan: antes de eso no se sabe si quiere ver números. */
+  const [planKnown, setPlanKnown] = useState(false);
   const [loading, setLoading] = useState(true);
+  /** Ya cargó una vez. */
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(false);
   const [actionError, setActionError] = useState('');
   const [editing, setEditing] = useState<Record<string, string>>({});
@@ -250,6 +272,9 @@ export default function NutricionPage() {
   const undoTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const wasToday = useRef(true);
   latest.current = date;
+  const knownPlan = useRef(false);
+  const addingNow = useRef(false);
+  addingNow.current = adding;
 
   const load = useCallback(async (day: string, silent = false) => {
     if (!silent) setLoading(true);
@@ -280,6 +305,8 @@ export default function NutricionPage() {
         target?: NutritionTarget;
       };
       if (latest.current !== day) return;
+      // Quien va por porciones no debe ver calorías solo porque su plan no cargó.
+      if (!planBody && !knownPlan.current && isPortions()) throw new Error('plan_load_failed');
       const single = targetBody.target ?? FALLBACK;
       setLogs(dayBody.logs ?? []);
       setTotals(dayBody.totals);
@@ -289,7 +316,13 @@ export default function NutricionPage() {
       setFavorites(foodsBody.favoriteIds ?? []);
       setRecentIds(foodsBody.recentIds ?? []);
       // Si esta vez no llegó, se conserva el que había.
-      if (planBody) setPlan(planBody.plan ?? null);
+      if (planBody) {
+        knownPlan.current = true;
+        setPlanKnown(true);
+        setPlan(planBody.plan ?? null);
+        rememberPortions(planBody.plan?.answers.tracking === 'portions');
+      }
+      setLoaded(true);
     } catch {
       if (latest.current === day) setError(true);
     } finally {
@@ -400,8 +433,8 @@ export default function NutricionPage() {
   ): Promise<boolean> {
     const res = await send('/api/nutrition/logs', 'POST', { logDate: date, meal, items, requestId });
     if (!res) {
-      // FoodWriter ya avisa: sin esto saldrían dos avisos.
-      setActionError('');
+      // FoodWriter ya avisa. Si cerró la hoja, el aviso de la página es el único que ve.
+      if (addingNow.current) setActionError('');
       return false;
     }
     setAdding(false);
@@ -670,78 +703,6 @@ export default function NutricionPage() {
             </>
           )}
 
-          <Sheet open={adding} label="Añadir alimento" onClose={() => setAdding(false)} tall>
-            <div role="tablist" aria-label="Formas de añadir" className="grid shrink-0 grid-cols-[auto_auto_auto_auto] gap-1 rounded-md bg-surface-muted p-1">
-              {PANEL_TABS.map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={panelTab === id}
-                  onClick={() => showTab(id)}
-                  className={`h-11 whitespace-nowrap rounded-md px-1 text-sm font-semibold ${
-                    panelTab === id ? 'bg-surface text-accent' : 'text-muted'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {panelTab !== 'copiar' && (
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Comida del día">
-                {MEAL_ORDER.filter((m) => m !== 'otro' || meal === 'otro').map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setMeal(m)}
-                    aria-pressed={meal === m}
-                    className={`h-11 rounded-full px-3.5 text-sm font-semibold ${
-                      meal === m ? 'bg-accent text-on-accent' : 'bg-surface-muted text-text'
-                    }`}
-                  >
-                    {MEAL_LABELS[m]}
-                  </button>
-                ))}
-              </div>
-            )}
-            {errorText}
-            <div ref={searchPane} className={panelTab === 'buscar' ? '' : 'hidden'}>
-              <FoodSearch
-                foods={foods}
-                recentIds={recentIds}
-                favoriteIds={favorites}
-                onSelect={(food, servings) => {
-                  setAdding(false);
-                  void handleSelect(food, servings);
-                }}
-                onCreate={handleCreate}
-                onToggleFavorite={(id) => void toggleFavorite(id)}
-              />
-            </div>
-            {writerUsed && (
-              <div className={panelTab === 'escribir' ? '' : 'hidden'}>
-                <FoodWriter
-                  foods={foods}
-                  noNumbers={portionsOnly}
-                  destination={`${date}:${meal}`}
-                  onSave={handleWritten}
-                  onSearch={searchFor}
-                />
-              </div>
-            )}
-            <div className={panelTab === 'comidas' || panelTab === 'copiar' ? '' : 'hidden'}>
-              <SavedMeals
-                key={date}
-                view={panelTab === 'copiar' ? 'copy' : 'meals'}
-                date={date}
-                meal={meal}
-                mealLabels={MEAL_LABELS}
-                loggedMeals={grouped.map((g) => g.meal)}
-                onLogged={() => void refresh()}
-              />
-            </div>
-          </Sheet>
-
           <Sheet
             open={goalOpen}
             label="Objetivo del día"
@@ -826,6 +787,81 @@ export default function NutricionPage() {
             </Sheet>
           )}
         </>
+      )}
+
+      {/* Fuera de la carga: cambiar de día no debe tirar una revisión a medias. */}
+      {loaded && (
+        <Sheet open={adding} label="Añadir alimento" onClose={() => setAdding(false)} tall>
+          <div role="tablist" aria-label="Formas de añadir" className="grid shrink-0 grid-cols-[auto_auto_auto_auto] gap-1 rounded-md bg-surface-muted p-1">
+            {PANEL_TABS.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={panelTab === id}
+                onClick={() => showTab(id)}
+                className={`h-11 whitespace-nowrap rounded-md px-1 text-sm font-semibold ${
+                  panelTab === id ? 'bg-surface text-accent' : 'text-muted'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {panelTab !== 'copiar' && (
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Comida del día">
+              {MEAL_ORDER.filter((m) => m !== 'otro' || meal === 'otro').map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setMeal(m)}
+                  aria-pressed={meal === m}
+                  className={`h-11 rounded-full px-3.5 text-sm font-semibold ${
+                    meal === m ? 'bg-accent text-on-accent' : 'bg-surface-muted text-text'
+                  }`}
+                >
+                  {MEAL_LABELS[m]}
+                </button>
+              ))}
+            </div>
+          )}
+          {errorText}
+          <div ref={searchPane} className={panelTab === 'buscar' ? '' : 'hidden'}>
+            <FoodSearch
+              foods={foods}
+              recentIds={recentIds}
+              favoriteIds={favorites}
+              onSelect={(food, servings) => {
+                setAdding(false);
+                void handleSelect(food, servings);
+              }}
+              onCreate={handleCreate}
+              onToggleFavorite={(id) => void toggleFavorite(id)}
+            />
+          </div>
+          {writerUsed && (
+            <div className={panelTab === 'escribir' ? '' : 'hidden'}>
+              <FoodWriter
+                foods={foods}
+                noNumbers={portionsOnly || !planKnown}
+                destination={`${date}:${meal}`}
+                onSave={handleWritten}
+                onSearch={searchFor}
+              />
+            </div>
+          )}
+          <div className={panelTab === 'comidas' || panelTab === 'copiar' ? '' : 'hidden'}>
+            <SavedMeals
+              key={date}
+              view={panelTab === 'copiar' ? 'copy' : 'meals'}
+              date={date}
+              meal={meal}
+              mealLabels={MEAL_LABELS}
+              loggedMeals={grouped.map((g) => g.meal)}
+              onLogged={() => void refresh()}
+            />
+          </div>
+        </Sheet>
       )}
 
       {(deleted.length > 0 || (actionError && !panelOpen && !error)) && (

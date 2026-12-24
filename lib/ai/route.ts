@@ -16,12 +16,14 @@ const STATUS: Record<AiErrorCode, number> = {
 interface Context {
   client: ReturnType<typeof getServerClient>;
   userId: string;
+  /** Se corta si la persona cancela: el modelo deja de gastar cupo. */
+  signal: AbortSignal;
 }
 
 type Steps = AsyncGenerator<object, void>;
 
 /** Un renglón JSON por paso; el último dice cuántos usos quedan o qué falló. */
-function streamed(steps: Steps, left: number): Response {
+function streamed(steps: Steps, left: number, stop: () => void): Response {
   const encoder = new TextEncoder();
   const line = (step: object) => encoder.encode(`${JSON.stringify(step)}\n`);
   return new Response(
@@ -40,6 +42,8 @@ function streamed(steps: Steps, left: number): Response {
         controller.close();
       },
       async cancel() {
+        // Antes que `return`, que esperaría al trozo pendiente.
+        stop();
         await steps.return();
       },
     }),
@@ -69,10 +73,13 @@ export async function aiRoute<T>(
   return withUser(async (client, userId) => {
     if (!aiKeys()) throw new NutritionError(STATUS.ai_off, 'ai_off');
     const left = await takeAiUse(client, task);
+    const control = new AbortController();
+    const stop = () => control.abort();
+    request.signal.addEventListener('abort', stop, { once: true });
     try {
-      const result = await run(parsed.data, { client, userId });
+      const result = await run(parsed.data, { client, userId, signal: control.signal });
       return Symbol.asyncIterator in result
-        ? streamed(result as Steps, left)
+        ? streamed(result as Steps, left, stop)
         : NextResponse.json({ ...result, left });
     } catch (error) {
       if (error instanceof AiError) throw new NutritionError(STATUS[error.code], error.code);

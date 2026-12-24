@@ -777,6 +777,9 @@ export async function deleteMe(
   );
   const coachClientIds = coachClients.map((c) => c.id);
 
+  // La tabla más nueva va primero: si faltara su migración, falla sin borrar nada.
+  // ai_use no se borra a mano (su tope dejaría de servir): se va con el perfil.
+  deleted.ai_access = await deleteEq(client, 'ai_access', 'user_id', userId);
   deleted.template_exercises = await deleteIn(
     client,
     'template_exercises',
@@ -860,8 +863,6 @@ export async function deleteMe(
   deleted.water_logs = await deleteEq(client, 'water_logs', 'user_id', userId);
   deleted.shop_prices = await deleteEq(client, 'shop_prices', 'user_id', userId);
   deleted.shop_prefs = await deleteEq(client, 'shop_prefs', 'user_id', userId);
-  // ai_use no se puede borrar a mano (su tope dejaría de servir): se va con el perfil.
-  deleted.ai_access = await deleteEq(client, 'ai_access', 'user_id', userId);
   deleted.nutrition_reviews = await deleteEq(
     client,
     'nutrition_reviews',

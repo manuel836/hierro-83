@@ -8,11 +8,11 @@ export const maxDuration = 60;
 
 /** POST /api/ai/food — «3 huevos con frijoles» → alimentos de su biblioteca. No guarda nada. */
 export async function POST(request: Request) {
-  return aiRoute(request, 'food', aiFoodSchema, async ({ text }, { client, userId }) => {
-    const foods = listedFoods(await listFoods(client, userId));
+  return aiRoute(request, 'food', aiFoodSchema, async ({ text }, { client, userId, signal }) => {
+    const foods = listedFoods(await listFoods(client, userId), text);
     const reply = await chat(
       { system: foodPrompt(foods), user: text, maxTokens: 700 },
-      { timeoutMs: 25_000 },
+      { timeoutMs: 25_000, signal },
     );
     const items = readFoodLines(reply.text, foods.length).map(({ index, quantity, unit, said }) => {
       const food = index === null ? null : foods[index];

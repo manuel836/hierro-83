@@ -25,8 +25,8 @@ describe('claves', () => {
 });
 
 describe('errores', () => {
-  test('el cupo del día no se reintenta', async () => {
-    const fetcher = vi.fn(async () => failure(3036, 429));
+  test.each([4006, 3036])('el cupo del día no se reintenta (%i)', async (code) => {
+    const fetcher = vi.fn(async () => failure(code, 429));
     await expect(ask(fetcher)).rejects.toMatchObject({ code: 'ai_quota' });
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
@@ -175,6 +175,33 @@ describe('conforme se escribe', () => {
     for (; !step.done; step = await writing.next()) steps.push(step.value);
     expect(steps).toEqual(['Hola', 'Hola año']);
     expect(step.value).toEqual({ text: 'Hola año', cut: false });
+  });
+
+  test('si se corta sin avisar que terminó, no es una respuesta', async () => {
+    await expect(read([chunk('No entrenes si')])).rejects.toMatchObject({ code: 'ai_busy' });
+    const broken = 'data: {"errors":[{"code":3040,"message":"x"}]}\n\n';
+    await expect(read([chunk('No entrenes si'), broken])).rejects.toMatchObject({ code: 'ai_busy' });
+  });
+
+  test('si la persona cancela, corta aunque esté esperando el siguiente trozo', async () => {
+    const control = new AbortController();
+    const fetcher = (async (_url: unknown, init?: RequestInit) =>
+      new Response(
+        new ReadableStream({
+          start(stream) {
+            stream.enqueue(new TextEncoder().encode(chunk('Hola')));
+            init!.signal!.addEventListener('abort', () => stream.error(new Error('abort')));
+          },
+        }),
+      )) as unknown as typeof fetch;
+    const writing = chatStream(
+      { system: '', user: 'u', maxTokens: 9 },
+      { keys, fetcher, timeoutMs: 60_000, signal: control.signal },
+    );
+    await writing.next();
+    const waiting = writing.next();
+    control.abort();
+    await expect(waiting).rejects.toMatchObject({ code: 'ai_busy' });
   });
 
   test('avisa si se quedó sin espacio', async () => {

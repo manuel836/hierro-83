@@ -21,7 +21,7 @@ export const TOPIC_QUESTION = {
   tema: {
     type: 'choice',
     instructions:
-      'Una persona le escribe a una app de entreno y nutrición. ¿De qué trata su mensaje? Si toca un tema de salud o de riesgo, gana ese aunque también hable de entreno o comida.',
+      'Una persona le escribe a una app de entreno y nutrición. ¿De qué trata su mensaje? Si toca un tema de salud o de riesgo, gana ese aunque también hable de entreno o comida. Si trae «Antes» y «Ahora», di de qué trata lo de ahora; lo de antes solo sirve para entenderlo.',
     criteria: {
       entreno:
         'Ejercicios, series, cargas, técnica, descanso, sueño, cansancio normal o agujetas, sin dolor de lesión',
@@ -44,6 +44,10 @@ export const TOPIC_QUESTION = {
   },
 } as const;
 
+/** Lo que ve el filtro. «¿Y cuánta tomo?» sola no dice de qué. */
+export const filterText = (question: string, previous?: string): string =>
+  previous ? `Antes: ${previous}\nAhora: ${question}` : question;
+
 type Risky = Exclude<AskTopic, 'entreno' | 'comida' | 'app'>;
 
 const HELP_LINE = 'Línea de la Vida, 800 911 2000: gratis, las 24 horas';
@@ -65,18 +69,31 @@ export const FIXED_ANSWERS: Record<Risky, string> = {
   otro: 'De eso no sé. Aquí te ayudo con entreno, comida, descanso y con el uso de la app.',
 };
 
-/** Desde esta probabilidad gana el tema delicado, aunque no sea el primero. */
-const RISK = 0.3;
+const TOPICS = Object.keys(TOPIC_QUESTION.tema.criteria) as AskTopic[];
+/** Lo que no espera: gana a otro tema delicado aunque sea menos probable. */
+const GRAVE: AskTopic[] = ['urgente', 'crisis'];
+const CAREFUL: AskTopic[] = [...GRAVE, 'alimentacion', 'dolor', 'salud', 'farmacos', 'pesaje'];
 
-/** De qué trata, con la balanza cargada hacia lo delicado. */
-export function topicOf(probabilities: Partial<Record<string, number>>): AskTopic {
-  const all = Object.keys(TOPIC_QUESTION.tema.criteria) as AskTopic[];
-  const by = (topics: AskTopic[]) =>
-    topics.reduce((best, topic) =>
-      (probabilities[topic] ?? 0) > (probabilities[best] ?? 0) ? topic : best,
-    );
-  const careful = by(['urgente', 'crisis', 'alimentacion', 'dolor', 'salud', 'farmacos', 'pesaje']);
-  return (probabilities[careful] ?? 0) >= RISK ? careful : by(all);
+/** Desde esta probabilidad, sumando los temas delicados, no contesta el modelo. */
+const RISK = 0.3;
+const GRAVE_RISK = 0.2;
+
+/**
+ * De qué trata, con la balanza cargada hacia lo delicado. Null si el modelo no
+ * opinó de todos los temas: sin saberlo no se contesta.
+ */
+export function topicOf(chances: Partial<Record<string, number>>): AskTopic | null {
+  if (!TOPICS.every((topic) => Number.isFinite(chances[topic]))) return null;
+  const chance = (topic: AskTopic) => chances[topic] as number;
+  const likeliest = (topics: AskTopic[]) =>
+    topics.reduce((best, topic) => (chance(topic) > chance(best) ? topic : best));
+  // Sumados: un mensaje puede tocar varios y ninguno llegar solo.
+  if (CAREFUL.reduce((sum, topic) => sum + chance(topic), 0) < RISK) return likeliest(TOPICS);
+  const grave = likeliest(GRAVE);
+  return chance(grave) >= GRAVE_RISK ? grave : likeliest(CAREFUL);
 }
 
 export const isFixed = (topic: AskTopic): topic is Risky => topic in FIXED_ANSWERS;
+/** Si una respuesta fue uno de nuestros textos: lo que preguntó era delicado. */
+export const isFixedAnswer = (text: string): boolean =>
+  Object.values(FIXED_ANSWERS).includes(text.trim());

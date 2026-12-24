@@ -3,6 +3,7 @@
  * tienen. El modelo que decide solo puede elegir opciones de la app; los números y
  * las listas de alimentos o ejercicios se sacan aparte. Puro.
  */
+import { normalize } from '../foods/search';
 import { num } from '../format';
 import { POOL as FOODS } from '../nutriplan/pool';
 import { SPLITS } from '../planner/methods';
@@ -11,6 +12,7 @@ import type { SplitPreference } from '../planner/types';
 import { EATING_CASE, TRAINING_CASE, type CaseQuestion, type Figure } from './case-questions';
 import type { NumberField, Question } from './cloudflare';
 import type { CaseKind, Understood } from './understood';
+import { wordsOf } from './words';
 
 const CASES: Record<CaseKind, CaseQuestion[]> = { comida: EATING_CASE, entreno: TRAINING_CASE };
 const LISTED: Record<CaseKind, { slug: string; name: string }[]> = {
@@ -22,11 +24,13 @@ const NOTHING = 'nada';
 const SURE = 0.6;
 const SURE_ANY = 0.7;
 
-/** Las preguntas para el modelo que decide. */
-export function caseQuestions(kind: CaseKind): Record<string, Question> {
+/** Las preguntas para el modelo que decide, sobre lo que escribió la persona. */
+export function caseQuestions(kind: CaseKind, said: string): Record<string, Question> {
   const questions: Record<string, Question> = {};
+  const plain = normalize(said);
   for (const question of CASES[kind]) {
     if (question.kind === 'one') {
+      if (question.onlyIf && !question.onlyIf.test(plain)) continue;
       questions[question.field] = {
         type: 'choice',
         instructions: `Según lo que la persona cuenta de sí misma: ${question.ask}`,
@@ -70,28 +74,53 @@ export function caseNumbers(kind: CaseKind): Record<string, NumberField> {
   );
 }
 
-/** Para sacar qué alimentos o ejercicios quiere y cuáles no. */
+/** Como se les dice aquí, para que el modelo los reconozca. */
+const ALSO: [name: RegExp, alias: string][] = [
+  [/^(push-up|flexi)/i, 'lagartija'],
+  [/^(zancada|sentadilla en tijera)/i, 'desplante'],
+  [/^press de barra sobre la cabeza/i, 'press militar'],
+  [/^crunch/i, 'abdominal'],
+  [/^elevación de (talones|pantorrilla)/i, 'pantorrilla'],
+  [/^curl de piernas/i, 'femoral'],
+  [/^aperturas en máquina/i, 'pec deck'],
+  [/^fondos/i, 'dips'],
+];
+const nameWithAlias = (name: string) => {
+  const alias = ALSO.find(([pattern]) => pattern.test(name))?.[1];
+  return alias ? `${name} (${alias})` : name;
+};
+
+/** Para sacar qué alimentos o ejercicios quiere y cuáles no, con las palabras que usó. */
 export function listPrompt(kind: CaseKind): string {
   const food = kind === 'comida';
-  return `Una persona en México cuenta su caso. De la LISTA, di ${
+  return `Una persona en México cuenta su caso. Busca en lo que escribió ${
     food
-      ? 'qué alimentos NO come o no le gustan, y cuáles le gustan mucho'
-      : 'qué ejercicios NO quiere hacer, y cuáles le gustan o quiere conservar'
+      ? 'los alimentos que NO come o no le gustan, y los que le gustan mucho'
+      : 'los ejercicios que NO quiere hacer, y los que le gustan o quiere conservar'
+  }, y ubícalos en la LISTA.
+
+Contesta un renglón por cada cosa que nombró, así:
+no|sus palabras|números de la LISTA separados por comas
+sí|sus palabras|números de la LISTA separados por comas
+Si no nombró ninguna, contesta solo: nada
+
+- Copia sus palabras tal cual, solo las que nombran ${
+    food
+      ? 'el alimento o el grupo («pescado», «brócoli»)'
+      : 'el ejercicio («sentadillas búlgaras», «lagartijas»)'
+  }.
+- Si nombra un grupo («${food ? 'no como pescado' : 'odio las sentadillas'}»), pon todos los números de ese grupo.
+- Solo lo que dijo: no supongas. ${
+    food ? 'Decir que lo come no es decir que le encanta.' : 'Decir que hace un ejercicio no es decir que le gusta.'
+  }
+- No cuentan: ${
+    food
+      ? 'ser vegetariano o vegano, ni la lactosa o el gluten: eso se le pregunta aparte. Una alergia a un alimento de la LISTA sí cuenta como «no»'
+      : 'un músculo que quiere hacer crecer, una parte del cuerpo que le molesta, un aparato que no hay en su gimnasio, ni lo que levanta hoy'
   }.
 
-Contesta solo estos dos renglones, con los números de la LISTA separados por comas, o «nada»:
-no: 
-sí: 
-
-- Si nombra un grupo («${food ? 'no como pescado' : 'odio las sentadillas'}»), pon todos los de ese grupo.
-- Solo lo que dijo: no supongas. ${
-    food
-      ? 'Una alergia cuenta como que no lo come. Decir que lo come no es decir que le encanta.'
-      : 'Decir que hace un ejercicio no es decir que le gusta.'
-  }
-
 LISTA:
-${LISTED[kind].map(({ name }, i) => `${i + 1} ${name}`).join('\n')}`;
+${LISTED[kind].map(({ name }, i) => `${i + 1} ${nameWithAlias(name)}`).join('\n')}`;
 }
 
 export interface CaseLists {
@@ -99,14 +128,36 @@ export interface CaseLists {
   favorites: string[];
 }
 
-export function readLists(kind: CaseKind, text: string): CaseLists {
-  const slugs = (name: RegExp) => {
-    const line = text.split('\n').find((row) => name.test(row.trim())) ?? '';
-    const numbers = line.replace(name, '').match(/\d+/g) ?? [];
-    return [...new Set(numbers.flatMap((n) => LISTED[kind][Number(n) - 1]?.slug ?? []))];
+/** Lo que no nombra un alimento ni un ejercicio, aunque el modelo lo tome así. */
+const NOT_A_CHOICE: Record<CaseKind, RegExp> = {
+  comida: /^(vegetarian[oa]|vegan[oa]|lactosa|gluten|celiac[oa]|alergi[ac]|alergic[oa]|intoleran\w*|dieta)$/,
+  entreno:
+    /^(rodilla|hombro|espalda|pecho|pierna|brazo|gluteo|cadera|cuello|muneca|codo|tobillo|biceps|triceps|cuadricep|cuadriceps|femoral|isquio|pantorrilla|abdomen|core|lumbar|cintura|musculo|maquina|aparato|polea|cable|mancuerna|barra|disco|pesa|peso|libre|gym|gimnasio|casa|cardio)$/,
+};
+
+/**
+ * Los renglones «no|pescado|12, 13». Solo valen si esas palabras están en lo que
+ * escribió y nombran algo: con «me molesta la rodilla» el modelo quitaba toda la pierna.
+ */
+export function readLists(kind: CaseKind, reply: string, said: string): CaseLists {
+  const spoken = new Set(wordsOf(said));
+  const lists: Record<'no' | 'si', Set<string>> = { no: new Set(), si: new Set() };
+  for (const row of reply.split('\n')) {
+    const [side, words, numbers] = row.split('|').map((part) => part.trim());
+    const list = lists[normalize(side) as 'no' | 'si'];
+    if (!list || numbers === undefined) continue;
+    const quoted = wordsOf(words);
+    if (!quoted.every((word) => spoken.has(word))) continue;
+    if (quoted.every((word) => NOT_A_CHOICE[kind].test(word))) continue;
+    for (const n of numbers.match(/\d+/g) ?? []) {
+      const slug = LISTED[kind][Number(n) - 1]?.slug;
+      if (slug) list.add(slug);
+    }
+  }
+  return {
+    excluded: [...lists.no],
+    favorites: [...lists.si].filter((slug) => !lists.no.has(slug)),
   };
-  const excluded = slugs(/^no\s*:/i);
-  return { excluded, favorites: slugs(/^s[ií]\s*:/i).filter((slug) => !excluded.includes(slug)) };
 }
 
 const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
