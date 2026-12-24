@@ -4,6 +4,7 @@ import { getTargets, type NutritionTarget } from '../foods/store';
 import { fetchAll } from '../history/store';
 import { listDayLogs, suggestDayType } from '../nutrition/store';
 import { dayStatus, sumDayTotals, type DayStatus, type MacroTotals } from '../nutrition/totals';
+import { getNutriReviewSummary, type NutriToday } from '../nutriplan/store';
 import { getReview, type ReviewState } from '../planner/store';
 import { listPrograms, type ActiveProgram } from '../programs/store';
 import { addDays, toLocalDate, weekStartOf, weekStreak } from '../stats/calendar';
@@ -16,6 +17,8 @@ export interface TodaySummary {
   program: ActiveProgram | null;
   /** Revisión semanal de una rutina personalizada. */
   review: Pick<ReviewState, 'status' | 'week'> | null;
+  /** Revisión semanal del plan de alimentación; null sin plan o si falla. */
+  nutritionReview: NutriToday | null;
   /** Lunes a domingo de la semana en curso. */
   week: Array<{ date: string; trained: boolean }>;
   streakWeeks: number;
@@ -34,7 +37,7 @@ export async function getToday(
   now: Date = new Date(),
 ): Promise<TodaySummary> {
   const date = toLocalDate(now);
-  const [profile, open, dates, programs, logs, targets, dayType, weights] =
+  const [profile, open, dates, programs, logs, targets, dayType, weights, nutritionReview] =
     await Promise.all([
       db.from('profiles').select('name,email').eq('id', userId),
       db
@@ -56,6 +59,8 @@ export async function getToday(
       getTargets(db, userId),
       suggestDayType(db, userId, date),
       listWeightPoints(db, userId, { from: addDays(date, -60), to: date }),
+      // Es un aviso: si falla (p. ej. sin la tabla), Hoy sigue.
+      getNutriReviewSummary(db, userId, now).catch(() => null),
     ]);
   if (profile.error || open.error) throw new Error('today_failed');
 
@@ -89,6 +94,7 @@ export async function getToday(
       : null,
     program: active,
     review: review && { status: review.status, week: review.week },
+    nutritionReview,
     week: Array.from({ length: 7 }, (_, i) => {
       const day = addDays(monday, i);
       return { date: day, trained: trainedDays.has(day) };

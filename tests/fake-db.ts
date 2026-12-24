@@ -22,7 +22,8 @@ export function fakeDb(
   const nextId = () => `fake-id-${++counter}`;
 
   const query = (table: string) => {
-    let op: 'select' | 'insert' | 'update' | 'delete' = 'select';
+    let op: 'select' | 'insert' | 'update' | 'delete' | 'upsert' = 'select';
+    let upsert = { keys: [] as string[], ignore: false };
     let insertRows: Row[] = [];
     let updatePatch: Row = {};
     const filters: Array<(r: Row) => boolean> = [];
@@ -45,6 +46,14 @@ export function fakeDb(
         });
         rows.push(...inserted);
         return { data: inserted, error: null };
+      }
+      if (op === 'upsert') {
+        for (const row of insertRows) {
+          const found = rows.find((r) => upsert.keys.every((k) => r[k] === row[k]));
+          if (!found) rows.push({ id: nextId(), ...row });
+          else if (!upsert.ignore) Object.assign(found, row);
+        }
+        return { data: insertRows, error: null };
       }
       if (op === 'update') {
         const matched = rows.filter((r) => filters.every((f) => f(r)));
@@ -91,6 +100,27 @@ export function fakeDb(
         filters.push((r) => r[col] === val);
         return api;
       },
+      upsert: (
+        rows: Row | Row[],
+        opts: { onConflict: string; ignoreDuplicates?: boolean },
+      ) => {
+        op = 'upsert';
+        insertRows = Array.isArray(rows) ? rows : [rows];
+        upsert = { keys: opts.onConflict.split(','), ignore: opts.ignoreDuplicates === true };
+        return api;
+      },
+      is: (col: string, val: null) => {
+        filters.push((r) => (r[col] ?? null) === val);
+        return api;
+      },
+      gte: (col: string, val: string) => {
+        filters.push((r) => String(r[col]) >= val);
+        return api;
+      },
+      lte: (col: string, val: string) => {
+        filters.push((r) => String(r[col]) <= val);
+        return api;
+      },
       in: (col: string, vals: unknown[]) => {
         filters.push((r) => vals.includes(r[col]));
         return api;
@@ -104,6 +134,8 @@ export function fakeDb(
         limitN = n;
         return api;
       },
+      range: (from: number, to: number) =>
+        run().then(({ data }) => ({ data: data.slice(from, to + 1), error: null })),
       single: async () => {
         const res = await run();
         if (!res.data || res.data.length === 0) {

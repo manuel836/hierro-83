@@ -6,7 +6,7 @@
  */
 import pg from 'pg';
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { newAccount } from './cuenta';
+import { newAccount, nutritionPlan } from './cuenta';
 
 const LONG = {
   person: 'María José de la Cruz y Fernández-Wiśniewska',
@@ -213,6 +213,9 @@ const PAGES = [
   '/ejercicios',
   '/historial',
   '/nutricion',
+  '/nutricion/plan',
+  '/nutricion/menu',
+  '/nutricion/revision',
   '/progreso',
   '/programas',
   '/ajustes',
@@ -223,6 +226,7 @@ test('con datos larguísimos nada se sale ni se corta', async ({ browser }) => {
   const { page, email } = await newAccount(browser);
   const user = await userId(email);
   const { exercise, routine } = await fillHard(user);
+  await nutritionPlan(page, email, 8);
   const session = await one(
     'select id from workout_sessions where user_id = $1 order by started_at desc limit 1',
     [user],

@@ -12,6 +12,7 @@ import {
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
+import { NutriReviewBanner } from '../../../components/nutriplan/PlanCard';
 import ReviewBanner from '../../../components/planner/ReviewBanner';
 import ProgressRing from '../../../components/ProgressRing';
 import { count, num } from '../../../lib/format';
@@ -250,7 +251,11 @@ export default function HoyPage() {
         )}
       </section>
 
-      {program && <ReviewBanner programId={program.id} review={today.review} />}
+      {/* Dos avisos van juntos y pegados; sin ninguno no ocupan espacio. */}
+      <div className="flex flex-col gap-2 empty:hidden">
+        {program && <ReviewBanner programId={program.id} review={today.review} />}
+        <NutriReviewBanner review={today.nutritionReview} />
+      </div>
 
       <Link href="/historial" aria-label="Ver historial" className={`${CARD} flex flex-col gap-3`}>
         <div className="flex items-center justify-between gap-2">
@@ -301,7 +306,9 @@ export default function HoyPage() {
           </h2>
           <ChevronRight aria-hidden="true" className="h-5 w-5 text-muted" />
         </div>
-        {nutrition.status === 'empty' ? (
+        {today.nutritionReview?.tracking === 'portions' ? (
+          <p className="text-base text-muted">Sigue tus porciones del día. Aquí está tu guía y tu menú.</p>
+        ) : nutrition.status === 'empty' ? (
           <p className="text-base text-muted">
             Sin registros hoy. Tu objetivo es {num(nutrition.target.kcal, 0)} kcal y{' '}
             {num(nutrition.target.proteinG, 0)} g de proteína.

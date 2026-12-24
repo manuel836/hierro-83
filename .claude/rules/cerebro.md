@@ -12,9 +12,9 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App
 - Sin conexión: `lib/db/dexie.ts` (tablas locales), `lib/sync/queue.ts` (cola, push, pull, conflictos), `components/SyncBadgeLive.tsx`, `public/sw.js`.
 - Entreno: `lib/sessions/` (`suggest` peso, `warmup` calentamiento, `load` series sin lastre), `lib/templates/`, `lib/exercises/`, `lib/history/`, `lib/stats/`; programas de fuerza en `lib/programs/` (`catalog.ts` los define); rutina a la medida y revisión semanal en `lib/planner/` (`plan.ts` genera, `review.ts` propone, `apply.ts` aplica, `pool.ts` es la lista curada de ejercicios), con su evidencia en `docs/evidencia-rutinas.md`; PRs y 1RM en `lib/prs/`; calculadoras en `lib/calculators/`; videos en `lib/video/`.
 - Nutrición: `lib/nutrition/`, `lib/foods/` (`openfoodfacts.ts`, códigos de barras). Peso: `lib/weight/`. Agua y sueño: `lib/wellbeing/`.
-- Coach: `lib/coach/{store,review,checkins,messages}.ts`.
-- `lib/import/strong.ts`: importa el CSV de Strong, y también exporta, borra la cuenta (`deleteMe`) y maneja el perfil.
-- Base de datos: `db/migrations/` (0001 tablas y RLS, 0002 semilla, 0003 permisos y perfil, 0004 primer acceso, 0005 biblioteca y sesiones, 0006 nutrición y programas, 0007 rutinas personalizadas y revisiones); las aplica `scripts/migrate.mjs`.
+- Plan de alimentación a la medida en `lib/nutriplan/`: `plan.ts` calcula las metas, `menu.ts` arma el día con `pool.ts` (alimentos) y `dishes.ts` (platillos), `review.ts` propone cada semana, `safety.ts` dice quién no debe usarlo. Evidencia en `docs/evidencia-nutricion.md`.
+- Coach: `lib/coach/{store,review,checkins,messages}.ts`. `lib/import/strong.ts` importa el CSV de Strong, y también exporta, borra la cuenta (`deleteMe`) y maneja el perfil: toda tabla nueva con datos de la persona se suma ahí.
+- Base de datos: `db/migrations/` (0001 tablas y RLS, 0002 semilla, 0003 permisos y perfil, 0004 primer acceso, 0005 biblioteca y sesiones, 0006 nutrición y programas, 0007 rutinas personalizadas y revisiones, 0008 plan de alimentación); las aplica `scripts/migrate.mjs`.
 - Diseño: los tokens del encabezado de `DESIGN.md` son la fuente; `scripts/contrast.mjs` los lee. Números y plurales a la vista: `lib/format.ts`. Paneles modales: `components/useDialog.ts` (con dos abiertos, solo atiende el de arriba).
 - Skills propias: `.claude/skills/`; cuál toca en cada caso, en `.claude/rules/skills.md`.
 - Documentos: `PRODUCT.md` (alcance), `DECISIONS.md` (porqués), `replica/bugs.md` (errores), `replica/features.csv` (paridad), `docs/deploy-checklist.md` (despliegue).
@@ -22,17 +22,17 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App
 ## Comandos que funcionan
 
 - Instalar: `npm ci`.
-- Pruebas: `npm test` (unas 670 en 31 archivos, 15 s). Una sola: `npx vitest run tests/sync.test.ts`. Reglas con casos inventados (fast-check): `tests/propiedades.test.ts`.
+- Pruebas: `npm test` (unas 830 en 37 archivos, 25 s). Una sola: `npx vitest run tests/sync.test.ts`. Reglas con casos inventados (fast-check): `tests/propiedades.test.ts`.
 - Tipos: `npx tsc --noEmit`. No hay script de lint ni de typecheck, ni CI.
 - Compilar: `npm run build` (funciona sin variables de entorno). Contraste: `npm run contrast`. Peso por pantalla: `npx next analyze --output`.
 - E2E: `npx playwright test --trace off` (7 pruebas, 17 s). Levanta `next dev` en el puerto 3000 y simula `/api/*`, así que no prueba el backend.
-- E2E reales: `npm run dev:backend` (Docker, `dev/backend/`) y, con sus valores en el entorno, `npx playwright test -c playwright.live.config.ts` (24 pruebas, 2.5 min: `account` recorridos, `rls` permisos, `pantallas` datos difíciles, `saltos` brincos al cargar, que solo mide la versión compilada; se corren en paralelo por nombre; apaga antes cualquier servidor en el puerto 3000 o probarás código viejo). Úsalas al tocar API, base o sesión: hallan fallas que las simuladas ocultan. Correos en http://127.0.0.1:54324.
+- E2E reales: `npm run dev:backend` (Docker, `dev/backend/`) y, con sus valores en el entorno, `npx playwright test -c playwright.live.config.ts` (25 pruebas, 3 min: `account` recorridos, `rls` permisos, `pantallas` datos difíciles, `saltos` brincos al cargar, que solo mide la versión compilada; se corren en paralelo por nombre; apaga antes cualquier servidor en el puerto 3000 o probarás código viejo). Úsalas al tocar API, base o sesión: hallan fallas que las simuladas ocultan. Correos en http://127.0.0.1:54324.
 - Migrar: `npm run db:migrate` con `DATABASE_URL`. Variables: `.env.local.example`.
-- Bibliotecas: `npm run db:foods` (USDA; `data/foods-usda.json` lo genera `scripts/build-foods.mjs`, no lo edites a mano) y `npm run db:exercises -- <carpeta>` (clon de `sergei-argutin/exercise-dataset`). Repetibles.
+- Bibliotecas: `npm run db:foods` (USDA; `data/foods-usda.json` lo genera `scripts/build-foods.mjs`, no lo edites a mano; después, o al tocar `lib/nutriplan/pool.ts`, corre `node --experimental-strip-types scripts/build-menu-values.mjs`) y `npm run db:exercises -- <carpeta>` (clon de `sergei-argutin/exercise-dataset`). Repetibles.
 
 ## Decisiones y su porqué
 
-- Guardar primero en local; `client_id` evita duplicados al reintentar. El peso usa (usuario, día) porque su tabla no tiene `client_id`.
+- Guardar primero en local; `client_id` evita duplicados al reintentar. El peso usa (usuario, día) porque su tabla no tiene `client_id`. Las series se validan solo en `lib/validation/set.ts`.
 - Un cambio vacío o más viejo nunca pisa al servidor: se marca como conflicto, para no perder series en silencio.
 - Una sesión en curso por usuario; una pausada también bloquea otra nueva (409).
 - Entre series, «Guardar serie» se ve sin deslizar y no cambia de lugar: lo guardado crece debajo y el descanso ocupa el sitio del avance. Por eso se bloquea 1 s al guardar: sin eso, un doble toque guardaba dos series.
@@ -40,9 +40,9 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App
 - La sesión lleva su copia de los ejercicios (`session_exercises`); al cambiar uno se vacía `planned_sets`, que eran pesos de otro ejercicio.
 - `programs.config.trainingMax` es el 90 % del 1RM solo en 5/3/1; en los demás, el 1RM estimado. La banca se muestra siempre como estimada, nunca de competencia.
 - RepDB permite usar sus datos e imágenes en la app con crédito visible, pero no republicarlos: jamás en este repositorio. Open Food Facts exige su crédito junto al producto.
-- Nadie puede ser su propio coach (`coach_is_not_client`). Al borrar un coach, sus revisiones se conservan sin autor.
+- Toda clave de `localStorage` empieza con `h83-` o `hierro83`: `lib/device.ts` las borra al salir. Nadie puede ser su propio coach (`coach_is_not_client`). Al borrar un coach, sus revisiones se conservan sin autor.
 - Las molestias van en `session_feedback` y `program_reviews`, nunca en `workout_sessions`: el coach lee las sesiones.
-- Las series se validan solo en `lib/validation/set.ts`.
+- El plan de alimentación nunca guarda la condición de salud ni las señales de la revisión, solo su efecto (`gentle`, `lowSodium`). Con `tracking: 'portions'` la app no muestra ni una caloría: revísalo en toda pantalla nueva de comida.
 - Neon y no Supabase: la cuenta de Supabase del usuario está reservada para otro proyecto. `@supabase/postgrest-js` es solo el cliente del protocolo. Porqués en `DECISIONS.md`.
 - El vínculo de coaching lo crea el cliente (RLS), nunca el coach.
 - Fechas en UTC; la fecha local usa America/Mexico_City. Un día sin registro es vacío, no cero: queda fuera de las medias.
@@ -63,7 +63,7 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App
 - Al actualizar `barcode-detector`, vuelve a copiar su WASM a `public/zxing_reader.wasm`.
 - `coach_id` nulo o de otro lo rechaza RLS en un update; la base lo anula al borrar el perfil.
 - En la nube, Docker viene apagado: arráncalo con `dockerd`; si el contenedor se reinició, la base local queda vacía y hay que cargar otra vez las bibliotecas. Un hook desvía a tmux los comandos que contienen `npm run dev`: usa `node dev/backend/start.mjs` y `npx next dev`.
-- El generador tiene topes que se estorban (tiempo, 11 series por sesión y 20 por semana y músculo, 3 accesorios): al tocar uno, corre `tests/planner.test.ts`, que recorre miles de mezclas.
+- El generador tiene topes que se estorban (tiempo, 11 series por sesión y 20 por semana y músculo, 3 accesorios): al tocar uno, corre `tests/planner.test.ts`, que recorre miles de mezclas. El menú igual: `tests/nutriplan-menu.test.ts` exige que cuadre en 97 % de los casos, pero no juzga si sabe a comida: lee varios días antes de darlo por bueno.
 - Lo que cabe en escritorio se rompe en el teléfono, que es donde se usa: revisa cada pantalla a 320 y 390 px, en claro y oscuro. Una barra fija va sobre el menú: `bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-[11]`. Cada página trae su `<main>` y su margen; `app/layout.tsx` no añade otro.
 - E2E falla con «Executable doesn't exist» en la nube: Playwright 1.66 busca otra versión del navegador. Usa una configuración temporal con `launchOptions.executablePath: '/opt/pw-browsers/chromium'`; así pasan 7 de 7.
 - Los e2e se caen al tocar `next.config.mjs`: una CSP sin `unsafe-eval` rompe `next dev`. Las cabeceras de seguridad van solo en producción.
@@ -73,8 +73,8 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App
 
 ## Pendientes
 
-- Neon: proyecto `hierro-83` en `aws-us-east-1`, plan gratuito. Migraciones 0001 a 0007 y bibliotecas cargadas (2026-12-24); crear una rutina a la medida ya se comprobó ahí. Fusionar publica al momento: prueba cada migración en una rama de Neon y aplícala ANTES de marcar listo el pull request, con permiso de la persona. El registro con contraseña está desactivado a propósito: la app solo usa código. La vista previa de Vercel usa la misma base que producción.
+- Neon: proyecto `hierro-83` en `aws-us-east-1`, plan gratuito. Migraciones 0001 a 0007 y bibliotecas cargadas (2026-12-24). Sin la 0008, exportar y borrar la cuenta fallan. Fusionar publica al momento: prueba cada migración en una rama de Neon y aplícala ANTES de marcar listo el pull request, con permiso de la persona. El registro con contraseña está desactivado a propósito: la app solo usa código. La vista previa de Vercel usa la misma base que producción.
 - Borrar en Vercel las variables `NEXT_PUBLIC_SUPABASE_*`, que ya nada lee. La API no limita peticiones, aunque `replica/architecture.md` lo pide.
-- Sin conexión solo se guardan series. `saveFoodLogOffline`, `saveWeightLogOffline` y `applyPulledChanges` no se usan en pantalla.
+- Si la sesión caduca y entra otra cuenta en el mismo teléfono, las series sin subir de la primera se subirían a la segunda. Sin conexión solo se guardan series. `saveFoodLogOffline`, `saveWeightLogOffline` y `applyPulledChanges` no se usan en pantalla.
 - Cardio, pantalla de check-ins; editar y borrar alimentos propios solo existe en la API.
 - Sin probar contra Neon real: coach, importar Strong, subir vídeos. Sin probar en un iPhone: el escáner (en Chromium funciona).

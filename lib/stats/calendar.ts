@@ -18,6 +18,12 @@ export function addDays(date: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** La fecha que trae un enlace, si es AAAA-MM-DD y existe; si no, null. */
+export function dateParam(value: string | null | undefined): string | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(value))) return null;
+  return addDays(value, 0) === value ? value : null;
+}
+
 /** Lunes de la semana de una fecha. */
 export function weekStartOf(date: string): string {
   const day = new Date(`${date}T00:00:00Z`).getUTCDay();

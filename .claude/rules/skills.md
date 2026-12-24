@@ -5,7 +5,7 @@ Hay más de 500 skills cargadas y muchas se pisan. Este mapa decide cuál toca. 
 ## Quién manda
 
 1. La persona.
-2. `PRODUCT.md` (qué hace la app), `DESIGN.md` (cómo se ve) y `docs/evidencia-rutinas.md` (entrenamiento).
+2. `PRODUCT.md` (qué hace la app), `DESIGN.md` (cómo se ve), `docs/evidencia-rutinas.md` (entrenamiento) y `docs/evidencia-nutricion.md` (nutrición).
 3. `cerebro.md` y `orquesta.md`.
 4. Las skills de `.claude/skills/`; dentro de cada una, el apartado «En Hierro 83» manda sobre el resto.
 5. Las de plugins (`superpowers:`, `ecc:`, `vercel:`, `design:`…).

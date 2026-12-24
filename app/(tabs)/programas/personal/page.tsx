@@ -618,7 +618,7 @@ export default function PersonalPlanPage() {
                   <div className="flex flex-col gap-1">
                     <h2 className="text-lg font-bold text-text">{method.name}</h2>
                     <p className="text-base text-text">{method.pitch}</p>
-                    <p className="text-sm text-muted">Va bien si: {method.bestFor}</p>
+                    <p className="text-sm text-muted">Ideal para: {method.bestFor.charAt(0).toLowerCase() + method.bestFor.slice(1)}</p>
                   </div>
                   <button
                     type="button"

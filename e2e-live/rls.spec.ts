@@ -3,6 +3,7 @@
  * alterar o apropiarse de datos de otra. Todo ocurre en transacciones
  * que se revierten. Necesita DATABASE_URL (la de `npm run dev:backend`).
  */
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import pg from 'pg';
 
@@ -264,4 +265,56 @@ test('crear un programa archiva el anterior, y repetirlo no crea otro', async ()
   await actAs(BETO);
   await denied(`select create_program('aaaaaaaa-5555-4000-8000-000000000003', '${ANA}', 'P',
     'personal-hipertrofia', 4, '2026-01-01', '{}', '[]', '{}', null, 'archived')`);
+});
+
+test('planes de alimentación y sus revisiones son solo de su dueño, ni el coach', async () => {
+  const plan = 'aaaaaaaa-7777-4000-8000-000000000001';
+  const review = 'aaaaaaaa-8888-4000-8000-000000000001';
+  const target = '{"kcal":2000,"proteinG":150,"carbsG":200,"fatG":67}';
+  const targets = `{"default":${target},"training":${target},"rest":${target}}`;
+  const answers = '{"unavailable":[],"excluded":[],"favorites":["limon"]}';
+  const create = (id: string, replace = false) =>
+    `select create_nutrition_plan('${id}', '${ANA}', '2026-01-01', '${answers}', '{}',
+      '${targets}', ${replace})`;
+  await db.query(create(plan));
+  // Repetirlo no crea otro; otro plan sin reemplazar choca con el activo.
+  await db.query(create(plan));
+  await db.query('savepoint otro');
+  await expect(db.query(create(randomUUID()))).rejects.toMatchObject({ code: 'PT409' });
+  await db.query('rollback to otro');
+  await db.query(`insert into nutrition_reviews (id, user_id, plan_id, week, answers, suggestions)
+    values ('${review}', '${ANA}', '${plan}', 1, '{"signs":["dizzy"]}', '[]')`);
+  await db.query(linkAsClient);
+  const apply = (was: string) =>
+    `select apply_nutrition_review('${review}', ${was}, '{x}', '${answers}',
+      '{"by":"ana"}', '${targets}') as ok`;
+  const current = `(select updated_at from nutrition_plans where id = '${plan}')`;
+  const mark = async (list: string) =>
+    (await db.query(`select mark_nutrition_food('${plan}', 'limon', '${list}', true) as ok`))
+      .rows[0].ok;
+
+  await actAs(BETO);
+  expect(await count('nutrition_plans')).toBe(0);
+  expect(await count('nutrition_reviews')).toBe(0);
+  expect((await db.query(`update nutrition_plans set state = '{}'`)).rowCount).toBe(0);
+  expect((await db.query('delete from nutrition_reviews')).rowCount).toBe(0);
+  await denied(create(randomUUID()));
+  await denied(`insert into nutrition_reviews (user_id, plan_id, week, answers, suggestions)
+    values ('${BETO}', '${plan}', 2, '{}', '[]')`);
+  expect(await mark('excluded')).toBe(false);
+  expect((await db.query(apply('now()'))).rows[0].ok).toBe(false);
+
+  await actAs(ANA);
+  expect(await mark('excluded')).toBe(true);
+  const { rows } = await db.query('select answers from nutrition_plans');
+  expect(rows[0].answers).toEqual({ unavailable: [], excluded: ['limon'], favorites: [] });
+  // Si el plan cambió desde que se leyó, no se aplica nada.
+  await db.query('savepoint viejo');
+  await expect(db.query(apply(`'2000-01-01'`))).rejects.toMatchObject({ code: 'PT409' });
+  await db.query('rollback to viejo');
+  expect((await db.query(apply(current))).rows[0].ok).toBe(true);
+  expect((await db.query(apply(current))).rows[0].ok).toBe(false);
+  expect((await db.query('select state from nutrition_plans')).rows[0].state).toEqual({
+    by: 'ana',
+  });
 });

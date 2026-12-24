@@ -1,15 +1,30 @@
 import { ExternalLink } from 'lucide-react';
 import { EVIDENCE } from '../../lib/planner/evidence';
-import type { Reason } from '../../lib/planner/types';
 
-const LEVELS = {
+export interface Study {
+  cite: string;
+  title: string;
+  level: 'A' | 'B' | 'C';
+  /** El enlace es `url` o, si no hay, el DOI. */
+  url?: string;
+  doi?: string;
+}
+
+export const LEVELS = {
   A: 'Evidencia alta: metaanálisis, revisión sistemática o guía oficial',
   B: 'Ensayo clínico aleatorizado',
   C: 'Evidencia limitada',
 } as const;
 
 /** Por qué se decidió cada cosa, con su estudio o como criterio práctico. */
-export default function ReasonList({ reasons }: { reasons: Reason[] }) {
+export default function ReasonList({
+  reasons,
+  studies = EVIDENCE,
+}: {
+  reasons: { title: string; text: string; evidence: string[] }[];
+  /** Los estudios que citan los porqués; por omisión, los de entrenamiento. */
+  studies?: Record<string, Study>;
+}) {
   return (
     <ul className="flex flex-col">
       {reasons.map((reason) => (
@@ -29,11 +44,11 @@ export default function ReasonList({ reasons }: { reasons: Reason[] }) {
             ) : (
               <ul className="flex flex-col gap-3 pb-3">
                 {reason.evidence.map((id) => {
-                  const study = EVIDENCE[id];
+                  const study = studies[id];
                   return (
                     <li key={id}>
                       <a
-                        href={`https://doi.org/${study.doi}`}
+                        href={study.url ?? `https://doi.org/${study.doi}`}
                         target="_blank"
                         rel="noreferrer"
                         className="flex min-h-11 items-start gap-2 text-sm text-text"

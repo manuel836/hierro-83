@@ -117,6 +117,35 @@ aquí para no reabrirlas sin motivo.
   o nada, y un cambio hecho sobre datos viejos se rechaza.
 - **Hoy es la pantalla de inicio**: responde «qué me toca» sin navegar.
 
+## Plan de alimentación a la medida (24 dic 2026)
+
+- **El mismo trato que las rutinas**: reglas fijas con su fuente, la app
+  propone y la persona decide. Evidencia en `docs/evidencia-nutricion.md`.
+- **Quien no debe usarlo no recibe plan**: trastorno de la alimentación,
+  embarazo o lactancia, enfermedad del riñón, cirugía para bajar de peso,
+  tres meses sin regla, menos de 18 años o bajo peso al querer bajar. La
+  condición marcada nunca se guarda; solo queda si hay que ir con cuidado
+  o con poca sal.
+- **Una señal de alarma termina el recorte**: la revisión propone comer lo
+  que se gasta y, sin regla o en bajo peso, lo aplica siempre. Volver a
+  bajar exige rehacer el plan y sus preguntas de salud.
+- **El mínimo de calorías no se salta** ni con un gasto medido muy bajo.
+- **Decidir una revisión exige haber visto esas cifras** (`lib/reviews.ts`):
+  con dos pantallas abiertas se aceptaba en una lo que otra ya cambió.
+- **Al salir o entrar con otra cuenta, el teléfono olvida** borradores y
+  cambios del menú (`lib/device.ts`); solo se queda el tema.
+- **Tres formas de llevarlo**: todo, solo proteína o sin números. En la
+  última, ninguna pantalla muestra calorías ni pide báscula.
+- **El gasto se corrige con datos propios**: la ecuación es el punto de
+  partida; desde la segunda semana pesan el peso y lo registrado, con
+  cambios de hasta 200 kcal que salen del carbohidrato (en cetogénica, de
+  la grasa) y sin bajar del mínimo.
+- **El menú se calcula en el teléfono y es determinista**: el mismo día da
+  el mismo menú, y quitar un alimento no baraja el resto.
+- **Las cantidades caseras se revisaron contra USDA**: una fracción de taza
+  se había leído como taza entera («1/3 taza» de proteína en polvo valía
+  97 g en vez de 32 g). Una prueba vigila que no vuelva a pasar.
+
 ## Aprendizajes
 
 - **Verificación antes de completar, siempre.** Ningún "hecho"

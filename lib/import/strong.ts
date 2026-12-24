@@ -133,6 +133,9 @@ export interface ExportDump {
   savedMealItems: Row[];
   programReviews: Row[];
   sessionFeedback: Row[];
+  nutritionPlans: Row[];
+  nutritionReviews: Row[];
+  waterLogs: Row[];
 }
 
 const LB_TO_KG = 0.45359237;
@@ -635,6 +638,9 @@ export async function exportMe(
     savedMeals,
     programReviews,
     sessionFeedback,
+    nutritionPlans,
+    nutritionReviews,
+    waterLogs,
   ] = await Promise.all([
     listIn(client, 'program_days', 'program_id', programIds),
     listIn(client, 'coach_messages', 'coach_client_id', coachClientIds),
@@ -643,6 +649,9 @@ export async function exportMe(
     listEq(client, 'saved_meals', 'user_id', userId),
     listEq(client, 'program_reviews', 'user_id', userId),
     listEq(client, 'session_feedback', 'user_id', userId),
+    listEq(client, 'nutrition_plans', 'user_id', userId),
+    listEq(client, 'nutrition_reviews', 'user_id', userId),
+    listEq(client, 'water_logs', 'user_id', userId),
   ]);
   const savedMealItems = await listIn(
     client,
@@ -680,6 +689,9 @@ export async function exportMe(
     savedMealItems,
     programReviews,
     sessionFeedback,
+    nutritionPlans,
+    nutritionReviews,
+    waterLogs,
   };
 }
 
@@ -829,6 +841,19 @@ export async function deleteMe(
   );
   deleted.cardio_logs = await deleteEq(client, 'cardio_logs', 'user_id', userId);
   deleted.sleep_logs = await deleteEq(client, 'sleep_logs', 'user_id', userId);
+  deleted.water_logs = await deleteEq(client, 'water_logs', 'user_id', userId);
+  deleted.nutrition_reviews = await deleteEq(
+    client,
+    'nutrition_reviews',
+    'user_id',
+    userId,
+  );
+  deleted.nutrition_plans = await deleteEq(
+    client,
+    'nutrition_plans',
+    'user_id',
+    userId,
+  );
   deleted.workout_templates = await deleteEq(
     client,
     'workout_templates',
@@ -891,6 +916,9 @@ export async function countMyRows(
     listEq(client, 'saved_meals', 'user_id', userId),
     listEq(client, 'program_reviews', 'user_id', userId),
     listEq(client, 'session_feedback', 'user_id', userId),
+    listEq(client, 'nutrition_plans', 'user_id', userId),
+    listEq(client, 'nutrition_reviews', 'user_id', userId),
+    listEq(client, 'water_logs', 'user_id', userId),
   ]);
   const templateExercises = await listIn(
     client,
