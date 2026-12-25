@@ -13,7 +13,9 @@ export type TechniqueEvidenceId =
   | 'kristiansen-2019'
   | 'madsen-1984'
   | 'mausehund-2023'
-  | 'noteboom-2024';
+  | 'noteboom-2024'
+  | 'gonzalez-badillo-2010'
+  | 'martinez-cava-2020';
 
 export interface TechniqueEvidence {
   id: TechniqueEvidenceId;
@@ -52,4 +54,6 @@ export const TECHNIQUE_EVIDENCE: Record<TechniqueEvidenceId, TechniqueEvidence> 
   },
   'mausehund-2023': ref('mausehund-2023', 'Mausehund y Krosshaug, 2023', 'Understanding Bench Press Biomechanics-Training Expertise and Sex Affect Lifting Technique and Net Joint Moments', '10.1519/JSC.0000000000004191', 'C'),
   'noteboom-2024': ref('noteboom-2024', 'Noteboom et al., 2024', 'Effects of bench press technique variations on musculoskeletal shoulder loads and potential injury risk', '10.3389/fphys.2024.1393235', 'C'),
+  'gonzalez-badillo-2010': ref('gonzalez-badillo-2010', 'González-Badillo y Sánchez-Medina, 2010', 'Movement velocity as a measure of loading intensity in resistance training', '10.1055/s-0030-1248333', 'C'),
+  'martinez-cava-2020': ref('martinez-cava-2020', 'Martínez-Cava et al., 2020', 'Reliability of technologies to measure the barbell velocity: Implications for monitoring resistance training', '10.1371/journal.pone.0232465', 'C'),
 };

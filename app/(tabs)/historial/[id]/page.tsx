@@ -2,12 +2,15 @@
 
 import { useCallback, useEffect, useState, use } from 'react';
 import ExerciseThumb from '../../../../components/ExerciseThumb';
+import { TechniqueLink } from '../../../../components/SetList';
+import { useShelf } from '../../../../components/technique/useShelf';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { dayLabel } from '../../../../components/TrainingCalendar';
 import type { HistoryDetail, HistorySet } from '../../../../lib/history/store';
 import { loadText } from '../../../../lib/sessions/load';
+import { analysisHref } from '../../../../lib/technique/link';
 
 const SIDE_LABELS = { both: '', left: 'izquierda', right: 'derecha' };
 const TYPE_LABELS = { normal: '', drop: 'descendente', failure: 'al fallo' };
@@ -28,6 +31,7 @@ function setText(s: HistorySet): string {
 export default function HistorialDetallePage(props: { params: Promise<{ id: string }> }) {
   const params = use(props.params);
   const router = useRouter();
+  const { sets: analyses } = useShelf();
   const [session, setSession] = useState<HistoryDetail | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');
   const [starting, setStarting] = useState(false);
@@ -182,12 +186,27 @@ export default function HistorialDetallePage(props: { params: Promise<{ id: stri
                 <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-muted" />
               </Link>
               <ol className="flex flex-col gap-1">
-                {exercise.sets.map((s, i) => (
-                  <li key={s.id} className="text-base tabular-nums text-text">
-                    <span className="text-muted">{i + 1}. </span>
-                    {setText(s)}
-                  </li>
-                ))}
+                {exercise.sets.map((s, i) => {
+                  const analysis = analyses.find((a) => a.setClientId === s.clientId);
+                  return (
+                    <li
+                      key={s.id}
+                      className={`text-base tabular-nums text-text ${analysis ? 'flex items-center gap-1' : ''}`}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="text-muted">{i + 1}. </span>
+                        {setText(s)}
+                      </span>
+                      {analysis && (
+                        <TechniqueLink
+                          href={analysisHref(analysis.clientId)}
+                          done
+                          name={`serie ${i + 1} de ${exercise.name}`}
+                        />
+                      )}
+                    </li>
+                  );
+                })}
               </ol>
             </section>
           ))}

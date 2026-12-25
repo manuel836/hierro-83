@@ -143,6 +143,31 @@ el coach no los ve. Entran en exportar y borrar la cuenta.
 2. **El cuerpo**: profundidad, inclinación contra sus proporciones y sugerencias.
 3. **Comparar** contra semanas pasadas y ligarlo a la serie del entreno.
 
+## Etapa 3, a detalle (25 dic 2026)
+
+- **Qué se guarda**: levantamiento, kilos, fecha, la serie del entreno si viene de ahí, los números
+  de cada repetición y el muslo entre torso de ese video. Se guarda solo, al terminar el análisis, y
+  se puede quitar. Volver a analizar el mismo video reemplaza lo anterior. Ni el video, ni la
+  estatura, ni las molestias.
+- **Sin señal o sin haber entrado** queda en el teléfono y sube después.
+- **Con qué se compara**: mismo levantamiento, otro día anterior y un peso a ±5 %; hasta tres, la
+  más parecida de cada día. En una tabla, de la más vieja a hoy: kilos, repeticiones, velocidad de
+  la mejor, fondo y espalda (en banca, bajada y pausa).
+- **Qué se dice**, solo si el cambio es mayor que el error de medir:
+  - Velocidad: 0.07 m/s o más. Más rápido con el mismo peso o más, «Vas más fuerte»: aunque la
+    fuerza sube, la velocidad de cada % del máximo no cambia (González-Badillo 2010, C). Más
+    lento con el mismo peso o menos, puede ser cansancio. 0.07 m/s equivale a cerca de 5 % del
+    máximo (Martínez-Cava 2020, C). Con peso y velocidad en sentidos opuestos no se afirma nada.
+  - Fondo: 8° o más. Práctico: es el error de dos videos juntos.
+- **Fecha y kilos se corrigen ahí mismo**: así se pueden analizar videos viejos y comparar desde el
+  primer día. La fecha sale del archivo.
+- **Sus proporciones** se toman de la mediana de sus últimos videos, para que lo que le toca no
+  brinque de uno a otro. Con cinta, manda la cinta.
+- **Desde el entreno**: cada serie guardada de sentadilla, banca o peso muerto trae un botón que abre
+  el análisis con levantamiento, estilo y kilos puestos; ya analizada, lleva a sus medidas. También
+  en el historial.
+- El coach no los ve.
+
 ## Estudios
 
 Weakley 2023 (10.1007/s40279-023-01877-2) · Bakhshinejad 2025 (10.1186/s40798-025-00921-x) ·
@@ -156,6 +181,7 @@ Pangan 2021 (10.1115/1.4050820) · Lee 2019 (10.1519/JSC.0000000000001938) · Kr
 (PMC6683626) · Keith 2023 (10.70252/CVQH8240) · Lima 2024 (10.1080/02640414.2024.2415233) ·
 Nagao 2022 (10.1371/journal.pone.0263224) · Renner 2024 (10.1371/journal.pone.0313919) ·
 Meisterl 2026 (10.1519/JSC.0000000000005770): en los mundiales, sumo y convencional levantan lo
-mismo en kilos.
+mismo en kilos · González-Badillo 2010 (10.1055/s-0030-1248333) · Martínez-Cava 2020
+(10.1371/journal.pone.0232465).
 
 Medidas de población: ANSUR II, Ejército de EE. UU. 2012, por Penn State OPEN Design Lab.

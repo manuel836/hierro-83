@@ -10,12 +10,12 @@ import {
   priceChunks,
   saveLast,
   saveMarks,
-  shortDate,
   toggleMark,
   weekMenus,
   type LastResult,
   type WeekPlan,
 } from '../lib/market/week';
+import { shortDate } from '../lib/stats/calendar';
 import type { Offer } from '../lib/market/types';
 import type { DayStorage } from '../lib/nutriplan/menu-day';
 import { buildDayMenu } from '../lib/nutriplan/menu';

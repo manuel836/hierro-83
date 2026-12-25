@@ -20,6 +20,7 @@ import SessionSummary from '../../../../components/SessionSummary';
 import SetList, { type SetPatch } from '../../../../components/SetList';
 import SetRow, { SAVED_MS } from '../../../../components/SetRow';
 import SwapExerciseSheet from '../../../../components/SwapExerciseSheet';
+import { useShelf } from '../../../../components/technique/useShelf';
 import WarmupPlan from '../../../../components/WarmupPlan';
 import type {
   PreviousSet,
@@ -41,6 +42,8 @@ import { localSyncQueue } from '../../../../lib/db/dexie';
 import { forgetQueuedSet, saveSetOffline } from '../../../../lib/sync/queue';
 import { allowsNoLoad, loadText } from '../../../../lib/sessions/load';
 import { count } from '../../../../lib/format';
+import { techniqueLift } from '../../../../lib/technique/lift';
+import { analysisHref, analyzeHref } from '../../../../lib/technique/link';
 
 type Side = 'both' | 'left' | 'right';
 
@@ -148,6 +151,13 @@ function targetText(exercise: SessionExerciseRow): string {
   return parts.join(' · ');
 }
 
+interface Rest {
+  at: number;
+  rest: number | null;
+}
+/** El descanso de cada entreno: al volver de analizar un video sigue corriendo. */
+const resting: Record<string, Rest> = {};
+
 /**
  * Página de sesión en curso (S10, T3, F01).
  * Una tarjeta por ejercicio de la sesión, con series guardadas,
@@ -160,14 +170,13 @@ export default function SessionPage() {
   const params = useParams();
   const router = useRouter();
   const sessionId = String(params.id);
+  const { sets: analyses } = useShelf();
 
   const [session, setSession] = useState<SessionDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [result, setResult] = useState<StoreSessionSummary | null>(null);
-  const [timer, setTimer] = useState<{ at: number; rest: number | null } | null>(
-    null,
-  );
+  const [timer, setTimer] = useState<Rest | null>(() => resting[sessionId] ?? null);
   const [showCalculators, setShowCalculators] = useState(false);
   const [saving, setSaving] = useState(false);
   /** Pausa tras guardar: «Guardar serie» sigue bajo el dedo, también al pasar
@@ -315,6 +324,22 @@ export default function SessionPage() {
     });
   }
 
+  /** undefined: ese ejercicio no se analiza en video. */
+  function techniqueFor(name: string) {
+    const found = techniqueLift(name);
+    if (!found) return undefined;
+    return (set: StoreSetRow) => {
+      const analysis = analyses.find((a) => a.setClientId === set.client_id);
+      if (analysis) return { href: analysisHref(analysis.clientId), done: true };
+      const kg = Number(set.weight_kg);
+      if (!(kg > 0)) return null;
+      return {
+        href: analyzeHref({ setClientId: set.client_id, sessionId, ...found, kg }),
+        done: false,
+      };
+    };
+  }
+
   async function handleSaveSet(
     exercise: SessionExerciseRow,
     value: SetValue,
@@ -331,7 +356,8 @@ export default function SessionPage() {
     );
     const rest = () => {
       if (startRest && exercise.target_rest_s !== 0) {
-        setTimer({ at: Date.now(), rest: exercise.target_rest_s ?? null });
+        resting[sessionId] = { at: Date.now(), rest: exercise.target_rest_s ?? null };
+        setTimer(resting[sessionId]);
       }
     };
     const append = (set: StoreSetRow) => {
@@ -883,6 +909,7 @@ export default function SessionPage() {
             editable={session!.status !== 'abandoned'}
             onUpdate={handleUpdateSet}
             onDelete={(set) => void handleDeleteSet(set)}
+            technique={techniqueFor(name)}
           />
         ) : (
           !open && <p className="text-sm text-muted">Sin series aún</p>

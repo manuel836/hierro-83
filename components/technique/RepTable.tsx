@@ -1,6 +1,7 @@
 import { CircleX, EyeOff, TriangleAlert } from 'lucide-react';
+import type { LoggedRep } from '../../lib/technique/log';
 import { gradeDepth } from '../../lib/technique/notes';
-import type { Body, Lift, Rep } from '../../lib/technique/types';
+import type { Lift } from '../../lib/technique/types';
 
 /** Decimales fijos, para que las cifras de una columna se comparen. */
 const value = (n: number | null, decimals: number) =>
@@ -15,17 +16,17 @@ const value = (n: number | null, decimals: number) =>
 const PAUSE_S = 0.3;
 
 /** Columnas que no siempre salen: las del cuerpo, si se midió; la pausa, en banca o si la hubo. */
-export function extraColumns(lift: Lift, reps: Rep[], body: Body | null) {
+export function extraColumns(lift: Lift, reps: LoggedRep[]) {
   return {
-    depth: body !== null && lift === 'squat',
-    pause: lift === 'bench' || reps.some((rep) => (rep.pauseS ?? 0) >= PAUSE_S),
-    back: body !== null && lift !== 'bench',
+    depth: lift === 'squat' && reps.some(({ depth }) => depth !== null),
+    pause: lift === 'bench' || reps.some(({ pause }) => (pause ?? 0) >= PAUSE_S),
+    back: lift !== 'bench' && reps.some(({ lean }) => lean !== null),
   };
 }
 export type ExtraColumns = ReturnType<typeof extraColumns>;
 
 /** La palabra dice todo; el color solo acompaña. */
-const DEPTHS = {
+export const DEPTHS = {
   good: { word: 'Bien', color: 'text-success' },
   close: { word: 'Justo', color: 'text-warning' },
   high: { word: 'Falta', color: 'text-warning' },
@@ -40,22 +41,8 @@ const MARKS = {
 };
 type MarkName = keyof typeof MARKS;
 
-function markOf(rep: Rep, isShort: boolean): MarkName | null {
-  if (rep.failed) return 'failed';
-  if (rep.doubt) return 'doubt';
-  return isShort ? 'short' : null;
-}
-
-interface RepTableProps {
-  lift: Lift;
-  reps: Rep[];
-  /** Índices de las repeticiones que se quedaron cortas. */
-  short: number[];
-  body: Body | null;
-}
-
-export default function RepTable({ lift, reps, short, body }: RepTableProps) {
-  const columns = extraColumns(lift, reps, body);
+export default function RepTable({ lift, reps }: { lift: Lift; reps: LoggedRep[] }) {
+  const columns = extraColumns(lift, reps);
   // Sin unidad, un espacio: así su nombre queda a la altura de los demás.
   const heads = [
     ['Recorrido', 'cm'],
@@ -66,7 +53,6 @@ export default function RepTable({ lift, reps, short, body }: RepTableProps) {
     ['Desvío', 'cm'],
     ...(columns.back ? [['Espalda', '\u00a0']] : []),
   ];
-  const marks = reps.map((rep, i) => markOf(rep, short.includes(i)));
   return (
     <div className="flex flex-col gap-2">
       <div className="overflow-x-auto">
@@ -88,11 +74,10 @@ export default function RepTable({ lift, reps, short, body }: RepTableProps) {
           </thead>
           <tbody>
             {reps.map((rep, i) => {
-              const mark = marks[i];
+              const { mark, lean } = rep;
               const Icon = mark && MARKS[mark].Icon;
               const judged = mark === null || mark === 'short';
-              const { depth: degrees = null, lean = null } = body?.reps[i] ?? {};
-              const depth = degrees === null ? NO_DEPTH : DEPTHS[gradeDepth(degrees)];
+              const depth = rep.depth === null ? NO_DEPTH : DEPTHS[gradeDepth(rep.depth)];
               return (
                 <tr key={i} className={`border-b border-border ${judged ? '' : 'text-muted'}`}>
                   <th scope="row" className="py-2 text-left font-semibold">
@@ -107,15 +92,15 @@ export default function RepTable({ lift, reps, short, body }: RepTableProps) {
                     </span>
                   </th>
                   <td className={`py-2 pl-1 text-right ${mark === 'short' ? 'font-bold text-warning' : ''}`}>
-                    {value(rep.rangeCm, 0)}
+                    {value(rep.cm, 0)}
                   </td>
                   {columns.depth && (
                     <td className={`py-2 pl-1 text-right ${judged ? depth.color : ''}`}>{depth.word}</td>
                   )}
-                  <td className="py-2 pl-1 text-right">{value(rep.speed, 2)}</td>
-                  <td className="py-2 pl-1 text-right">{value(rep.downS, 1)}</td>
-                  {columns.pause && <td className="py-2 pl-1 text-right">{value(rep.pauseS, 1)}</td>}
-                  <td className="py-2 pl-1 text-right">{value(rep.driftCm, 0)}</td>
+                  <td className="py-2 pl-1 text-right">{value(rep.up, 2)}</td>
+                  <td className="py-2 pl-1 text-right">{value(rep.down, 1)}</td>
+                  {columns.pause && <td className="py-2 pl-1 text-right">{value(rep.pause, 1)}</td>}
+                  <td className="py-2 pl-1 text-right">{value(rep.drift, 0)}</td>
                   {columns.back && (
                     <td className="py-2 pl-1 text-right">
                       {lean === null ? '—' : `${value(lean, 0)}°`}
@@ -128,7 +113,7 @@ export default function RepTable({ lift, reps, short, body }: RepTableProps) {
         </table>
       </div>
       {(Object.keys(MARKS) as MarkName[])
-        .filter((mark) => marks.includes(mark))
+        .filter((mark) => reps.some((rep) => rep.mark === mark))
         .map((mark) => {
           const { Icon, legend } = MARKS[mark];
           return (

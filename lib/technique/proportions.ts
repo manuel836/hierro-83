@@ -44,24 +44,34 @@ function lengths(build: Build, heightCm: number): Lengths {
   return { torso, thigh: torso * build.thigh, shank: torso * build.shank, height };
 }
 
-/** Proporciones: con cinta si están las tres medidas; si no, las del video. */
+/** Cuántos videos se juntan: que lo que le toca no brinque de uno a otro. */
+const VIDEOS = 8;
+/** Una medida mal tomada daría un cuerpo que no existe. */
+const real = (thigh: number) => Math.abs(thigh - THIGH.mean) < THIGH.sd * 4;
+
+/**
+ * Proporciones: con cinta si están las tres medidas; si no, la mediana de este video y los
+ * anteriores (`past`, del más nuevo al más viejo).
+ */
 export function buildFrom(
   video: { thigh: number; shank: number; torso: number } | null,
   athlete: Athlete,
+  past: number[] = [],
 ): Build | null {
+  const ratio = video && video.torso > 0 ? (video.thigh / video.torso) * FROM_VIDEO : null;
+  const seen = ratio !== null && real(ratio) ? ratio : null;
   const { kneeCm, hipCm, shoulderCm } = athlete;
   if (kneeCm !== null && hipCm !== null && shoulderCm !== null) {
     const torso = shoulderCm - hipCm;
     const ankle = PART.ankle * (athlete.heightCm ?? shoulderCm / 0.82);
     const build = { thigh: (hipCm - kneeCm) / torso, shank: (kneeCm - ankle) / torso };
-    // Una medida mal tomada daría un cuerpo que no existe: mejor la del video.
-    if (torso > 0 && Math.abs(build.thigh - THIGH.mean) < THIGH.sd * 4) return { ...build, source: 'tape' };
+    if (torso > 0 && real(build.thigh)) return { ...build, seen, source: 'tape' };
   }
-  if (!video || video.torso <= 0) return null;
-  const seen = (video.thigh / video.torso) * FROM_VIDEO;
-  if (Math.abs(seen - THIGH.mean) > THIGH.sd * 4) return null;
-  const thigh = THIGH.mean + TRUST * (seen - THIGH.mean);
-  return { thigh, shank: usualShank(thigh), source: 'video' };
+  const all = [...(seen === null ? [] : [seen]), ...past.filter(real)].slice(0, VIDEOS).sort((a, b) => a - b);
+  if (!all.length) return null;
+  const middle = (all[Math.floor(all.length / 2)] + all[Math.ceil(all.length / 2) - 1]) / 2;
+  const thigh = THIGH.mean + TRUST * (middle - THIGH.mean);
+  return { thigh, shank: usualShank(thigh), seen, source: 'video' };
 }
 
 /** De cada 10 personas, a cuántas les gana el largo de su muslo contra el torso. */

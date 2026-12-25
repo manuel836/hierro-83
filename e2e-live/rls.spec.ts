@@ -406,3 +406,43 @@ test('la IA pide permiso, cuenta los usos y nadie se los perdona', async () => {
   expect(await count(`ai_access where user_id = '${ANA}'`)).toBe(0);
   expect(await count(`ai_use where user_id = '${ANA}'`)).toBe(0);
 });
+
+test('los análisis por video son solo de su dueño, ni el coach', async () => {
+  // Como lo manda el Data API en un upsert: reescribe todas las columnas enviadas.
+  const save = (user: string, reps = `'[{"cm":50}]'`, client = `'${FOOD}'`) =>
+    `insert into technique_sets
+      (user_id, client_id, set_client_id, lift, kg, done_on, reps, thigh, updated_at)
+    values ('${user}', ${client}, '${MEAL}', 'squat', 100, '2026-01-01', ${reps}, 0.9, now())
+    on conflict (user_id, client_id) do update set user_id = excluded.user_id,
+      client_id = excluded.client_id, set_client_id = excluded.set_client_id,
+      lift = excluded.lift, kg = excluded.kg, done_on = excluded.done_on,
+      reps = excluded.reps, thigh = excluded.thigh, updated_at = excluded.updated_at`;
+  await db.query(save(ANA));
+  await db.query(save(ANA));
+  expect(await count('technique_sets')).toBe(1);
+  const many = `'${JSON.stringify(Array(61).fill({}))}'`;
+  for (const reps of [`'{}'`, `'1'`, `'[]'`, many]) {
+    await db.query('savepoint intento');
+    await expect(db.query(save(ANA, reps, 'gen_random_uuid()')), reps).rejects.toMatchObject({
+      code: '23514',
+    });
+    await db.query('rollback to intento');
+  }
+  await db.query(linkAsClient);
+
+  // BETO es el coach de ANA.
+  await actAs(BETO);
+  expect(await count('technique_sets')).toBe(0);
+  await denied(save(ANA));
+  expect((await db.query('update technique_sets set kg = 1')).rowCount).toBe(0);
+  expect((await db.query('delete from technique_sets')).rowCount).toBe(0);
+
+  await actAs(null);
+  await denied('select * from technique_sets');
+
+  await actAs(ANA);
+  expect((await db.query('select kg from technique_sets')).rows).toEqual([{ kg: '100' }]);
+  await db.query(`delete from profiles where id = '${ANA}'`);
+  await db.query('reset role');
+  expect(await count(`technique_sets where user_id = '${ANA}'`)).toBe(0);
+});

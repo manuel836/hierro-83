@@ -5,7 +5,12 @@ import { buildFrom, longThigh, pullLean, squatLean } from '../lib/technique/prop
 import type { Athlete, Build } from '../lib/technique/types';
 
 /** Con la pierna que suele acompañar a ese muslo. */
-const body = (thigh: number): Build => ({ thigh, shank: 0.779 + 0.59 * (thigh - 0.766), source: 'video' });
+const body = (thigh: number): Build => ({
+  thigh,
+  shank: 0.779 + 0.59 * (thigh - 0.766),
+  seen: null,
+  source: 'video',
+});
 const squat = { shin: 30, kg: 100, heightCm: 175 };
 const NOBODY: Athlete = {
   heightCm: null,
@@ -96,6 +101,24 @@ describe('de dónde salen las proporciones', () => {
     const long = buildFrom({ thigh: 0.8, shank: 0.8, torso: 1 }, NOBODY)!.thigh;
     expect(long).toBeGreaterThan(0.8);
     expect(long).toBeLessThan(0.8 * 1.067);
+  });
+
+  test('con videos anteriores usa la de en medio: no brinca por uno raro', () => {
+    const now = { thigh: 0.8, shank: 0.8, torso: 1 };
+    const alone = buildFrom(now, NOBODY)!;
+    const steady = buildFrom(now, NOBODY, [0.77, 0.78])!;
+    // Lo visto en este video se guarda tal cual, para los que sigan.
+    expect(steady.seen).toBeCloseTo(0.8 * (0.766 / 0.718), 5);
+    expect(alone.seen).toBe(steady.seen);
+    expect(steady.thigh).toBeCloseTo(0.766 + 0.67 * (0.78 - 0.766), 5);
+    expect(steady.thigh).toBeLessThan(alone.thigh);
+  });
+
+  test('si en este video no se vio, sirven los anteriores; los muy viejos ya no cuentan', () => {
+    const build = buildFrom(null, NOBODY, [0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.6, 0.6, 0.6])!;
+    expect(build).toMatchObject({ seen: null, source: 'video' });
+    expect(build.thigh).toBeCloseTo(0.766 + 0.67 * (0.8 - 0.766), 5);
+    expect(buildFrom(null, NOBODY, [3, 0.1])).toBeNull();
   });
 
   test('sin medidas o con unas imposibles, no hay proporciones', () => {

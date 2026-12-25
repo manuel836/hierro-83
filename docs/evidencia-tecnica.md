@@ -86,6 +86,23 @@ Se dan como mucho tres, en este orden. No cuentan las repeticiones dudosas ni la
   convencional: el sumo arranca más derecho.
 - **Práctico:** frenarse en el primer cuarto pide pausas a media espinilla o tabla baja.
 
+## Contra sus series de otros días
+
+- González-Badillo y Sánchez-Medina 2010 (doi 10.1055/s-0030-1248333, C; 120 hombres, banca):
+  tras seis semanas el máximo subió 9.3 %, pero la velocidad de cada porcentaje del máximo no
+  cambió. Por eso, el mismo peso más rápido quiere decir que ya es una parte menor del máximo.
+- Martínez-Cava et al. 2020 (doi 10.1371/journal.pone.0232465, C; siete aparatos, con fe de
+  erratas): un aparato sirve para dar seguimiento si detecta cambios de menos de 0.07 m/s, cerca
+  de 5 % del máximo. De los que probaron, la app de video fue la peor (0.26 a 0.34 m/s). La
+  nuestra sigue el disco cuadro por cuadro, con 0.4 cm de error en el recorrido, pero no se ha
+  comparado contra uno de esos aparatos.
+- **Regla:** se comparan series del mismo levantamiento, de días anteriores y con un peso a 5 %
+  (2.5 kg al menos). 0.07 m/s más rápido con el mismo peso o más, «Vas más fuerte»; 0.07 más
+  lento con el mismo peso o menos, «Subes más lento». Con peso y velocidad en sentidos opuestos
+  no se dice nada, porque es lo esperado.
+- **Práctico:** los 8° de fondo para decir que cambió, y descansar una semana si se repite.
+- Solo vale si siempre sube lo más rápido que puede: la app lo dice.
+
 ## Para qué sirve ver esto
 
 Weakley et al. 2023 (doi 10.1007/s40279-023-01877-2, A; 20 estudios): dar retroalimentación al

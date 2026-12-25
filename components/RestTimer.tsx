@@ -68,9 +68,12 @@ export default function RestTimer({
   useEffect(() => {
     if (startSignal == null) return;
     const next = restSeconds ?? durationSeconds;
+    const end = startSignal + next * 1000;
+    // Al volver de otra pantalla sigue donde iba; el que ya acabó no revive.
+    if (end <= Date.now()) return;
     setDurationSeconds(next);
     setRemainingMs(null);
-    setEndAt(Date.now() + next * 1000);
+    setEndAt(end);
     setPaused(false);
     setFinished(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -23,6 +23,7 @@ import {
   VideoSampleSink,
   WEBM,
 } from 'mediabunny';
+import { toLocalDate } from '../stats/calendar';
 import { advice } from './advice';
 import { measureBody } from './body';
 import { Steady } from './camera';
@@ -102,6 +103,9 @@ export class TechniqueVideo {
     const height = await track.getDisplayHeight();
     const first = Math.max(0, await track.getFirstTimestamp());
     const work = workSize(width, height);
+    // Primero la que pone la cámara; la otra puede ser de cuando se copió.
+    const tags = await input.getMetadataTags().catch(() => null);
+    const taken = tags?.date ?? tags?.creationTime;
     return new TechniqueVideo(input, track, first, {
       duration: (await track.computeDuration()) - first,
       width,
@@ -109,6 +113,7 @@ export class TechniqueVideo {
       workWidth: work.width,
       workHeight: work.height,
       codec,
+      day: taken && !Number.isNaN(taken.getTime()) ? toLocalDate(taken) : null,
     });
   }
 
@@ -164,7 +169,7 @@ export class TechniqueVideo {
     onProgress: (done: number) => void,
     eyes: PoseModel | null = null,
   ): Promise<Measured> {
-    const { from, to, box, discCm, lift, athlete } = options;
+    const { from, to, box, discCm, lift, athlete, thighs } = options;
     const { workWidth: width, workHeight: height } = this.info;
     const watcher = eyes && new Watcher(eyes, options, { width, height });
     const { ctx } = this.surface(width, height, true);
@@ -206,7 +211,7 @@ export class TechniqueVideo {
     for (const rep of analysis.reps) rep.driftCm /= facing;
     if (!watcher) return { analysis, path, body: null, bodyProblem: null };
     const poses = watcher.poses.filter(({ frame }) => frame < seen);
-    const { body, problem } = measureBody({ poses, path, analysis, box, discCm, athlete, height });
+    const { body, problem } = measureBody({ poses, path, analysis, box, discCm, athlete, thighs, height });
     return { analysis, path, body, bodyProblem: watcher.failed ? 'failed' : problem };
   }
 

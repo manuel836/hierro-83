@@ -24,6 +24,18 @@ export function dateParam(value: string | null | undefined): string | null {
   return addDays(value, 0) === value ? value : null;
 }
 
+/** Una parte de la fecha en palabras, sin el punto de las abreviaturas. */
+export const datePart = (date: string, options: Intl.DateTimeFormatOptions): string =>
+  new Intl.DateTimeFormat('es-MX', { timeZone: 'UTC', ...options })
+    .format(new Date(`${date}T12:00:00Z`))
+    .replace('.', '');
+
+/** «22 dic»; si es de otro año que `today`, «22 dic 2026». */
+export function shortDate(date: string, today = date): string {
+  const year = date.slice(0, 4) === today.slice(0, 4) ? '' : ` ${date.slice(0, 4)}`;
+  return `${datePart(date, { day: 'numeric' })} ${datePart(date, { month: 'short' })}${year}`;
+}
+
 /** Lunes de la semana de una fecha. */
 export function weekStartOf(date: string): string {
   const day = new Date(`${date}T00:00:00Z`).getUTCDay();

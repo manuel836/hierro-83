@@ -1,19 +1,23 @@
 'use client';
 
 import { CircleCheck, Download, Info, TriangleAlert } from 'lucide-react';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { num } from '../../lib/format';
 import { advice } from '../../lib/technique/advice';
 import { TECHNIQUE_EVIDENCE } from '../../lib/technique/evidence';
 import { notes } from '../../lib/technique/notes';
-import { overview } from '../../lib/technique/reps';
+import type { LoggedSet } from '../../lib/technique/log';
+import type { ShelfState } from '../../lib/technique/shelf';
 import type { Athlete, Lift, RunResult } from '../../lib/technique/types';
 import { videoName } from '../../lib/technique/view';
 import ReasonList from '../planner/ReasonList';
 import { useToday } from '../useToday';
 import BodyResult from './BodyResult';
+import Compare from './Compare';
 import MeasureHelp from './MeasureHelp';
 import RepTable, { extraColumns } from './RepTable';
+import SavedSet from './SavedSet';
 import { PRIMARY, SECONDARY } from './styles';
 
 const TONES = {
@@ -92,12 +96,23 @@ interface ResultStepProps {
   /** Lo que se usó al analizar. */
   athlete: Athlete;
   kg: number | null;
+  /** Sus medidas, como se guardan. */
+  logged: LoggedSet;
+  /** La persona las quitó de sus análisis. */
+  removed: boolean;
+  log: LoggedSet[];
+  saving: ShelfState | null;
+  /** Dirección del entreno del que viene, si viene de uno. */
+  backTo: string | null;
+  onSave: (set: LoggedSet) => void;
+  onRemove: () => void;
   onRemark: () => void;
   onAgain: () => void;
 }
 
 export default function ResultStep(props: ResultStepProps) {
-  const { result, lift, from, source, athlete, kg, onRemark, onAgain } = props;
+  const { result, lift, from, source, athlete, kg, logged, removed, log, saving, backTo } = props;
+  const { onSave, onRemove, onRemark, onAgain } = props;
   const { analysis, body, video, videoWidth, videoHeight, videoError, ms } = result;
   const seconds = (value: number) => `${num(value / 1000, 1)} s`;
   const detail = `Video ${source}. Medirlo tardó ${seconds(ms.track)}; armarlo, ${seconds(ms.render)}.`;
@@ -147,9 +162,22 @@ export default function ResultStep(props: ResultStepProps) {
               <ReasonList reasons={tips} studies={TECHNIQUE_EVIDENCE} />
             </section>
           )}
-          <RepTable lift={lift} reps={analysis.reps} short={overview(analysis).short} body={body} />
+          <RepTable lift={lift} reps={logged.reps} />
           <BodyResult result={result} athlete={athlete} kg={kg} />
-          <MeasureHelp detail={detail} columns={extraColumns(lift, analysis.reps, body)} />
+          <section className="flex flex-col gap-2">
+            <h2 className="text-base font-semibold text-text">Contra ti mismo</h2>
+            {removed ? (
+              <p role="status" className="text-base text-muted">
+                Quitado de tus análisis.
+              </p>
+            ) : (
+              <>
+                <Compare now={logged} log={log} />
+                <SavedSet set={logged} state={saving} onChange={onSave} onRemove={onRemove} />
+              </>
+            )}
+          </section>
+          <MeasureHelp detail={detail} columns={extraColumns(lift, logged.reps)} />
         </>
       ) : (
         <>
@@ -161,6 +189,11 @@ export default function ResultStep(props: ResultStepProps) {
             Volver a marcar
           </button>
         </>
+      )}
+      {backTo && (
+        <Link href={backTo} className={SECONDARY}>
+          Volver a tu entreno
+        </Link>
       )}
       <button type="button" onClick={onAgain} className={SECONDARY}>
         Analizar otro video

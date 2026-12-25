@@ -86,8 +86,10 @@ npm run contrast   # contraste AA de la paleta
   el mismo video con el trazo de la barra y el cuerpo dibujado, las repeticiones
   contadas, el recorrido, la velocidad, si rompió el paralelo, si la espalda se
   inclina lo que le toca a sus proporciones y hasta tres sugerencias con estudios
-  ([docs/evidencia-tecnica.md](docs/evidencia-tecnica.md)). Todo ocurre en el
-  teléfono; el video no se sube. Diseño en
+  ([docs/evidencia-tecnica.md](docs/evidencia-tecnica.md)). Guarda las medidas y
+  las compara con las de semanas pasadas con un peso parecido; desde cada serie
+  del entreno se abre con sus datos. Todo ocurre en el teléfono; el video no se
+  sube. Diseño en
   [docs/superpowers/specs/2026-12-24-analisis-video-design.md](docs/superpowers/specs/2026-12-24-analisis-video-design.md).
 - **Nutrición:** código de barras, favoritos, comidas guardadas y copiar
   un día; diario con totales en tiempo real frente a los objetivos

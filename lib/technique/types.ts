@@ -99,6 +99,8 @@ export interface Build {
   thigh: number;
   /** De la rodilla al tobillo. */
   shank: number;
+  /** El muslo como se vio en este video; se guarda para promediarlo con los que sigan. */
+  seen: number | null;
   source: 'video' | 'tape';
 }
 
@@ -160,6 +162,8 @@ export interface VideoInfo {
   workWidth: number;
   workHeight: number;
   codec: string;
+  /** Día en que se grabó, si el archivo lo dice: AAAA-MM-DD. */
+  day: string | null;
 }
 
 export interface RunOptions {
@@ -172,6 +176,8 @@ export interface RunOptions {
   /** Diámetro real del disco. */
   discCm: number;
   athlete: Athlete;
+  /** Muslo entre torso en sus videos anteriores, del más nuevo al más viejo. */
+  thighs?: number[];
   /** Sin reconocer el cuerpo: ya se trabó una vez al abrirlo. */
   barOnly?: boolean;
 }

@@ -280,6 +280,22 @@ aquí para no reabrirlas sin motivo.
   arranque, y sin kilos solo se avisa si se pasa con cualquier peso. Con molestia, ningún consejo
   que la cargue más.
 
+## Los análisis guardados y su comparación (25 dic 2026)
+
+- **Se guardan solos y solo números** (`technique_sets`, migración 0011): ni el video, ni la
+  estatura, ni las molestias. El coach no los ve.
+- **Primero en el teléfono, aparte de la cola de sincronización**: la cola resuelve conflictos entre
+  aparatos y aquí no los hay, porque cada video tiene un solo `client_id` y volver a guardarlo
+  reemplaza. Bastan una copia de la lista y otra de lo pendiente (`lib/technique/shelf.ts`).
+- **La serie se liga por su `client_id`, sin llave foránea**: puede analizarse antes de que la serie
+  se sincronice, y si la serie se borra, las medidas se quedan.
+- **Se compara con otros días, no con otras series del mismo día**: ahí la diferencia es cansancio.
+  En banca y peso muerto también debe parecerse el recorrido, para no mezclar sumo con convencional.
+- **Un cambio se dice solo si pasa del error de medir** (0.07 m/s, 8° de fondo), siempre contra una
+  fecha concreta, y nunca si el peso cambió en el sentido que lo explica.
+- **El día sale del archivo y se corrige a mano**: el iPhone a veces pone la fecha en que copió el
+  video y no la de la grabación.
+
 ## Aprendizajes
 
 - **Verificación antes de completar, siempre.** Ningún "hecho"

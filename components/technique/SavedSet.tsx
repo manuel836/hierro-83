@@ -1,0 +1,92 @@
+'use client';
+
+import Link from 'next/link';
+import { useState } from 'react';
+import type { LoggedSet } from '../../lib/technique/log';
+import type { ShelfState } from '../../lib/technique/shelf';
+import { dateParam } from '../../lib/stats/calendar';
+import { useToday } from '../useToday';
+import { readKg } from './PickStep';
+import { closeKeyboard, FIELD, LABEL } from './styles';
+
+interface SavedSetProps {
+  set: LoggedSet;
+  /** null: todavía se está guardando. */
+  state: ShelfState | null;
+  onChange: (set: LoggedSet) => void;
+  onRemove: () => void;
+}
+
+const STATES = {
+  saved: 'Se guardaron las medidas, no el video.',
+  waiting: 'Quedó en tu teléfono. Se sube cuando haya señal.',
+};
+
+/** Cómo quedó guardado, con su fecha y sus kilos a la mano: de eso depende con qué se compara. */
+export default function SavedSet({ set, state, onChange, onRemove }: SavedSetProps) {
+  const today = useToday();
+  const [kg, setKg] = useState(set.kg === null ? '' : String(set.kg));
+  const [day, setDay] = useState(set.day);
+  const badKg = kg.trim() !== '' && readKg(kg) === null;
+  const badDay = dateParam(day) === null || (today !== '' && day > today);
+
+  function save() {
+    const next = { ...set, kg: badKg ? set.kg : readKg(kg), day: badDay ? set.day : day };
+    if (next.kg !== set.kg || next.day !== set.day) onChange(next);
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <p role="status" className="min-w-0 flex-1 text-sm text-muted">
+          {state === null && 'Guardando…'}
+          {state === 'signed-out' && (
+            <>
+              <Link href="/entrar" className="font-semibold text-accent underline">
+                Entra a tu cuenta
+              </Link>{' '}
+              para no perder estas medidas.
+            </>
+          )}
+          {(state === 'saved' || state === 'waiting') && STATES[state]}
+        </p>
+        <button type="button" onClick={onRemove} className="min-h-11 shrink-0 px-2 text-sm font-semibold text-danger">
+          Quitar
+        </button>
+      </div>
+      {/* Los de una serie del entreno ya vienen de ahí. */}
+      {set.setClientId === null && (
+        <div className="grid grid-cols-2 gap-2">
+          <label className={LABEL}>
+            Día
+            <input
+              type="date"
+              min="2000-01-01"
+              max={today || undefined}
+              value={day}
+              aria-invalid={badDay}
+              onChange={(event) => setDay(event.target.value)}
+              onBlur={save}
+              className={FIELD}
+            />
+          </label>
+          <label className={LABEL}>
+            Kilos
+            <input
+              enterKeyHint="done"
+              onKeyDown={closeKeyboard}
+              inputMode="decimal"
+              autoComplete="off"
+              maxLength={6}
+              value={kg}
+              aria-invalid={badKg}
+              onChange={(event) => setKg(event.target.value)}
+              onBlur={save}
+              className={FIELD}
+            />
+          </label>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -24,6 +24,8 @@ export interface BodyInput {
   box: Box;
   discCm: number;
   athlete: Athlete;
+  /** Muslo entre torso en sus videos anteriores. */
+  thighs?: number[];
   /** Alto de la imagen de trabajo. */
   height: number;
 }
@@ -331,7 +333,7 @@ class Measurer {
     const video = seen.length
       ? { torso: middle('torso'), thigh: middle('thigh'), shank: middle('shank') }
       : null;
-    return buildFrom(video, this.input.athlete);
+    return buildFrom(video, this.input.athlete, this.input.thighs);
   }
 
   skeleton(): Body['skeleton'] {

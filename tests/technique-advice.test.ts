@@ -7,7 +7,7 @@ import { TECHNIQUE_EVIDENCE } from '../lib/technique/evidence';
 import { pullLean, squatLean } from '../lib/technique/proportions';
 import type { Analysis, Athlete, Body, BodyRep, Build, Lift, Rep } from '../lib/technique/types';
 
-const BUILD: Build = { thigh: 0.766, shank: 0.779, source: 'video' };
+const BUILD: Build = { thigh: 0.766, shank: 0.779, seen: null, source: 'video' };
 const SQUAT_LEAN = squatLean(BUILD, { shin: 30, kg: 100, heightCm: null });
 const PULL_LEAN = pullLean(BUILD, null);
 
@@ -478,6 +478,7 @@ describe('con cualquier medida', () => {
     fc.record({
       thigh: fc.double({ min: 0.55, max: 1, noNaN: true }),
       shank: fc.double({ min: 0.6, max: 1, noNaN: true }),
+      seen: fc.constant(null),
       source: fc.constantFrom<Build['source']>('video', 'tape'),
     }),
     { nil: null },
