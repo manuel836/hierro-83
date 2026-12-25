@@ -30,11 +30,23 @@ De dónde sale cada número de `lib/goals/`. Revisado el 25 dic 2026. «Práctic
 
 ## Cómo va
 
-- Un máximo varía 4.2 % de un día a otro (mediana de 32 estudios; Grgic et al. 2020, doi 10.1186/s40798-020-00260-z, A).
-  Por eso cuenta lo mejor de 6 semanas y se tolera 2 %: práctico.
-- El máximo se estima con Brzycki, de 1 a 10 repeticiones, sumando las que quedaron en reserva: las anotadas o, si no, las
-  que pedía el programa.
-- El camino recto y las 6 semanas son prácticos.
+- **Una serie lejos del fallo dice lo menos que da la persona, no lo más.** Con ella se puede saber que va bien, nunca que
+  va mal. Al simular 45 programas de la app cumplidos al pie de la letra, lo mejor de cada 6 semanas estimaba entre 78 y
+  101 % del máximo real, con medianas de 90 a 96 %: quien obedecía parecía retroceder.
+- **«Atrasada» pide una serie casi al límite**: al fallo, o con 0 o 1 en reserva anotada; de 6 repeticiones o menos, porque
+  con 5 se estima mejor que con 10 o 20 (Reynolds et al. 2006, doi 10.1519/R-15304.1, C); y entre las 3 primeras del día.
+  Se le da una repetición más de las que anotó: la gente deja 0.95 más de las que cree (Halperin et al. 2022, doi
+  10.1007/s40279-021-01559-x, A). Cada serie se compara con lo que tocaba ese día.
+- **Y quedar más de 4 % abajo**: un máximo varía 4.2 % de un día a otro (mediana de 32 estudios; Grgic et al. 2020, doi
+  10.1186/s40798-020-00260-z, A).
+- **«Por confirmar»** es lo de en medio: no ha mostrado lo que tocaba, pero tampoco que no pueda.
+- **«Ya puedes intentarla»** solo si la reserva la anotó. La que pedía su programa se supone, y quizá dejó menos.
+- Cuenta lo mejor de los 4 meses antes de ponerla hasta hoy (un ciclo con su pico: práctico). Tras un mes sin entrenarlo, lo
+  de antes ya no: la fuerza baja al parar, y más mientras más se para (Bosquet et al. 2013, doi 10.1111/sms.12047, A). El mes
+  es práctico.
+- El máximo se estima con Brzycki, de 1 a 10 repeticiones, sumando las que quedaron en reserva: las anotadas; cero, si fue al
+  fallo; o las que pedía el programa, si las cumplió con ese peso o menos.
+- El camino recto y el 2 % de margen para «a tiempo» son prácticos.
 - La meta que se propone es la mayor que logró 1 de cada 3 de su nivel en ese tiempo: práctico, apoyado en que las difíciles
   funcionan mejor.
 

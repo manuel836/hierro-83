@@ -46,7 +46,7 @@ export default function GoalForm({
   onCancel: () => void;
 }) {
   const { today, now, bodyweightKg, meetOn } = state;
-  const [sex] = useSex();
+  const [sex, chooseSex] = useSex();
   const [lift, setLift] = useState<Lift>(goal?.lift ?? lifts[0]);
   // Tres caben en un renglón; otra fecha se escribe.
   const spans = SPANS.map(({ days, label }) => ({ value: addDays(today, days), label }));
@@ -61,7 +61,9 @@ export default function GoalForm({
   const weeks = goodDate ? daysBetween(today, dueOn) / 7 : 0;
   const proposed = nowKg === null ? BLANK_KG[lift] : proposeKg(lift, level, nowKg, weeks);
   const shown = text ?? String(proposed);
-  const kg = readKg(shown);
+  // Medio kilo es lo más fino que se guarda.
+  const typed = readKg(shown);
+  const kg = typed !== null && typed >= 1 ? Math.round(typed * 2) / 2 : null;
   const step = (by: 1 | -1) => {
     const from = kg ?? proposed;
     const next = by > 0 ? Math.floor(from / STEP_KG + 1e-9) + 1 : Math.ceil(from / STEP_KG - 1e-9) - 1;
@@ -122,6 +124,18 @@ export default function GoalForm({
           outlook(lift, nowKg, level, kg, weeks).map((line) => <p key={line}>{line}</p>)
         )}
       </div>
+      {level !== null && (
+        <div className="flex flex-wrap items-center gap-x-3 text-sm text-muted">
+          Tu nivel se calcula como {sex === 'male' ? 'hombre' : 'mujer'}.
+          <button
+            type="button"
+            onClick={() => chooseSex(sex === 'male' ? 'female' : 'male')}
+            className="flex min-h-12 items-center font-semibold text-accent"
+          >
+            Cambiar a {sex === 'male' ? 'mujer' : 'hombre'}
+          </button>
+        </div>
+      )}
       {error && (
         <p role="alert" className="text-base text-danger">
           {error}
@@ -130,8 +144,7 @@ export default function GoalForm({
       <button
         type="button"
         disabled={busy || kg === null || !goodDate || same}
-        // Medio kilo es lo más fino que acepta.
-        onClick={() => onSave({ lift, targetKg: Math.round(kg! * 2) / 2, dueOn })}
+        onClick={() => onSave({ lift, targetKg: kg!, dueOn })}
         className={PRIMARY}
       >
         {busy ? 'Guardando…' : 'Guardar meta'}

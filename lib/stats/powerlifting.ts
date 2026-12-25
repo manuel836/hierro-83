@@ -33,6 +33,13 @@ export interface LiftSet {
   reps: number;
   /** Repeticiones que dejó en reserva; null si no se sabe. */
   rir: number | null;
+  /** Esa reserva no la anotó: es la que pedía su programa. */
+  assumed?: boolean;
+  /**
+   * Solo si fue casi al límite: cuántas más pudo haber hecho. Entonces la serie no solo dice lo menos
+   * que da, también lo más.
+   */
+  spare?: 0 | 1 | null;
 }
 
 export interface Total {

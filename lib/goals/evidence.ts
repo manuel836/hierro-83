@@ -40,6 +40,24 @@ export const GOAL_EVIDENCE: Record<string, Source> = {
     level: 'C',
     doi: '10.1519/JSC.0000000000003657',
   },
+  'reynolds-2006': {
+    cite: 'Reynolds et al., 2006',
+    title: 'Prediction of one repetition maximum strength from multiple repetition maximum testing and anthropometry',
+    level: 'C',
+    doi: '10.1519/R-15304.1',
+  },
+  'halperin-2022': {
+    cite: 'Halperin et al., 2022',
+    title: 'Accuracy in Predicting Repetitions to Task Failure in Resistance Exercise: A Scoping Review and Exploratory Meta-analysis',
+    level: 'A',
+    doi: '10.1007/s40279-021-01559-x',
+  },
+  'bosquet-2013': {
+    cite: 'Bosquet et al., 2013',
+    title: 'Effect of training cessation on muscular performance: a meta-analysis',
+    level: 'A',
+    doi: '10.1111/sms.12047',
+  },
   'grgic-2020': {
     cite: 'Grgic et al., 2020',
     title: 'Test-Retest Reliability of the One-Repetition Maximum (1RM) Strength Assessment: a Systematic Review',
@@ -51,13 +69,18 @@ export const GOAL_EVIDENCE: Record<string, Source> = {
 export const GOAL_REASONS = [
   {
     title: 'Cuántos lo lograron',
-    text: 'Son competidores de la IPF con tu nivel: tu máximo contra tu peso corporal, como hombre o mujer según lo que elegiste en DOTS. Mientras más fuerte, más lento se sube. Dice qué pasó con otros, no qué te va a pasar.',
+    text: 'Son competidores de la IPF con tu nivel: tu máximo contra tu peso corporal, como hombre o mujer. Mientras más fuerte, más lento se sube. Dice qué pasó con otros, no qué te va a pasar.',
     evidence: ['openpowerlifting', 'latella-2020'],
   },
   {
     title: 'Cómo sé si vas a tiempo',
-    text: 'Un máximo cambia cerca de 4 % de un día a otro. Por eso cuenta lo mejor de tus últimas 6 semanas, con las repeticiones que dejaste en reserva, y se tolera 2 % abajo del camino. El camino recto es criterio práctico.',
-    evidence: ['grgic-2020'],
+    text: 'Cuenta tu mejor máximo estimado de los últimos meses, con las repeticiones que dejaste en reserva. Una serie fácil dice lo menos que das, no lo más: «atrasada» solo sale si una casi al límite queda más de 4 % abajo de lo que tocaba, que es lo que cambia un máximo de un día a otro.',
+    evidence: ['grgic-2020', 'reynolds-2006', 'halperin-2022'],
+  },
+  {
+    title: 'Si dejas de entrenarlo un mes',
+    text: 'Lo de antes ya no cuenta, porque la fuerza baja al parar. El mes exacto y el camino recto son criterio práctico.',
+    evidence: ['bosquet-2013'],
   },
   {
     title: 'Por qué ayuda',

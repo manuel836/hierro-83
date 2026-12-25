@@ -67,6 +67,10 @@ export default function GoalsCard() {
         method,
         ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
       });
+      if (response.status === 400) {
+        setError('No se aceptó: revisa los kilos y la fecha.');
+        return false;
+      }
       if (!response.ok) throw new Error(`http_${response.status}`);
       show((await response.json()) as GoalsState);
       return true;
@@ -130,7 +134,16 @@ export default function GoalsCard() {
             form === goal.lift ? (
               <div key={goal.lift}>
                 <h3 className="pb-2 text-base font-bold text-text">{LIFT_NAME[goal.lift]}</h3>
-                <GoalForm state={state} lifts={[goal.lift]} goal={goal} busy={busy} error={error} onSave={(next) => void save(next)} onCancel={() => open(null)} />
+                <GoalForm
+                  state={state}
+                  lifts={[goal.lift]}
+                  // Tras cumplirla empieza de cero: el mismo peso ya no es meta.
+                  goal={goal.state === 'done' ? undefined : goal}
+                  busy={busy}
+                  error={error}
+                  onSave={(next) => void save(next)}
+                  onCancel={() => open(null)}
+                />
               </div>
             ) : (
               <GoalRow
@@ -198,7 +211,7 @@ function GoalRow({
       </div>
       <p className="text-base text-text">
         <strong className="numeric text-2xl">{num(targetKg, 1)} kg</strong> para el {longDate(dueOn, today)}
-        {!over && <span className="text-muted"> · faltan {timeLeft(today, dueOn)}</span>}
+        {!over && <span className="text-muted"> · {today === dueOn ? 'es hoy' : `faltan ${timeLeft(today, dueOn)}`}</span>}
       </p>
       <GoalMeter goal={goal} ends />
       <p className="text-base text-text">{goalText(goal, today)}</p>

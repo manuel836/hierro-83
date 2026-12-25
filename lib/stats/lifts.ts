@@ -14,39 +14,56 @@ type Wanted = Pick<PlannedSet, 'reps' | 'repsMax' | 'weightKg' | 'rir'>;
  * las repeticiones pedidas y con ese peso o menos: suponer de más inflaría su máximo.
  */
 export function reserveOf(
-  set: { weightKg: number; reps: number; rir: number | null },
+  set: { weightKg: number; reps: number; rir: number | null; failed: boolean },
   wanted: Wanted | undefined,
-): number | null {
-  if (set.rir !== null) return set.rir;
-  if (!wanted || wanted.rir == null || set.reps < wanted.reps) return null;
-  if (wanted.weightKg != null && set.weightKg > wanted.weightKg + 1e-9) return null;
+): Pick<LiftSet, 'rir' | 'assumed'> {
+  if (set.rir !== null) return { rir: set.rir };
+  if (set.failed) return { rir: 0 };
+  if (!wanted || wanted.rir == null || set.reps < wanted.reps) return { rir: null };
+  if (wanted.weightKg != null && set.weightKg > wanted.weightKg + 1e-9) return { rir: null };
   // Las que hizo de más salieron de la reserva.
   const extra = Math.max(0, set.reps - Math.max(wanted.reps, wanted.repsMax ?? 0));
-  return Math.max(0, wanted.rir - extra);
+  return { rir: Math.max(0, wanted.rir - extra), assumed: true };
+}
+
+/** Hasta aquí el máximo se estima bien (Reynolds 2006). */
+const CLOSE_REPS = 6;
+/** Después de estas ya pesa el cansancio. */
+const FRESH_SETS = 3;
+
+/**
+ * Cuántas más pudo haber hecho, si fue al fallo o anotó 0 o 1 en reserva: la gente deja una más de
+ * las que cree (Halperin 2022). null: quedó lejos del límite, o cansada, y no dice lo más que daba.
+ */
+export function spareOf(set: { reps: number; rir: number | null; failed: boolean }, nth: number): 0 | 1 | null {
+  const rir = set.rir ?? (set.failed ? 0 : null);
+  if (rir === null || rir > 1 || nth >= FRESH_SETS || set.reps + rir > CLOSE_REPS) return null;
+  return set.failed ? 0 : 1;
 }
 
 /**
  * `dates`: los entrenos que cuentan y su día local. `only`: esos mismos, cuando son pocos, para no
- * traer todo el historial.
+ * traer todo el historial. `also`: variantes que además cuentan, por levantamiento.
  */
 export async function listLiftSets(
   db: DbClient,
   userId: string,
   dates: ReadonlyMap<string, string>,
-  only?: string[],
+  { only, also = {} }: { only?: string[]; also?: Partial<Record<Lift, string>> } = {},
 ): Promise<LiftSet[]> {
   const exercises = await fetchAll(() =>
     db
       .from('exercises')
       .select('id,slug')
-      .in('slug', Object.values(LIFT_EXERCISES).flat())
+      .in('slug', [...Object.values(LIFT_EXERCISES).flat(), ...Object.values(also)])
       .order('id'),
   );
   const liftOf = new Map(
-    exercises.map((row) => [
-      String(row.id),
-      (Object.keys(LIFT_EXERCISES) as Lift[]).find((lift) => LIFT_EXERCISES[lift].includes(String(row.slug)))!,
-    ]),
+    exercises.map((row): [string, { lift: Lift; variant: boolean }] => {
+      const slug = String(row.slug);
+      const lift = (Object.keys(LIFT_EXERCISES) as Lift[]).find((one) => LIFT_EXERCISES[one].includes(slug) || also[one] === slug)!;
+      return [String(row.id), { lift, variant: also[lift] === slug }];
+    }),
   );
   const exerciseIds = [...liftOf.keys()];
   if (!exerciseIds.length || only?.length === 0) return [];
@@ -92,12 +109,17 @@ export async function listLiftSets(
         weightKg: Number(row.weight_kg),
         reps: Number(row.reps),
         rir: row.rir == null ? null : Number(row.rir),
+        failed: row.set_type === 'failure',
       };
+      const { lift, variant } = liftOf.get(String(row.exercise_id))!;
       return {
-        ...set,
-        lift: liftOf.get(String(row.exercise_id))!,
+        lift,
         date: dates.get(String(row.session_id))!,
-        rir: reserveOf(set, wantedOf.get(key)?.(nth)),
+        weightKg: set.weightKg,
+        reps: set.reps,
+        ...reserveOf(set, wantedOf.get(key)?.(nth)),
+        // Con pausa se levanta menos: no dice lo más que daría sin ella.
+        spare: variant ? null : spareOf(set, nth),
       };
     });
 }

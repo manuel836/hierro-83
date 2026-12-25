@@ -8,6 +8,7 @@ export const STATE_LABEL: Record<GoalState, string> = {
   done: 'Cumplida',
   ready: 'Ya puedes intentarla',
   ontrack: 'A tiempo',
+  unproven: 'Por confirmar',
   behind: 'Atrasada',
   expired: 'Vencida',
   nodata: 'Sin datos',
@@ -19,7 +20,7 @@ export function longDate(date: string, today: string): string {
   return datePart(date, { day: 'numeric', month: 'long', ...year });
 }
 
-/** «7 semanas», o en días si ya casi. */
+/** «7 semanas», o en días si ya casi. No se llama el mero día. */
 export function timeLeft(today: string, dueOn: string): string {
   const days = daysBetween(today, dueOn);
   return days < 14 ? count(days, 'día', 'días') : count(Math.round(days / 7), 'semana', 'semanas');
@@ -27,23 +28,35 @@ export function timeLeft(today: string, dueOn: string): string {
 
 const kilos = (kg: number) => `${num(kg, 1)} kg`;
 
-/** Cómo va y, si va atrasada, cuándo llegaría. */
+/** Cómo va, con lo que ha mostrado y lo que tocaba. */
 export function goalText(goal: GoalBrief, today: string): string {
-  const { state, targetKg, dueOn, nowKg, expectedKg, doneOn, arrivesOn } = goal;
-  if (state === 'done') return `Levantaste tus ${kilos(targetKg)} el ${longDate(doneOn!, today)}.`;
+  const { state, doubt, targetKg, dueOn, nowKg, expectedKg, doneOn, arrivesOn } = goal;
+  if (state === 'done') {
+    return `Levantaste tus ${kilos(targetKg)} el ${longDate(doneOn!, today)}${doneOn! > dueOn ? ', después de la fecha' : ''}.`;
+  }
   if (state === 'expired') {
     return nowKg === null
       ? 'Se acabó el plazo. Ponle otra fecha o quítala.'
-      : `Se acabó el plazo y tu máximo estimado es ${kilos(nowKg)}. Ponle otra fecha o cambia el peso.`;
+      : `Se acabó el plazo y tu mejor máximo estimado es ${kilos(nowKg)}. Ponle otra fecha o cambia el peso.`;
   }
-  if (state === 'nodata') return 'No hay series de 1 a 10 repeticiones en las últimas 6 semanas para saber cómo vas.';
+  if (state === 'nodata') return 'No hay series recientes de 1 a 10 repeticiones para saber cómo vas.';
   if (state === 'ready') {
     return `Tu máximo estimado ya es ${kilos(nowKg!)}. Inténtala cuando te toquen pesos altos, con alguien que te cuide la barra.`;
   }
-  const now = `Hoy darías para ${kilos(nowKg!)}`;
-  if (state === 'ontrack') return `${now}. Te faltan ${kilos(targetKg - nowKg!)} en ${timeLeft(today, dueOn)}.`;
-  const should = `${now} y a esta fecha tocaban ${num(expectedKg!, 1)}.`;
-  return arrivesOn ? `${should} A tu ritmo llegarías cerca del ${longDate(arrivesOn, today)}.` : should;
+  const should = `a esta fecha tocaban ${num(expectedKg!, 1)}`;
+  if (state === 'behind') {
+    return `Andas en ${kilos(nowKg!)} y ${should}.${arrivesOn ? ` A tu ritmo llegarías cerca del ${longDate(arrivesOn, today)}.` : ''}`;
+  }
+  if (doubt === 'assumed') {
+    return `Tu máximo estimado ya es ${kilos(nowKg!)}, si dejaste en reserva lo que pedía tu programa. Anota tu reserva en las series pesadas para confirmarlo.`;
+  }
+  const shown = `Tu mejor máximo estimado es ${kilos(nowKg!)}`;
+  if (doubt === 'near') return `${shown} y ${should}: es lo que cambia un máximo de un día a otro.`;
+  if (doubt === 'easy') {
+    return `${shown} y ${should}. Tus series recientes quedan lejos del límite, así que quizá ya das más: cuando una te salga con 0 o 1 en reserva, anótalo y lo sabrás.`;
+  }
+  const missing = `Te faltan ${kilos(targetKg - nowKg!)}`;
+  return today === dueOn ? `${shown}. ${missing} y la fecha es hoy.` : `${shown}. ${missing} en ${timeLeft(today, dueOn)}.`;
 }
 
 /** «De 100 competidores con tu nivel, 29 subieron eso…» Con menos de 1, casi ninguno. */
@@ -56,10 +69,10 @@ const RARE = 10;
 
 /** Lo que se dice al elegirla. `level`: null sin peso corporal. */
 export function outlook(lift: Lift, nowKg: number | null, level: number | null, targetKg: number, weeks: number): string[] {
-  if (nowKg === null) return [`No hay series recientes de ${LIFT_NAME[lift].toLowerCase()} para estimar tu máximo de hoy.`];
-  if (targetKg <= nowKg) return [`Según tus series ya das para ${kilos(nowKg)}: la meta es levantarlos.`];
+  if (nowKg === null) return [`No hay series recientes de ${LIFT_NAME[lift].toLowerCase()} para estimar tu máximo.`];
+  if (targetKg <= nowKg) return [`En los últimos meses ya diste para ${kilos(nowKg)}, según tus series: la meta es levantarlos.`];
   const more = targetKg - nowKg;
-  const lines = [`Son ${kilos(more)} más que tu máximo estimado de hoy, ${kilos(nowKg)}: sube ${num((more / nowKg) * 100, 1)} %.`];
+  const lines = [`Son ${kilos(more)} más que tu mejor máximo estimado, ${kilos(nowKg)}: sube ${num((more / nowKg) * 100, 1)} %.`];
   if (level === null) return [...lines, 'Registra tu peso corporal en Cuerpo y te digo qué tan seguido se logra.'];
   const n = chanceOf(lift, level, nowKg, targetKg, weeks);
   if (n === null) return [...lines, weeks < 6 ? 'Con menos de 6 semanas no hay con qué comparar.' : 'No hay con qué comparar un cambio tan grande.'];
@@ -69,7 +82,7 @@ export function outlook(lift: Lift, nowKg: number | null, level: number | null, 
 /** Lo mismo con lo que falta; null si no hay con qué comparar. */
 export function remaining(goal: GoalBrief, level: number | null, today: string): string | null {
   const { lift, state, nowKg, targetKg, dueOn } = goal;
-  if ((state !== 'ontrack' && state !== 'behind') || nowKg === null || level === null) return null;
+  if (!['ontrack', 'unproven', 'behind'].includes(state) || nowKg === null || level === null) return null;
   const n = chanceOf(lift, level, nowKg, targetKg, daysBetween(today, dueOn) / 7);
   return n === null ? null : others(n, 'lo que te falta');
 }

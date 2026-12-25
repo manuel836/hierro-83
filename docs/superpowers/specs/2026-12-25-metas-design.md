@@ -11,7 +11,7 @@ peso corporal, fija. Autorizada el 25 dic 2026.
 | Poner metas cambia lo que se hace (Epton 2017: 141 ensayos, d = 0.34), sobre todo si son difíciles | La que se propone la logró 1 de cada 3 competidores de su nivel: ni regalada ni imposible |
 | En deporte ayudaron más las metas de lo que uno hace que las del resultado (Williamson 2022: d = 1.36 contra 0.44 de una marca propia y 0.09 de ganar) | Junto a la meta se dice cuántos días entrenó ese levantamiento en el último mes |
 | Mientras más fuerte, más lento se sube (Latella 2020 y 2024). En 109 mil competidores de la IPF, subir 5 % en 4 meses lo lograron 56 de 100 del nivel más bajo y 10 de 100 del más alto | «De 100 con tu nivel, N subieron eso en ese tiempo», según su levantamiento, nivel, cuánto falta y semanas |
-| Un máximo cambia cerca de 4 % de un día a otro sin haber perdido fuerza (Grgic 2020) | Nunca se juzga un día: cuenta lo mejor de 6 semanas, y «atrasado» exige quedar 2 % abajo de lo que tocaba |
+| Un máximo cambia cerca de 4 % de un día a otro (Grgic 2020), y una serie lejos del fallo dice lo menos que da la persona, no lo más | «Atrasada» solo si una serie casi al límite queda más de 4 % abajo de lo que tocaba ese día. Si no hay con qué saberlo, se dice «por confirmar» |
 
 Lo que no se sabe: nadie ha medido si avisar «vas atrasado» hace más fuerte. El camino recto entre hoy y la meta es
 criterio práctico: la fuerza sube a saltos.
@@ -23,16 +23,17 @@ programa la tiene, u otra. Empieza con un peso que logró 1 de cada 3 de su nive
 cuántos lo lograron. Una por levantamiento; cambiarla empieza de nuevo desde hoy.
 
 **Ver cómo va.** Por meta: una barra de donde empezó a donde quiere llegar, con una marca en lo que tocaba hoy, y una de
-estas seis:
+estas siete:
 
 | Estado | Cuándo |
 | --- | --- |
 | Cumplida | Levantó ese peso, al menos una vez, después de ponerla |
-| Ya das para levantarla | Su máximo estimado llegó, pero no lo ha levantado |
-| A tiempo | Va en el camino, o hasta 2 % abajo |
-| Atrasado | Más de 2 % abajo. Si viene subiendo, dice cuándo llegaría a ese ritmo |
+| Ya puedes intentarla | Su máximo estimado llegó, con la reserva anotada, pero no lo ha levantado |
+| A tiempo | Ya mostró lo que tocaba, o hasta 2 % abajo |
+| Por confirmar | No lo ha mostrado, pero sus series no llegan al límite: quizá ya da más. Dice cómo saberlo |
+| Atrasada | Una serie casi al límite quedó más de 4 % abajo. Si viene subiendo, dice cuándo llegaría a ese ritmo |
 | Se acabó el plazo | Pasó la fecha sin levantarla |
-| Sin datos | Ninguna serie de 1 a 10 repeticiones en 6 semanas |
+| Sin datos | Un mes sin entrenarlo, o ninguna serie de 1 a 10 repeticiones |
 
 Al abrirla: la gráfica con el camino, los días que la entrenó, cuántos lograron lo que falta, cambiarla o quitarla.
 En Hoy, un renglón por meta con su estado; sin metas no ocupa espacio.

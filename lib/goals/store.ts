@@ -5,11 +5,13 @@ import type { ProgramConfig } from '../programs/types';
 import { ApiError } from '../sessions/store';
 import { addDays, toLocalDate } from '../stats/calendar';
 import { listLiftSets } from '../stats/lifts';
-import { liftTrend, type LiftSet } from '../stats/powerlifting';
-import { bestAt, RECENT_DAYS, viewGoal } from './progress';
+import type { LiftSet } from '../stats/powerlifting';
+import { bestToday, CYCLE_DAYS, viewGoal } from './progress';
 import { LIFTS, type Goal, type GoalBrief, type GoalsState, type Lift } from './types';
 
 type Row = Record<string, unknown>;
+/** Levantarla con pausa también la cumple. */
+const ALSO = { bench: 'paused-bench-press' } as const;
 
 async function listGoals(db: DbClient, userId: string): Promise<Goal[]> {
   const { data, error } = await db.from('lift_goals').select('lift,target_kg,due_on,set_on').eq('user_id', userId);
@@ -38,13 +40,13 @@ async function setsSince(db: DbClient, userId: string, from: string): Promise<Li
       .order('id'),
   );
   const dates = new Map(sessions.map((row) => [String(row.id), toLocalDate(String(row.started_at))]));
-  return listLiftSets(db, userId, dates, [...dates.keys()]);
+  return listLiftSets(db, userId, dates, { only: [...dates.keys()], also: ALSO });
 }
 
-/** Con todas las series desde seis semanas antes de la meta más vieja. */
+/** Con todas las series desde un ciclo antes de la meta más vieja. */
 async function measure(db: DbClient, userId: string, goals: Goal[], today: string) {
   const oldest = goals.reduce((day, { setOn }) => (setOn < day ? setOn : day), today);
-  const sets = await setsSince(db, userId, addDays(oldest, -RECENT_DAYS));
+  const sets = await setsSince(db, userId, addDays(oldest, -CYCLE_DAYS));
   const of = (lift: Lift) => sets.filter((set) => set.lift === lift);
   return { of, views: goals.map((goal) => viewGoal(goal, of(goal.lift), today)) };
 }
@@ -65,7 +67,7 @@ export async function getGoals(db: DbClient, userId: string, now: Date = new Dat
   const latest = ((weight.data ?? []) as Row[])[0];
   const config = ((program.data ?? []) as { config?: Partial<ProgramConfig> | null }[])[0]?.config;
   const meetOn = config?.planner?.powerlifting?.meetDate ?? null;
-  const nowOf = (lift: Lift) => bestAt(liftTrend(of(lift)), today);
+  const nowOf = (lift: Lift) => bestToday(of(lift), today);
   return {
     today,
     goals: views,

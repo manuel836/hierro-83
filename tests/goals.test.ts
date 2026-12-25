@@ -10,8 +10,10 @@ import { briefGoals, deleteGoal, getGoals, saveGoal } from '../lib/goals/store';
 import { goalText, longDate, outlook, remaining, timeLeft } from '../lib/goals/text';
 import { LIFTS, type Goal } from '../lib/goals/types';
 import { addDays, daysBetween } from '../lib/stats/calendar';
-import { reserveOf } from '../lib/stats/lifts';
-import { liftTrend, type LiftSet } from '../lib/stats/powerlifting';
+import { buildPlan } from '../lib/planner/plan';
+import { PROGRAMS } from '../lib/programs/catalog';
+import { reserveOf, spareOf } from '../lib/stats/lifts';
+import { LIFT_SLUGS, liftTrend, type LiftSet } from '../lib/stats/powerlifting';
 import { goalSchema } from '../lib/validation/goals';
 import { fakeDb } from './fake-db';
 
@@ -21,37 +23,69 @@ const SET_ON = '2027-01-01';
 /** 100 días después. */
 const DUE = '2027-04-11';
 const goal = (over: Partial<Goal> = {}): Goal => ({ lift: 'squat', targetKg: 180, dueOn: DUE, setOn: SET_ON, ...over });
-const did = (date: string, weightKg: number, reps = 1, rir: number | null = null): LiftSet => ({ lift: 'squat', date, weightKg, reps, rir });
+const did = (date: string, weightKg: number, reps = 1, over: Partial<LiftSet> = {}): LiftSet => ({ lift: 'squat', date, weightKg, reps, rir: null, ...over });
+/** Cada semana algo ligero de 12: no da un máximo, pero no hay pausa. */
+const KEEP = Array.from({ length: 52 }, (_, i) => did(addDays('2026-10-25', i * 7), 60, 12));
 /** Partió de 170. */
 const START = did('2026-12-20', 170);
 /** Día 50: a la mitad del camino tocan 175. */
 const HALF = '2027-02-20';
-const view = (sets: LiftSet[], today = HALF, over: Partial<Goal> = {}) => viewGoal(goal(over), sets, today);
+const view = (sets: LiftSet[], today = HALF, over: Partial<Goal> = {}) => viewGoal(goal(over), [...KEEP, ...sets], today);
 
 afterEach(() => vi.useRealTimers());
 
 describe('cómo va', () => {
-  test('a tiempo hasta 2 % abajo de lo que tocaba; más abajo, atrasado', () => {
+  test('a tiempo si ya mostró lo que tocaba, hasta 2 % abajo; más abajo, nadie sabe todavía', () => {
     expect(view([START, did('2027-02-10', 172)])).toMatchObject({
       state: 'ontrack', nowKg: 172, start: { date: SET_ON, kg: 170 }, expectedKg: 175,
     });
-    expect(view([START, did('2027-02-10', 171)]).state).toBe('behind');
     expect(view([START, did('2027-02-10', 178)]).state).toBe('ontrack');
+    // Series lejos del límite dicen lo menos que da, no lo más: no se le llama atraso.
+    expect(view([START, did('2027-02-10', 171)])).toMatchObject({ state: 'unproven', doubt: 'easy', nowKg: 171 });
+    expect(view([START, did('2027-02-10', 120, 3, { rir: 4 })])).toMatchObject({ state: 'unproven', doubt: 'easy', nowKg: 170 });
   });
 
-  test('una descarga o un mal día no lo atrasan; seis semanas sin igualarlo, sí', () => {
-    const peak = did('2027-01-20', 176);
-    expect(view([START, peak, did('2027-02-18', 150)]).nowKg).toBe(176);
-    expect(view([START, peak, did('2027-02-18', 150)]).state).toBe('ontrack');
-    expect(view([START, peak, did('2027-03-02', 165)], '2027-03-04').state).toBe('behind');
+  test('atrasada solo si una serie casi al límite lo muestra, más abajo de lo que cambia un día', () => {
+    // 155 con 1 en reserva, y otra por si acaso: a lo más 164, y tocaban 175.
+    expect(view([START, did('2027-02-10', 155, 1, { rir: 1, spare: 1 })])).toMatchObject({ state: 'behind', nowKg: 159.4 });
+    expect(view([START, did('2027-02-10', 165, 1, { rir: 0, spare: 0 })]).state).toBe('behind');
+    // 170 al fallo: 3 % abajo. Eso cambia un máximo de un día a otro.
+    expect(view([START, did('2027-02-10', 170, 1, { rir: 0, spare: 0 })])).toMatchObject({ state: 'unproven', doubt: 'near' });
+    // Un mal día no cuenta si en esas semanas hubo uno bueno; hace dos meses, ya no salva.
+    const bad = did('2027-02-18', 150, 1, { rir: 0, spare: 0 });
+    expect(view([START, bad]).state).toBe('behind');
+    expect(view([START, bad, did('2027-01-20', 172)]).state).toBe('ontrack');
+    expect(view([START, did('2027-01-05', 174), { ...bad, date: '2027-03-01' }], '2027-03-02').state).toBe('behind');
+  });
+
+  test('un pico no caduca a los dos días de ponerla', () => {
+    const sets = [did('2026-11-01', 200), did('2026-12-13', 190), did('2026-12-27', 192)];
+    for (const day of [0, 2, 10, 40]) {
+      expect(view(sets, addDays(SET_ON, day), { targetKg: 210 })).toMatchObject({ state: 'ontrack', nowKg: 200, start: { kg: 200 } });
+    }
+  });
+
+  test('tras un mes sin entrenarlo, lo de antes ya no dice lo que da', () => {
+    const back = [did('2026-10-20', 200), did('2026-12-28', 150)];
+    expect(viewGoal(goal(), back, SET_ON)).toMatchObject({ start: { kg: 150 }, nowKg: 150, state: 'ontrack' });
+    // A media meta: ni «a tiempo» por lo de antes ni «atrasada» sin medirse.
+    const paused = [START, did('2027-01-02', 178), did('2027-02-19', 140, 5)];
+    expect(viewGoal(goal(), paused, HALF)).toMatchObject({ state: 'unproven', nowKg: 157.5 });
+  });
+
+  test('para decirle que la intente, la reserva tiene que constar', () => {
+    const three = (over: Partial<LiftSet>) => view([START, did('2027-02-10', 160, 3, over)]);
+    expect(three({ rir: 3 })).toMatchObject({ state: 'ready', nowKg: 185.8 });
+    // La que pedía su programa: quizá dejó menos.
+    expect(three({ rir: 3, assumed: true })).toMatchObject({ state: 'unproven', doubt: 'assumed', nowKg: 185.8 });
+    expect(view([START, did('2027-02-10', 160, 6)]).state).toBe('ready');
   });
 
   test('cumplida solo si levantó ese peso después de ponerla', () => {
-    // 160 × 6 estiman 185.8: ya da, pero no la ha levantado.
-    expect(view([START, did('2027-02-10', 160, 6)])).toMatchObject({ state: 'ready', doneOn: null });
+    expect(view([START, did('2027-02-10', 160, 6)]).doneOn).toBeNull();
     // Lo de antes no cuenta, y si partió de ahí o de más, lo que toca es la meta.
     for (const from of [180, 200]) {
-      expect(view([did('2026-12-20', from), did('2027-02-10', 172)])).toMatchObject({ state: 'behind', doneOn: null, expectedKg: 180 });
+      expect(view([did('2026-12-20', from), did('2027-02-10', 172)])).toMatchObject({ state: 'ready', doneOn: null, expectedKg: 180 });
     }
     const done = [START, did('2027-02-12', 182.5), did('2027-02-10', 180, 2)];
     expect(view(done)).toMatchObject({ state: 'done', doneOn: '2027-02-10' });
@@ -61,9 +95,11 @@ describe('cómo va', () => {
   });
 
   test('sin series recientes no opina, y pasada la fecha lo dice', () => {
+    expect(viewGoal(goal(), [], HALF).state).toBe('nodata');
+    expect(viewGoal(goal(), [START, did('2027-01-20', 172)], HALF).state).toBe('nodata');
+    // Entrenar solo a más de 10 repeticiones tampoco da un máximo.
     expect(view([]).state).toBe('nodata');
-    expect(view([START], '2027-02-20').state).toBe('nodata');
-    expect(view([START, did('2027-04-01', 178)], '2027-04-11').state).toBe('ontrack');
+    expect(view([START, did('2027-04-01', 178)], DUE).state).toBe('ontrack');
     expect(view([START, did('2027-04-01', 178)], '2027-04-12')).toMatchObject({ state: 'expired', nowKg: 178 });
   });
 
@@ -83,31 +119,124 @@ describe('cómo va', () => {
 
   test('cuenta los días que lo entrenó en cuatro semanas, no las series', () => {
     const sets = ['2027-01-23', '2027-01-24', '2027-02-01', '2027-02-01', HALF].map((date) => did(date, 150, 5));
-    expect(view(sets).days).toBe(3);
+    expect(viewGoal(goal(), sets, HALF).days).toBe(3);
   });
 
   test('nunca se contradice, con lo que sea que haya entrenado', async () => {
-    const some = fc.record({ day: fc.integer({ min: -60, max: 140 }), kg: fc.integer({ min: 40, max: 80 }), reps: fc.integer({ min: 1, max: 12 }) });
+    const some = fc.record({
+      day: fc.integer({ min: -130, max: 140 }), kg: fc.integer({ min: 40, max: 80 }), reps: fc.integer({ min: 1, max: 12 }),
+      rir: fc.constantFrom(null, 0, 1, 3), assumed: fc.boolean(),
+    });
     await fc.assert(
-      fc.property(fc.array(some, { maxLength: 12 }), fc.integer({ min: 0, max: 130 }), (all, now) => {
-        const sets = all.map(({ day, kg, reps }) => did(addDays(SET_ON, day), kg * 2.5, reps));
+      fc.property(fc.array(some, { maxLength: 14 }), fc.integer({ min: 0, max: 130 }), (all, now) => {
+        const sets = all.map(({ day, kg, reps, rir, assumed }) =>
+          did(addDays(SET_ON, day), kg * 2.5, reps, { rir, assumed: assumed && rir !== null, spare: assumed ? null : spareOf({ reps, rir, failed: false }, 0) }));
         const today = addDays(SET_ON, now);
-        const seen = view(sets, today);
+        const seen = viewGoal(goal(), sets, today);
         const lifted = sets.some((s) => s.date >= SET_ON && s.date <= today && s.weightKg >= 180);
         expect(seen.state === 'done').toBe(lifted);
         if (seen.state === 'expired') expect(today > DUE).toBe(true);
         if (seen.state === 'ready') expect(seen.nowKg).toBeGreaterThanOrEqual(180);
-        if (seen.state === 'behind') expect(seen.nowKg!).toBeLessThan(seen.expectedKg!);
-        if (seen.start && seen.expectedKg !== null) {
-          expect(seen.expectedKg).toBeGreaterThanOrEqual(Math.min(seen.start.kg, 180) - 1e-9);
+        if (seen.state === 'ontrack') expect(seen.nowKg!).toBeGreaterThanOrEqual(seen.expectedKg! * 0.98 - 1e-9);
+        if (seen.state === 'behind') {
+          expect(seen.nowKg!).toBeLessThan(seen.expectedKg!);
+          expect(sets.some((s) => s.spare != null && s.date <= today && s.date > addDays(today, -42))).toBe(true);
+        }
+        expect(seen.doubt !== null).toBe(seen.state === 'unproven');
+        if (seen.expectedKg !== null) {
+          expect(seen.expectedKg).toBeGreaterThanOrEqual(Math.min(seen.start!.kg, 180) - 1e-9);
           expect(seen.expectedKg).toBeLessThanOrEqual(180);
         }
         if (seen.arrivesOn) expect(daysBetween(today, seen.arrivesOn)).toBeGreaterThan(0);
+        expect(goalText(seen, today)).not.toMatch(/undefined|null|NaN|-\d/);
         // Lo que haga mañana no cambia lo de hoy.
-        expect(view([...sets, did(addDays(today, 1), 200)], today)).toMatchObject({ state: seen.state, nowKg: seen.nowKg });
+        expect(viewGoal(goal(), [...sets, did(addDays(today, 1), 200)], today)).toMatchObject({ state: seen.state, nowKg: seen.nowKg });
       }),
-      { numRuns: 400 },
+      { numRuns: 600 },
     );
+  });
+});
+
+describe('a quien va bien nunca se le dice atrasada', () => {
+  /** Lo que haría con ese peso alguien que hoy da `max`: repeticiones de sobra, contadas como las cuenta la gente. */
+  const honest = (max: number, weightKg: number, reps: number, misread: number) =>
+    Math.max(0, Math.floor(37 - (36 * weightKg) / max) - reps - misread);
+
+  test('entrene lo que entrene, si su fuerza va en el camino', async () => {
+    const some = fc.record({
+      day: fc.integer({ min: -60, max: 99 }), part: fc.integer({ min: 50, max: 100 }), wanted: fc.integer({ min: 1, max: 10 }),
+      misread: fc.integer({ min: 0, max: 1 }), logs: fc.boolean(), above: fc.integer({ min: 0, max: 10 }),
+    });
+    await fc.assert(
+      fc.property(fc.array(some, { minLength: 1, maxLength: 25 }), fc.integer({ min: 0, max: 99 }), (all, now) => {
+        const sets = all.map(({ day, part, wanted, misread, logs, above }) => {
+          // 170 al ponerla, 180 en la fecha, y a veces de más.
+          const max = 170 + Math.max(0, day) * 0.1 + above;
+          const weightKg = Math.floor((max * part) / 250) * 2.5;
+          const reps = Math.min(wanted, Math.floor(37 - (36 * weightKg) / max));
+          const rir = logs ? honest(max, weightKg, reps, misread) : null;
+          return did(addDays(SET_ON, day), weightKg, reps, { rir, spare: spareOf({ reps, rir, failed: false }, 0) });
+        });
+        const started = [START, did('2026-12-31', 170), ...sets];
+        expect(viewGoal(goal(), started, addDays(SET_ON, now)).state).not.toBe('behind');
+      }),
+      { numRuns: 600 },
+    );
+  });
+
+  test('cumplir al pie de la letra cualquier programa de la app, anotando o no la reserva', () => {
+    const max = { squat: 200, 'bench-press': 130, deadlift: 230 };
+    const profile = {
+      goal: 'powerlifting', daysPerWeek: 4, minutes: 60, equipment: 'gym', age: '18-39', recovery: 'good', currentVolume: null, priorities: [],
+      soreAreas: [], excluded: [], unavailable: [], missingStations: [], favorites: [], weekdays: [], split: 'auto', reps: 'mixed', tools: 'any',
+      supersets: false, phase: 'maintenance', otherSport: 'none', volumePreference: 'normal',
+    };
+    const plans: [string, ReturnType<(typeof PROGRAMS)[number]['build']>][] = [];
+    for (const experience of ['beginner', 'novice', 'intermediate', 'advanced']) {
+      for (const method of ['auto', 'undulating', 'linear', 'block', 'rpe-top-set']) {
+        for (const meetDate of [null, addDays(SET_ON, 83)]) {
+          const powerlifting = { maxes: max, focus: null, stickingPoint: null, deadliftStyle: 'conventional', meetDate };
+          const answers = { ...profile, experience, method, powerlifting } as unknown as Parameters<typeof buildPlan>[0];
+          plans.push([`${experience} ${method} ${meetDate}`, buildPlan(answers, { startDate: SET_ON, roundTo: 2.5 }).days]);
+        }
+      }
+    }
+    for (const program of PROGRAMS) {
+      const trainingMax = Object.fromEntries(Object.entries({ ...max, ohp: 80 }).map(([slug, kg]) => [slug, kg * program.maxFactor]));
+      plans.push([program.slug, program.build({ trainingMax, roundTo: 2.5, cycle: 1 })]);
+    }
+    let judged = 0;
+    for (const [name, days] of plans) {
+      const weeks = Math.max(13, ...days.map(({ week }) => week));
+      for (const lift of LIFTS) {
+        const slug = LIFT_SLUGS[lift];
+        const top = max[slug];
+        const target = Math.round((top * 1.03) / 2.5) * 2.5;
+        const due = addDays(SET_ON, weeks * 7);
+        for (const logs of [false, true]) {
+          const sets: LiftSet[] = [did(addDays(SET_ON, -10), top)];
+          for (const day of days) {
+            const when = (day.week - 1) * 7 + day.day - 1;
+            // Su fuerza sube justo como pide la meta.
+            const real = top + ((target - top) * when) / (weeks * 7);
+            for (const { slug: done, sets: planned } of day.exercises) {
+              if (done !== slug) continue;
+              planned.forEach((one, nth) => {
+                if (one.weightKg === null) return;
+                const set = { weightKg: one.weightKg, reps: one.reps, rir: logs ? honest(real, one.weightKg, one.reps, 1) : null, failed: false };
+                sets.push(did(addDays(SET_ON, when), set.weightKg, set.reps, { ...reserveOf(set, one), spare: spareOf(set, nth) }));
+              });
+            }
+          }
+          for (let week = 1; week <= weeks; week += 1) {
+            const { state } = viewGoal({ lift, targetKg: target, setOn: SET_ON, dueOn: due }, sets, addDays(SET_ON, week * 7 - 1));
+            expect(state, `${name}, ${lift}, semana ${week}, anota: ${logs}`).not.toBe('behind');
+            judged += 1;
+          }
+        }
+      }
+    }
+    expect(judged).toBeGreaterThan(3000);
   });
 });
 
@@ -115,14 +244,21 @@ describe('lo que se dice', () => {
   const said = (sets: LiftSet[], today = HALF) => goalText(view(sets, today), today);
 
   test('cada estado, con sus números', () => {
-    expect(said([START, did('2027-02-10', 172)])).toBe('Hoy darías para 172 kg. Te faltan 8 kg en 7 semanas.');
-    expect(said([START, did('2027-02-10', 171)])).toBe('Hoy darías para 171 kg y a esta fecha tocaban 175. A tu ritmo llegarías cerca del 15 de mayo de 2028.');
-    expect(said([START, did('2027-02-10', 170)])).toBe('Hoy darías para 170 kg y a esta fecha tocaban 175.');
+    expect(said([START, did('2027-02-10', 172)])).toBe('Tu mejor máximo estimado es 172 kg. Te faltan 8 kg en 7 semanas.');
+    expect(said([START, did('2027-04-01', 178)], DUE)).toBe('Tu mejor máximo estimado es 178 kg. Te faltan 2 kg y la fecha es hoy.');
+    expect(said([START, did('2027-02-10', 165, 1, { rir: 0, spare: 0 })])).toBe('Andas en 165 kg y a esta fecha tocaban 175.');
+    // Va subiendo desde 150, pero la meta pedía más.
+    const slow = [did('2026-12-20', 150), did('2027-02-10', 155, 1, { rir: 0, spare: 0 })];
+    expect(said(slow)).toBe('Andas en 155 kg y a esta fecha tocaban 165. A tu ritmo llegarías cerca del 28 de octubre.');
+    expect(said([START, did('2027-02-10', 171)])).toMatch(/^Tu mejor máximo estimado es 171 kg y a esta fecha tocaban 175\. Tus series recientes quedan lejos del límite/);
+    expect(said([START, did('2027-02-10', 170, 1, { rir: 0, spare: 0 })])).toMatch(/tocaban 175: es lo que cambia un máximo de un día a otro\.$/);
+    expect(said([START, did('2027-02-10', 160, 3, { rir: 3, assumed: true })])).toMatch(/^Tu máximo estimado ya es 185\.8 kg, si dejaste en reserva lo que pedía tu programa\./);
     expect(said([START, did('2027-02-10', 160, 6)])).toMatch(/^Tu máximo estimado ya es 185\.8 kg\. Inténtala .* con alguien que te cuide la barra\.$/);
     expect(said([START, did('2027-02-10', 182.5)])).toBe('Levantaste tus 180 kg el 10 de febrero.');
-    expect(said([])).toMatch(/^No hay series de 1 a 10 repeticiones/);
-    expect(said([START, did('2027-04-01', 178)], '2027-04-20')).toBe('Se acabó el plazo y tu máximo estimado es 178 kg. Ponle otra fecha o cambia el peso.');
-    expect(said([START], '2027-04-20')).toBe('Se acabó el plazo. Ponle otra fecha o quítala.');
+    expect(said([START, did('2027-04-20', 180)], '2027-04-21')).toBe('Levantaste tus 180 kg el 20 de abril, después de la fecha.');
+    expect(said([])).toMatch(/^No hay series recientes de 1 a 10 repeticiones/);
+    expect(said([START, did('2027-04-01', 178)], '2027-04-20')).toBe('Se acabó el plazo y tu mejor máximo estimado es 178 kg. Ponle otra fecha o cambia el peso.');
+    expect(goalText(viewGoal(goal(), [START], '2027-04-20'), '2027-04-20')).toBe('Se acabó el plazo. Ponle otra fecha o quítala.');
   });
 
   test('fechas y plazos: el año solo si se confunde, y en días al final', () => {
@@ -135,7 +271,7 @@ describe('lo que se dice', () => {
     const lines = (to: number, over: { now?: number | null; level?: number | null; weeks?: number } = {}) =>
       outlook('squat', over.now === undefined ? 200 : over.now, over.level === undefined ? level : over.level, to, over.weeks ?? data.squat.weeks[2]);
     expect(lines(210)).toEqual([
-      'Son 10 kg más que tu máximo estimado de hoy, 200 kg: sube 5 %.',
+      'Son 10 kg más que tu mejor máximo estimado, 200 kg: sube 5 %.',
       `De 100 competidores con tu nivel, ${data.squat.chance[2][2][2]} subieron eso o más en ese tiempo.`,
     ]);
     expect(lines(225)[1]).toMatch(/, [1-9] (subió|subieron) eso o más en ese tiempo\. Dale más tiempo o baja el peso\.$/);
@@ -143,7 +279,7 @@ describe('lo que se dice', () => {
     expect(lines(210, { level: null })[1]).toMatch(/^Registra tu peso corporal/);
     expect([lines(210, { weeks: 5 })[1], lines(320)[1]]).toEqual(['Con menos de 6 semanas no hay con qué comparar.', 'No hay con qué comparar un cambio tan grande.']);
     expect([lines(200), lines(210, { now: null })]).toEqual([
-      ['Según tus series ya das para 200 kg: la meta es levantarlos.'], ['No hay series recientes de sentadilla para estimar tu máximo de hoy.'],
+      ['En los últimos meses ya diste para 200 kg, según tus series: la meta es levantarlos.'], ['No hay series recientes de sentadilla para estimar tu máximo.'],
     ]);
   });
 
@@ -207,16 +343,25 @@ describe('cuántos lo lograron', () => {
 describe('qué cuenta como fuerza', () => {
   test('la reserva es la que anotó o la que pedía el programa, si cumplió', () => {
     const plan = { reps: 5, weightKg: 140, rir: 2 };
-    const of = (reps: number, weightKg = 140, rir: number | null = null) => reserveOf({ weightKg, reps, rir }, plan);
-    expect([of(5), of(6), of(8), of(4), of(5, 145), of(5, 130), of(5, 140, 0)]).toEqual([2, 1, 0, null, null, 2, 0]);
+    const of = (reps: number, weightKg = 140, rir: number | null = null, failed = false) => reserveOf({ weightKg, reps, rir, failed }, plan);
+    expect([of(5), of(6), of(8), of(4), of(5, 145), of(5, 130)].map(({ rir }) => rir)).toEqual([2, 1, 0, null, null, 2]);
+    expect([of(5), of(5, 140, 0), of(5, 140, 3)]).toEqual([{ rir: 2, assumed: true }, { rir: 0 }, { rir: 3 }]);
+    // Al fallo no quedó nada, pida lo que pida el programa.
+    expect(of(5, 140, null, true)).toEqual({ rir: 0 });
     // «3 a 6 con 2 en reserva»: vale en todo el rango, y arriba de él se la gastó.
-    const range = (reps: number) => reserveOf({ weightKg: 100, reps, rir: null }, { reps: 3, repsMax: 6, weightKg: null, rir: 2 });
+    const range = (reps: number) => reserveOf({ weightKg: 100, reps, rir: null, failed: false }, { reps: 3, repsMax: 6, weightKg: null, rir: 2 }).rir;
     expect([2, 3, 6, 7, 9].map(range)).toEqual([null, 2, 2, 1, 0]);
-    expect(reserveOf({ weightKg: 100, reps: 5, rir: null }, undefined)).toBeNull();
+    expect(reserveOf({ weightKg: 100, reps: 5, rir: null, failed: false }, undefined)).toEqual({ rir: null });
+  });
+
+  test('solo una serie casi al límite, de pocas repeticiones y sin cansancio dice lo más que da', () => {
+    const of = (reps: number, rir: number | null, failed = false, nth = 0) => spareOf({ reps, rir, failed }, nth);
+    expect([of(3, 1), of(5, 0), of(6, null, true), of(6, 0)]).toEqual([1, 1, 0, 1]);
+    expect([of(3, 2), of(3, null), of(6, 1), of(8, 0), of(8, null, true), of(3, 0, false, 3)]).toEqual([null, null, null, null, null, null]);
   });
 
   test('las repeticiones en reserva suben el estimado, sin pasar de diez', () => {
-    const kg = (reps: number, rir: number | null) => liftTrend([did(HALF, 140, reps, rir)])[0]?.kg;
+    const kg = (reps: number, rir: number | null) => liftTrend([did(HALF, 140, reps, { rir })])[0]?.kg;
     expect(kg(5, 2)).toBe(kg(7, null));
     expect(kg(9, 4)).toBe(kg(10, 0));
     expect([kg(12, 0), kg(0, 3)]).toEqual([undefined, undefined]);
@@ -235,7 +380,7 @@ describe('en la base', () => {
   const open = (over: Record<string, Record<string, unknown>[]> = {}) => {
     const db = fakeDb(
       {
-        exercises: [['e-sq', 'squat'], ['e-bp', 'bench-press'], ['e-dl', 'deadlift'], ['e-su', 'sumo-deadlift'], ['e-fr', 'front-squat']].map(([id, slug]) => ({ id, slug })),
+        exercises: [['e-sq', 'squat'], ['e-bp', 'bench-press'], ['e-pb', 'paused-bench-press'], ['e-dl', 'deadlift'], ['e-su', 'sumo-deadlift'], ['e-fr', 'front-squat']].map(([id, slug]) => ({ id, slug })),
         workout_sessions: [], sets: [], session_exercises: [], body_weight_logs: [], lift_goals: [], ...over,
       },
       USER,
@@ -268,7 +413,8 @@ describe('en la base', () => {
         session('a', '2026-12-20'), session('b', '2027-02-10'), session('c', '2027-02-12', { status: 'abandoned' }),
         // A las 11 de la noche del 14 en México ya es 15 en UTC.
         session('d', '2027-02-15', { started_at: '2027-02-15T05:00:00Z' }),
-        session('viejo', '2026-10-01'),
+        // De hace más de un ciclo.
+        session('viejo', '2026-08-01'),
       ],
       session_exercises: [
         { session_id: 'b', exercise_id: 'e-sq', position: 0, target_rep_min: null, target_rir: null, planned_sets: [{ reps: 5, weightKg: 150, pct: null, rir: 2 }] },
@@ -287,10 +433,35 @@ describe('en la base', () => {
     // 150 × 5 con 2 en reserva, como pedía el programa: 7 repeticiones.
     expect(now).toEqual({ squat: 180, bench: null, deadlift: 207.5 });
     expect(goals.map(({ lift, state, days, points }) => [lift, state, days, points.map(({ date }) => date)])).toEqual([
-      ['squat', 'ready', 1, ['2026-12-20', '2027-02-10']],
+      // La reserva la pedía el programa, no la anotó: falta confirmarlo.
+      ['squat', 'unproven', 1, ['2026-12-20', '2027-02-10']],
       ['deadlift', 'ontrack', 2, ['2026-12-20', '2027-02-10', '2027-02-14']],
     ]);
     expect((await briefGoals(db, USER, NOW))[0]).not.toHaveProperty('points');
+  });
+
+  test('levantarla con pausa también la cumple, y una serie al fallo sin anotar reserva no infla nada', async () => {
+    const { db } = open({
+      lift_goals: [{ user_id: USER, lift: 'bench', target_kg: 120, due_on: DUE, set_on: SET_ON }],
+      workout_sessions: [session('a', '2027-02-10'), session('b', '2027-02-15')],
+      session_exercises: [
+        { session_id: 'a', exercise_id: 'e-bp', position: 0, target_rep_min: 3, target_rep_max: 8, target_rir: 3, planned_sets: [] },
+      ],
+      sets: [row('a', 'e-bp', 100, 5, { set_type: 'failure' }), row('b', 'e-pb', 105, 1, { rir: 0 })],
+    });
+    // Ni las 3 en reserva que pedía la rutina, ni más de 112.5.
+    expect((await getGoals(db, USER, NOW)).now.bench).toBe(112.5);
+    const [first] = await briefGoals(db, USER, NOW);
+    expect(first).toMatchObject({ state: 'ontrack', nowKg: 112.5, start: { date: '2027-02-10', kg: 112.5 } });
+    // Con pausa se levanta menos: 95 al límite no prueba que ande abajo.
+    const paused = open({
+      lift_goals: [{ user_id: USER, lift: 'bench', target_kg: 125, due_on: DUE, set_on: SET_ON }],
+      workout_sessions: [session('a', '2026-12-28'), session('b', '2027-01-20'), session('c', '2027-02-15')],
+      sets: [row('a', 'e-bp', 112.5, 1), row('b', 'e-bp', 80, 5), row('c', 'e-pb', 95, 1, { rir: 0 })],
+    });
+    expect((await briefGoals(paused.db, USER, NOW))[0]).toMatchObject({ state: 'unproven', doubt: 'easy', nowKg: 112.5 });
+    await saveGoal(db, USER, { lift: 'bench', targetKg: 105, dueOn: DUE }, new Date('2027-02-01T18:00:00Z'));
+    expect((await briefGoals(db, USER, NOW))[0]).toMatchObject({ state: 'done', doneOn: '2027-02-15' });
   });
 
   test('sin metas, Hoy solo hace una consulta', async () => {

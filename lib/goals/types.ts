@@ -26,12 +26,17 @@ export type GoalState =
   | 'nodata'
   /** Su máximo estimado ya llega; falta levantarlo. */
   | 'ready'
+  | 'ontrack'
+  /** Una serie casi al límite muestra que da menos de lo que tocaba. */
   | 'behind'
-  | 'ontrack';
+  /** No ha mostrado lo que tocaba, pero tampoco que no pueda. */
+  | 'unproven';
 
 export interface GoalView extends Goal {
   state: GoalState;
-  /** Su mejor máximo estimado reciente. */
+  /** En `unproven`, por qué: series lejos del límite, casi lo que tocaba, o solo si dejó la reserva pedida. */
+  doubt: 'easy' | 'near' | 'assumed' | null;
+  /** El mejor máximo estimado que ha mostrado; si va atrasada, el de estas semanas. */
   nowKg: number | null;
   /** De dónde partió. */
   start: LiftPoint | null;

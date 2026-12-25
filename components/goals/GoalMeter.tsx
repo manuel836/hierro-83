@@ -5,6 +5,7 @@ const FILL: Record<GoalState, string> = {
   done: 'bg-success',
   ready: 'bg-success',
   ontrack: 'bg-accent',
+  unproven: 'bg-accent',
   behind: 'bg-warning',
   expired: 'bg-muted',
   nodata: 'bg-muted',
@@ -17,7 +18,7 @@ export default function GoalMeter({ goal, ends = false }: { goal: GoalBrief; end
   // Si ya partía de la meta o más, no hay tramo que mostrar: se ve el último 10 %.
   const from = start.kg < targetKg ? start.kg : targetKg * 0.9;
   const at = (kg: number) => Math.min(100, Math.max(0, ((kg - from) / (targetKg - from)) * 100));
-  const going = state === 'ontrack' || state === 'behind';
+  const going = state === 'ontrack' || state === 'unproven' || state === 'behind';
   return (
     <div className="flex flex-col gap-1">
       <div

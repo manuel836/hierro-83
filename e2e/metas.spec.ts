@@ -10,10 +10,13 @@ test.use({ serviceWorkers: 'block', viewport: { width: 320, height: 640 } });
 const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date());
 const ago = (days: number) => addDays(TODAY, -days);
 const did = (lift: Lift, days: number, weightKg: number, reps = 1): LiftSet => ({ lift, date: ago(days), weightKg, reps, rir: null });
-/** Sentadilla en 170 y subiendo; banca parada; peso muerto, sin nada. */
+/** Sentadilla en 170 y subiendo; banca, bajando; peso muerto, parado y sin series al límite. */
 const SETS = [
-  did('squat', 60, 165), did('squat', 30, 167.5), did('squat', 9, 170), did('squat', 2, 150, 3),
-  did('bench', 70, 110), did('bench', 20, 110), did('bench', 5, 107.5),
+  did('squat', 60, 165), did('squat', 45, 165), did('squat', 30, 167.5), did('squat', 9, 170), did('squat', 2, 150, 3),
+  // 112.5 al ponerla, y lo más pesado de estas semanas, al fallo, fue menos.
+  ...[70, 58, 46].map((days) => did('bench', days, 112.5)), did('bench', 20, 105), { ...did('bench', 5, 107.5), rir: 0, spare: 0 as const },
+  // Nada al límite: no se sabe.
+  ...[60, 45, 30, 15, 3].map((days) => did('deadlift', days, 200, 1)),
 ];
 
 /** Contesta como el servidor, con el mismo cálculo. */
@@ -23,7 +26,7 @@ async function goalServer(page: Page, goals: Goal[] = []) {
   const state = (): GoalsState => ({
     today: TODAY,
     goals: box.kept.map((goal) => viewGoal(goal, SETS.filter(({ lift }) => lift === goal.lift), TODAY)),
-    now: { squat: 170, bench: 110, deadlift: null },
+    now: { squat: 170, bench: 112.5, deadlift: null },
     bodyweightKg: 88,
     meetOn: addDays(TODAY, 120),
   });
@@ -83,7 +86,7 @@ test('ponerla, con cuántos la lograron; cambiarla y quitarla', async ({ page })
   await expect(card.getByText('Meta guardada: sentadilla, 177.5 kg.')).toBeVisible();
   const squat = page.getByRole('article', { name: 'Meta de sentadilla' });
   await expect(squat.getByText('A tiempo')).toBeVisible();
-  await expect(squat.getByText('Hoy darías para 170 kg. Te faltan 7.5 kg en 26 semanas.')).toBeVisible();
+  await expect(squat.getByText('Tu mejor máximo estimado es 170 kg. Te faltan 7.5 kg en 26 semanas.')).toBeVisible();
   await squat.getByText('Ver cómo va').click();
   await expect(squat.getByRole('img', { name: /El camino a la meta llega a 177\.5 kg/ })).toBeVisible();
   await expect(squat.getByText('La entrenaste 2 días en las últimas 4 semanas', { exact: false })).toBeVisible();
@@ -108,11 +111,11 @@ test('ponerla, con cuántos la lograron; cambiarla y quitarla', async ({ page })
   await expect(card.getByText('Quitaste tu meta de sentadilla.')).toBeVisible();
 });
 
-test('atrasada, cumplida y vencida se dicen distinto, y Hoy las resume', async ({ page }) => {
+test('cumplida, atrasada y por confirmar se dicen distinto, y Hoy las resume', async ({ page }) => {
   const goals: Goal[] = [
     { lift: 'squat', targetKg: 170, setOn: ago(45), dueOn: addDays(TODAY, 40) },
     { lift: 'bench', targetKg: 125, setOn: ago(60), dueOn: addDays(TODAY, 30) },
-    { lift: 'deadlift', targetKg: 200, setOn: ago(90), dueOn: ago(1) },
+    { lift: 'deadlift', targetKg: 215, setOn: ago(60), dueOn: addDays(TODAY, 30) },
   ];
   await goalServer(page, goals);
   const views = goals.map((goal) => viewGoal(goal, SETS.filter(({ lift }) => lift === goal.lift), TODAY));
@@ -133,14 +136,30 @@ test('atrasada, cumplida y vencida se dicen distinto, y Hoy las resume', async (
   await page.addInitScript(() => localStorage.setItem('hierro83-progreso-pestana', 'cuerpo'));
   await page.goto('/hoy');
   const today = page.getByRole('link', { name: /Tus metas/ });
-  for (const said of ['Cumplida', 'Atrasada', 'Vencida']) await expect(today.getByText(said)).toBeVisible();
-  await expect(today.getByRole('img', { name: /vas en 110 y tocaban 120/ })).toBeVisible();
+  for (const said of ['Cumplida', 'Atrasada', 'Por confirmar']) await expect(today.getByText(said)).toBeVisible();
+  await expect(today.getByRole('img', { name: /vas en 107\.5 y tocaban 120\.8/ })).toBeVisible();
   expect(await fits(page)).toBe(true);
   await today.click();
   await expect(page.getByRole('article', { name: 'Meta de sentadilla' }).getByText(/^Levantaste tus 170 kg el/)).toBeVisible();
-  await expect(page.getByRole('article', { name: 'Meta de banca' }).getByText('Hoy darías para 110 kg y a esta fecha tocaban 120.')).toBeVisible();
-  await expect(page.getByRole('article', { name: 'Meta de peso muerto' }).getByText('Se acabó el plazo. Ponle otra fecha o quítala.')).toBeVisible();
-  await page.getByRole('article', { name: 'Meta de peso muerto' }).getByRole('button', { name: 'Poner la siguiente' }).click();
-  await expect(page.getByLabel('Fecha de la meta')).not.toHaveValue(ago(1));
+  await expect(page.getByRole('article', { name: 'Meta de banca' }).getByText('Andas en 107.5 kg y a esta fecha tocaban 120.8.')).toBeVisible();
+  await expect(page.getByRole('article', { name: 'Meta de peso muerto' }).getByText(/cuando una te salga con 0 o 1 en reserva, anótalo y lo sabrás\.$/)).toBeVisible();
+  // El nivel se calcula como hombre si no ha dicho otra cosa: se dice, y se cambia ahí mismo.
+  await page.getByRole('article', { name: 'Meta de sentadilla' }).getByRole('button', { name: 'Poner la siguiente' }).click();
+  expect(Number(await kilos(page).inputValue())).toBeGreaterThan(170);
+  const odds = page.getByText(/^De 100 competidores con tu nivel, \d+/);
+  const before = await odds.innerText();
+  await expect(page.getByText('Tu nivel se calcula como hombre.')).toBeVisible();
+  await page.getByRole('button', { name: 'Cambiar a mujer' }).click();
+  await expect(odds).not.toHaveText(before);
   expect(await fits(page)).toBe(true);
+});
+
+test('una vencida se dice, y al poner la siguiente propone otra fecha', async ({ page }) => {
+  await goalServer(page, [{ lift: 'squat', targetKg: 200, setOn: ago(60), dueOn: ago(1) }]);
+  await page.goto('/progreso');
+  const squat = page.getByRole('article', { name: 'Meta de sentadilla' });
+  await expect(squat.getByText('Vencida')).toBeVisible();
+  await expect(squat.getByText('Se acabó el plazo y tu mejor máximo estimado es 170 kg.', { exact: false })).toBeVisible();
+  await squat.getByRole('button', { name: 'Poner la siguiente' }).click();
+  await expect(page.getByLabel('Fecha de la meta')).toHaveValue(addDays(TODAY, 120));
 });

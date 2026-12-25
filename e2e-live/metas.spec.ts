@@ -33,7 +33,7 @@ test('se mide con lo entrenado, se cumple al levantarla, y solo la ve su dueño'
   const { exercises } = await (await page.request.get('/api/exercises')).json();
   const id = (name: string) => exercises.find((one: { name: string }) => one.name === name).id as string;
   const [squatId, sumoId] = [id('Sentadilla trasera con barra'), id('Peso muerto sumo')];
-  await trained(page, 30, [{ exerciseId: squatId, weightKg: 200, reps: 3, isWarmup: true }, { exerciseId: squatId, weightKg: 150, reps: 5 }], [{ reps: 5, weightKg: 150, pct: null, rir: 2 }]);
+  await trained(page, 20, [{ exerciseId: squatId, weightKg: 200, reps: 3, isWarmup: true }, { exerciseId: squatId, weightKg: 150, reps: 5 }], [{ reps: 5, weightKg: 150, pct: null, rir: 2 }]);
   await trained(page, 9, [{ exerciseId: sumoId, weightKg: 200, reps: 1 }]);
   await page.request.post('/api/weight', { data: { logDate: day(1).slice(0, 10), weightKg: 88 } });
 
@@ -41,7 +41,7 @@ test('se mide con lo entrenado, se cumple al levantarla, y solo la ve su dueño'
   const card = page.getByRole('region', { name: 'Tus metas' });
   await card.getByRole('button', { name: 'Poner una meta' }).click();
   // 150 × 5 con las 2 en reserva que pedía el programa, no el calentamiento de 200.
-  await expect(card.getByText('que tu máximo estimado de hoy, 180 kg', { exact: false })).toBeVisible();
+  await expect(card.getByText('que tu mejor máximo estimado, 180 kg', { exact: false })).toBeVisible();
   await expect(card.getByText(/^De 100 competidores con tu nivel, \d+ subieron eso o más/)).toBeVisible();
   await page.getByLabel('¿Cuántos kilos?').fill('187.5');
   await card.getByRole('button', { name: 'Guardar meta' }).click();
@@ -50,7 +50,7 @@ test('se mide con lo entrenado, se cumple al levantarla, y solo la ve su dueño'
   // Jalar sumo cuenta como peso muerto, en la meta y en Progreso.
   await card.getByRole('button', { name: 'Poner otra meta' }).click();
   await card.getByRole('button', { name: 'Peso muerto' }).click();
-  await expect(card.getByText('que tu máximo estimado de hoy, 200 kg', { exact: false })).toBeVisible();
+  await expect(card.getByText('que tu mejor máximo estimado, 200 kg', { exact: false })).toBeVisible();
   await card.getByRole('button', { name: 'Guardar meta' }).click();
   await expect(page.getByRole('article')).toHaveCount(2);
   await expect(page.getByRole('img', { name: /^Peso muerto, 1RM estimado: de 200 kg/ })).toBeVisible();
