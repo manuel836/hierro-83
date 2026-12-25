@@ -22,6 +22,8 @@ const MOST_DAYS = 5;
 const HEAVY = 0.6;
 /** Segundos abajo desde los que es pausa (advice.ts). */
 const PAUSE_S = 0.3;
+/** Para creer que viene más fuerte: un recorrido un poco corto también sube más rápido. */
+const SHORTER = 0.06;
 
 /**
  * `unmeasured`: sus primeras repeticiones no se midieron bien. `few`: faltan días grabados.
@@ -68,11 +70,10 @@ function sameMove(now: LoggedSet, set: LoggedSet): boolean {
   );
 }
 
-/** Los de en medio. Con dos días son los dos: así uno malo no decide solo. */
-function middle(values: number[]): [number, number] {
+function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const half = (sorted.length - 1) / 2;
-  return [sorted[Math.floor(half)], sorted[Math.ceil(half)]];
+  return (sorted[Math.floor(half)] + sorted[Math.ceil(half)]) / 2;
 }
 
 /** Su máximo, por lo bajo: solo sirve para saber qué parte es cada peso. */
@@ -94,9 +95,9 @@ export function howToday(now: LoggedSet, log: LoggedSet[], known = 0): TodayStat
 
   const near = recent.filter((set) => Math.abs(set.kg! - kg) <= Math.max(kg * NEAR, SMALLEST_JUMP_KG));
   // De cada día, la mejor: la velocidad que habría dado con el peso de hoy.
+  const alike = near.filter((set) => sameMove(now, set));
   const byDay = new Map<string, number>();
-  for (const set of near) {
-    if (!sameMove(now, set)) continue;
+  for (const set of alike) {
     const here = speedOf(set)! + (((set.kg! - kg) / max) * 100) * PER_PERCENT;
     byDay.set(set.day, Math.max(here, byDay.get(set.day) ?? -Infinity));
   }
@@ -106,9 +107,15 @@ export function howToday(now: LoggedSet, log: LoggedSet[], known = 0): TodayStat
     return { kind: enough ? 'different' : 'few', diff: null, days: last.length };
   }
 
-  const [low, high] = middle(last.map(([, speed]) => speed));
+  const speeds = last.map(([, speed]) => speed);
+  // Con dos días tiene que salirse de los dos: así uno malo no decide solo.
+  const [low, high] = speeds.length > 2 ? [median(speeds), median(speeds)] : [Math.min(...speeds), Math.max(...speeds)];
   const diff = minus(up, up < low ? low : up > high ? high : up, 2);
+  const days = last.length;
+  if (diff >= CLEAR_CHANGE && range(now)! < median(alike.map((set) => range(set)!)) * (1 - SHORTER)) {
+    return { kind: 'different', diff: null, days };
+  }
   const kind =
     diff <= -CLEAR_CHANGE ? 'slower' : diff >= TOO_MUCH ? 'doubtful' : diff >= CLEAR_CHANGE ? 'faster' : 'usual';
-  return { kind, diff, days: last.length };
+  return { kind, diff, days };
 }

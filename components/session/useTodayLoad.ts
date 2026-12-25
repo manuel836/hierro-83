@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { keepChoices, readChoices, type Choice, type Choices } from '../../lib/sessions/today-load';
+import { keepChoices, keepLeft, readChoices, readLeft, type Choice, type Choices } from '../../lib/sessions/today-load';
 
 /** Un segundo toque sin querer deshacía lo que se acababa de elegir. */
 const SETTLE_MS = 700;
@@ -9,8 +9,12 @@ const SETTLE_MS = 700;
 /** Lo que eligió hoy por cómo viene, por ejercicio (lib/sessions/today-load.ts). */
 export function useTodayLoad(sessionId: string | null | undefined) {
   const [choices, setChoices] = useState<Choices>({});
+  const [left, setLeft] = useState<Record<string, number>>({});
   const touched = useRef(0);
-  useEffect(() => setChoices(sessionId ? readChoices(sessionId) : {}), [sessionId]);
+  useEffect(() => {
+    setChoices(sessionId ? readChoices(sessionId) : {});
+    setLeft(readLeft());
+  }, [sessionId]);
 
   /** null: deshacer. */
   const choose = useCallback(
@@ -20,9 +24,10 @@ export function useTodayLoad(sessionId: string | null | undefined) {
       const { [exerciseId]: _, ...others } = readChoices(sessionId);
       const next = choice ? { ...others, [exerciseId]: choice } : others;
       keepChoices(sessionId, next);
+      keepLeft(exerciseId, choice?.left ?? null);
       setChoices(next);
     },
     [sessionId],
   );
-  return { choices, choose };
+  return { choices, choose, left };
 }

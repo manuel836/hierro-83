@@ -174,7 +174,7 @@ export default function SessionScreen({ sessionId }: { sessionId: string | null 
   const router = useRouter();
   const { sets: analyses, save: saveAnalysis } = useShelf();
   const { session, state, waiting, loading, edit, reload } = useWorkout(sessionId);
-  const { choices, choose } = useTodayLoad(sessionId);
+  const { choices, choose, left } = useTodayLoad(sessionId);
 
   const [result, setResult] = useState<StoreSessionSummary | null>(null);
   const [timer, setTimer] = useState<{ at: number; rest: number | null } | null>(
@@ -269,6 +269,7 @@ export default function SessionScreen({ sessionId }: { sessionId: string | null 
       name: exercise.exercise_name,
       bodyweight: allowsNoLoad(exercise.equipment),
       adjust: todayOf(exercise.exercise_id).choice,
+      left: left[exercise.exercise_id],
     });
   }
 
@@ -281,7 +282,9 @@ export default function SessionScreen({ sessionId }: { sessionId: string | null 
     if (offer) {
       return { text: `${todayText(today)?.title}.`, label: offer.label, onTake: () => choose(id, offer.take) };
     }
-    if (adjusted) return { label: 'Deshacer', onTake: () => choose(id, null) };
+    const clear = () => choose(id, null);
+    if (today.dropped) return { text: 'Quité el cambio de peso.', label: 'Entendido', onTake: clear, keepsWeight: true };
+    if (adjusted) return { label: 'Deshacer', onTake: clear };
     return today.choice ? {} : null;
   }
 

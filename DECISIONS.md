@@ -338,9 +338,9 @@ aquí para no reabrirlas sin motivo.
   sale al revés, solo se ofrece volver.
 - **Rápido no es fuerte si se quedó corto, falló o usó toda su reserva**: ahí no se propone subir.
 - **Solo cambia lo que se sugiere en lo que falta hoy**, pero el programa cuenta el peso que haga: con menos, en
-  5/3/1 el máximo no sube ese ciclo. Se avisa antes de aceptar, porque sostenerlo sin haberlo hecho sería peor.
-- **La próxima vez ni baja ni sube**: parte del peso más alto que hizo, y si después lo bajó un poco pide hacer
-  todas las series con él antes de subir. Vale para cualquier ejercicio de peso libre.
+  5/3/1 el máximo no sube ese ciclo. Se avisa en el resultado del video: subirlo sin haberlo hecho sería peor.
+- **La próxima vez ni baja ni sube**: parte del peso más alto que hizo, y pide hacer todas las series con él
+  antes de subir. Solo si aceptó dejarlo; adivinarlo por los pesos detenía a quien hace series de respaldo.
 - **Se contesta en el resultado del video**, y en el entreno ocupa el renglón de «Sugerido», con el mismo alto
   antes y después: «Guardar serie» no se mueve bajo el dedo.
 - **Sin migración**: los videos ya se guardaban, y lo elegido vive en el teléfono lo que dura el entreno.

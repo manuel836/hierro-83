@@ -60,6 +60,13 @@ describe('un video malo no decide', () => {
     expect(howToday(today(140, 0.57), [set(4, 140, 0.5), set(8, 140, 0.45)])).toMatchObject({ kind: 'faster', diff: 0.07 });
   });
 
+  test('desde tres días manda el de en medio: más días no lo hacen más sordo', () => {
+    const past = (...ups: number[]) => ups.map((up, i) => set(4 * (i + 1), 140, up));
+    expect(howToday(today(140, 0.42), past(0.5, 0.35, 0.51))).toMatchObject({ kind: 'slower', diff: -0.08 });
+    // 0.46 y 0.54 en medio: lo normal es 0.50.
+    expect(howToday(today(140, 0.43), past(0.46, 0.54, 0.3, 0.7))).toMatchObject({ kind: 'slower', diff: -0.07, days: 4 });
+  });
+
   test('una repetición corta o dudosa no cuenta, por rápida que sea', () => {
     for (const mark of ['short', 'doubt'] as const) {
       const now = today(140, 0.5, { reps: [rep(0.5), rep(0.48), rep(0.65, { mark, cm: 42 }), rep(0.44)] });
@@ -122,6 +129,11 @@ describe('cuándo calla', () => {
     expect(howToday(squat(0, 0.58, { cm: 45 }), deep)).toMatchObject({ kind: 'different' });
     expect(howToday(squat(0, 0.58, { depth: -4 }), deep)).toMatchObject({ kind: 'different' });
     expect(howToday(squat(0, 0.58, { depth: 1 }), deep)).toMatchObject({ kind: 'faster' });
+    // Un poco corto se compara, pero no alcanza para creer que viene más fuerte.
+    const bit = (up: number, cm: number) => howToday(squat(0, up, { cm }), deep);
+    expect(bit(0.58, 56)).toEqual({ kind: 'different', diff: null, days: 2 });
+    expect(bit(0.58, 57)).toMatchObject({ kind: 'faster' });
+    expect(bit(0.42, 56)).toMatchObject({ kind: 'slower' });
     // Con un solo día parecido, faltan días: no es que se mueva distinto.
     expect(howToday(squat(0, 0.58, { cm: 45 }), deep.slice(1))).toEqual({ kind: 'few', diff: null, days: 0 });
   });

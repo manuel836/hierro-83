@@ -39,6 +39,7 @@ export interface PrefillInput {
   bodyweight: boolean;
   /** El cambio de peso que aceptó hoy (today-load.ts). */
   adjust?: Pick<Choice, 'change' | 'kg' | 'done'> | null;
+  left?: SuggestInput['left'];
 }
 
 /** Cabe en dos renglones a 320 px: si no, movería el botón. `amrap`: las repeticiones de una serie «+». */
@@ -65,6 +66,7 @@ export function prefillSet({
   name,
   bodyweight,
   adjust = null,
+  left,
 }: PrefillInput): Prefill {
   const work = today.filter((s) => !s.is_warmup);
   const next = planned[work.length];
@@ -132,6 +134,7 @@ export function prefillSet({
     equipment,
     name,
     bodyweight,
+    left,
   });
   if (suggestion) {
     return {

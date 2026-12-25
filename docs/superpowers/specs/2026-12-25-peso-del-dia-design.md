@@ -17,42 +17,46 @@ Lo prometido: «usar tus videos para saber cómo vienes hoy y qué peso te toca�
 
 1. La persona graba y analiza su primera o segunda serie de trabajo de sentadilla, banca o peso muerto,
    desde la cámara de la serie. Ya existía.
-2. Se compara la velocidad de su mejor repetición con lo normal en ella a ese peso: los días de en medio de
-   sus últimos 5 grabados en 8 semanas, con un peso a 10 % o menos y el mismo recorrido, llevados al peso de
-   hoy. Con dos días tiene que pasar de los dos: así uno malo no decide.
+2. Se compara la velocidad de su mejor repetición con lo normal en ella a ese peso: la mediana de sus últimos
+   5 días grabados en 8 semanas, con un peso a 10 % o menos y el mismo recorrido, llevados al peso de hoy. Con
+   solo dos días tiene que salirse de los dos: así uno malo no decide.
 3. Con 0.07 m/s o más de diferencia propone: 5 % menos o 2.5 % más en lo que falta. Con menos: «Vienes como
    siempre».
 4. Se contesta en el resultado del video o en el entreno, y se puede deshacer. Si aceptó y la siguiente sale
-   al revés, se le ofrece volver a su peso. Si el video se corrige y ya no pide el cambio, se quita.
+   al revés, o subir le costó de más, se le ofrece volver a su peso. Si el video se corrige y ya no pide el
+   cambio, se quita y se le dice.
 5. Solo cambia lo que la app sugiere para lo que falta hoy. Su programa sí cuenta el peso que haga: con
-   menos, en 5/3/1 el máximo no sube ese ciclo, y se le avisa antes de aceptar.
+   menos, en 5/3/1 el máximo no sube ese ciclo. Se le avisa en el resultado del video.
+6. Si dejó su peso por uno menor, la próxima vez no se lo sube hasta que haga todas sus series con él. Se
+   recuerda en el teléfono; a quien baja por su cuenta (respaldo, pirámide) no le cambia nada.
 
 ## Qué tanto le atina
 
-Simulado con el código real, 20,000 casos por renglón. Supone que, sin cambiar de fuerza, la velocidad de una
+Simulado con el código real, 12,000 casos por celda. Supone que, sin cambiar de fuerza, la velocidad de una
 persona varía de un día a otro 0.03 a 0.035 m/s, video incluido; no está medido en ella.
 
-| Cómo viene de verdad | Con dos días grabados | Con tres o más |
+| Cómo viene de verdad | Con dos días grabados | Con tres a cinco |
 | --- | --- | --- |
-| Igual que siempre | propone un cambio 4 a 6 % de las veces | 6 a 12 % |
-| Mal día (−5 %) | propone bajar 38 % | 55 % |
-| Buen día (+5 %) | propone subir 35 % | 50 % |
+| Igual que siempre | propone un cambio 3 a 6 % de las veces | 6 a 12 % |
+| Mal día (−5 %) | propone bajar 37 a 38 % | 55 a 56 % |
+| Buen día (+5 %) | propone subir 35 a 37 % | 49 a 53 % |
 
-Al revés, casi nunca (1 % o menos). Si 1 de cada 10 videos saliera mal medido, en un día normal se
-equivocaría hasta 15 %. Desde el cuarto día casi no mejora: el límite es la variación de hoy. Por eso es una
-sugerencia, chica y con botón para dejarlo igual.
+Al revés, menos de 1 %. Si además 1 de cada 10 videos saliera 0.15 m/s mal medido, en un día normal
+propondría un cambio hasta 20 % de las veces, y al revés hasta 4 %. Desde el tercer día casi no mejora: el
+límite es la variación de hoy. Por eso es una sugerencia, chica y con botón para dejarlo igual.
 
 ## Cuándo calla, y lo dice
 
 - Menos de dos días grabados con un peso parecido, o con otro recorrido, otra profundidad u otra pausa: una
   sentadilla más alta sube más rápido sin más fuerza.
 - Ninguna de sus dos primeras repeticiones quedó completa y bien medida.
-- La serie analizada fue la tercera o después: el cansancio de hoy no es cómo venía.
+- La serie analizada fue la tercera o después de ese levantamiento, aunque sea en otro ejercicio: el cansancio
+  de hoy no es cómo venía.
 - Pesaba menos de 60 % del máximo que se deduce de sus videos, su programa y la vez anterior: ahí manda la
   intención, no la fuerza.
-- Subió rápido, pero falló, llegó al fallo, hizo menos repeticiones o le quedaron menos en reserva de las que
-  pide su plan: no se le propone subir.
-- Ya venía haciendo otro peso que el de su plan: lo está decidiendo ella.
+- Subió rápido, pero en alguna serie de hoy falló, llegó al fallo, hizo menos repeticiones o le quedaron menos
+  en reserva de las que pide su plan: no se le propone subir. Tampoco si su recorrido fue un poco corto (6 %).
+- Ya cambió de peso por su cuenta, contra su plan o desde ese video: lo está decidiendo ella.
 - 0.14 m/s o más rápido (10 %): en un solo día es más fácil que falle la medida.
 - Semana de descarga: el plan ya es hacer menos.
 
@@ -61,7 +65,7 @@ sugerencia, chica y con botón para dejarlo igual.
 - `lib/technique/today.ts`: `howToday(now, log, known)`, puro.
 - `lib/sessions/today-load.ts`: `todayFor` dice qué video cuenta en ese entreno, qué se ofrece y si lo que la
   persona eligió sigue valiendo (en el teléfono, solo del entreno en curso). `planned.ts` lo aplica al sugerir.
-- `lib/sessions/suggest.ts`: si la vez anterior no sostuvo el peso, todavía no lo sube.
+- `lib/sessions/suggest.ts`: si la vez anterior dejó ese peso por uno menor, todavía no lo sube.
 - `components/technique/TodaySection.tsx` en el resultado del video; en el entreno, el renglón de «Sugerido»
   (`offer` de `SetRow.tsx`), con `components/session/useTodayLoad.ts`.
 - `public/sw.js`: la pantalla del análisis y su programa también se guardan por adelantado; en el gimnasio no

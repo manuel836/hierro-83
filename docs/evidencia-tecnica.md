@@ -121,10 +121,10 @@ Se dan como mucho tres, en este orden. No cuentan las repeticiones dudosas ni la
 - **Regla:** la mejor repetición de la primera o segunda serie, contra lo normal en sus últimos 5 días
   grabados en 8 semanas, con un peso a 10 % o menos y llevados al de hoy (0.014 m/s por cada 1 % del
   máximo, de Martínez-Cava). Con 0.07 m/s menos, «Baja 5 %»; con 0.07 más, «Sube 2.5 %».
-- **Práctico:** dos días grabados como mínimo, y con dos tiene que pasar de los dos; subir la mitad de lo que
-  se baja; comparar solo con el mismo recorrido, profundidad y pausa; no opinar con menos de 60 % del máximo
-  ni desde la tercera serie; no proponer subir si la serie le costó más de lo que pide su plan, ni creer 0.14
-  m/s más en un solo día.
+- **Práctico:** dos días grabados como mínimo, y con solo dos tiene que salirse de los dos; subir la mitad de
+  lo que se baja; comparar solo con el mismo recorrido, profundidad y pausa; no opinar con menos de 60 % del
+  máximo ni desde la tercera serie; no proponer subir si alguna serie le costó más de lo que pide su plan o si
+  el recorrido fue 6 % más corto, ni creer 0.14 m/s más en un solo día.
 - Es sugerencia: lo normal es seguir el plan. Su programa sí cuenta el peso que haga.
 
 ## Para qué sirve ver esto

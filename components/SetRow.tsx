@@ -49,8 +49,9 @@ export interface SetRowProps {
   /**
    * Un cambio que se puede tomar o deshacer. Va en el renglón de «Sugerido» y con alto fijo:
    * contestar no mueve el botón de guardar. Sin `label` ya contestó, y solo conserva su lugar.
+   * `keepsWeight`: no cambia lo sugerido, así que tampoco borra el peso que ya escribió.
    */
-  offer?: { text?: string; label?: string; onTake?: () => void } | null;
+  offer?: { text?: string; label?: string; onTake?: () => void; keepsWeight?: boolean } | null;
   /** Salto de los botones de peso, en kg. */
   step: number;
   /** El PR es un hecho de la base; aquí solo se muestra. */
@@ -313,7 +314,10 @@ export default function SetRow({
           {offer?.label && (
             <button
               type="button"
-              onClick={offer.onTake}
+              onClick={() => {
+                if (!offer.keepsWeight) setTyped((now) => ({ ...now, weight: null }));
+                offer.onTake?.();
+              }}
               className="min-h-12 shrink-0 rounded-md bg-accent-soft px-3 text-sm font-semibold text-accent"
             >
               {offer.label}

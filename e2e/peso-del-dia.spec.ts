@@ -45,6 +45,8 @@ test('viene más lento: baja con un toque, una sola vez, y se puede deshacer', a
   await expect(field(page, 'Peso en kg', 2)).toHaveValue('140');
   const before = await top(page);
   const offer = page.getByRole('button', { name: 'Bajar a 132.5 kg' });
+  // Aunque ya hubiera escrito otro: si no, diría «7.5 kg menos» con el peso de antes.
+  await field(page, 'Peso en kg', 2).fill('145');
   const box = (await offer.boundingBox())!;
   expect(box.height).toBeGreaterThanOrEqual(44);
   await offer.click();
@@ -81,6 +83,7 @@ test('si la siguiente sale lenta ofrece volver, y al corregir el video se quita 
   videos[0] = film(3, 0, 0.5, setId);
   await page.reload();
   await expect(field(page, 'Peso en kg', 2)).toHaveValue('140');
+  await expect(page.getByText('Quité el cambio de peso.')).toBeVisible();
   await expect(page.getByRole('button', { name: /^(Subir a|Deshacer)/ })).toHaveCount(0);
 
   videos[0] = film(3, 0, 0.6, setId);
@@ -101,6 +104,7 @@ test('si la siguiente sale lenta ofrece volver, y al corregir el video se quita 
   await page.mouse.click(box.x + box.width / 2, box.y + box.height - 1);
   expect(saved().length).toBe(2);
   await expect(page.getByText('De vuelta a tu peso.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Volver a 140 kg' })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(await top(page)).toBe(before);
 });
@@ -124,7 +128,7 @@ test('viene como siempre o ya contestó que no: no se ofrece nada', async ({ pag
         'h83-hoy',
         JSON.stringify({
           sessionId: id,
-          choices: { [exercise]: { analysisId, said: 'faster 140', change: 0, kg: null, done: [], seen: [analysisId] } },
+          choices: { [exercise]: { analysisId, said: 'faster 140', change: 0, kg: null, done: [], seen: [analysisId], left: null } },
         }),
       ),
     [sessionId, EXERCISES[0].exercise_id, videos[0].clientId],

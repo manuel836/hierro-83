@@ -6,8 +6,10 @@ import { num } from '../format';
 import { estimateOneRepMax } from '../prs/brzycki';
 import { speedText } from '../technique/compare';
 import type { TechniqueEvidenceId } from '../technique/evidence';
+import { techniqueLift } from '../technique/lift';
 import type { LoggedSet } from '../technique/log';
 import { howToday, type TodayState } from '../technique/today';
+import type { Lift } from '../technique/types';
 import type { SessionDetail, SetRow } from './store';
 
 /** 5 % menos (Orange 2020). Hacia arriba, la mitad: equivocarse subiendo cuesta más. */
@@ -21,17 +23,22 @@ const MOST_DOWN = 0.07;
 const MOST_UP = 0.05;
 /** Con más repeticiones la fórmula del máximo ya falla. */
 const MOST_REPS = 10;
+/** Entre los videos ya vistos: que subir le costó de más y aun así prefirió seguir. */
+const OVERDONE = 'le-costo';
 
 export interface Reading extends Omit<TodayState, 'kind'> {
   /**
-   * `tired`: la serie que grabó ya no era de las primeras. `hard`: subió rápido, pero le costó más de
-   * lo que pide su plan.
+   * `tired`: la serie que grabó ya no era de las primeras. `hard`: subió rápido, pero alguna de hoy le
+   * costó más de lo que pide su plan.
    */
   kind: TodayState['kind'] | 'tired' | 'hard';
   analysisId: string;
+  lift: Lift;
   kg: number | null;
-  /** Qué serie de trabajo fue: 1, 2, 3… */
+  /** Qué serie de trabajo fue de ese levantamiento: 1, 2, 3… */
   number: number;
+  /** Lo que dice la pura medida, para saber si cambió. */
+  said: string;
   /** −0.05, 0.025 o 0. */
   change: number;
 }
@@ -49,6 +56,8 @@ export interface Choice {
   done: string[];
   /** Videos que ya se habían tomado en cuenta. */
   seen: string[];
+  /** El peso que dejó por uno menor; null si no dejó ninguno. */
+  left: number | null;
 }
 export type Choices = Record<string, Choice>;
 
@@ -96,30 +105,47 @@ function knownMax(session: Workout, exerciseId: string): number {
   );
 }
 
-/** Le costó más de lo que pide su plan: por rápido que subiera, no le toca más peso. */
-function tooHard(session: Workout, set: SetRow, at: number, { reps }: LoggedSet): boolean {
-  const exercise = exerciseOf(session, set.exercise_id);
-  const want = exercise?.planned_sets?.[at];
-  return (
-    set.set_type === 'failure' ||
-    set.reps < (want?.reps ?? exercise?.target_rep_min ?? 0) ||
-    (set.rir != null && set.rir < Math.max(1, want?.rir ?? exercise?.target_rir ?? 1)) ||
-    reps.some(({ mark }) => mark === 'failed')
-  );
+const videoOf = (set: SetRow, log: LoggedSet[]) => log.find((one) => one.setClientId === set.client_id);
+
+/** Alguna serie de hoy le costó más de lo que pide su plan: por rápido que subiera, no le toca más peso. */
+function tooHard(session: Workout, exerciseId: string, log: LoggedSet[]): boolean {
+  const exercise = exerciseOf(session, exerciseId);
+  return workSets(session, exerciseId).some((set, i) => {
+    // Un dropset llega al fallo a propósito.
+    if (set.set_type === 'drop') return false;
+    const want = exercise?.planned_sets?.[i];
+    return (
+      set.set_type === 'failure' ||
+      set.reps < (want?.reps ?? exercise?.target_rep_min ?? 0) ||
+      (set.rir != null && set.rir < Math.max(1, want?.rir ?? exercise?.target_rir ?? 1)) ||
+      videoOf(set, log)?.reps.some(({ mark }) => mark === 'failed')
+    );
+  });
 }
+
+/** Series de ese levantamiento que ya llevaba en otro ejercicio: también cansan. */
+const doneElsewhere = (session: Workout, set: SetRow, lift: Lift) =>
+  session.sets.filter(
+    (other) =>
+      !other.is_warmup &&
+      other.exercise_id !== set.exercise_id &&
+      (other.created_at ?? '') < (set.created_at ?? '') &&
+      techniqueLift(exerciseOf(session, other.exercise_id)?.exercise_name ?? '')?.lift === lift,
+  ).length;
 
 /** Lo que dice cada serie de hoy que se analizó, en orden. */
 function readings(session: Workout, exerciseId: string, log: LoggedSet[]): Reading[] {
   if (exerciseOf(session, exerciseId)?.planned_sets?.some((set) => set.deload)) return [];
   const known = knownMax(session, exerciseId);
   return workSets(session, exerciseId).flatMap((set, i): Reading[] => {
-    const video = set.set_type === 'drop' ? null : log.find((one) => one.setClientId === set.client_id);
+    const video = set.set_type === 'drop' ? null : videoOf(set, log);
     if (!video) return [];
-    const about = { analysisId: video.clientId, kg: video.kg, number: i + 1 };
-    if (i >= FRESH) return [{ ...about, kind: 'tired', diff: null, days: 0, change: 0 }];
+    const { lift, kg } = video;
+    const number = i + 1 + doneElsewhere(session, set, lift);
+    const about = { analysisId: video.clientId, lift, kg, number };
+    if (number > FRESH) return [{ ...about, kind: 'tired', diff: null, days: 0, said: 'tired', change: 0 }];
     const state = howToday(video, log, known);
-    const kind = state.kind === 'faster' && tooHard(session, set, i, video) ? 'hard' : state.kind;
-    return [{ ...about, ...state, kind, change: CHANGE[kind] ?? 0 }];
+    return [{ ...about, ...state, said: `${state.kind} ${kg}`, change: CHANGE[state.kind] ?? 0 }];
   });
 }
 
@@ -130,8 +156,6 @@ function telling(list: Reading[]): Reading | null {
   const from = compared.length ? compared : early.length ? early : list.slice(0, 1);
   return from.reduce<Reading | null>((best, one) => (best && (best.kg ?? 0) > (one.kg ?? 0) ? best : one), null);
 }
-
-const saidBy = ({ kind, kg }: Reading) => `${kind} ${kg}`;
 
 /** El peso cambiado, en discos que existan. El mismo, si hasta el escalón más chico es demasiado. */
 export function tuneLoad(kg: number, change: number): number {
@@ -146,11 +170,13 @@ export function tuneLoad(kg: number, change: number): number {
 
 /**
  * Lo que se puede proponer con esa serie; null, nada. Un solo cambio al día, porque su fuerza no varía
- * más que eso: después, si la siguiente sale al revés, lo único que se ofrece es volver a su peso.
+ * más que eso: después, si la siguiente sale al revés o subir le costó de más, lo único que se ofrece
+ * es volver a su peso.
  */
 function offerFor(session: Workout, exerciseId: string, reading: Reading, choice: Choice | null, seen: string[]): Offer | null {
   const { change } = reading;
-  if (!change || choice?.analysisId === reading.analysisId) return null;
+  const overdone = reading.kind === 'hard' && (choice?.change ?? 0) > 0 && !choice!.seen.includes(OVERDONE);
+  if (!overdone && (!change || choice?.analysisId === reading.analysisId)) return null;
   const exercise = exerciseOf(session, exerciseId);
   const plan = exercise?.planned_sets ?? [];
   const work = workSets(session, exerciseId);
@@ -161,23 +187,27 @@ function offerFor(session: Workout, exerciseId: string, reading: Reading, choice
   const last = straight[straight.length - 1];
   const marked = [...new Set(plan.slice(work.length).flatMap(({ weightKg }) => weightKg ?? []))];
   const planned = marked.length > 0;
-  const about = { analysisId: reading.analysisId, said: saidBy(reading), done: work.map((set) => set.client_id), seen };
+  const about = {
+    analysisId: reading.analysisId, said: reading.said, done: work.map((set) => set.client_id), seen, left: null,
+  };
 
   if (choice?.change) {
     if (choice.change * change > 0) return null;
     const before = straight.filter((set) => choice.done.includes(set.client_id)).at(-1)?.weight_kg ?? null;
-    if (!planned && (before === null || before === last.weight_kg)) return null;
+    const next = (choice.done.includes(last.client_id) ? choice.kg : null) ?? last.weight_kg;
+    if (!planned && (before === null || before === next)) return null;
     const back = planned ? marked : [before!];
     return {
       label: back.length === 1 ? `Volver a ${num(back[0])} kg` : 'Volver a tu plan',
-      take: { ...about, change: 0, kg: before },
-      leave: { ...about, change: choice.change, kg: choice.kg, done: choice.done },
+      take: { ...about, change: 0, kg: before, left: choice.change > 0 ? last.weight_kg : null },
+      leave: { ...choice, analysisId: about.analysisId, said: about.said, seen: overdone ? [...seen, OVERDONE] : seen },
       planned,
     };
   }
 
   const verb = change < 0 ? 'Bajar' : 'Subir';
   const leave = { ...about, change: 0, kg: null };
+  const left = change < 0 ? last.weight_kg : null;
   if (planned) {
     // Si en la última no siguió su plan, el peso de hoy ya lo está decidiendo la persona.
     const asked = plan[work.indexOf(last)]?.weightKg;
@@ -186,23 +216,25 @@ function offerFor(session: Workout, exerciseId: string, reading: Reading, choice
     if (!moved.length) return null;
     const label =
       moved.length === 1 ? `${verb} a ${num(tuneLoad(moved[0], change))} kg` : `${verb} ${num(Math.abs(change) * 100)} %`;
-    return { label, take: { ...about, change, kg: null }, leave, planned };
+    return { label, take: { ...about, change, kg: null, left }, leave, planned };
   }
-  const kg = tuneLoad(reading.kg!, change);
   // Desde ese video ya lo cambió por su cuenta.
+  if (Math.abs(last.weight_kg - reading.kg!) > STEP_KG) return null;
+  const kg = tuneLoad(reading.kg!, change);
   if (change < 0 ? last.weight_kg <= kg : last.weight_kg >= kg) return null;
-  return { label: `${verb} a ${num(kg)} kg`, take: { ...about, change, kg }, leave, planned };
+  return { label: `${verb} a ${num(kg)} kg`, take: { ...about, change, kg, left }, leave, planned };
 }
 
 /** Todo lo de hoy para un ejercicio. `saved`: lo que había elegido. */
 export function todayFor(session: Workout, exerciseId: string, log: LoggedSet[], saved?: Choice): Today {
   const all = readings(session, exerciseId, log);
   const own = all.find(({ analysisId }) => analysisId === saved?.analysisId) ?? null;
-  // Mientras su video no carga, o si lo borró, se respeta lo elegido.
-  const loaded = log.some(({ clientId }) => clientId === saved?.analysisId);
-  const choice = saved && (!loaded || (own && saidBy(own) === saved.said)) ? saved : null;
-  const later = choice && all.filter(({ analysisId, diff }) => diff !== null && !choice.seen.includes(analysisId));
-  const reading = choice ? (telling(later!) ?? own) : telling(all);
+  // Mientras su video no carga, o si lo borró a él o a su serie, se respeta lo elegido.
+  const choice = saved && (!own || own.said === saved.said) ? saved : null;
+  const later = all.filter(({ analysisId, diff }) => diff !== null && !choice?.seen.includes(analysisId));
+  const told = choice ? (telling(later) ?? own) : telling(all);
+  const reading: Reading | null =
+    told && told.change > 0 && tooHard(session, exerciseId, log) ? { ...told, kind: 'hard', change: 0 } : told;
   const seen = all.map(({ analysisId }) => analysisId);
   return {
     reading,
@@ -218,10 +250,11 @@ interface Said {
   evidence: TechniqueEvidenceId[];
 }
 
+const LIFT_NAME: Record<Lift, string> = { squat: 'sentadilla', bench: 'banca', deadlift: 'peso muerto' };
 const STUDIES: TechniqueEvidenceId[] = ['orange-2022', 'orange-2020', 'banyard-2017', 'martinez-cava-2020'];
 
 /** Lo que dice una serie, sin contar lo que ya eligió. */
-function readingText({ kind, diff, days, number }: Reading): Said {
+function readingText({ kind, diff, days, number, lift }: Reading): Said {
   const speed = `${speedText(Math.abs(diff ?? 0))} m/s`;
   switch (kind) {
     case 'slower':
@@ -245,7 +278,7 @@ function readingText({ kind, diff, days, number }: Reading): Said {
     case 'hard':
       return {
         title: 'Subiste rápido, pero te costó',
-        text: 'La serie te exigió más de lo que pide tu plan: hoy no te propongo más peso.',
+        text: 'Una de tus series te exigió más de lo que pide tu plan: hoy no te propongo más peso.',
         evidence: [],
       };
     case 'doubtful':
@@ -274,7 +307,7 @@ function readingText({ kind, diff, days, number }: Reading): Said {
       };
     case 'tired':
       return {
-        title: `Esta ya fue tu serie ${number}`,
+        title: `Esta ya fue tu serie ${number} de ${LIFT_NAME[lift]}`,
         text: 'Para saber cómo vienes, graba una de las dos primeras: después manda el cansancio de hoy.',
         evidence: [],
       };
@@ -297,6 +330,10 @@ export function todayText({ reading, choice, dropped, offer }: Today): Said | nu
   const { change, kind, analysisId } = reading;
   const add = (more: string) => ({ ...said, text: `${said.text} ${more}` });
   if (choice?.change) {
+    if (offer && kind === 'hard') {
+      const text = 'Una de tus series te exigió más de lo que pide tu plan. Lo mejor es volver a tu peso.';
+      return { title: 'Subir te costó de más', text, evidence: [] };
+    }
     if (offer) {
       return change < 0
         ? { ...add('Lo mejor es volver al tuyo.'), title: 'Esta salió más lenta' }
@@ -318,6 +355,7 @@ export function todayText({ reading, choice, dropped, offer }: Today): Said | nu
 }
 
 const KEY = 'h83-hoy';
+const LEFT_KEY = 'h83-dejo';
 
 /** Solo lo del entreno en curso. */
 export function readChoices(sessionId: string): Choices {
@@ -334,5 +372,23 @@ export function keepChoices(sessionId: string, choices: Choices): void {
     localStorage.setItem(KEY, JSON.stringify({ sessionId, choices }));
   } catch {
     // Sin almacenamiento dura lo que dure la pantalla.
+  }
+}
+
+/** Por ejercicio, el peso que dejó por uno menor: la próxima vez no le toca subirlo (suggest.ts). */
+export function readLeft(): Record<string, number> {
+  try {
+    return (JSON.parse(localStorage.getItem(LEFT_KEY) ?? 'null') as Record<string, number> | null) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+export function keepLeft(exerciseId: string, kg: number | null): void {
+  try {
+    const { [exerciseId]: _, ...others } = readLeft();
+    localStorage.setItem(LEFT_KEY, JSON.stringify(kg === null ? others : { ...others, [exerciseId]: kg }));
+  } catch {
+    // Sin almacenamiento, la próxima vez se sugiere como siempre.
   }
 }

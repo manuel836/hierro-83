@@ -24,7 +24,7 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App
 ## Comandos que funcionan
 
 - Instalar: `npm ci`.
-- Pruebas: `npm test` (unas 1,730 en 80 archivos, 40 s). Una sola: `npx vitest run tests/sync.test.ts`. Reglas con casos inventados: `tests/propiedades.test.ts`; en fast-check 5, `fc.assert` es una promesa: sin `await`, su falla no cuenta.
+- Pruebas: `npm test` (unas 1,760 en 80 archivos, 40 s). Una sola: `npx vitest run tests/sync.test.ts`. Reglas con casos inventados: `tests/propiedades.test.ts`; en fast-check 5, `fc.assert` es una promesa: sin `await`, su falla no cuenta.
 - Tipos: `npx tsc --noEmit`. No hay script de lint ni de typecheck, ni CI. Compilar: `npm run build` (funciona sin variables de entorno). Contraste: `npm run contrast`. Peso por pantalla: `npx next analyze --output`.
 - E2E: `npx playwright test --trace off` (30 pruebas, 40 s). Levanta `next dev` en el puerto 3000 y simula `/api/*`, así que no prueba el backend. Con `setOffline`, Playwright sigue contestando lo simulado: corta también ahí, como `e2e/servidor-entreno.ts`.
 - E2E reales: `npm run dev:backend` (Docker, `dev/backend/`) y, con sus valores en el entorno, `npx playwright test -c playwright.live.config.ts` (42 pruebas, 3 min: `account`, `ia`, `tecnica`, `sin-senal` y `peso-del-dia` recorridos, `rls` permisos, `pantallas` datos difíciles, `saltos` brincos al cargar, que como `sin-senal` pide la versión compilada; se corren en paralelo por nombre; apaga antes cualquier servidor en el puerto 3000 o probarás código viejo). Úsalas al tocar API, base o sesión: hallan fallas que las simuladas ocultan. Correos en http://127.0.0.1:54324.

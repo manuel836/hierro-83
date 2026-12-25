@@ -120,6 +120,8 @@ async function keepPart(cache, part) {
 async function keep(url, response) {
   const cache = await caches.open(CACHE);
   const html = await response.clone().text();
+  // Igual a la guardada: ya entró con todas sus partes, y revisarlas haría esperar.
+  if ((await (await cache.match(url))?.text()) === html) return;
   const known = new Set(html.match(/\/_next\/static\/[^"'\\ )<>]+/g));
   let turn = [...known];
   while (turn.length) {

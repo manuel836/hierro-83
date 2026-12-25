@@ -471,13 +471,16 @@ describe('suggestNext', () => {
     expect(next([{ weightKg: 100, reps: 10, rir: 1 }])).toEqual([100, 10]);
   });
 
-  test('si después bajó un poco, no sostuvo ese peso: todavía no sube', () => {
-    // Un mal día con el peso del día aceptado: 100 y luego 95.
-    expect(next([...sets(100, 10), ...sets(95, 10, 10)])).toEqual([100, 10]);
-    // Subir hasta el peso, bajar más de lo que baja un mal día o ganar repeticiones es otra cosa.
-    expect(next([...sets(95, 10), ...sets(100, 10)])).toEqual([102.5, 6]);
-    expect(next([...sets(100, 10), ...sets(90, 10)])).toEqual([102.5, 6]);
-    expect(next([...sets(100, 10), ...sets(95, 12)])).toEqual([102.5, 6]);
+  test('si dejó ese peso por uno menor al venir lento, todavía no sube', () => {
+    const after = (left: number | null, ...previous: ReturnType<typeof sets>) =>
+      suggestNext({ previous, target, equipment: ['barra'], name: 'Press', left })?.weightKg;
+    const badDay = [...sets(100, 10), ...sets(95, 10, 10)];
+    expect(after(100, ...badDay)).toBe(100);
+    // Quien baja por su cuenta (respaldo, pirámide, cansancio) sigue como siempre.
+    expect(after(null, ...badDay)).toBe(102.5);
+    // Lo recordado de otra vez no estorba: ya las hizo todas, o ya va en otro peso.
+    expect(after(100, ...sets(100, 10, 10, 10))).toBe(102.5);
+    expect(after(97.5, ...badDay)).toBe(102.5);
   });
 
   test('dentro del rango: una rep más', () => {
