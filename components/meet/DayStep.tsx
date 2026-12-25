@@ -8,7 +8,8 @@ import {
   apart, attemptAt, clockText, EASY_MIN, minutesOf, openerLimit, warmupSets, type WarmSet,
 } from '../../lib/meet/clock';
 import {
-  agree, ask, contested, isOver, mark, nextAt, offSchedule, shift, stageOf, stopLift, tally, tellFeel, undo, type Stage,
+  agree, ask, contested, isOver, mark, nextAt, offSchedule, replan, shift, stageOf, stopLift, tally, tellFeel, undo,
+  type Stage,
 } from '../../lib/meet/day';
 import { MEET_EVIDENCE, WARM_REASONS } from '../../lib/meet/evidence';
 import { advise } from '../../lib/meet/next';
@@ -419,7 +420,7 @@ function Opener({
   const now = useNow(5000);
   const limit = openerLimit(meet.clock, contested(meet).indexOf(lift));
   const past = (apart(limit, minutesOf(new Date(now))) ?? 0) > 0;
-  const put = (plan: LiftDay['plan']): Meet => ({ ...meet, lifts: { ...meet.lifts, [lift]: { ...day, plan } } });
+  const put = (plan: LiftDay['plan']): Meet => ({ ...meet, lifts: { ...meet.lifts, [lift]: replan(lift, day, plan) } });
   const down = lighter(day.plan);
   // Una sola vez: si ya abre más ligero, lo que falte se ajusta a mano.
   const heavy = !past && down[0] < day.plan[0] && day.plan[0] >= planAttempts(day.bestKg, meet.style)[0];

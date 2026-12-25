@@ -185,7 +185,7 @@ test('van tarde: pregunta antes de mover las horas, y corregir las regresa', asy
 
 test('al guardar: pregunta el estilo, no dice que subió si no subió, y sin espacio no se pierde', async ({ page }) => {
   const [SQUAT, SUMO] = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000004'];
-  let works = false;
+  let answer: 200 | 409 | 500 = 500;
   const uploads: { sets: { exerciseId: string }[] }[] = [];
   await page.route('**/api/exercises', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 700));
@@ -200,7 +200,7 @@ test('al guardar: pregunta el estilo, no dice que subió si no subió, y sin esp
     });
   });
   await page.route('**/api/sessions/*/sync', async (route) => {
-    if (!works) return route.fulfill({ status: 500, json: { error: 'server_error' } });
+    if (answer !== 200) return route.fulfill({ status: answer, json: { error: answer === 409 ? 'exercise_missing' : 'server_error' } });
     const body = route.request().postDataJSON();
     uploads.push(body);
     const id = new URL(route.request().url()).pathname.split('/')[3];
@@ -245,9 +245,16 @@ test('al guardar: pregunta el estilo, no dice que subió si no subió, y sin esp
   await tap(page, 'Guardar en mi historial');
   await expect(page.getByText('Quedó guardado en este teléfono.', { exact: false })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Ver en mi historial' })).toHaveCount(0);
-  works = true;
+  // Si al subirlo después el servidor no lo acepta, no se queda diciendo que subirá solo.
+  answer = 409;
   await page.reload();
+  await expect(page.getByText('No se pudo guardar, y no es por tu internet.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Corregir lo último que anoté' })).toBeEnabled();
+  answer = 200;
+  await tap(page, 'Guardar en mi historial');
   await expect(page.getByText('Ya está en tu historial', { exact: false })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Ver en mi historial' })).toBeVisible();
   expect(uploads.map(({ sets }) => sets.map(({ exerciseId }) => exerciseId))).toEqual([[SQUAT, SUMO]]);
 });
 
@@ -262,4 +269,37 @@ test('si el programa llega cuando vuelve la red, las marcas se ven', async ({ pa
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect(page.getByLabel('Sentadilla', { exact: true })).toHaveValue('180');
   await expect(page.getByRole('button', { name: /intento de/ })).toHaveCount(9);
+});
+
+test('si ya puso la fecha cuando llega el programa, también; y vaciar las marcas se respeta', async ({ page }) => {
+  let on = false;
+  await page.route('**/api/programs', (route) =>
+    on ? route.fulfill({ json: { active: PROGRAM, catalog: [], previous: [] } }) : route.abort('failed'),
+  );
+  await page.goto('/entreno/competencia');
+  await page.getByLabel('¿Qué día compites?').fill(day(5));
+  on = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.getByLabel('Sentadilla', { exact: true })).toHaveValue('180');
+  await expect(page.getByText('Faltan 5 días.')).toBeVisible();
+  for (const lift of ['Sentadilla', 'Banca', 'Peso muerto']) await page.getByLabel(lift, { exact: true }).fill('');
+  await expect(page.getByRole('button', { name: /intento de/ })).toHaveCount(0);
+});
+
+test('con pesos ligeros, bajar la apertura no se salta la última serie', async ({ page }) => {
+  await open(page, null);
+  await page.getByLabel('Sentadilla', { exact: true }).fill('70');
+  await tap(page, 'Empezar la competencia');
+  for (const kg of ['Barra sola × 8', '25 kg × 5', '30 kg × 3', '40 kg × 2', '50 kg × 1']) {
+    await page.getByRole('button', { name: kg }).click();
+  }
+  await tap(page, /cambiar tu apertura/);
+  await tap(page, 'El calentamiento va pesado: abrir con 60 kg');
+  await expect(page.getByRole('heading', { name: 'Calienta' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '55 kg × 1' })).toHaveAttribute('aria-pressed', 'false');
+  // Ya terminado, cambiarla no regresa al calentamiento.
+  await tap(page, 'Ya calenté');
+  await tap(page, /cambiar tu apertura|Cambia tu apertura/);
+  await page.getByRole('button', { name: 'Subir 2.5 kg' }).click();
+  await expect(page.getByRole('heading', { name: '62.5 kg' })).toBeVisible();
 });

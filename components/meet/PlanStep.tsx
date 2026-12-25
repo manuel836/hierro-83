@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { count, num } from '../../lib/format';
 import { LIGHTEST_KG, oddsOfBest, planAttempts, withAttempt } from '../../lib/meet/attempts';
 import { attemptAt, clockText, EASY_MIN, fit, warmupSets } from '../../lib/meet/clock';
-import { contested, freshDay } from '../../lib/meet/day';
+import { contested, freshDay, replan } from '../../lib/meet/day';
 import { MEET_EVIDENCE, PLAN_REASONS } from '../../lib/meet/evidence';
 import { LIFT_NAME, LIFTS, type Clock, type Lift, type Meet, type Style } from '../../lib/meet/types';
 import { daysBetween } from '../../lib/stats/calendar';
@@ -64,7 +64,7 @@ export default function PlanStep({
     const next = Object.fromEntries(
       lifts.map((lift) => {
         const day = meet.lifts[lift]!;
-        return [lift, { ...day, plan: planAttempts(day.bestKg, style) }];
+        return [lift, replan(lift, day, planAttempts(day.bestKg, style))];
       }),
     );
     onChange({ ...meet, style, lifts: next });
@@ -164,7 +164,10 @@ export default function PlanStep({
               onChange={(kg) =>
                 onChange({
                   ...meet,
-                  lifts: { ...meet.lifts, [chosen.lift]: { ...chosen.day, plan: withAttempt(chosen.day.plan, chosen.at, kg) } },
+                  lifts: {
+                    ...meet.lifts,
+                    [chosen.lift]: replan(chosen.lift, chosen.day, withAttempt(chosen.day.plan, chosen.at, kg)),
+                  },
                 })
               }
             />

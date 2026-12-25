@@ -1,8 +1,10 @@
 /** En qué va la competencia y cómo cambia con cada toque. Puro: todo sale de lo anotado. */
 import { nearest, planAttempts } from './attempts';
-import { apart, attemptAt, minutesOf } from './clock';
+import { apart, attemptAt, minutesOf, warmupSets } from './clock';
 import { leastFor } from './next';
-import { LIFTS, type Attempt, type Feel, type Lift, type LiftDay, type Meet, type Style } from './types';
+import {
+  LIFTS, type Attempt, type Feel, type Lift, type LiftDay, type Meet, type Style, type Three,
+} from './types';
 
 export type Stage =
   /** Le toca levantar ese peso. */
@@ -38,6 +40,15 @@ export const freshDay = (bestKg: number, style: Style): LiftDay => ({
   over: false,
   warm: 0,
 });
+
+/**
+ * Otros intentos, sin perder en qué serie de calentamiento va: con otra apertura pueden ser más o
+ * menos. La que sigue se reconoce por sus minutos; si ya había terminado, sigue terminado.
+ */
+export function replan(lift: Lift, day: LiftDay, plan: Three): LiftDay {
+  const left = warmupSets(lift, day.plan[0])[day.warm]?.before ?? 0;
+  return { ...day, plan, warm: warmupSets(lift, plan[0]).filter(({ before }) => before > left).length };
+}
 
 const put = (meet: Meet, lift: Lift, change: Partial<LiftDay>): Meet => ({
   ...meet,

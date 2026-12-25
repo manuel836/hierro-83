@@ -31,6 +31,16 @@ export default function CompetenciaPage() {
   const [round, setRound] = useState(0);
   const id = useMemo(() => (today && round >= 0 ? crypto.randomUUID() : ''), [today, round]);
   const suggested = useMemo(() => (id ? firstMeet(id, program, today) : null), [id, program, today]);
+  // Su programa llegó después de abrir: llena las marcas si aún no escribe ninguna. Una sola vez, porque
+  // vaciarlas a mano también vale.
+  const filled = useRef(false);
+  useEffect(() => {
+    if (meet === undefined || !suggested || filled.current || !Object.keys(suggested.lifts).length) return;
+    filled.current = true;
+    if (meet && !meet.started && !Object.keys(meet.lifts).length) {
+      change({ ...meet, date: meet.date ?? suggested.date, lifts: suggested.lifts });
+    }
+  }, [meet, suggested, change]);
   const waiting = meet === undefined || !suggested || (meet === null && status === 'loading');
   const shown = meet ?? suggested;
   const step = !shown?.started ? 'plan' : stageOf(shown).name === 'end' ? 'end' : 'day';

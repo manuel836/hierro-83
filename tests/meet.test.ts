@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { lighter, oddsOfBest, planAttempts, withAttempt } from '../lib/meet/attempts';
 import { apart, attemptAt, clockText, foldLate, openerLimit, warmupSets } from '../lib/meet/clock';
 import {
-  agree, ask, freshDay, mark, nextAt, offSchedule, shift, stageOf, stopLift, tally, tellFeel, undo,
+  agree, ask, freshDay, mark, nextAt, offSchedule, replan, shift, stageOf, stopLift, tally, tellFeel, undo,
 } from '../lib/meet/day';
 import { advise } from '../lib/meet/next';
 import { LIFTS, type Clock, type Feel, type Lift, type LiftDay, type Meet, type Style, type Three } from '../lib/meet/types';
@@ -221,6 +221,27 @@ describe('el día', () => {
     expect(stageOf(end)).toEqual({ name: 'end' });
     expect(tally(end).totalKg).toBe(90 + planAttempts(200, 'normal')[0]);
     expect(act(end, good(), stopLift, felt('easy'), wants(300))).toBe(end);
+  });
+
+  test('al cambiar la apertura no se salta ni repite series de calentamiento', () => {
+    // De 62.5 a 60 son cinco series y no seis: falta la misma, la de los 7 minutos.
+    const light = day({ plan: [62.5, 67.5, 70], warm: 5 });
+    const next = replan('squat', light, [60, 65, 67.5]);
+    expect(next.warm).toBe(4);
+    expect(warmupSets('squat', 60)[next.warm]).toMatchObject({ kg: 55, before: 7 });
+    for (const lift of LIFTS) {
+      for (let from = 25; from <= 200; from += 2.5) {
+        for (let to = 25; to <= 200; to += 12.5) {
+          const [old, now] = [warmupSets(lift, from), warmupSets(lift, to)];
+          for (let warm = 0; warm <= old.length; warm += 1) {
+            const after = replan(lift, day({ plan: [from, from + 5, from + 10], warm }), [to, to + 5, to + 10]);
+            // Terminado sigue terminado; si no, la que sigue es la de sus minutos o la siguiente.
+            if (warm === old.length) expect(after.warm).toBe(now.length);
+            else expect(now.slice(after.warm)).toEqual(now.filter(({ before }) => before <= old[warm].before));
+          }
+        }
+      }
+    }
   });
 
   test('si anota a otra hora pregunta, y las horas solo se mueven si dice que sí', () => {

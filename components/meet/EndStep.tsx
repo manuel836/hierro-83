@@ -18,7 +18,7 @@ const PULLS: { value: PullStyle; label: string }[] = [
   { value: 'sumo', label: 'Sumo' },
 ];
 
-type State = 'ready' | 'saving' | 'failed' | 'signed-out';
+type State = 'ready' | 'saving' | 'failed' | 'signed-out' | 'refused';
 
 /** Total, mejores marcas y pasarlo al historial. */
 export default function EndStep({
@@ -49,21 +49,40 @@ export default function EndStep({
     () => false,
   );
 
+  /** Si mientras tanto empezó otra, esta ya no la pisa. */
+  function settle(saved: boolean) {
+    const now = readMeet();
+    if (!now || now.id === meet.id) onChange({ ...meet, saved });
+  }
+
+  /** Lo sube de la libreta y dice cómo quedó. `kept`: el teléfono lo tiene, aunque no suba ahora. */
+  async function upload(kept: boolean) {
+    const { state: sent } = await getWorkbook().load(meet.id);
+    const lapsed = sent === 'signed-out';
+    if (sent === 'saved' || (kept && sent !== 'refused')) {
+      if (!kept) settle(true);
+      return setState(lapsed ? 'signed-out' : 'ready');
+    }
+    // Ni subió ni cupo, o el servidor no lo quiso: sigue siendo de esta pantalla.
+    getWorkbook().drop(meet.id);
+    settle(false);
+    setState(lapsed ? 'signed-out' : sent === 'refused' ? 'refused' : 'failed');
+  }
+
   const here = useRef(true);
   useEffect(() => {
     here.current = true;
+    // Quedó por subir: si ya no lo van a aceptar, hay que decirlo y dejar corregirlo.
+    if (meet.saved && getWorkbook().get(meet.id)) void upload(true);
     return () => {
       here.current = false;
     };
+    // Solo al abrir.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function save() {
     setState('saving');
-    /** Si mientras tanto empezó otra, esta ya no la pisa. */
-    const settle = (saved: boolean) => {
-      const now = readMeet();
-      if (!now || now.id === meet.id) onChange({ ...meet, saved });
-    };
     try {
       const response = await fetch('/api/exercises', { signal: AbortSignal.timeout(PATIENCE_MS) });
       if (response.status === 401) return setState('signed-out');
@@ -78,16 +97,7 @@ export default function EndStep({
       // Guardado en el teléfono ya no se pierde: sube ahora o cuando haya señal.
       const kept = book.keeps(meet.id);
       if (kept) settle(true);
-      const { state: sent } = await book.load(meet.id);
-      const lapsed = sent === 'signed-out';
-      if (sent === 'saved' || (kept && sent !== 'refused')) {
-        if (!kept) settle(true);
-        return setState(lapsed ? 'signed-out' : 'ready');
-      }
-      // Ni subió ni cupo: sigue siendo de esta pantalla.
-      book.drop(meet.id);
-      settle(false);
-      setState(lapsed ? 'signed-out' : 'failed');
+      await upload(kept);
     } catch {
       setState('failed');
     }
@@ -163,6 +173,11 @@ export default function EndStep({
           {state === 'failed' && (
             <p role="alert" className="text-base text-text">
               No se pudo todavía. Tu resultado sigue en este teléfono: inténtalo cuando tengas internet.
+            </p>
+          )}
+          {state === 'refused' && (
+            <p role="alert" className="text-base text-text">
+              No se pudo guardar, y no es por tu internet. Tu resultado sigue en este teléfono: revísalo e inténtalo otra vez.
             </p>
           )}
           {state === 'signed-out' && <SignedOut then="y vuelve a guardarlo" />}
