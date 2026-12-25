@@ -1,7 +1,7 @@
 /**
- * Prepara la foto de un ticket antes de mandarla: la recorta al papel y la parte
- * en bandas, porque un ticket largo en una sola imagen no se alcanza a leer.
- * Volver a dibujarla le quita también la ubicación y los demás datos ocultos.
+ * Prepara una foto antes de mandarla. La de un ticket la recorta al papel y la parte en bandas,
+ * porque uno largo en una sola imagen no se alcanza a leer; la de una etiqueta va entera. Volver a
+ * dibujarla le quita también la ubicación y los demás datos ocultos.
  */
 
 /** Ancho al que se manda cada banda; más no mejora la lectura. */
@@ -128,14 +128,36 @@ function jpegOf(canvas: HTMLCanvasElement): string {
   return url;
 }
 
-/** Las bandas de una foto, listas para mandar. Lanza si el teléfono no la puede abrir. */
-export async function ticketBands(file: File, most = PHOTO_BANDS): Promise<string[]> {
+/** Abre la foto y la suelta al terminar. Lanza si el teléfono no la puede abrir. */
+async function withImage<T>(file: File, use: (image: HTMLImageElement) => T): Promise<T> {
   const url = URL.createObjectURL(file);
   try {
     const image = new Image();
     image.src = url;
     // El navegador la endereza según cómo se tomó.
     await image.decode();
+    return use(image);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** Lado mayor al que se manda la foto de una etiqueta. */
+export const LABEL_SIDE = 1500;
+
+/** La foto de una etiqueta, lista para mandar. */
+export const labelPhoto = (file: File): Promise<string> =>
+  withImage(file, (image) => {
+    const { naturalWidth: width, naturalHeight: height } = image;
+    const scale = Math.min(1, LABEL_SIDE / Math.max(width, height));
+    const { canvas, context } = canvasOf(width * scale, height * scale);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return jpegOf(canvas);
+  });
+
+/** Las bandas de una foto, listas para mandar. */
+export const ticketBands = (file: File, most = PHOTO_BANDS): Promise<string[]> =>
+  withImage(file, (image) => {
     const { naturalWidth: width, naturalHeight: height } = image;
 
     const small = canvasOf(SAMPLE_WIDTH, (SAMPLE_WIDTH * height) / width);
@@ -165,7 +187,4 @@ export async function ticketBands(file: File, most = PHOTO_BANDS): Promise<strin
       );
       return jpegOf(canvas);
     });
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
+  });

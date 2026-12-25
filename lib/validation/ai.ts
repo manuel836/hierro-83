@@ -12,17 +12,14 @@ export const aiAccessSchema = z.strictObject({ allowed: z.boolean() });
 
 export const aiFoodSchema = z.strictObject({ text: text(MAX_FOOD_TEXT) });
 
-export const aiTicketSchema = z.strictObject({
-  photos: z
-    .array(
-      z
-        .string()
-        .max(MAX_BAND_CHARS)
-        .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/),
-    )
-    .min(1)
-    .max(MAX_BANDS),
-});
+const photo = z
+  .string()
+  .max(MAX_BAND_CHARS)
+  .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/);
+
+export const aiTicketSchema = z.strictObject({ photos: z.array(photo).min(1).max(MAX_BANDS) });
+
+export const aiLabelSchema = z.strictObject({ photo });
 
 export const aiCaseSchema = z.strictObject({
   kind: z.enum(['comida', 'entreno']),

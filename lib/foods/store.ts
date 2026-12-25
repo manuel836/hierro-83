@@ -50,7 +50,7 @@ export function defaultTargetFor(appliesTo: AppliesTo): NutritionTarget {
 const FOOD_COLUMNS =
   'id,user_id,name,source,barcode,serving_g,kcal,protein_g,carbs_g,fat_g,brand,category,portions,slug';
 const RECENT_DAYS = 30;
-const RECENT_MAX = 20;
+export const RECENT_MAX = 20;
 const TARGET_COLUMNS = 'applies_to,kcal,protein_g,carbs_g,fat_g,adaptive';
 
 interface TargetRow {
@@ -71,7 +71,7 @@ function toTarget(row: TargetRow): NutritionTarget {
   };
 }
 
-/** Base visible para un usuario: semilla + sus propios alimentos. */
+/** Base visible para un usuario: semilla + sus propios alimentos, sin los que borró. */
 export async function listFoods(
   client: FoodStoreClient,
   userId: string,
@@ -82,11 +82,15 @@ export async function listFoods(
         .from('foods')
         .select(FOOD_COLUMNS)
         .or(`user_id.is.null,user_id.eq.${userId}`)
+        .is('hidden_at', null)
         .order('name')
         .order('id'),
     'food_list_failed',
   );
 }
+
+/** Los guardados antes de normalizar pueden tener solo 12 dígitos. */
+const sameCode = (barcode: string) => (/^0\d{12}$/.test(barcode) ? [barcode, barcode.slice(1)] : [barcode]);
 
 export async function findOwnByBarcode(
   client: FoodStoreClient,
@@ -97,8 +101,8 @@ export async function findOwnByBarcode(
     .from('foods')
     .select(FOOD_COLUMNS)
     .eq('user_id', userId)
-    // Los guardados antes de normalizar pueden tener solo 12 dígitos.
-    .in('barcode', /^0\d{12}$/.test(barcode) ? [barcode, barcode.slice(1)] : [barcode])
+    .in('barcode', sameCode(barcode))
+    .is('hidden_at', null)
     .limit(1);
   if (error) throw new Error('food_list_failed');
   return ((data ?? []) as FoodRow[])[0] ?? null;
@@ -133,6 +137,14 @@ export async function createFood(
   if (barcode) {
     const existing = await findOwnByBarcode(client, userId, barcode);
     if (existing) return existing;
+    // El que borró suelta su código, que no se puede repetir: el nuevo empieza de cero.
+    const { error } = await client
+      .from('foods')
+      .update({ barcode: null })
+      .eq('user_id', userId)
+      .in('barcode', sameCode(barcode))
+      .not('hidden_at', 'is', null);
+    if (error) throw new Error('food_create_failed');
   }
   const { data, error } = await client
     .from('foods')
@@ -159,16 +171,46 @@ export async function createFood(
   return data as FoodRow;
 }
 
-/** Corrige un alimento propio. Los registros ya guardados no cambian. */
+/**
+ * Corrige un alimento propio. Los registros ya guardados no cambian, y su tamaño base tampoco: el
+ * diario y las comidas guardadas cuentan en porciones de ese tamaño.
+ */
 export async function updateFood(
   client: FoodStoreClient,
   userId: string,
   foodId: string,
   patch: FoodPatchInput,
 ): Promise<FoodRow> {
+  if (!patch.micronutrients) return changeOwn(client, userId, foodId, patch);
+  // La etiqueta trae pocos: los demás que ya tenía se quedan.
+  const { data, error } = await client.from('foods').select('micronutrients').eq('id', foodId).eq('user_id', userId).limit(1);
+  if (error) throw new Error('food_update_failed');
+  const known = ((data ?? []) as { micronutrients: Record<string, number> | null }[])[0]?.micronutrients;
+  return changeOwn(client, userId, foodId, { ...patch, micronutrients: { ...known, ...patch.micronutrients } });
+}
+
+/**
+ * Borra un alimento propio, o lo regresa: deja de salir al buscar, pero la fila se queda porque el
+ * diario toma de ahí su nombre.
+ */
+export async function setFoodHidden(
+  client: FoodStoreClient,
+  userId: string,
+  foodId: string,
+  hidden: boolean,
+): Promise<FoodRow> {
+  return changeOwn(client, userId, foodId, { hidden_at: hidden ? new Date().toISOString() : null });
+}
+
+async function changeOwn(
+  client: FoodStoreClient,
+  userId: string,
+  foodId: string,
+  fields: object,
+): Promise<FoodRow> {
   const { data, error } = await client
     .from('foods')
-    .update({ ...patch, updated_at: new Date().toISOString() })
+    .update({ ...fields, updated_at: new Date().toISOString() })
     .eq('id', foodId)
     .eq('user_id', userId)
     .select(FOOD_COLUMNS);
@@ -176,45 +218,6 @@ export async function updateFood(
   const row = ((data ?? []) as FoodRow[])[0];
   if (!row) throw new NutritionError(404, 'not_found');
   return row;
-}
-
-/**
- * Borra un alimento propio que no se use: con registros la base lo
- * impide, y en una comida guardada desaparecería sin avisar.
- */
-export async function deleteFood(
-  client: FoodStoreClient,
-  userId: string,
-  foodId: string,
-): Promise<void> {
-  const { data: own, error } = await client
-    .from('foods')
-    .select('id')
-    .eq('id', foodId)
-    .eq('user_id', userId)
-    .limit(1);
-  if (error) throw new Error('food_delete_failed');
-  if (!own?.length) throw new NutritionError(404, 'not_found');
-
-  for (const table of ['food_logs', 'saved_meal_items']) {
-    const { data, error: useError } = await client
-      .from(table)
-      .select('id')
-      .eq('food_id', foodId)
-      .limit(1);
-    if (useError) throw new Error('food_delete_failed');
-    if (data?.length) throw new NutritionError(409, 'food_in_use');
-  }
-
-  const { error: deleteError } = await client
-    .from('foods')
-    .delete()
-    .eq('id', foodId)
-    .eq('user_id', userId);
-  if (deleteError) {
-    if (deleteError.code === '23503') throw new NutritionError(409, 'food_in_use');
-    throw new Error('food_delete_failed');
-  }
 }
 
 export async function listFavoriteIds(
@@ -287,6 +290,7 @@ export function rankRecent(logs: RecentLog[], max = RECENT_MAX): string[] {
     .map(([id]) => id);
 }
 
+/** Todos los de los últimos 30 días, también los que ya borró: quien los enseña los quita. */
 export async function listRecentIds(
   client: FoodStoreClient,
   userId: string,
@@ -305,7 +309,7 @@ export async function listRecentIds(
         .order('id'),
     'recent_list_failed',
   );
-  return rankRecent(logs);
+  return rankRecent(logs, Infinity);
 }
 
 /** Objetivo de un tipo de día: fila guardada, o el defecto si no hay. */

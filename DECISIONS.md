@@ -403,6 +403,23 @@ aquí para no reabrirlas sin motivo.
 - **«Cocina menos cosas» solo propone**: cambia lo que sale una vez por algo que ya se va a cocer, si el día cuadra.
 - **Los tiempos suponen una persona, cuatro hornillas y dos charolas**: se dicen como aproximados.
 
+## Foto a la etiqueta y alimentos propios (25 dic 2026)
+
+- **El modelo copia la tabla; la app la entiende y la comprueba**: kcal contra kJ, la columna de 100 g contra la de la
+  porción, y las calorías contra los gramos. Lo que no cuadra se marca, junto a la foto. Nada se guarda sin revisarlo.
+- **Acertar o avisar**: si no se sabe de qué columna es un número, o de cuántos gramos, se marca o se pregunta; nunca se
+  adivina.
+- **El tamaño base de un alimento nunca cambia al corregirlo**: el diario y las comidas guardadas cuentan en porciones de
+  ese tamaño. Los valores escritos por otra porción se convierten.
+- **Borrar es ocultar** (`foods.hidden_at`): el diario toma de ahí el nombre. Se puede deshacer, y el código queda libre:
+  al volver a escanearlo se empieza de cero.
+- **La etiqueta cuenta en el tope de las comidas escritas** (30 al día): es otra forma de anotar lo mismo, y así no hizo
+  falta otra tabla.
+- **Un mililitro cuenta como un gramo**: la app solo mide en gramos, y anotando los mililitros del vaso la cuenta sale
+  exacta. Se dice en el formulario.
+- **El formulario ocupa el panel**: con el buscador a la vista, un toque tiraba a medias lo escrito o la foto ya leída.
+- **Con el plan por porciones, el buscador ya no enseña calorías ni el formulario las pide**: salen de los gramos.
+
 ## Aprendizajes
 
 - **Verificación antes de completar, siempre.** Ningún "hecho"

@@ -107,6 +107,7 @@ test('F02: buscar pollo, añadir 2 porciones y corregir a 1', async ({
         clientId: body.clientId,
         foodId: food.id,
         foodName: food.name,
+        servingG: food.serving_g,
         logDate: today,
         meal: body.meal,
         servings: body.servings,

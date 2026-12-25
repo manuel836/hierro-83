@@ -14,13 +14,17 @@ interface FoodPortionProps {
   food: FoodRow;
   onConfirm: (servings: number) => void;
   onClose: () => void;
+  /** Solo en los propios. */
+  onEdit?: () => void;
+  /** Con el plan por porciones, la app no cuenta calorías. */
+  noNumbers?: boolean;
 }
 
 /**
  * Elegir cuánto: porciones, gramos o una porción casera. Se guarda como
  * servings = gramos / serving_g y los macros se ven antes de añadir.
  */
-export default function FoodPortion({ food, onConfirm, onClose }: FoodPortionProps) {
+export default function FoodPortion({ food, onConfirm, onClose, onEdit, noNumbers = false }: FoodPortionProps) {
   const [choice, setChoice] = useState<'servings' | 'grams' | number>('servings');
   const [amount, setAmount] = useState('1');
   const portions = food.portions ?? [];
@@ -96,10 +100,12 @@ export default function FoodPortion({ food, onConfirm, onClose }: FoodPortionPro
         </label>
         {scaled ? (
           <div aria-live="polite">
-            <p className="text-base text-text">
-              {scaled.kcal} kcal · P {scaled.proteinG} g · C {scaled.carbsG} g · G{' '}
-              {scaled.fatG} g
-            </p>
+            {!noNumbers && (
+              <p className="text-base text-text">
+                {scaled.kcal} kcal · P {scaled.proteinG} g · C {scaled.carbsG} g · G{' '}
+                {scaled.fatG} g
+              </p>
+            )}
             <p className="text-sm text-muted">
               {grams} g · {servings} {servings === 1 ? 'porción' : 'porciones'} de {servingG} g
             </p>
@@ -128,6 +134,11 @@ export default function FoodPortion({ food, onConfirm, onClose }: FoodPortionPro
             Cancelar
           </button>
         </div>
+        {onEdit && (
+          <button type="button" onClick={onEdit} className="flex h-11 w-fit items-center text-sm font-semibold text-accent">
+            Corregir o borrar este alimento
+          </button>
+        )}
       </div>
     </div>
   );

@@ -218,6 +218,10 @@ describe('store de objetivos con cliente de datos falso', () => {
         calls.push('or');
         return query;
       },
+      is: (column: string) => {
+        calls.push(`is:${column}`);
+        return query;
+      },
       order: () => {
         calls.push('order');
         return query;
@@ -328,6 +332,8 @@ describe('store de objetivos con cliente de datos falso', () => {
   test('listFoods pide la tabla foods y devuelve las filas', async () => {
     const fake = fakeClient({ selectRows: SEED_FOODS });
     const rows = await listFoods(fake.client, 'usuario-manuel');
+    // Sin los que borró.
+    expect(fake.calls).toContain('is:hidden_at');
     expect(fake.calls).toContain('from:foods');
     expect(rows).toHaveLength(14);
     expect(rows[0].name).toBe('Huevo entero');
