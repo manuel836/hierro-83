@@ -33,7 +33,8 @@ no espera.
 **Lo que ya sé.** Arriba, lo que dicen sus datos: días entrenados y fuerza, comida anotada, peso y videos.
 
 **Solo lo que hace falta.** Energía y recuperación son una pregunta. La fuerza sale de sus series. «¿Qué te estorbó?» solo si
-algo costó; la báscula, solo si se pesa. El estrés se quita.
+algo costó; la báscula, solo si se pesa. El estrés se quita. Las molestias se contestan «sí o no»: saltarse la pregunta no es
+decir que nada duele.
 
 **Decidir juntas las dos cosas.** Cada motor propone como hasta hoy y un árbitro quita lo que se estorba y dice por qué:
 
@@ -42,7 +43,7 @@ algo costó; la báscula, solo si se pesa. El estrés se quita.
 - La semana que bajan las calorías, o si falta proteína, no se suman series.
 - A dos semanas de competir no se bajan las calorías, salvo que el plan de comida ya cuente con la competencia.
 - Si en sus videos la barra sube más lento con el mismo peso, cuenta como señal de fatiga y no se sube ese levantamiento.
-- Si duerme mal y además trae hambre o cansancio, primero el sueño.
+- Si duerme mal y además trae hambre o cansancio, primero el sueño: ni se come menos ni se suman series.
 
 Hasta 6 propuestas entre las dos, la salud siempre. Nada se aplica sin que lo acepte, salvo lo que ya era por salud.
 
@@ -58,7 +59,8 @@ Hasta 6 propuestas entre las dos, la salud siempre. Nada se aplica sin que lo ac
 ## Qué no hace
 
 - No agrega metas, sueño ni agua: el sueño y el agua se anotan en la mejora 10.
-- No cambia las reglas de cada motor, salvo la señal de los videos.
+- No cambia las reglas de cada motor, salvo la señal de los videos y que la fuerza se compara semana contra semana: con dos
+  entrenos por semana, la app comparaba esos dos días entre sí.
 
 ## Lo que más puede fallar
 

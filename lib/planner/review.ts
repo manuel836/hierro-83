@@ -281,7 +281,7 @@ export function reviewWeek(input: ReviewInput): Suggestion[] {
       reason: reason(
         'Señales de fatiga',
         `Porque ${signals.found.join(', ')}: la mitad de series, con 10 % menos de peso y más reserva; si no tienes peso previsto, el mismo de la semana pasada con 2 repeticiones menos. Se hace cuando hace falta: los ensayos no ven ventaja en programarla siempre.`,
-        ['coleman-2024', 'deload-2026'],
+        ['saw-2016', 'coleman-2024', 'deload-2026'],
       ),
     });
   }

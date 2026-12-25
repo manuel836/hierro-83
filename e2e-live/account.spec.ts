@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { expect, test, type APIResponse } from '@playwright/test';
-import { newAccount, NUTRITION_ANSWERS, openedSession, signIn, uploaded } from './cuenta';
+import { newAccount, NUTRITION_ANSWERS, openedSession, ROUTINE_ANSWERS, signIn, uploaded } from './cuenta';
 
 test('sin sesión la API responde 401 y la cabecera ofrece entrar', async ({
   page,
@@ -311,32 +311,7 @@ test('rutina a la medida: se crea, se revisa la semana y se cambia una máquina'
   const api = page.request;
   const { exercises } = await (await api.get('/api/exercises')).json();
   test.skip(exercises.length < 100, 'falta npm run db:exercises');
-  const answers = {
-    goal: 'hypertrophy',
-    experience: 'intermediate',
-    daysPerWeek: 2,
-    minutes: 45,
-    equipment: 'gym',
-    age: '18-39',
-    recovery: 'good',
-    currentVolume: null,
-    priorities: ['pecho'],
-    soreAreas: [],
-    excluded: [],
-    unavailable: [],
-    missingStations: ['leg-press'],
-    favorites: [],
-    weekdays: [0, 3],
-    split: 'auto',
-    method: 'auto',
-    reps: 'mixed',
-    tools: 'mixed',
-    supersets: true,
-    phase: 'maintenance',
-    otherSport: 'none',
-    volumePreference: 'normal',
-  };
-  const data = { id: randomUUID(), answers, startedOn: '2026-12-21' };
+  const data = { id: randomUUID(), answers: ROUTINE_ANSWERS, startedOn: '2026-12-21' };
   const created = await api.post('/api/planner', { data });
   expect(created.status(), await created.text()).toBe(201);
   const { program } = await created.json();
@@ -373,22 +348,20 @@ test('rutina a la medida: se crea, se revisa la semana y se cambia una máquina'
   }
 
   await page.goto('/hoy');
-  await page.getByRole('link', { name: /¿Cómo te fue en la semana 1\?/ }).click();
-  const pick = (group: string, option: RegExp) =>
-    page
-      .getByRole('group', { name: group, exact: true })
-      .getByRole('button', { name: option })
-      .click();
-  await pick('Recuperación', /^Mal/);
-  await pick('Sueño', /^Mal$/);
-  await pick('Estrés', /^Mucho$/);
-  await pick('Ganas de entrenar', /^Pocas$/);
-  await pick('Tiempo', /^Sí$/);
+  await page.getByRole('link', { name: /¿Cómo te fue esta semana\?/ }).click();
+  const pick = (group: string, name: string) =>
+    page.getByRole('group', { name: group, exact: true }).getByRole('button', { name, exact: true }).click();
+  await pick('¿Cómo anduviste de energía?', 'Mal');
+  await pick('¿Cómo dormiste?', 'Mal');
+  await pick('¿Ganas de entrenar?', 'Pocas');
+  await pick('¿Algún músculo seguía adolorido al volver a entrenarlo?', 'No');
+  await pick('¿Alguna molestia en una articulación?', 'No');
+  await pick('¿Te alcanzó el tiempo para entrenar?', 'Sí');
   const before = await days();
   await page.getByRole('button', { name: 'Ver mis ajustes' }).click();
   await expect(page.getByText(/descarga/i).first()).toBeVisible();
   await page.getByRole('button', { name: /^Aplicar/ }).click();
-  await expect(page.getByRole('heading', { name: 'Semana 1 revisada' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Semana revisada' })).toBeVisible();
   const sets = (list: { week: number; prescription: { sets: unknown[] }[] }[], week: number) =>
     list
       .filter((d) => d.week === week)

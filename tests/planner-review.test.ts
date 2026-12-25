@@ -312,7 +312,7 @@ describe('descarga', () => {
       data: data({ trends: [trend('press', { rirGap: 3 }, { rirGap: 3 }, { rirGap: 3 })] }),
     });
     expect(ids(result)).toEqual(['deload']);
-    expect(result[0].reason.evidence).toEqual(['coleman-2024', 'deload-2026']);
+    expect(result[0].reason.evidence).toEqual(['saw-2016', 'coleman-2024', 'deload-2026']);
   });
 });
 
