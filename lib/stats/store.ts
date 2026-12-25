@@ -5,8 +5,8 @@
 import type { DbClient } from '../db/client';
 import { fetchAll, inBatches } from '../history/store';
 import { addDays, toLocalDate, weekStartOf } from './calendar';
+import { listLiftSets } from './lifts';
 import {
-  LIFT_SLUGS,
   liftTrend,
   totalOf,
   type Lift,
@@ -80,38 +80,8 @@ export async function getStats(
     weekStarts,
   );
 
-  const liftExercises = await fetchAll(() =>
-    db
-      .from('exercises')
-      .select('id,slug')
-      .in('slug', Object.values(LIFT_SLUGS))
-      .order('id'),
-  );
-  const liftSets = liftExercises.length
-    ? await fetchAll(() =>
-        db
-          .from('sets')
-          .select('id,session_id,exercise_id,weight_kg,reps')
-          .eq('user_id', userId)
-          .in('exercise_id', liftExercises.map((e) => String(e.id)))
-          .eq('is_warmup', false)
-          .is('deleted_at', null)
-          .order('id'),
-      )
-    : [];
-  const trend = (lift: Lift) => {
-    const ids = new Set(
-      liftExercises.filter((e) => e.slug === LIFT_SLUGS[lift]).map((e) => e.id),
-    );
-    return liftTrend(
-      liftSets.flatMap((s) => {
-        const date = dates.get(String(s.session_id));
-        return date && ids.has(s.exercise_id)
-          ? [{ date, weightKg: Number(s.weight_kg), reps: Number(s.reps) }]
-          : [];
-      }),
-    );
-  };
+  const liftSets = await listLiftSets(db, userId, dates);
+  const trend = (lift: Lift) => liftTrend(liftSets.filter((set) => set.lift === lift));
   const lifts = {
     squat: trend('squat'),
     bench: trend('bench'),

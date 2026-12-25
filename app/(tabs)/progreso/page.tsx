@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import ProgressChart from '../../../components/ProgressChart';
+import GoalsCard from '../../../components/goals/GoalsCard';
 import StrengthStats from '../../../components/StrengthStats';
 import type { ProgressChartPr } from '../../../components/ProgressChart';
 import type {
@@ -96,6 +97,8 @@ export default function ProgresoPage() {
   const [tab, setTab] = useState<Tab>('fuerza');
 
   useEffect(() => {
+    // Desde Hoy se llega a las metas, aunque la última vez viera otra pestaña.
+    if (window.location.hash === '#metas') return;
     try {
       const saved = window.localStorage.getItem(TAB_KEY);
       if (TABS.some(([id]) => id === saved)) setTab(saved as Tab);
@@ -317,6 +320,10 @@ export default function ProgresoPage() {
         ))}
       </div>
 
+      {/* Sin desmontarla: al volver a la pestaña no se carga otra vez. */}
+      <div className={tab === 'fuerza' ? 'contents' : 'hidden'}>
+        <GoalsCard />
+      </div>
       <StrengthStats view={tab === 'fuerza' ? 'strength' : tab === 'volumen' ? 'volume' : null} />
 
       {tab === 'fuerza' &&

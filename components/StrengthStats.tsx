@@ -3,10 +3,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import BodyMap from './BodyMap';
 import LineChart from './LineChart';
-import { dots, type Lift, type Sex } from '../lib/stats/powerlifting';
+import { dots, type Lift } from '../lib/stats/powerlifting';
 import type { Stats } from '../lib/stats/store';
-
-const SEX_KEY = 'hierro83-dots-sexo';
+import { useSex } from './useSex';
 
 const LIFT_TITLES: Record<Lift, string> = {
   squat: 'Sentadilla, 1RM estimado',
@@ -33,7 +32,7 @@ export default function StrengthStats({ view }: { view: 'strength' | 'volume' | 
   const [stats, setStats] = useState<Stats | null>(null);
   const [error, setError] = useState(false);
   const [week, setWeek] = useState('');
-  const [sex, setSex] = useState<Sex>('male');
+  const [sex, chooseSex] = useSex();
 
   const load = useCallback(async () => {
     setError(false);
@@ -48,21 +47,7 @@ export default function StrengthStats({ view }: { view: 'strength' | 'volume' | 
 
   useEffect(() => {
     void load();
-    try {
-      if (window.localStorage.getItem(SEX_KEY) === 'female') setSex('female');
-    } catch {
-      // Sin almacenamiento local: se queda la opción por defecto.
-    }
   }, [load]);
-
-  function chooseSex(value: Sex) {
-    setSex(value);
-    try {
-      window.localStorage.setItem(SEX_KEY, value);
-    } catch {
-      // Sin almacenamiento local: la elección solo dura esta visita.
-    }
-  }
 
   if (view === null) return null;
   const title = view === 'volume' ? 'Series por músculo' : 'Fuerza estimada';

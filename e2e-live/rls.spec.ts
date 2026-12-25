@@ -446,3 +446,40 @@ test('los análisis por video son solo de su dueño, ni el coach', async () => {
   await db.query('reset role');
   expect(await count(`technique_sets where user_id = '${ANA}'`)).toBe(0);
 });
+
+test('las metas son solo de su dueño, una por levantamiento, ni el coach', async () => {
+  // Como lo manda el Data API en un upsert: reescribe todas las columnas enviadas.
+  const save = (user: string, lift = 'squat', due = '2026-06-01') =>
+    `insert into lift_goals (user_id, lift, target_kg, due_on, set_on, updated_at)
+    values ('${user}', '${lift}', 180, '${due}', '2026-01-01', now())
+    on conflict (user_id, lift) do update set user_id = excluded.user_id, lift = excluded.lift,
+      target_kg = excluded.target_kg, due_on = excluded.due_on, set_on = excluded.set_on,
+      updated_at = excluded.updated_at`;
+  await db.query(save(ANA));
+  await db.query(save(ANA));
+  await db.query(save(ANA, 'bench'));
+  expect(await count('lift_goals')).toBe(2);
+  // Ni un levantamiento que no existe ni una fecha que no es después.
+  for (const wrong of [save(ANA, 'press'), save(ANA, 'squat', '2026-01-01')]) {
+    await db.query('savepoint intento');
+    await expect(db.query(wrong)).rejects.toMatchObject({ code: '23514' });
+    await db.query('rollback to intento');
+  }
+  await db.query(linkAsClient);
+
+  // BETO es el coach de ANA.
+  await actAs(BETO);
+  expect(await count('lift_goals')).toBe(0);
+  await denied(save(ANA));
+  expect((await db.query('update lift_goals set target_kg = 1')).rowCount).toBe(0);
+  expect((await db.query('delete from lift_goals')).rowCount).toBe(0);
+
+  await actAs(null);
+  await denied('select * from lift_goals');
+
+  await actAs(ANA);
+  expect(await count('lift_goals where target_kg = 180')).toBe(2);
+  await db.query(`delete from profiles where id = '${ANA}'`);
+  await db.query('reset role');
+  expect(await count(`lift_goals where user_id = '${ANA}'`)).toBe(0);
+});

@@ -16,6 +16,7 @@ import { NutriReviewBanner } from '../../../components/nutriplan/PlanCard';
 import ReviewBanner from '../../../components/planner/ReviewBanner';
 import ProgressRing from '../../../components/ProgressRing';
 import { count, num } from '../../../lib/format';
+import GoalsToday from '../../../components/goals/GoalsToday';
 import MeetCard from '../../../components/meet/MeetCard';
 import CopyNote from '../../../components/session/CopyNote';
 import { useOpenWorkout } from '../../../components/session/useOpenWorkout';
@@ -311,6 +312,9 @@ export default function HoyPage() {
               })}
             </ul>
           </Link>
+
+          {/* Una copia guardada por la versión anterior no las trae. */}
+          <GoalsToday goals={today.goals ?? []} today={today.date} />
 
           <Link href="/nutricion" className={`${CARD} flex flex-col gap-4`}>
             <div className="flex items-center justify-between">
