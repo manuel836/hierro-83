@@ -97,7 +97,12 @@ export class Shelf {
    */
   private inTurn(work: () => Promise<ShelfState>): Promise<ShelfState> {
     const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
-    const next = this.turn.then(async () => (locks ? await locks.request(WAITING, work) : await work()));
+    const next = this.turn.then(async () => {
+      if (!locks) return work();
+      // Si otra pestaña no suelta el turno, lo pendiente ya está anotado: se deja para después.
+      const signal = AbortSignal.timeout(PATIENCE_MS);
+      return locks.request(WAITING, { signal }, work).then((state) => state, () => this.later());
+    });
     this.turn = next.catch(() => {});
     return next;
   }
@@ -123,7 +128,7 @@ export class Shelf {
       // Si ya no estaba, quedó como se quería. Si lo rechaza, insistir taparía a los demás.
       const refused = response?.status === 400;
       if (!response || !(response.ok || response.status === 404 || refused)) {
-        return this.memory.has(WAITING) ? 'unsafe' : 'waiting';
+        return this.later();
       }
       if (refused) state = 'refused';
       else this.write(LIST, apply(this.read<LoggedSet>(LIST), errand));
@@ -131,6 +136,10 @@ export class Shelf {
       const sent = JSON.stringify(errand);
       this.write(WAITING, this.read<Errand>(WAITING).filter((one) => JSON.stringify(one) !== sent));
     }
+  }
+
+  private later(): ShelfState {
+    return this.memory.has(WAITING) ? 'unsafe' : 'waiting';
   }
 
   private send(errand: Errand): Promise<Response> {

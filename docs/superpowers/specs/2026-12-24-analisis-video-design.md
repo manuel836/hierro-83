@@ -156,7 +156,7 @@ el coach no los ve. Entran en exportar y borrar la cuenta.
 - **Qué se dice**, solo si el cambio es mayor que el error de medir:
   - Velocidad: 0.07 m/s o más. Más rápido con el mismo peso o más, «Vas más fuerte»: aunque la
     fuerza sube, la velocidad de cada % del máximo no cambia (González-Badillo 2010, C). Más
-    lento con el mismo peso o menos que la última vez, puede ser cansancio. 0.07 m/s equivale a
+    lento con el mismo peso o menos, y sin venir mejorando, puede ser cansancio. 0.07 m/s equivale a
     cerca de 5 % del máximo (Martínez-Cava 2020, C). Con peso y velocidad en sentidos opuestos se
     dice que es lo normal.
   - Fondo: 8° o más. Práctico: es el error de dos videos juntos.

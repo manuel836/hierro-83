@@ -39,7 +39,14 @@ export default function SavedSet({ set, state, onChange, onRemove }: SavedSetPro
   // Regresar sin salir del campo también guarda lo corregido.
   const latest = useRef(save);
   latest.current = save;
-  useEffect(() => () => latest.current(), []);
+  const gone = useRef(false);
+  useEffect(
+    () => () => {
+      // Lo que se quita no se vuelve a guardar.
+      if (!gone.current) latest.current();
+    },
+    [],
+  );
 
   return (
     <div className="flex flex-col gap-2">
@@ -56,7 +63,14 @@ export default function SavedSet({ set, state, onChange, onRemove }: SavedSetPro
           )}
           {state !== null && state !== 'signed-out' && STATES[state]}
         </p>
-        <button type="button" onClick={onRemove} className="min-h-11 shrink-0 px-2 text-sm font-semibold text-danger">
+        <button
+          type="button"
+          onClick={() => {
+            gone.current = true;
+            onRemove();
+          }}
+          className="min-h-11 shrink-0 px-2 text-sm font-semibold text-danger"
+        >
           Quitar
         </button>
       </div>

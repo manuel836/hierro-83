@@ -143,9 +143,18 @@ describe('qué cambió', () => {
     expect(progress(now, past)).toEqual([]);
   });
 
+  test('una baja de a poco sí se dice, contra la más nueva que ya la muestre', () => {
+    const slow = (day: string, up: number, depth: number) => set(day, {}, [{ up, depth }]);
+    const past = [slow('2026-12-03', 0.6, 14), slow('2026-12-10', 0.56, 10), slow('2026-12-17', 0.52, 6)];
+    const tips = progress(slow('2026-12-24', 0.48, 1), past);
+    expect(tips.map(({ title }) => title)).toEqual(['Subes más lento', 'Bajas menos que antes']);
+    expect(tips[0].text).toContain('0.08 m/s más lento que el 10 dic');
+    expect(tips[1].text).toContain('9° más arriba que el 10 dic');
+  });
+
   test('sin nada que afirmar, dice por qué', () => {
     const before = (kg: number, up: number) => [set('2026-12-17', { kg }, [{ up }])];
-    expect(noProgress(now, before(140, 0.47))).toMatch(/^Vas parejo/);
+    expect(noProgress(now, before(140, 0.47))).toMatch(/^Vas parejo con la última vez/);
     expect(noProgress(set('2026-12-24', { kg: 145 }, [{ up: 0.3 }]), before(140, 0.5))).toMatch(/con más peso es lo normal/);
     expect(noProgress(set('2026-12-24', { kg: 135 }, [{ up: 0.6 }]), before(140, 0.5))).toMatch(/con menos peso es lo normal/);
     const blurry = set('2026-12-24', {}, [{ mark: 'doubt' }]);

@@ -123,6 +123,21 @@ test('lo corregido se queda: al analizar otra vez el mismo video y al salir sin 
   await page.getByLabel('Kilos').fill('110');
   await page.goBack();
   await expect.poll(() => server.sets).toMatchObject([{ kg: 110, day: daysAgo(10) }]);
+
+  // Y al volver y seguir con el mismo video, también.
+  await page.getByRole('link', { name: 'Técnica' }).click();
+  await page.getByRole('button', { name: 'Seguir con el mismo video' }).click();
+  await page.getByRole('button', { name: 'Siguiente' }).click();
+  await page.getByRole('button', { name: 'Analizar', exact: true }).click();
+  await expect(page.getByText('Se guardaron las medidas, no el video.')).toBeVisible({ timeout: 40_000 });
+  expect(server.sets).toMatchObject([{ kg: 110, day: daysAgo(10) }]);
+
+  // Quitar con un cambio a medias no lo revive, aunque el campo no haya perdido el foco.
+  await page.getByLabel('Kilos').fill('130');
+  await page.getByRole('button', { name: 'Quitar' }).dispatchEvent('click');
+  await expect(page.getByText('Quitado de tus análisis.')).toBeVisible();
+  await page.getByRole('link', { name: 'Entreno', exact: true }).click();
+  await expect.poll(() => server.sets).toEqual([]);
 });
 
 test('sin señal queda en el teléfono y sube al volver, una sola vez', async ({ page }) => {
@@ -154,15 +169,18 @@ test('desde una serie del entreno ya trae todo, y regresa a él', async ({ page 
   expect(server.posts).toMatchObject([{ setClientId: SERIE, kg: 142.5, lift: 'squat', day: daysAgo(0) }]);
   await expect(page.getByRole('link', { name: 'Volver a tu entreno' })).toHaveAttribute('href', `/entreno/${SESSION}`);
 
-  // El mismo video, ya sin venir de la serie: sigue siendo de ella.
+  // El mismo video, ya sin venir de la serie: sigue siendo de ella y con el peso corregido.
+  await page.getByLabel('Kilos').fill('145');
+  await page.getByLabel('Kilos').blur();
+  await expect.poll(() => server.sets).toMatchObject([{ kg: 145 }]);
   await page.getByRole('link', { name: 'Entreno', exact: true }).click();
   await page.getByRole('link', { name: 'Técnica' }).click();
   await page.getByRole('button', { name: 'Seguir con el mismo video' }).click();
   await page.getByRole('button', { name: 'Siguiente' }).click();
   await page.getByRole('button', { name: 'Analizar', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Volver a tu entreno' })).toBeVisible({ timeout: 40_000 });
-  await expect.poll(() => server.posts.length).toBe(2);
-  expect(server.sets).toMatchObject([{ setClientId: SERIE, kg: 142.5 }]);
+  await expect.poll(() => server.posts.length).toBe(3);
+  expect(server.sets).toMatchObject([{ setClientId: SERIE, kg: 145 }]);
 });
 
 test('en «Tus análisis» se abre el pedido, se cambia de levantamiento y se quita con confirmación', async ({ page }) => {

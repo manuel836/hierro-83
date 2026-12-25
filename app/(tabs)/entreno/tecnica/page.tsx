@@ -199,9 +199,11 @@ export default function TecnicaPage() {
 
   function saveAgain(logged: LoggedSet) {
     setResult((now) => now && { ...now, logged });
-    // Si vuelve a marcar el disco y analiza otra vez, lo corregido se queda.
+    // Si analiza otra vez el mismo video, lo corregido se queda. En `kept` también: al salir de la
+    // pantalla sin dejar el campo, esto corre cuando ya no hay estado que cambiar.
     kept.video.day = logged.day;
-    setKg(logged.kg === null ? '' : String(logged.kg));
+    kept.kg = logged.kg === null ? '' : String(logged.kg);
+    setKg(kept.kg);
     void shelf.save(logged);
   }
 
@@ -252,7 +254,10 @@ export default function TecnicaPage() {
           onAthlete={setAthlete}
           onFile={(file) => void choose(file)}
           onResume={() => {
-            if (kept.video.link) follow(kept.video.link);
+            const { clientId, link: source } = kept.video;
+            // El peso pudo corregirse después, en el análisis o en la serie: vale el guardado.
+            const kilos = shelf.sets.find((set) => set.clientId === clientId)?.kg;
+            if (source) follow({ ...source, kg: kilos ?? source.kg });
             go('trim');
           }}
         />

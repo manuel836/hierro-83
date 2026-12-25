@@ -72,8 +72,10 @@ export function similarSets(now: LoggedSet, log: LoggedSet[]): LoggedSet[] {
   return [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day)).slice(-MOST);
 }
 
-/** `last`: es la más nueva. Lo que empeoró solo se dice contra ella: contra una vieja ya pudo mejorar. */
-type Change = (now: LoggedSet, before: LoggedSet, last: boolean) => Tip | null;
+/** `since`: las que hubo entre esa y hoy. Lo que empeoró no se dice si desde entonces ya venía mejorando. */
+type Change = (now: LoggedSet, before: LoggedSet, since: LoggedSet[]) => Tip | null;
+const stillWorse = (now: LoggedSet, since: LoggedSet[], pick: (s: Summary) => number | null) =>
+  since.every((set) => (pick(summary(set)) ?? Infinity) >= (pick(summary(now)) ?? Infinity));
 const tip = (title: string, text: string, ...evidence: TechniqueEvidenceId[]): Tip => ({ title, text, evidence });
 /** «0.10», como en las tablas. */
 export const speedText = (value: number) => value.toFixed(2);
@@ -88,7 +90,7 @@ function against(now: LoggedSet, before: LoggedSet): { faster: number; kilos: nu
   return { faster: minus(mine, other, 2), kilos: minus(now.kg, before.kg, 2) };
 }
 
-const speedChange: Change = (now, before, last) => {
+const speedChange: Change = (now, before, since) => {
   const found = against(now, before);
   if (!found) return null;
   const { faster, kilos } = found;
@@ -99,28 +101,29 @@ const speedChange: Change = (now, before, last) => {
     const text = `Subes ${speedText(faster)} m/s más rápido que el ${when} con ${weight}.`;
     return tip('Vas más fuerte', text, 'gonzalez-badillo-2010', 'martinez-cava-2020');
   }
-  if (last && faster <= -SPEED_CHANGE && kilos <= 0) {
+  if (faster <= -SPEED_CHANGE && kilos <= 0 && stillWorse(now, since, ({ up }) => up)) {
     const text = `Subes ${speedText(-faster)} m/s más lento que el ${when} con ${weight}. Puede ser cansancio o un mal día; si se repite, baja la carga una semana.`;
     return tip('Subes más lento', text, 'gonzalez-badillo-2010', 'martinez-cava-2020');
   }
   return null;
 };
 
-const depthChange: Change = (now, before, last) => {
+const depthChange: Change = (now, before, since) => {
   const [mine, other] = [summary(now).depth, summary(before).depth];
   if (now.lift !== 'squat' || mine === null || other === null) return null;
   const deeper = minus(mine, other, 0);
   if (Math.abs(deeper) < DEPTH_CHANGE) return null;
   const when = shortDate(before.day, now.day);
   if (deeper > 0) return tip('Bajas más que antes', `Tu muslo queda ${num(deeper)}° más abajo que el ${when}.`);
-  return last ? tip('Bajas menos que antes', `Tu muslo queda ${num(-deeper)}° más arriba que el ${when}.`) : null;
+  if (!stillWorse(now, since, ({ depth }) => depth)) return null;
+  return tip('Bajas menos que antes', `Tu muslo queda ${num(-deeper)}° más arriba que el ${when}.`);
 };
 
 /** Cuando `progress` no da nada: por qué. `past`: con una al menos. */
 export function noProgress(now: LoggedSet, past: LoggedSet[]): string {
   const found = against(now, past[past.length - 1]);
   if (!found) return 'La velocidad no se pudo medir bien: no hay con qué comparar.';
-  if (Math.abs(found.faster) < SPEED_CHANGE) return 'Vas parejo: ningún cambio pasa del error de medir en video.';
+  if (Math.abs(found.faster) < SPEED_CHANGE) return 'Vas parejo con la última vez: el cambio no pasa del error de medir.';
   return found.kilos > 0
     ? 'Subes más lento, pero con más peso es lo normal.'
     : 'Subes más rápido, pero con menos peso es lo normal.';
@@ -129,8 +132,8 @@ export function noProgress(now: LoggedSet, past: LoggedSet[]): string {
 /** Qué cambió, contra la más nueva que ya lo muestre. `past`: de la más vieja a la más nueva. */
 export function progress(now: LoggedSet, past: LoggedSet[]): Tip[] {
   return [speedChange, depthChange].flatMap((change) => {
-    for (const [i, before] of [...past].reverse().entries()) {
-      const found = change(now, before, i === 0);
+    for (let i = past.length - 1; i >= 0; i--) {
+      const found = change(now, past[i], past.slice(i + 1));
       if (found) return [found];
     }
     return [];

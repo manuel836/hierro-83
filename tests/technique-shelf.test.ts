@@ -140,6 +140,32 @@ test('lo que venía en camino cuando salió de la cuenta no se escribe', async (
   expect(ids()).toEqual([]);
 });
 
+describe('con otra pestaña abierta', () => {
+  test('sube cuando le toca su turno', async () => {
+    const request = vi.fn(async (_name: string, _options: object, work: () => Promise<string>) => work());
+    vi.stubGlobal('navigator', { locks: { request } });
+    expect(await shelf.save(set('a'))).toBe('saved');
+    expect(request).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
+  });
+
+  test('si la otra no suelta el turno, no se queda esperando para siempre', async () => {
+    const request = (_name: string, { signal }: { signal: AbortSignal }) =>
+      new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+    vi.stubGlobal('navigator', { locks: { request } });
+    const soon = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => AbortSignal.abort());
+    soon.mockImplementationOnce(() => {
+      const control = new AbortController();
+      setTimeout(() => control.abort(), 5);
+      return control.signal;
+    });
+    expect(await shelf.save(set('a'))).toBe('waiting');
+    expect(shelf.waiting()).toBe(1);
+    soon.mockRestore();
+    vi.unstubAllGlobals();
+  });
+});
+
 test('quitar lo borra arriba y aquí; si ya no estaba arriba, también cuenta', async () => {
   await shelf.save(set('a'));
   await shelf.save(set('b'));
