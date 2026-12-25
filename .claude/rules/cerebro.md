@@ -73,7 +73,7 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App
 
 ## Pendientes
 
-- Neon: proyecto `hierro-83` en `aws-us-east-1`, plan gratuito. Migraciones 0001 a 0010 y bibliotecas cargadas (2026-12-24); **falta la 0011**. Fusionar publica al momento: aplica cada migración ANTES de marcar listo el pull request, con permiso de la persona; si falta una tabla, exportar y borrar la cuenta fallan. Para ensayar en la base real sin dejar rastro, termina la transacción con `raise exception` y lee el resultado en el mensaje. El registro con contraseña está desactivado a propósito: la app solo usa código. La vista previa de Vercel usa la misma base que producción.
+- Neon: proyecto `hierro-83` en `aws-us-east-1`, plan gratuito. Migraciones 0001 a 0011 y bibliotecas cargadas (2026-12-25). Fusionar publica al momento: aplica cada migración ANTES de marcar listo el pull request, con permiso de la persona; si falta una tabla, exportar y borrar la cuenta fallan. Para ensayar en la base real sin dejar rastro, termina la transacción con `raise exception` y lee el resultado en el mensaje. El registro con contraseña está desactivado a propósito: la app solo usa código. La vista previa de Vercel usa la misma base que producción.
 - Borrar en Vercel las variables `NEXT_PUBLIC_SUPABASE_*`, que ya nada lee. La API no limita peticiones, aunque `replica/architecture.md` lo pide.
 - Si la sesión caduca y entra otra cuenta en el mismo teléfono, las series sin subir de la primera se subirían a la segunda. Sin conexión solo se guardan series y análisis por video. `saveFoodLogOffline`, `saveWeightLogOffline` y `applyPulledChanges` no se usan en pantalla.
 - Cardio, pantalla de check-ins; editar y borrar alimentos propios solo existe en la API.
