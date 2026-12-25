@@ -4,7 +4,7 @@
  * se prueba con la versión compilada (e2e-live/sin-senal.spec.ts).
  */
 import { test, expect, type Page } from '@playwright/test';
-import { EXERCISES, sessionServer } from './servidor-entreno';
+import { sessionServer } from './servidor-entreno';
 
 interface Call {
   method: string;
@@ -63,12 +63,13 @@ const beeps = (page: Page) =>
   page.evaluate(() => (window as unknown as { beeps: number[] }).beeps.length);
 
 async function start(page: Page, restS: number) {
-  EXERCISES[0].target_rest_s = restS;
-  await sessionServer(page);
+  const { exercises } = await sessionServer(page);
+  exercises[0].target_rest_s = restS;
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/entreno');
   await page.getByRole('button', { name: 'Empezar' }).click();
   await expect(page.getByRole('button', { name: 'Guardar serie' }).first()).toBeVisible();
+  return exercises;
 }
 const saveSet = (page: Page) => page.getByRole('button', { name: 'Guardar serie' }).first().click();
 
@@ -158,10 +159,10 @@ test('«−15 s» casi al final también cancela: no llega un aviso a media seri
 
 test('guardar una serie que no lleva descanso acaba el que corría', async ({ page }) => {
   await phone(page);
-  await start(page, 240);
+  const exercises = await start(page, 240);
   await saveSet(page);
   await expect(page.getByText('Descansando')).toBeVisible();
-  EXERCISES[0].target_rest_s = 0;
+  exercises[0].target_rest_s = 0;
   await page.reload();
   await expect(page.getByText('Descansando')).toBeVisible();
   await saveSet(page);

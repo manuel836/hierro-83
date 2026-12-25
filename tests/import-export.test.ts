@@ -365,6 +365,7 @@ function seededFake() {
       ai_access: [{ user_id: MANUEL_ID }],
       ai_use: [{ user_id: MANUEL_ID, day: '2026-12-24', task: 'food', uses: 2 }],
       technique_sets: [{ id: 'te-1', user_id: MANUEL_ID, lift: 'squat' }],
+      lift_goals: [{ user_id: MANUEL_ID, lift: 'squat', target_kg: 180 }],
       progress_photos: [],
       cardio_logs: [],
       sleep_logs: [],
@@ -561,11 +562,12 @@ describe('exportar y borrar (plan T9, paso 1b)', () => {
     expect(dump.aiAccess).toHaveLength(1);
     expect(dump.aiUse).toHaveLength(1);
     expect(dump.techniqueSets).toHaveLength(1);
+    expect(dump.liftGoals).toHaveLength(1);
 
     // Sin la tabla más nueva (falta su migración) falla antes de borrar nada.
     const broken = {
       from: (table: string) =>
-        table === 'technique_sets'
+        table === 'lift_goals'
           ? { delete: () => ({ eq: async () => ({ data: null, error: { code: 'PGRST205' } }) }) }
           : fake.client.from(table),
     } as unknown as typeof fake.client;
@@ -585,6 +587,7 @@ describe('exportar y borrar (plan T9, paso 1b)', () => {
     expect(fake.tables.shop_prefs).toHaveLength(0);
     expect(fake.tables.ai_access).toHaveLength(0);
     expect(fake.tables.technique_sets).toHaveLength(0);
+    expect(fake.tables.lift_goals).toHaveLength(0);
     // La revisión que escribí como coach se anonimiza, no se borra:
     // el cliente conserva el historial sin mi texto.
     expect(fake.tables.session_reviews).toHaveLength(1);

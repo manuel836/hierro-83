@@ -1,6 +1,8 @@
 /** Resumen del día para la pantalla Hoy: una sola petición. */
 import type { DbClient } from '../db/client';
 import { getTargets, type NutritionTarget } from '../foods/store';
+import { briefGoals } from '../goals/store';
+import type { GoalBrief } from '../goals/types';
 import { fetchAll } from '../history/store';
 import { listDayLogs, suggestDayType } from '../nutrition/store';
 import { dayStatus, sumDayTotals, type DayStatus, type MacroTotals } from '../nutrition/totals';
@@ -19,6 +21,8 @@ export interface TodaySummary {
   review: Pick<ReviewState, 'status' | 'week'> | null;
   /** Revisión semanal del plan de alimentación; null sin plan o si falla. */
   nutritionReview: NutriToday | null;
+  /** Metas con fecha y cómo van; vacío sin metas o si fallan. */
+  goals: GoalBrief[];
   /** Lunes a domingo de la semana en curso. */
   week: Array<{ date: string; trained: boolean }>;
   streakWeeks: number;
@@ -37,7 +41,7 @@ export async function getToday(
   now: Date = new Date(),
 ): Promise<TodaySummary> {
   const date = toLocalDate(now);
-  const [profile, open, dates, programs, logs, targets, dayType, weights, nutritionReview] =
+  const [profile, open, dates, programs, logs, targets, dayType, weights, nutritionReview, goals] =
     await Promise.all([
       db.from('profiles').select('name,email').eq('id', userId),
       db
@@ -61,6 +65,7 @@ export async function getToday(
       listWeightPoints(db, userId, { from: addDays(date, -60), to: date }),
       // Es un aviso: si falla (p. ej. sin la tabla), Hoy sigue.
       getNutriReviewSummary(db, userId, now).catch(() => null),
+      briefGoals(db, userId, now).catch(() => []),
     ]);
   if (profile.error || open.error) throw new Error('today_failed');
 
@@ -95,6 +100,7 @@ export async function getToday(
     program: active,
     review: review && { status: review.status, week: review.week },
     nutritionReview,
+    goals,
     week: Array.from({ length: 7 }, (_, i) => {
       const day = addDays(monday, i);
       return { date: day, trained: trainedDays.has(day) };

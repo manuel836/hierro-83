@@ -27,29 +27,20 @@ const exercise = (id: string, name: string, position: number, sets: number) => (
   planned_sets: [],
 });
 
-export const EXERCISES = [
+/** Lo comparten todas las pruebas de un proceso: para cambiar algo, la copia que da `sessionServer`. */
+export const EXERCISES: readonly Readonly<ReturnType<typeof exercise>>[] = [
   exercise(SQUAT_ID, 'Sentadilla trasera con barra', 0, 4),
   exercise(PRESS_ID, 'Press de banca', 1, 2),
 ];
-export const TEMPLATE = {
-  id: TEMPLATE_ID,
-  user_id: 'usuario',
-  folder: 'Powerlifting',
-  name: 'Día A — Sentadilla',
-  exercises: EXERCISES,
-};
+const NAME = 'Día A — Sentadilla';
 const PREVIOUS = {
   [SQUAT_ID]: [{ weightKg: 100, reps: 5, rir: 2, side: 'both', setType: 'normal' }],
 } as Ready['previous'];
 
-const draft: Draft = {
-  templateId: TEMPLATE_ID,
-  programDayId: null,
-  title: TEMPLATE.name,
-  exercises: EXERCISES,
-};
-
 export async function sessionServer(page: Page) {
+  const exercises = EXERCISES.map((one) => ({ ...one }));
+  const template = { id: TEMPLATE_ID, user_id: 'usuario', folder: 'Powerlifting', name: NAME, exercises };
+  const draft: Draft = { templateId: TEMPLATE_ID, programDayId: null, title: NAME, exercises };
   const sessions = new Map<string, SessionDetail>();
   const uploads: SessionUpload[] = [];
   /** Playwright contesta lo simulado aunque la página esté sin red: aquí también se corta. */
@@ -69,8 +60,8 @@ export async function sessionServer(page: Page) {
       ended_at: null,
       status: 'active',
       sets: [],
-      template: TEMPLATE,
-      exercises: EXERCISES,
+      template,
+      exercises,
       previous: PREVIOUS,
       lastSets: { [SQUAT_ID]: { weightKg: 100, reps: 5, rir: 2 } },
       coachNote: null,
@@ -115,7 +106,7 @@ export async function sessionServer(page: Page) {
   }
 
   await page.route('**/api/templates', (route) =>
-    route.fulfill({ json: { templates: [TEMPLATE], folders: [TEMPLATE.folder] } }),
+    route.fulfill({ json: { templates: [template], folders: [template.folder] } }),
   );
   await page.route('**/api/programs', (route) => route.fulfill({ json: { active: null } }));
   await page.route('**/api/sessions/ready', (route) =>
@@ -141,5 +132,5 @@ export async function sessionServer(page: Page) {
   await page.route('**/api/**', (route) =>
     signal.on ? route.fallback() : route.abort('failed'),
   );
-  return { sessions, uploads, signal };
+  return { sessions, uploads, signal, exercises };
 }

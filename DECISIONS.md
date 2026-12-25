@@ -329,6 +329,27 @@ aquí para no reabrirlas sin motivo.
 - **La clave de los avisos se deriva de un secreto que ya existe** (HKDF de `AWS_SECRET_ACCESS_KEY`). Si
   ese secreto cambia, hay que volver a activar el aviso.
 
+## Metas con fecha (25 dic 2026)
+
+- **Una por levantamiento, y cambiarla empieza de nuevo**: lo que se mide es el compromiso de hoy, no el de antes. Sin
+  historial de metas: nadie lo pidió.
+- **Se guarda solo la meta; cómo va se calcula cada vez** con las series. Corregir o borrar una serie corrige la meta.
+- **«Abajo del camino» solo con una serie casi al límite que lo demuestre.** La primera versión comparaba el estimado de
+  las últimas semanas, y llamaba atrasado a quien cumplía su programa al pie de la letra: una serie con reserva dice lo
+  menos que da, no lo más. Lo de en medio se llama «por confirmar» y dice cómo saberlo. Tampoco se dice «atrasada»: quien
+  acaba de competir y hace volumen está abajo de su pico, y es normal.
+- **Marcas y mediciones.** Toda serie es una marca (lo menos que da); una casi al límite además es una medición (lo más).
+  Una marca cuenta 4 meses mientras siga entrenando, y se cae si dos mediciones más nuevas dicen menos, o una sola pasadas
+  3 semanas. Con reglas más simples, un pico viejo tapaba una caída o un mal día borraba un buen mes. Para decirle que la
+  intente, además, la última medición no puede decir que no.
+- **«Cumplida» solo si levantó ese peso.** Si solo el estimado llega, se dice que ya puede intentarla.
+- **El máximo estimado ahora suma las repeticiones en reserva**, anotadas o pedidas por el programa si las cumplió con ese
+  peso o menos. Sin eso, un bloque lejos del fallo parecía perder 10 %. Cambia también Progreso: un solo número en la app.
+- **El peso muerto sumo cuenta como peso muerto**: antes Progreso lo ignoraba, y con él el total y los puntos DOTS.
+- **«De 100 con tu nivel…» sale de quienes volvieron a competir** (OpenPowerlifting), por nivel, semanas y cuánto subieron.
+  Fuera de la tabla no se dice nada. Se propone lo que logró 1 de cada 3: las metas difíciles funcionan mejor.
+- **Sin peso corporal**: esa meta la lleva el plan de alimentación, con sus cuidados de salud.
+
 ## Día de competencia (25 dic 2026)
 
 - **Los números salen de lo que pasó, no de la costumbre**: 494 mil participaciones de OpenPowerlifting. En el
