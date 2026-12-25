@@ -11,7 +11,7 @@ import PlanCard from '../../../components/nutriplan/PlanCard';
 import PortionGuide from '../../../components/nutriplan/PortionGuide';
 import SavedMeals from '../../../components/SavedMeals';
 import TargetsEditor from '../../../components/TargetsEditor';
-import { useDialog } from '../../../components/useDialog';
+import Sheet from '../../../components/Sheet';
 import { gramsFor, type FoodRow } from '../../../lib/foods/search';
 import type { NutritionTarget, TargetsByDay } from '../../../lib/foods/store';
 import type { FoodLogDetail, WeekSummary } from '../../../lib/nutrition/store';
@@ -81,61 +81,6 @@ interface DayResponse {
   logs: FoodLogDetail[];
   totals: MacroTotals;
   dayType?: AppliesTo;
-}
-
-/**
- * Hoja inferior. Cerrada sigue montada: dentro viven los ids de reintento
- * y los borradores, que no deben perderse al cerrarla.
- */
-function Sheet({
-  open,
-  label,
-  onClose,
-  tall = false,
-  children,
-}: {
-  open: boolean;
-  label: string;
-  onClose: () => void;
-  tall?: boolean;
-  children: React.ReactNode;
-}) {
-  const panel = useRef<HTMLDivElement>(null);
-  useDialog(open, panel, onClose, () => {
-    const search = panel.current?.querySelector<HTMLElement>('input[type="search"]');
-    // En otra pestaña el buscador está oculto y no recibe el foco.
-    return search?.getClientRects().length
-      ? search
-      : panel.current?.querySelector<HTMLElement>('button');
-  });
-
-  return (
-    <div className={`fixed inset-0 z-20 items-end justify-center ${open ? 'flex' : 'hidden'}`}>
-      <div aria-hidden="true" onClick={onClose} className="absolute inset-0 bg-bg opacity-80" />
-      <div
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-label={label}
-        className={`relative flex w-full max-w-md flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-lg border border-border bg-surface px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-lg ${
-          tall ? 'h-[94dvh]' : 'max-h-[94dvh]'
-        }`}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="min-w-0 break-words text-lg font-bold text-text">{label}</h2>
-          <button
-            type="button"
-            aria-label="Cerrar"
-            onClick={onClose}
-            className={`${ICON_BUTTON} bg-surface-muted text-text`}
-          >
-            <X aria-hidden="true" className="h-5 w-5" />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
 }
 
 /** Media de los últimos 7 días con registro. Si no carga, se puede reintentar. */

@@ -28,6 +28,8 @@ interface FoodSearchProps {
   onToggleFavorite?: (foodId: string) => void;
   /** Con el plan por porciones, la app no cuenta calorías. */
   noNumbers?: boolean;
+  /** Con qué texto abre. */
+  startWith?: string;
 }
 
 const MAX_RESULTS = 50;
@@ -53,8 +55,9 @@ export default function FoodSearch({
   onHide,
   onToggleFavorite,
   noNumbers = false,
+  startWith = '',
 }: FoodSearchProps) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(startWith);
   const [selected, setSelected] = useState<FoodRow | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [scanning, setScanning] = useState(false);

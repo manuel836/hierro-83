@@ -13,7 +13,8 @@ import {
   stopNutriPlan,
   submitNutriReview,
 } from '../lib/nutriplan/store';
-import type { NutriSuggestion, NutriWeekAnswers } from '../lib/nutriplan/types';
+import { registeredIds } from '../lib/nutriplan/ate';
+import type { MenuMeal, NutriSuggestion, NutriWeekAnswers } from '../lib/nutriplan/types';
 import { seenOf } from '../lib/reviews';
 import { getToday } from '../lib/today/store';
 import {
@@ -239,6 +240,17 @@ describe('alimentos y menú', () => {
     await logMenuMeal(client, USER, meal);
     expect(tables.food_logs).toHaveLength(1);
     expect(tables.food_logs[0]).toMatchObject({ servings: 1.34, kcal: 40.2, meal: 'comida' });
+  });
+
+  test('el teléfono sabe cuáles registros salieron del menú', async () => {
+    const { client, tables } = db({ foods });
+    await logMenuMeal(client, USER, meal);
+    const state = {
+      logged: { comida: { items: meal.items } as MenuMeal, cena: { items: meal.items } as MenuMeal },
+      requests: { comida: { key: '', id: meal.requestId, meal: 'comida' as const } },
+    };
+    expect([...(await registeredIds(state))]).toEqual([[tables.food_logs[0].client_id, 'comida']]);
+    expect((await registeredIds({})).size).toBe(0);
   });
 
   test('si falta un alimento en la biblioteca no guarda nada', async () => {

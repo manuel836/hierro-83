@@ -24,16 +24,24 @@ interface MenuMealCardProps {
   showKcal: boolean;
   /** Ya se registró desde aquí: queda como se mandó. */
   logged: boolean;
-  /** El diario ya tiene algo en esa comida. */
-  already: boolean;
+  /** Lleva otra cantidad porque una comida fue otra cosa. */
+  moved: boolean;
+  /** Lo que el diario ya tiene de esa comida; vacío si nada. */
+  noted: string;
   sending: boolean;
   error: string;
   /** null si no hay otro platillo posible. */
   onOther: (() => void) | null;
+  /** Decir que comió otra cosa; null en un día que todavía no llega. */
+  onAte: (() => void) | null;
+  /** Lo anotado en el diario fue esta comida. */
+  onNoted: () => void;
   onToggle: () => void;
   onItem: (item: MenuItem) => void;
   onLog: () => void;
 }
+
+const QUIET = 'min-h-12 rounded-md px-2 text-sm font-semibold text-accent disabled:opacity-50';
 
 /** Una comida del menú: plegada dice qué es; abierta, cuánto servir. */
 export default function MenuMealCard({
@@ -42,22 +50,31 @@ export default function MenuMealCard({
   open,
   showKcal,
   logged,
-  already,
+  moved,
+  noted,
   sending,
   error,
   onOther,
+  onAte,
+  onNoted,
   onToggle,
   onItem,
   onLog,
 }: MenuMealCardProps) {
   const id = `comida-${meal.slot}`;
   const diary = DIARY_LABELS[meal.meal];
+  const already = (
+    <p className="break-words text-sm text-muted">
+      Ya anotaste en {diary}: {noted}.
+    </p>
+  );
   const row = 'flex min-h-[3rem] w-full items-center justify-between gap-3 py-2 text-left';
 
   return (
     <section aria-label={meal.label} className="rounded-lg border border-border bg-surface px-4">
       <h2>
         <button
+          id={`abrir-${meal.slot}`}
           type="button"
           aria-expanded={open}
           aria-controls={id}
@@ -73,6 +90,7 @@ export default function MenuMealCard({
                   Registrada
                 </span>
               )}
+              {moved && <span className="text-accent">Acomodada</span>}
             </span>
             <span className="block break-words text-lg font-bold text-text">{meal.title}</span>
           </span>
@@ -85,6 +103,16 @@ export default function MenuMealCard({
           />
         </button>
       </h2>
+
+      {/* Si ya la anotó en el diario, se pregunta sin tener que abrirla. */}
+      {!open && !logged && noted && onAte && (
+        <div className="flex flex-col pb-2">
+          {already}
+          <button type="button" onClick={onNoted} className={`${QUIET} -ml-2 w-fit`}>
+            Eso fue lo que comí
+          </button>
+        </div>
+      )}
 
       {open && (
         <div id={id} className="flex flex-col gap-3 pb-4">
@@ -129,7 +157,7 @@ export default function MenuMealCard({
             </div>
           ) : (
             <>
-              {already && <p className="text-sm text-muted">Ya anotaste algo en {diary}.</p>}
+              {noted && already}
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -148,6 +176,18 @@ export default function MenuMealCard({
                   Otra opción
                 </button>
               </div>
+              {onAte && (
+                <div className={`grid gap-2 ${noted ? 'grid-cols-2' : ''}`}>
+                  {noted && (
+                    <button type="button" onClick={onNoted} disabled={sending} className={QUIET}>
+                      Eso fue lo que comí
+                    </button>
+                  )}
+                  <button type="button" onClick={onAte} disabled={sending} className={QUIET}>
+                    {noted ? 'Comí algo más' : 'Comí fuera u otra cosa'}
+                  </button>
+                </div>
+              )}
             </>
           )}
           {error && (

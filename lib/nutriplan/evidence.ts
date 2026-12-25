@@ -81,6 +81,11 @@ const LIST: NutriEvidence[] = [
   ref('matras-2025', 'Matras et al., 2025', 'Making weight makes sense: relative performance gains after rapid weight loss in powerlifting: a randomized controlled trial', 'https://doi.org/10.1080/15502783.2025.2550309', 'B'),
   ref('golden-2016', 'Academia Americana de Pediatría, 2016', 'Preventing Obesity and Eating Disorders in Adolescents', 'https://doi.org/10.1542/peds.2016-1649', 'A'),
   ref('mozaffarian-2025', 'Mozaffarian et al., 2025', 'Nutritional priorities to support GLP-1 therapy for obesity: a joint Advisory from the American College of Lifestyle Medicine, the American Society for Nutrition, the Obesity Medicine Association, and The Obesity Society', 'https://doi.org/10.1016/j.ajcnut.2025.04.023', 'A'),
+  ref('deighton-2019', 'Deighton et al., 2019', 'A single day of mixed-macronutrient overfeeding does not elicit compensatory appetite or energy intake responses but exaggerates postprandial lipaemia during the next day in healthy young men', 'https://doi.org/10.1017/S0007114519000205', 'B'),
+  ref('rosenbaum-2016', 'Rosenbaum et al., 2016', 'Energy intake highs and lows: how much does consistency matter in weight control?', 'https://doi.org/10.1111/cob.12142', 'C'),
+  ref('westenhoefer-2013', 'Westenhoefer et al., 2013', 'Cognitive and weight-related correlates of flexible and rigid restrained eating behaviour', 'https://doi.org/10.1016/j.eatbeh.2012.10.015', 'C'),
+  ref('roberts-2018', 'Roberts et al., 2018', 'Measured energy content of frequently purchased restaurant meals: multi-country cross sectional study', 'https://doi.org/10.1136/bmj.k4864', 'C'),
+  ref('block-2013', 'Block et al., 2013', 'Consumers’ estimation of calorie content at fast food restaurants: cross sectional observational study', 'https://doi.org/10.1136/bmj.f2907', 'C'),
 ];
 
 export const NUTRI_EVIDENCE = Object.fromEntries(LIST.map((e) => [e.id, e])) as Record<

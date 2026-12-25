@@ -422,6 +422,25 @@ aquí para no reabrirlas sin motivo.
 - **El formulario ocupa el panel**: con el buscador a la vista, un toque tiraba a medias lo escrito o la foto ya leída.
 - **Con el plan por porciones, el buscador ya no enseña calorías ni el formulario las pide**: salen de los gramos.
 
+## «Hoy comí fuera» (25 dic 2026)
+
+- **Un ajuste chico hoy y nada mañana**: las comidas que faltan se sirven entre dos tercios y una vez y media de lo que
+  llevaban. Lo que no quepa se dice, repartido en la semana, y ahí queda.
+- **Las mismas comidas en otra cantidad**: cambiar de platillo tiraría lo comprado o lo ya cocinado. Cada alimento se mueve
+  solo hacia donde va lo que aporta; la verdura no se toca.
+- **La persona lo dice; la app no lo supone**: anotar un café en el desayuno no significa que ese fue el desayuno. Si ya
+  está en el diario, basta un toque.
+- **El diario manda**: qué comida fue otra cosa se guarda en el teléfono, pero lo que llevó se vuelve a leer del diario.
+  No hizo falta tocar la base.
+- **«Más o menos» son alimentos de la biblioteca**, no calorías inventadas: así cuentan en el promedio de la revisión
+  semanal y se pueden corregir.
+- **Con el plan con calma por salud no se mueve nada**: ahí las cantidades pueden depender de una medicina.
+- **Lo que a esa hora ya pasó se cuenta como venía**: si de noche dices que el desayuno fue otra cosa, la comida que no
+  registraste no se acomoda. Las horas llevan holgura (la comida, desde las 7 de la noche) y se avisa.
+- **Si se pierde la respuesta al guardar, se busca en el diario** antes de volver a mandar o de anotar otra cosa encima.
+- **Ningún aviso nombra alimentos**: ese texto no sabe a qué es alérgica la persona.
+- **No planea comidas que todavía no pasan ni cuenta lo que se come aparte**: no se pidió.
+
 ## Aprendizajes
 
 - **Verificación antes de completar, siempre.** Ningún "hecho"

@@ -4,7 +4,8 @@ import { chunks, fetchAll } from '../foods/paging';
 import { gramsFor, scaleFoodMacros } from '../foods/search';
 import type { SavedMealCreateInput, SavedMealLogInput } from '../validation/meal';
 import { NutritionError } from './errors';
-import { getFoodsByIds, listDayLogs, logMany, stableId } from './store';
+import { stableId } from './stable-id';
+import { getFoodsByIds, listDayLogs, logMany } from './store';
 import { sumDayTotals, type MacroTotals } from './totals';
 
 export interface SavedMeal {

@@ -186,7 +186,12 @@ export type NutriEvidenceId =
   | 'renner-2025'
   | 'matras-2025'
   | 'golden-2016'
-  | 'mozaffarian-2025';
+  | 'mozaffarian-2025'
+  | 'deighton-2019'
+  | 'rosenbaum-2016'
+  | 'westenhoefer-2013'
+  | 'roberts-2018'
+  | 'block-2013';
 
 export interface NutriEvidence {
   id: NutriEvidenceId;
@@ -379,6 +384,18 @@ export interface DayMenu {
   sodiumMg: number;
   /** Lo que no se alcanzó con los alimentos permitidos; null si cuadra. */
   gap: { proteinG: number; kcal: number } | null;
+  /** Solo si una comida fue otra cosa: las que faltan, con lo que llevaban antes. */
+  rest?: { slot: SlotId; before: NutritionTarget; changed: boolean }[];
+}
+
+/** Lo que de verdad llevaron las comidas que ya pasaron. */
+export interface Done {
+  /** Fue otra cosa: lo que sigue se acomoda. */
+  ate: Partial<Record<SlotId, NutritionTarget>>;
+  /** Registradas desde el menú. */
+  logged: Partial<Record<SlotId, NutritionTarget>>;
+  /** Ya pasaron sin registrarse: cuentan como venían en el menú. */
+  asPlanned?: readonly SlotId[];
 }
 
 /** Cambios de un solo día: otro platillo u otro alimento en un lugar. */

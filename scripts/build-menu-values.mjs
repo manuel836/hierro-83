@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
  * Genera lib/nutriplan/values.ts: los valores por 100 g de los alimentos de
- * los menús, copiados de data/foods-usda.json. Así el menú no carga la
- * biblioteca completa.
+ * los menús y de «Más o menos», copiados de data/foods-usda.json. Así el menú
+ * no carga la biblioteca completa.
  *
  *   node --experimental-strip-types scripts/build-menu-values.mjs
  */
 import fs from 'node:fs';
+import { AWAY_SLUGS } from '../lib/nutriplan/away.ts';
 import { POOL } from '../lib/nutriplan/pool.ts';
 
 const read = (path) => new URL(path, import.meta.url);
@@ -14,7 +15,7 @@ const library = new Map(
   JSON.parse(fs.readFileSync(read('../data/foods-usda.json'), 'utf8')).map((f) => [f.slug, f]),
 );
 
-const rows = POOL.map(({ slug }) => {
+const rows = [...new Set([...POOL.map(({ slug }) => slug), ...AWAY_SLUGS])].map((slug) => {
   const food = library.get(slug);
   if (!food) throw new Error(`No está en data/foods-usda.json: ${slug}`);
   const { fiber_g, sodium_mg } = food.micronutrients;
