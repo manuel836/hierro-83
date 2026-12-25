@@ -14,7 +14,8 @@ import {
   type ProgramDefinition,
 } from '../../../../lib/programs/catalog';
 import type { ReviewState } from '../../../../lib/planner/store';
-import { requestDayStart } from '../../../../lib/programs/client';
+import { sessionHref } from '../../../../lib/sessions/link';
+import { startWorkout } from '../../../../lib/sessions/start';
 import { todayLocal } from '../../../../lib/programs/format';
 import type { MaxProposal } from '../../../../lib/programs/progression';
 import type {
@@ -318,14 +319,14 @@ function CurrentProgram({ id }: { id: string }) {
 
   async function start(day: ProgramDayView) {
     if (day.status === 'in_progress' && day.sessionId) {
-      router.push(`/entreno/${day.sessionId}`);
+      router.push(sessionHref(day.sessionId));
       return;
     }
     setBusy(true);
     setActionError(null);
     try {
-      const { sessionId } = await requestDayStart(id, day.id);
-      router.push(`/entreno/${sessionId}`);
+      const { sessionId } = await startWorkout({ programId: id, dayId: day.id });
+      router.push(sessionHref(sessionId));
     } catch {
       setActionError('No se pudo empezar el entreno. Inténtalo de nuevo.');
       setBusy(false);

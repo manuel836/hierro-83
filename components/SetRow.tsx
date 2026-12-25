@@ -63,7 +63,7 @@ export interface SetRowProps {
     side: 'both' | 'left' | 'right';
     isWarmup: boolean;
     setType: 'normal' | 'drop' | 'failure';
-  }) => void | Promise<boolean>;
+  }) => void | boolean | Promise<boolean>;
 }
 
 const UNTOUCHED = { weight: null, reps: null, rir: null } as {

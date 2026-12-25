@@ -36,6 +36,33 @@ export async function newAccount(browser: Browser, options?: BrowserContextOptio
   return { page, email };
 }
 
+/** Espera a que abra un entreno y da su número: va después de `#`. */
+export async function openedSession(page: Page): Promise<string> {
+  await expect(page).toHaveURL(/\/entreno\/sesion#[0-9a-f-]{36}$/);
+  return new URL(page.url()).hash.slice(1);
+}
+
+/** Se ve en el acto y se sube después: espera a que el servidor tenga todo lo del entreno. */
+export async function uploaded(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const book = JSON.parse(localStorage.getItem('h83-entrenos') ?? '{}') as Record<
+          string,
+          { start: boolean; status: unknown; changed: object; removed: Record<string, boolean> }
+        >;
+        return Object.values(book).every(
+          ({ start, status, changed, removed }) =>
+            !start &&
+            !status &&
+            Object.keys(changed).length === 0 &&
+            !Object.values(removed).some(Boolean),
+        );
+      }),
+    )
+    .toBe(true);
+}
+
 /** Respuestas válidas para crear un plan de alimentación por la API. */
 export const NUTRITION_ANSWERS = {
   goal: 'lose',

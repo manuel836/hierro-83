@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { expect, test, type APIResponse } from '@playwright/test';
-import { newAccount, NUTRITION_ANSWERS, signIn } from './cuenta';
+import { newAccount, NUTRITION_ANSWERS, openedSession, signIn, uploaded } from './cuenta';
 
 test('sin sesión la API responde 401 y la cabecera ofrece entrar', async ({
   page,
@@ -59,8 +59,7 @@ test('una cuenta guarda sus datos y otra no los ve', async ({ browser }) => {
     .filter({ hasText: 'Prueba' })
     .getByRole('button', { name: 'Empezar' })
     .click();
-  await expect(page).toHaveURL(/\/entreno\/[0-9a-f-]{36}$/);
-  const sessionPath = `/api/sessions/${page.url().split('/').pop()}`;
+  const sessionPath = `/api/sessions/${await openedSession(page)}`;
   await page.getByLabel(/^Peso en kg, serie 1 de/).fill('100');
   await page.getByLabel(/^Repeticiones, serie 1 de/).fill('5');
   await page.getByLabel(/^RIR, serie 1 de/).fill('2');
@@ -68,6 +67,7 @@ test('una cuenta guarda sus datos y otra no los ve', async ({ browser }) => {
   await expect(page.getByText('Serie 1: 100 kg × 5 · RIR 2')).toBeVisible();
   await page.getByRole('button', { name: 'Terminar sesión' }).click();
   await expect(page.getByText(/1 serie · 500 kg de volumen/)).toBeVisible();
+  await uploaded(page);
   const prs = await json(await api.get('/api/progress/prs'));
   expect(JSON.stringify(prs)).toContain(exercises[0].id);
 
@@ -154,7 +154,7 @@ test('no se puede salir en silencio con series sin subir', async ({
   const { page } = await newAccount(browser);
   await page.goto('/entreno');
   await page.getByRole('button', { name: 'Empezar' }).first().click();
-  await expect(page).toHaveURL(/\/entreno\/[0-9a-f-]{36}$/);
+  await openedSession(page);
   await page.getByLabel(/^Peso en kg, serie 1 de/).first().fill('60');
   await page.getByLabel(/^Repeticiones, serie 1 de/).first().fill('8');
   await page.context().setOffline(true);
@@ -162,21 +162,9 @@ test('no se puede salir en silencio con series sin subir', async ({
   await expect(page.getByText(/1 por sincronizar/)).toBeVisible();
 
   // Vuelve la red, pero la base falla: avisa y no cierra la sesión.
-  await page.route('**/api/sync/push', async (route) => {
-    const { changes } = route.request().postDataJSON() as {
-      changes: { entity: string; clientId: string }[];
-    };
-    await route.fulfill({
-      json: {
-        applied: [],
-        conflicts: changes.map(({ entity, clientId }) => ({
-          entity,
-          clientId,
-          reason: 'server_error',
-        })),
-      },
-    });
-  });
+  await page.route('**/api/sessions/*/sync', (route) =>
+    route.fulfill({ status: 500, json: { error: 'server_error' } }),
+  );
   await page.context().setOffline(false);
   await page.goto('/ajustes');
   await page.getByRole('button', { name: 'Cerrar sesión' }).click();
@@ -184,7 +172,7 @@ test('no se puede salir en silencio con series sin subir', async ({
   expect((await page.request.get('/api/me')).status()).toBe(200);
 
   // Cuando sí se puede subir, sale sin perder nada ni dejar rastro.
-  await page.unroute('**/api/sync/push');
+  await page.unroute('**/api/sessions/*/sync');
   await page.getByRole('button', { name: 'Cerrar sesión' }).click();
   await expect(page).toHaveURL(/\/entrar$/);
   await expect(page.getByText(/por sincronizar/)).toBeHidden();
@@ -199,7 +187,7 @@ test('un entreno libre se arma, se corrige y se descarta sin dejar récord', asy
   await page.goto('/entreno');
   await expect(page.getByText('Día A — Sentadilla')).toBeVisible();
   await page.getByRole('button', { name: 'Entreno libre' }).click();
-  await expect(page).toHaveURL(/\/entreno\/[0-9a-f-]{36}$/);
+  await openedSession(page);
   await page.getByRole('button', { name: /Añadir ejercicio/ }).click();
   const panel = page.getByRole('dialog');
   await panel.getByLabel(/Buscar/).first().fill('press de banca');
@@ -213,12 +201,13 @@ test('un entreno libre se arma, se corrige y se descarta sin dejar récord', asy
   await page.getByLabel('Peso (kg)', { exact: true }).first().fill('90');
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect(page.getByText('Serie 1: 90 kg × 5')).toBeVisible();
+  await uploaded(page);
   const prs = async () =>
     JSON.stringify(await (await api.get('/api/progress/prs')).json());
   expect(await prs()).toContain('90');
   expect(await prs()).not.toContain('"weightKg":100');
 
-  const sessionPath = `/api/sessions/${page.url().split('/').pop()}`;
+  const sessionPath = `/api/sessions/${await openedSession(page)}`;
   expect((await api.post(`${sessionPath}/discard`)).ok()).toBe(true);
   expect(await prs()).not.toContain('"weightKg":90');
 });
@@ -310,7 +299,7 @@ test('un programa crea sus días y empieza el primero con los pesos', async ({
   expect((await api.post('/api/programs', { data })).status()).toBe(409);
   await page.goto('/programas');
   await page.getByRole('button', { name: 'Empezar entreno del programa' }).click();
-  await expect(page).toHaveURL(/\/entreno\/[0-9a-f-]{36}$/);
+  await openedSession(page);
   // 65 % de 144 kg (90 % de 160), a 2.5 kg.
   await expect(page.getByText(/Programa: 5 × 92\.5 kg/)).toBeVisible();
 });

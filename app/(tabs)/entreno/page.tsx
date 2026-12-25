@@ -17,8 +17,12 @@ import { useRouter } from 'next/navigation';
 import AskLink from '../../../components/ai/AskLink';
 import ProgramCard from '../../../components/ProgramCard';
 import TemplateCard from '../../../components/TemplateCard';
-import { requestDayStart } from '../../../lib/programs/client';
+import CopyNote from '../../../components/session/CopyNote';
+import { getWithCopy } from '../../../lib/offline/copy';
 import type { ActiveProgram } from '../../../lib/programs/store';
+import { sessionHref } from '../../../lib/sessions/link';
+import { refreshReady } from '../../../lib/sessions/ready-copy';
+import { startWorkout, StartError, type Choice } from '../../../lib/sessions/start';
 import type { TemplateDetail } from '../../../lib/templates/types';
 import { rememberProgram } from '../../../lib/theme';
 
@@ -42,10 +46,9 @@ function reveal(el: HTMLElement | null) {
  * Lista las plantillas propias desde GET /api/templates, con
  * filtro por carpeta. Estados: loading, error con reintento,
  * empty ("Sin plantillas") y filled. Duplicar y borrar llaman
- * a la API y recargan la lista. Empezar (T3) crea la sesión
- * con POST /api/sessions y navega a la sesión en curso; si ya
- * hay una en curso (409), ofrece continuarla. «Entreno libre»
- * empieza una sesión sin plantilla.
+ * a la API y recargan la lista. Empezar funciona también sin señal
+ * (lib/sessions/start.ts); si ya hay una sesión en curso, ofrece
+ * continuarla. «Entreno libre» empieza una sesión sin plantilla.
  */
 export default function EntrenoPage() {
   const router = useRouter();
@@ -59,19 +62,21 @@ export default function EntrenoPage() {
   const [starting, setStarting] = useState(false);
   // undefined mientras se consulta.
   const [program, setProgram] = useState<ActiveProgram | null | undefined>(undefined);
+  const [copy, setCopy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(false);
     try {
-      const res = await fetch('/api/templates');
-      if (!res.ok) throw new Error('templates_load_failed');
-      const body = (await res.json()) as {
+      const { body, copy } = await getWithCopy<{
         templates: TemplateDetail[];
         folders: string[];
-      };
+      }>('/api/templates');
       setTemplates(body.templates ?? []);
       setFolders(body.folders ?? []);
+      setCopy(copy);
+      // Aquí se llega después de crear o cambiar una rutina: que la del teléfono sea la misma.
+      if (!copy) void refreshReady(true);
     } catch {
       setError(true);
     } finally {
@@ -87,9 +92,7 @@ export default function EntrenoPage() {
   useEffect(() => {
     void (async () => {
       try {
-        const res = await fetch('/api/programs');
-        if (!res.ok) throw new Error('programs_load_failed');
-        const body = (await res.json()) as { active?: ActiveProgram | null };
+        const { body } = await getWithCopy<{ active?: ActiveProgram | null }>('/api/programs');
         setProgram(body.active ?? null);
         rememberProgram(Boolean(body.active));
       } catch {
@@ -117,59 +120,35 @@ export default function EntrenoPage() {
     }
   }
 
-  async function handleStart(templateId?: string) {
+  async function start(choice: Choice) {
     setActiveSessionId(null);
     setActionError(null);
     setStarting(true);
     try {
-      const res = await fetch('/api/sessions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          templateId,
-          clientId: crypto.randomUUID(),
-        }),
-      });
-      const body = (await res.json().catch(() => ({}))) as {
-        session?: { id?: string };
-        sessionId?: string;
-      };
-      if (res.ok && body.session?.id) {
-        router.push(`/entreno/${body.session.id}`);
+      const { sessionId, alreadyOpen } = await startWorkout(choice);
+      if (!alreadyOpen) {
+        router.push(sessionHref(sessionId));
         return;
       }
-      if (res.status === 409 && body.sessionId) {
-        setActiveSessionId(body.sessionId);
-      } else {
-        throw new Error('session_start_failed');
-      }
-    } catch {
-      setActionError('No se pudo empezar el entreno. Inténtalo de nuevo.');
+      setActiveSessionId(sessionId);
+    } catch (error) {
+      setActionError(
+        error instanceof StartError
+          ? error.message
+          : 'No se pudo empezar el entreno. Inténtalo de nuevo.',
+      );
     }
     setStarting(false);
   }
 
-  async function handleStartProgram() {
+  function handleStartProgram() {
     const day = program?.nextDay;
     if (!program || !day) return;
     if (day.status === 'in_progress' && day.sessionId) {
-      router.push(`/entreno/${day.sessionId}`);
+      router.push(sessionHref(day.sessionId));
       return;
     }
-    setActiveSessionId(null);
-    setActionError(null);
-    setStarting(true);
-    try {
-      const { sessionId, alreadyOpen } = await requestDayStart(program.id, day.id);
-      if (!alreadyOpen) {
-        router.push(`/entreno/${sessionId}`);
-        return;
-      }
-      setActiveSessionId(sessionId);
-    } catch {
-      setActionError('No se pudo empezar el entreno. Inténtalo de nuevo.');
-    }
-    setStarting(false);
+    void start({ programId: program.id, dayId: day.id });
   }
 
   const chip = (active: boolean) =>
@@ -180,6 +159,7 @@ export default function EntrenoPage() {
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
       <h1 className="text-3xl font-extrabold text-text">Entreno</h1>
+      {copy && <CopyNote />}
 
       {actionError && (
         <p
@@ -200,7 +180,7 @@ export default function EntrenoPage() {
           <p className="text-base text-text">Ya tienes una sesión en curso.</p>
           <button
             type="button"
-            onClick={() => router.push(`/entreno/${activeSessionId}`)}
+            onClick={() => router.push(sessionHref(activeSessionId))}
             className={`mt-3 w-full ${PRIMARY}`}
           >
             Continuar sesión
@@ -217,7 +197,7 @@ export default function EntrenoPage() {
         <ProgramCard
           program={program}
           busy={starting}
-          onStart={() => void handleStartProgram()}
+          onStart={handleStartProgram}
         />
       ) : (
         <Link
@@ -250,7 +230,7 @@ export default function EntrenoPage() {
 
       <button
         type="button"
-        onClick={() => void handleStart()}
+        onClick={() => void start({})}
         disabled={starting}
         className="flex h-14 items-center justify-center gap-2 rounded-md bg-surface-muted px-5 text-base font-semibold text-text disabled:opacity-50"
       >
@@ -335,7 +315,7 @@ export default function EntrenoPage() {
             <TemplateCard
               key={template.id}
               template={template}
-              onStart={(id) => void handleStart(id)}
+              onStart={(id) => void start({ templateId: id })}
               onDuplicate={(id) =>
                 void changeTemplate(
                   `/api/templates/${id}/duplicate`,

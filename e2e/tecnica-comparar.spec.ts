@@ -167,7 +167,7 @@ test('desde una serie del entreno ya trae todo, y regresa a él', async ({ page 
   await analyze(page);
   await expect(page.getByText('Se guardaron las medidas, no el video.')).toBeVisible();
   expect(server.posts).toMatchObject([{ setClientId: SERIE, kg: 142.5, lift: 'squat', day: daysAgo(0) }]);
-  await expect(page.getByRole('link', { name: 'Volver a tu entreno' })).toHaveAttribute('href', `/entreno/${SESSION}`);
+  await expect(page.getByRole('link', { name: 'Volver a tu entreno' })).toHaveAttribute('href', `/entreno/sesion#${SESSION}`);
 
   // El mismo video, ya sin venir de la serie: sigue siendo de ella y con el peso corregido.
   await page.getByLabel('Kilos').fill('145');

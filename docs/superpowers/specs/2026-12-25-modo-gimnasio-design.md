@@ -77,7 +77,7 @@ operaciones al mes; aquí serían unas miles, en beta).
 - Solo se manda a los servicios de avisos conocidos (Apple, Google, Mozilla, Microsoft).
 - Se cancela al saltar, pausar, ajustar o guardar otra serie, y 3 s antes del final si la app está a
   la vista: ahí suena el tono. Si no se puede entregar en 60 s, se descarta.
-- Se activa en el panel del descanso o en Entreno, y al activarlo llega uno de prueba a los 5 s.
+- Se activa en el panel del descanso o en Ajustes, y al activarlo llega uno de prueba a los 5 s.
 - El descanso en marcha se guarda en el teléfono: si iOS cierra la app, al volver sigue donde iba.
 
 ## Cómo se comprueba

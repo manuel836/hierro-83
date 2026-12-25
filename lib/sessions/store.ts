@@ -42,8 +42,11 @@ import {
   listTemplateExerciseRows,
   type SessionExerciseRow,
 } from './exercises';
+import { minutesBetween, summarizeSession, type SessionSummary } from './summary';
 
 export type { SessionExerciseRow } from './exercises';
+export { bestOf, minutesBetween, summarizeSession } from './summary';
+export type { BestSet, PerExerciseSummary, SessionSummary } from './summary';
 
 /** Mínimo que el store necesita del cliente de datos. */
 export type SessionStoreClient = DbClient;
@@ -118,32 +121,6 @@ export interface SessionDetail extends SessionRow {
    * null sin revisiones. Se muestra en S10.
    */
   coachNote?: string | null;
-}
-
-export interface BestSet {
-  weightKg: number;
-  reps: number;
-  rir?: number | null;
-}
-
-export interface PerExerciseSummary {
-  exerciseId: string;
-  exerciseName?: string;
-  bestSet: BestSet;
-  previousBestSet: BestSet | null;
-  /** Diferencia de peso vs la última vez, en kg; null sin historial. */
-  deltaKg: number | null;
-}
-
-export interface SessionSummary {
-  sessionId?: string;
-  /** Series efectivas (sin calentamiento). */
-  totalSets: number;
-  /** Volumen efectivo en kg: suma de peso × reps, sin calentamiento. */
-  totalVolumeKg: number;
-  /** Duración en minutos entre started_at y ended_at. */
-  durationMin: number | null;
-  perExercise: PerExerciseSummary[];
 }
 
 /** Error con código HTTP, para que las rutas lo traduzcan a JSON. */
@@ -255,7 +232,7 @@ function bySetOrder(a: SetRow, b: SetRow): number {
 async function listPreviousSets(
   client: SessionStoreClient,
   userId: string,
-  sessionId: string,
+  sessionId: string | null,
   exerciseIds: string[],
 ): Promise<Map<string, SetRow[]>> {
   const found = new Map<string, SetRow[]>();
@@ -369,6 +346,8 @@ export async function startSession(
   const { data, error } = await client
     .from('workout_sessions')
     .insert({
+      // El teléfono pone el número: así existe antes de llegar aquí.
+      id: input.clientId,
       client_id: input.clientId,
       user_id: userId,
       template_id: input.templateId ?? null,
@@ -397,18 +376,52 @@ export async function startSession(
   return session;
 }
 
-/** Una sesión propia con sus series y su plantilla; si no es suya, 404. */
-export async function getSession(
+/**
+ * Lo que se hizo la última vez en cada ejercicio, sin contar la sesión
+ * `exceptSessionId`.
+ */
+export async function previousFor(
   client: SessionStoreClient,
   userId: string,
-  id: string,
-): Promise<SessionDetail> {
-  const session = await loadSession(client, userId, id);
-  const sets = await listSessionSets(client, session.id!);
-  // T11: nota del coach para la siguiente sesión, de la última
-  // revisión del cliente. Sin revisiones, null. Si la consulta
-  // falla, la sesión se devuelve igual, sin nota.
-  let coachNote: string | null = null;
+  exceptSessionId: string | null,
+  exerciseIds: string[],
+): Promise<Pick<SessionDetail, 'previous' | 'lastSets'>> {
+  const previousSets = await listPreviousSets(
+    client,
+    userId,
+    exceptSessionId,
+    exerciseIds,
+  );
+  // La última serie de la vez anterior autocompleta la primera.
+  const previous: SessionDetail['previous'] = {};
+  const lastSets: SessionDetail['lastSets'] = {};
+  for (const [exerciseId, list] of previousSets) {
+    previous[exerciseId] = list.map((s) => ({
+      weightKg: s.weight_kg,
+      reps: s.reps,
+      rir: s.rir ?? null,
+      side: s.side,
+      setType: s.set_type ?? 'normal',
+    }));
+    const last = previous[exerciseId][list.length - 1];
+    lastSets[exerciseId] = {
+      weightKg: last.weightKg,
+      reps: last.reps,
+      rir: last.rir,
+    };
+  }
+  return { previous, lastSets };
+}
+
+/**
+ * T11: la nota para la siguiente sesión, de la última revisión del
+ * coach. null sin revisiones o si la consulta falla: no vale la pena
+ * perder la pantalla por ella.
+ */
+export async function coachNoteFor(
+  client: SessionStoreClient,
+  userId: string,
+): Promise<string | null> {
   try {
     const { data: reviews } = await client
       .from('session_reviews')
@@ -418,10 +431,21 @@ export async function getSession(
       .limit(1);
     const note = ((reviews ?? []) as Record<string, unknown>[])[0]
       ?.next_session_note as string | undefined;
-    coachNote = note && note.length > 0 ? note : null;
+    return note && note.length > 0 ? note : null;
   } catch {
-    coachNote = null;
+    return null;
   }
+}
+
+/** Una sesión propia con sus series y su plantilla; si no es suya, 404. */
+export async function getSession(
+  client: SessionStoreClient,
+  userId: string,
+  id: string,
+): Promise<SessionDetail> {
+  const session = await loadSession(client, userId, id);
+  const sets = await listSessionSets(client, session.id!);
+  const coachNote = await coachNoteFor(client, userId);
   let template: TemplateDetail | null = null;
   if (session.template_id) {
     try {
@@ -445,27 +469,9 @@ export async function getSession(
     });
   }
   const exercises = await describeExercises(client, plan);
-  const previousSets = await listPreviousSets(client, userId, session.id!, [
+  const { previous, lastSets } = await previousFor(client, userId, session.id!, [
     ...planned,
   ]);
-  // La última serie de la vez anterior autocompleta la primera.
-  const previous: SessionDetail['previous'] = {};
-  const lastSets: SessionDetail['lastSets'] = {};
-  for (const [exerciseId, list] of previousSets) {
-    previous[exerciseId] = list.map((s) => ({
-      weightKg: s.weight_kg,
-      reps: s.reps,
-      rir: s.rir ?? null,
-      side: s.side,
-      setType: s.set_type ?? 'normal',
-    }));
-    const last = previous[exerciseId][list.length - 1];
-    lastSets[exerciseId] = {
-      weightKg: last.weightKg,
-      reps: last.reps,
-      rir: last.rir,
-    };
-  }
   let programDayTitle: string | null = null;
   if (session.program_day_id) {
     // Solo es el nombre: si falla, la pantalla usa uno genérico.
@@ -597,68 +603,6 @@ export async function pauseSession(
   return toSessionRow(data as Record<string, unknown>);
 }
 
-/** Mejor serie efectiva de un grupo: más peso, desempate a más reps. */
-function bestOf(sets: SetRow[]): BestSet | null {
-  const effective = sets.filter((s) => !s.is_warmup);
-  if (effective.length === 0) return null;
-  const best = effective.reduce((a, b) =>
-    b.weight_kg > a.weight_kg ||
-    (b.weight_kg === a.weight_kg && b.reps > a.reps)
-      ? b
-      : a,
-  );
-  return { weightKg: best.weight_kg, reps: best.reps, rir: best.rir ?? null };
-}
-
-/**
- * Resumen de una sesión vs la anterior (puro, testeable).
- * `current` son las series de esta sesión; `previous`, las de
- * la última vez de cada ejercicio. El calentamiento
- * no cuenta en volumen, totales ni mejores.
- */
-export function summarizeSession(
-  current: Array<Pick<SetRow, 'exercise_id' | 'weight_kg' | 'reps' | 'is_warmup'>>,
-  previous: Array<Pick<SetRow, 'exercise_id' | 'weight_kg' | 'reps' | 'is_warmup'>>,
-  exerciseNames: Map<string, string> = new Map(),
-): SessionSummary {
-  const effective = current.filter((s) => !s.is_warmup);
-  const totalVolumeKg = effective.reduce(
-    (sum, s) => sum + s.weight_kg * s.reps,
-    0,
-  );
-  const byExercise = new Map<string, SetRow[]>();
-  for (const s of effective) {
-    const list = byExercise.get(s.exercise_id) ?? [];
-    list.push(s as SetRow);
-    byExercise.set(s.exercise_id, list);
-  }
-  const prevByExercise = new Map<string, SetRow[]>();
-  for (const s of previous.filter((p) => !p.is_warmup)) {
-    const list = prevByExercise.get(s.exercise_id) ?? [];
-    list.push(s as SetRow);
-    prevByExercise.set(s.exercise_id, list);
-  }
-  const perExercise: PerExerciseSummary[] = [...byExercise.entries()].map(
-    ([exerciseId, sets]) => {
-      const bestSet = bestOf(sets)!;
-      const prev = bestOf(prevByExercise.get(exerciseId) ?? []);
-      return {
-        exerciseId,
-        exerciseName: exerciseNames.get(exerciseId),
-        bestSet,
-        previousBestSet: prev,
-        deltaKg: prev ? bestSet.weightKg - prev.weightKg : null,
-      };
-    },
-  );
-  return {
-    totalSets: effective.length,
-    totalVolumeKg,
-    durationMin: null,
-    perExercise,
-  };
-}
-
 /**
  * Termina una sesión propia activa o pausada y devuelve el
  * resumen vs la última vez de cada ejercicio.
@@ -705,13 +649,8 @@ export async function finishSession(
     ]),
   );
   const summary = summarizeSession(session.sets, previousSets, names);
-  const started = Date.parse(done.started_at);
-  const ended = Date.parse(endedAt);
   summary.sessionId = done.id;
-  summary.durationMin =
-    Number.isFinite(started) && Number.isFinite(ended)
-      ? Math.max(0, Math.round((ended - started) / 60000))
-      : null;
+  summary.durationMin = minutesBetween(done.started_at, endedAt);
   return { session: done, summary };
 }
 

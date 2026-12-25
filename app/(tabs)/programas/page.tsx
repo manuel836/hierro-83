@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import ProgramCard from '../../../components/ProgramCard';
-import { requestDayStart } from '../../../lib/programs/client';
+import { sessionHref } from '../../../lib/sessions/link';
+import { startWorkout } from '../../../lib/sessions/start';
 import type {
   ActiveProgram,
   CatalogEntry,
@@ -46,14 +47,14 @@ export default function ProgramasPage() {
     const day = program.nextDay;
     if (!day) return;
     if (day.status === 'in_progress' && day.sessionId) {
-      router.push(`/entreno/${day.sessionId}`);
+      router.push(sessionHref(day.sessionId));
       return;
     }
     setBusy(true);
     setStartError(false);
     try {
-      const { sessionId } = await requestDayStart(program.id, day.id);
-      router.push(`/entreno/${sessionId}`);
+      const { sessionId } = await startWorkout({ programId: program.id, dayId: day.id });
+      router.push(sessionHref(sessionId));
     } catch {
       setStartError(true);
       setBusy(false);

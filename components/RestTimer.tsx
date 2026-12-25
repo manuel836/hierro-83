@@ -2,6 +2,9 @@
 
 import { Timer } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { clearShown, flushRestAlert, restPrefs, setRestAlert } from '../lib/rest/push';
+import { playTone, unlockTone } from '../lib/rest/tone';
+import RestAlertSettings from './rest/RestAlertSettings';
 
 const QUICK_DURATIONS = [
   { seconds: 30, label: '30 s' },
@@ -33,10 +36,46 @@ export interface RestTimerProps {
   done?: number;
   /** De qué entreno es: al salir a otra pantalla y volver, sigue como estaba. */
   memory?: string;
+  /** Lo que dice el aviso: la serie que sigue (lib/rest/next.ts). */
+  next?: string;
+  /** A qué entreno lleva el aviso; sin él, `memory`. */
+  sessionId?: string;
 }
 
-/** Los descansos en marcha o en pausa. El que se salta o se cierra se quita. */
-const kept = new Map<string, { durationSeconds: number; endAt: number | null; pausedMs: number | null }>();
+/**
+ * El descanso en marcha o en pausa, guardado en el teléfono: si iOS cierra la app,
+ * al volver sigue donde iba. Es uno solo; el que se salta o se cierra se quita.
+ */
+const KEPT = 'h83-descanso';
+interface Kept {
+  memory: string;
+  durationSeconds: number;
+  endAt: number | null;
+  pausedMs: number | null;
+}
+
+function readKept(memory: string): Kept | null {
+  if (!memory || typeof window === 'undefined') return null;
+  try {
+    const kept = JSON.parse(window.localStorage.getItem(KEPT) ?? 'null') as Kept | null;
+    return kept?.memory === memory ? kept : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeKept(memory: string, kept: Kept | null): void {
+  try {
+    if (kept) window.localStorage.setItem(KEPT, JSON.stringify(kept));
+    // El de otro entreno no se toca.
+    else if (readKept(memory)) window.localStorage.removeItem(KEPT);
+  } catch {
+    // Sin almacenamiento, el descanso dura lo que dure la pantalla.
+  }
+}
+
+/** Con la app a la vista suena el tono: el aviso del teléfono sobra. */
+const about = (endAt: number) => endAt - Date.now() <= 3000 && document.visibilityState === 'visible';
 
 /**
  * RestTimer — barra del entreno (S10, T3).
@@ -60,8 +99,11 @@ export default function RestTimer({
   status,
   done = 0,
   memory = '',
+  next: nextSet = 'Toca tu siguiente serie.',
+  sessionId,
 }: RestTimerProps) {
-  const [before] = useState(() => kept.get(memory));
+  const alertId = sessionId ?? memory;
+  const [before] = useState(() => readKept(memory));
   // Acabó mientras no estaba: se dice, pero ya sin vibrar.
   const [over] = useState(() => before?.endAt != null && before.endAt <= Date.now());
   const [durationSeconds, setDurationSeconds] = useState(before?.durationSeconds ?? defaultSeconds);
@@ -88,9 +130,39 @@ export default function RestTimer({
   const pausedMs = paused ? remainingMs : null;
   useEffect(() => {
     if (!memory) return;
-    if (endAt == null && pausedMs == null) kept.delete(memory);
-    else kept.set(memory, { durationSeconds, endAt: pausedMs == null ? endAt : null, pausedMs });
+    writeKept(
+      memory,
+      endAt == null && pausedMs == null
+        ? null
+        : { memory, durationSeconds, endAt: pausedMs == null ? endAt : null, pausedMs },
+    );
   }, [memory, durationSeconds, endAt, pausedMs]);
+
+  // Desmontar no cancela: así avisa aunque se esté en otra pantalla.
+  useEffect(() => {
+    if (endAt == null || paused || !alertId || about(endAt)) return;
+    void setRestAlert({ endsAt: endAt, body: nextSet, sessionId: alertId });
+  }, [endAt, paused, nextSet, alertId]);
+
+  // iOS solo deja sonar después de un toque; el de «Guardar serie» sirve.
+  useEffect(() => {
+    const unlock = () => {
+      if (restPrefs().tone) unlockTone();
+    };
+    document.addEventListener('click', unlock, true);
+    return () => document.removeEventListener('click', unlock, true);
+  }, []);
+
+  // Al volver a la app, el aviso de la pantalla bloqueada ya se vio.
+  useEffect(() => {
+    const clear = () => {
+      if (document.visibilityState === 'visible') void clearShown();
+      else flushRestAlert();
+    };
+    clear();
+    document.addEventListener('visibilitychange', clear);
+    return () => document.removeEventListener('visibilitychange', clear);
+  }, []);
 
   // Tick cada 250 ms: el resto sale de endAt, no de ticks acumulados.
   useEffect(() => {
@@ -101,12 +173,14 @@ export default function RestTimer({
         setRemainingMs(0);
         setFinished(true);
         setEndAt(null);
-        // iOS no vibra desde la web; el aviso en pantalla queda.
+        // iOS no vibra desde la web: ahí queda el tono. Si acabó hace rato, ya no suena.
         navigator.vibrate?.([200, 100, 200]);
+        if (left > -5000 && restPrefs().tone) playTone();
         onFinishedRef.current?.();
         clearInterval(id);
       } else {
         setRemainingMs(left);
+        if (about(endAt)) void setRestAlert(null);
       }
     }, 250);
     return () => clearInterval(id);
@@ -153,6 +227,7 @@ export default function RestTimer({
   }
 
   function dismiss() {
+    void setRestAlert(null);
     setEndAt(null);
     setRemainingMs(null);
     setPaused(false);
@@ -284,6 +359,7 @@ export default function RestTimer({
                 } else {
                   setRemainingMs(Math.max(0, (endAt ?? Date.now()) - Date.now()));
                   setPaused(true);
+                  void setRestAlert(null);
                 }
               }}
               className={small}
@@ -291,6 +367,7 @@ export default function RestTimer({
               {paused ? 'Reanudar' : 'Pausa'}
             </button>
           )}
+          <RestAlertSettings />
         </>
       )}
     </section>

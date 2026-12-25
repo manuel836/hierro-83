@@ -3,15 +3,11 @@
  * anota aquí y luego se sube: sin señal en el gimnasio no se pierde nada. Las claves empiezan
  * con `h83-` para que se borren al salir de la cuenta (lib/device.ts).
  */
+import { PhoneBox, type PhoneStorage } from '../offline/box';
 import type { LoggedSet } from './log';
 
 const LIST = 'h83-tecnica-lista';
 const WAITING = 'h83-tecnica-pendientes';
-/** La huella de la cuenta (lib/device.ts): si cambia, lo que venía en camino ya no es de aquí. */
-const ACCOUNT = 'h83-cuenta';
-/** Con una red que no contesta, se deja para después. */
-const PATIENCE_MS = 15_000;
-
 /**
  * Ya está arriba; espera señal; espera a que entre a su cuenta; espera, pero no cupo en el
  * teléfono y se perdería al cerrar; o el servidor no lo aceptó.
@@ -27,18 +23,13 @@ function apply(sets: LoggedSet[], errand: Errand): LoggedSet[] {
   return 'save' in errand ? [errand.save, ...others] : others;
 }
 
-export class Shelf {
-  /** Lo mismo que en el almacenamiento, por si está lleno o bloqueado. */
-  private readonly memory = new Map<string, string>();
-  private readonly listeners = new Set<() => void>();
-  private turn: Promise<unknown> = Promise.resolve();
+export class Shelf extends PhoneBox {
   private seen = '';
   private sets: LoggedSet[] = [];
 
-  constructor(
-    private readonly storage: Pick<Storage, 'getItem' | 'setItem'>,
-    private readonly fetcher: typeof fetch,
-  ) {}
+  constructor(storage: PhoneStorage, fetcher: typeof fetch) {
+    super(storage, fetcher, WAITING);
+  }
 
   /** De nuevo a viejo, con lo que espera incluido. El mismo objeto mientras nada cambie. */
   readonly list = (): LoggedSet[] => {
@@ -50,11 +41,6 @@ export class Shelf {
         .sort((a, b) => b.day.localeCompare(a.day));
     }
     return this.sets;
-  };
-
-  readonly subscribe = (listener: () => void): (() => void) => {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
   };
 
   waiting(): number {
@@ -71,7 +57,7 @@ export class Shelf {
 
   /** Sube lo que espera. */
   push(): Promise<ShelfState> {
-    return this.inTurn(() => this.flush());
+    return this.inTurn(() => this.flush(), () => this.later());
   }
 
   /** Sube lo que espera y trae la lista de su cuenta. */
@@ -79,36 +65,16 @@ export class Shelf {
     return this.inTurn(async () => {
       const state = await this.flush();
       if (state !== 'saved' && state !== 'refused') return state;
-      const owner = this.raw(ACCOUNT);
+      const owner = this.owner();
       const response = await this.request('/api/technique').catch(() => null);
       if (response?.status === 401) return 'signed-out';
       const body = response?.ok ? await response.json().catch(() => null) : null;
       const sets = (body as { sets?: LoggedSet[] } | null)?.sets;
-      if (this.raw(ACCOUNT) !== owner) return 'signed-out';
+      if (this.owner() !== owner) return 'signed-out';
       if (!Array.isArray(sets)) return 'waiting';
       this.write(LIST, sets);
       return 'saved';
-    });
-  }
-
-  /**
-   * De a uno, también entre pestañas: nada se sube dos veces, y una lista pedida antes no pisa
-   * lo guardado después.
-   */
-  private inTurn(work: () => Promise<ShelfState>): Promise<ShelfState> {
-    const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
-    const next = this.turn.then(async () => {
-      if (!locks) return work();
-      // Si otra pestaña no suelta el turno, lo pendiente ya está anotado: se deja para después.
-      const signal = AbortSignal.timeout(PATIENCE_MS);
-      return locks.request(WAITING, { signal }, work).then((state) => state, () => this.later());
-    });
-    this.turn = next.catch(() => {});
-    return next;
-  }
-
-  private request(url: string, init: RequestInit = {}): Promise<Response> {
-    return this.fetcher(url, { ...init, signal: AbortSignal.timeout(PATIENCE_MS) });
+    }, () => this.later());
   }
 
   private add(errand: Errand): Promise<ShelfState> {
@@ -122,9 +88,9 @@ export class Shelf {
     for (;;) {
       const [errand] = this.read<Errand>(WAITING);
       if (!errand) return state;
-      const owner = this.raw(ACCOUNT);
+      const owner = this.owner();
       const response = await this.send(errand).catch(() => null);
-      if (response?.status === 401 || this.raw(ACCOUNT) !== owner) return 'signed-out';
+      if (response?.status === 401 || this.owner() !== owner) return 'signed-out';
       // Si ya no estaba, quedó como se quería. Si lo rechaza, insistir taparía a los demás.
       const refused = response?.status === 400;
       if (!response || !(response.ok || response.status === 404 || refused)) {
@@ -139,7 +105,7 @@ export class Shelf {
   }
 
   private later(): ShelfState {
-    return this.memory.has(WAITING) ? 'unsafe' : 'waiting';
+    return this.onlyInMemory(WAITING) ? 'unsafe' : 'waiting';
   }
 
   private send(errand: Errand): Promise<Response> {
@@ -151,15 +117,6 @@ export class Shelf {
     });
   }
 
-  private raw(key: string): string {
-    if (this.memory.has(key)) return this.memory.get(key)!;
-    try {
-      return this.storage.getItem(key) ?? '';
-    } catch {
-      return '';
-    }
-  }
-
   private read<T>(key: string): T[] {
     try {
       const value: unknown = JSON.parse(this.raw(key) || '[]');
@@ -167,17 +124,6 @@ export class Shelf {
     } catch {
       return [];
     }
-  }
-
-  private write(key: string, value: unknown[]): void {
-    const text = JSON.stringify(value);
-    try {
-      this.storage.setItem(key, text);
-      this.memory.delete(key);
-    } catch {
-      this.memory.set(key, text);
-    }
-    this.listeners.forEach((listener) => listener());
   }
 }
 

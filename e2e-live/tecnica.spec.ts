@@ -6,7 +6,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse } from '@playwright/test';
 import type { LoggedSet } from '../lib/technique/log';
-import { newAccount } from './cuenta';
+import { newAccount, openedSession } from './cuenta';
 
 const PERSON = path.join(__dirname, '../e2e/fixtures/persona.webm');
 const LIFT = 'Sentadilla trasera con barra';
@@ -42,8 +42,7 @@ test('de la serie al análisis, de regreso, y contra semanas pasadas', async ({ 
   );
   await page.goto('/entreno');
   await page.getByRole('article').filter({ hasText: 'Prueba' }).getByRole('button', { name: 'Empezar' }).click();
-  await expect(page).toHaveURL(/\/entreno\/[0-9a-f-]{36}$/);
-  const session = page.url().split('/').pop()!;
+  const session = await openedSession(page);
   await page.getByLabel(/^Peso en kg, serie 1 de/).fill('140');
   await page.getByLabel(/^Repeticiones, serie 1 de/).fill('3');
   await page.getByRole('button', { name: 'Guardar serie' }).click();
@@ -71,7 +70,7 @@ test('de la serie al análisis, de regreso, y contra semanas pasadas', async ({ 
 
   // De regreso el descanso sigue corriendo y la serie ya lleva a sus medidas.
   await page.getByRole('link', { name: 'Volver a tu entreno' }).click();
-  await expect(page).toHaveURL(new RegExp(`/entreno/${session}$`));
+  await expect(page).toHaveURL(new RegExp(`/entreno/sesion#${session}$`));
   await expect(page.getByRole('link', { name: `Ver la técnica: serie 1 de ${LIFT}` })).toBeVisible();
   await expect(page.getByText(/^4:\d\d$/).first()).toBeVisible();
   // El que se salta no revive al ir y volver.
