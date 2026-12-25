@@ -25,8 +25,8 @@ const choose = (view: WeekReview, training: string[], nutrition: string[]) => ({
 describe('preguntar', () => {
   test('juntas, con lo que ya se sabe y sin preguntar la fuerza', async () => {
     const { client } = db(seed({ gain: 5, feedback: [
-      { session_id: 'sd3-1', feedback: { pain: { area: 'knee', level: 2 } } },
-      { session_id: 'sd3-2', feedback: { pain: { area: 'knee', level: 5 } } },
+      { session_id: 'sd3-1', feedback: { pain: { area: 'knee', level: 5 } } },
+      { session_id: 'sd3-2', feedback: { pain: { area: 'knee', level: 2 } } },
       { session_id: 'sd2-1', feedback: { pain: { area: 'elbow', level: 9 } } },
     ] }));
     const view = await getWeek(client, USER, NOW);
@@ -46,6 +46,43 @@ describe('preguntar', () => {
     ]);
   });
 
+  test('quien anotó muy poco no lee que no anotó nada', async () => {
+    const tables = seed();
+    for (const log of tables.food_logs) log.kcal = Number(log.kcal) * 0.55;
+    const view = await getWeek(db(tables).client, USER, NOW);
+    expect(view.facts.find((f) => f.id === 'food')!.text).toBe('7 días anotados, muy por debajo de tu meta.');
+  });
+
+  test('con la rutina terminada, la comida no la espera ni se promete otra revisión de entreno', async () => {
+    // La penúltima ya se decidió, con descarga para la última, y la última acabó ayer.
+    const over: Row = {
+      id: 't7', program_id: PROGRAM, week: 7, answers: { pain: [] }, accepted: ['deload'], decided_at: `${ago(8)}T18:00:00Z`,
+      suggestions: [{ id: 'deload', kind: 'deload', title: 'Descarga', reason: { title: '', text: '', evidence: [] } }],
+    };
+    const { client } = db({ ...seed({ weeks: 8, food: 37 }), program_reviews: [over] });
+    const view = await getWeek(client, USER, NOW);
+    expect(view).toMatchObject({ status: 'questions', areas: ['nutrition'], next: { routine: false } });
+    // Esa descarga ya pasó: no frena lo que piden sus datos.
+    expect(idsOf(await submit(client, view, fine), 'nutrition')).toContain('calories');
+    // A media rutina sí quedan semanas por revisar.
+    expect((await getWeek(db(seed()).client, USER, NOW)).next.routine).toBe(true);
+  });
+
+  test('«dos semanas seguidas» pide que la anterior sea reciente', async () => {
+    const paces = async (days: number) => {
+      const tables = seed({ rate: -0.4 });
+      const last = tables.nutrition_reviews.at(-1)!;
+      const { client } = db({
+        ...tables,
+        nutrition_reviews: [{ ...last, answers: { hunger: 'high', energy: 'good', strength: 'same' }, decided_at: `${ago(days)}T18:00:00Z` }],
+      });
+      const out = await submit(client, await getWeek(client, USER, NOW), { ...fine, hunger: 'high', obstacle: 'none' });
+      return idsOf(out, 'nutrition').includes('pace');
+    };
+    expect(await paces(7)).toBe(true);
+    expect(await paces(30)).toBe(false);
+  });
+
   test('con solo una parte, su mitad', async () => {
     const routineOnly = await getWeek(db(seed({ food: null })).client, USER, NOW);
     expect(routineOnly).toMatchObject({ status: 'questions', areas: ['training'], nutrition: null });
@@ -57,12 +94,30 @@ describe('preguntar', () => {
     expect(nothing).toMatchObject({ status: 'none', areas: [], next: { routine: false, date: null } });
   });
 
+  test('a quien no entrena no se le pregunta por su fuerza', async () => {
+    const { client, tables } = db(seed({ weeks: 0, eats: { trainingDays: 0 } }));
+    const view = await getWeek(client, USER, NOW);
+    expect(view.ask).not.toContain('strength');
+    await submit(client, view, { energy: 'good', adherence: 'most', hunger: 'ok', waterShift: false, signs: [] });
+    expect(tables.nutrition_reviews.at(-1)!.answers).toMatchObject({ strength: 'no-training' });
+  });
+
+  test('sin poder leer sus videos la revisión sale igual', async () => {
+    const { client } = db(seed());
+    const from = client.from.bind(client);
+    client.from = ((table: string) => {
+      if (table === 'technique_sets') throw new Error('relation does not exist');
+      return from(table);
+    }) as typeof client.from;
+    expect((await getWeek(client, USER, NOW)).status).toBe('questions');
+  });
+
   test('la de comida espera al entreno y luego sale sola', async () => {
     // La semana 4 de entreno apenas va: a la comida le tocaba hace dos días.
     const waiting = seed({ food: 37 });
     waiting.program_days = waiting.program_days.filter((d) => d.week !== 3 || d.day === 1).concat({ ...waiting.program_days[0], id: 'extra', week: 3, day: 2 });
     waiting.workout_sessions = waiting.workout_sessions.filter((s) => s.id !== 'sd3-2');
-    const reviews: Row[] = [1, 2].map((week) => ({ id: `t${week}`, program_id: PROGRAM, week, answers: {}, suggestions: [], accepted: [], decided_at: 'antes' }));
+    const reviews: Row[] = [1, 2].map((week) => ({ id: `t${week}`, program_id: PROGRAM, week, answers: {}, suggestions: [], accepted: [], decided_at: `${ago(5)}T18:00:00Z` }));
     const { client } = db({ ...waiting, program_reviews: reviews });
     const view = await getWeek(client, USER, NOW);
     expect(view.areas).toEqual(['training']);
@@ -98,7 +153,7 @@ describe('contestar', () => {
     // Cada mitad queda en su tabla, ya sin lo que se estorbaba.
     expect(tables.program_reviews).toHaveLength(1);
     expect(tables.nutrition_reviews).toHaveLength(5);
-    expect(await getWeek(client, USER, NOW)).toEqual({ ...out });
+    expect(await getWeek(client, USER, NOW)).toEqual({ ...out, next: expect.anything() });
   });
 
   test('si toca descargar, la comida no baja', async () => {
@@ -109,13 +164,62 @@ describe('contestar', () => {
     expect(idsOf(out, 'nutrition')).not.toContain('calories');
   });
 
+  test('bajando a buen paso sí suma series, avisando que se avanza más lento', async () => {
+    const { client } = db(seed({ rate: -0.4 }));
+    const out = await submit(client, await getWeek(client, USER, NOW), fine);
+    expect(idsOf(out, 'nutrition')).not.toContain('calories');
+    const more = out.suggestions.map((one) => one.suggestion).filter((s) => s.kind === 'sets' && s.delta > 0);
+    expect(more.length).toBeGreaterThan(0);
+    for (const s of more) expect(s.reason.text).toMatch(/avanzar más lento es normal/);
+  });
+
+  test('sin dormir y con hambre no baja la comida, salvo que tenga que dar el peso para competir', async () => {
+    const sleepless = { ...fine, sleep: 'poor' as const, hunger: 'high' as const, obstacle: 'none' as const };
+    const cuts = async (date: string | null) => {
+      const { client } = db(seed({ eats: { meet: date ? { date, limitKg: 74 } : null } }));
+      return idsOf(await submit(client, await getWeek(client, USER, NOW), sleepless), 'nutrition').includes('calories');
+    };
+    expect(await cuts(null)).toBe(false);
+    expect(await cuts(ago(-60))).toBe(true);
+    // La competencia ya pasó: su plan ya no la cuenta.
+    expect(await cuts(ago(5))).toBe(false);
+  });
+
+  test('una molestia que se repite dos semanas pide consultar', async () => {
+    const pain = [{ area: 'knee' as const, level: 4 }];
+    const last = (answers: object): Row => ({
+      id: 't2', program_id: PROGRAM, week: 2, answers: { pain: [], ...answers }, suggestions: [], accepted: [], decided_at: `${ago(5)}T18:00:00Z`,
+    });
+    const consults = async (row: Row) => {
+      const { client } = db({ ...seed(), program_reviews: [row] });
+      return idsOf(await submit(client, await getWeek(client, USER, NOW), { ...fine, pain }), 'training').includes('consult');
+    };
+    expect(await consults(last({ pain }))).toBe(true);
+    // Lo que guardó la versión anterior, con el estrés, se sigue leyendo.
+    expect(await consults(last({ stress: 'high' }))).toBe(false);
+  });
+
+  test('si otra pantalla decidió la rutina mientras contestaba, no la reescribe', async () => {
+    const { client, tables } = db(seed({ food: null }));
+    const view = await getWeek(client, USER, NOW);
+    await submit(client, view, fine);
+    const from = client.from.bind(client);
+    // Se decide justo después de leerla.
+    client.from = ((table: string) => {
+      if (table === 'sets') tables.program_reviews[0].decided_at = NOW.toISOString();
+      return from(table);
+    }) as typeof client.from;
+    await expect(submit(client, view, tired)).rejects.toMatchObject({ status: 409, code: 'review_changed' });
+    expect(tables.program_reviews[0].answers).toMatchObject({ recovery: 'good' });
+  });
+
   test('una descarga ya aceptada cuenta aunque solo toque la comida', async () => {
     const tables = seed({ weeks: 2, food: 41 });
     // La semana 2 ya se decidió con descarga; la 3 lleva un día y a la comida se le acabó la espera.
     const { client } = db({
       ...tables,
       workout_sessions: [...tables.workout_sessions, { id: 'sd3-1', user_id: USER, program_day_id: 'd3-1', status: 'completed', started_at: `${TODAY}T15:00:00Z` }],
-      program_reviews: [{ id: 't2', program_id: PROGRAM, week: 2, answers: {}, suggestions: [], accepted: ['deload'], decided_at: 'antes' }],
+      program_reviews: [{ id: 't2', program_id: PROGRAM, week: 2, answers: {}, suggestions: [], accepted: ['deload'], decided_at: `${ago(5)}T18:00:00Z` }],
     });
     const view = await getWeek(client, USER, NOW);
     expect(view.areas).toEqual(['nutrition']);
@@ -149,7 +253,8 @@ describe('contestar', () => {
     expect(out.nutrition!.accepted).toEqual(['stop']);
     expect(calls[0][1]).toMatchObject({ p_accepted: ['stop'], p_final: false });
     const kept = JSON.stringify([tables.program_reviews, tables.nutrition_reviews]);
-    expect(kept).not.toMatch(/dizzy|mareo|no-period|regla|required/i);
+    expect(kept).not.toMatch(/dizzy|mareo|no-period|regla|required|en esta situación/i);
+    expect(out.suggestions.map((one) => one.suggestion.reason.text).join()).toMatch(/en esta situación/);
     expect(out.suggestions.filter(({ suggestion: s }) => s.kind === 'load' && s.percent > 0)).toEqual([]);
     // Recargar no cambia la huella: se puede decidir.
     const again = await getWeek(client, USER, NOW);
@@ -196,6 +301,171 @@ describe('contestar', () => {
   });
 });
 
+describe('una parte se entera de la otra aunque no toquen el mismo día', () => {
+  /** En la mañana la comida sale sola (día 13 de espera); su último entreno de la semana es en la tarde. */
+  function morning(setup: Setup = {}) {
+    const tables = seed({ food: 41, ...setup });
+    // Le sobraron repeticiones: sin nada en contra, el motor sube.
+    for (const set of tables.sets) set.rir = 4;
+    const last = tables.workout_sessions.pop()!;
+    const base = db({
+      ...tables,
+      program_reviews: [1, 2].map((week) => ({
+        id: `t${week}`, program_id: PROGRAM, week, answers: { pain: [] }, suggestions: [], accepted: [], decided_at: `${ago(8)}T18:00:00Z`,
+      })),
+    });
+    return { ...base, train: () => base.tables.workout_sessions.push({ ...last, started_at: `${TODAY}T17:00:00Z` }) };
+  }
+  const raised = (view: WeekReview) =>
+    view.suggestions.filter(
+      ({ suggestion: s }) =>
+        (s.kind === 'load' && s.percent > 0) || (s.kind === 'max' && s.toKg > s.fromKg) || (s.kind === 'sets' && s.delta > 0),
+    );
+
+  test('con una señal de salud en la mañana, en la tarde el entreno no sube nada', async () => {
+    const { client, train } = morning();
+    const early = await getWeek(client, USER, NOW);
+    expect(early.areas).toEqual(['nutrition']);
+    const said = await submit(client, early, { ...fine, strength: 'same', signs: ['dizzy'] });
+    await decideWeek(client, USER, choose(said, [], idsOf(said, 'nutrition')), NOW);
+    train();
+    const late = await getWeek(client, USER, NOW);
+    expect(late.areas).toEqual(['training']);
+    const out = await submit(client, late, fine);
+    expect(raised(out)).toEqual([]);
+    expect(idsOf(out, 'training')).toContain('keep:hold');
+    // Sin la señal sí habría subido: fue eso lo que lo frenó.
+    const calm = morning({ rate: -0.4 });
+    const nothing = await submit(calm.client, await getWeek(calm.client, USER, NOW), { ...fine, strength: 'same' });
+    await decideWeek(calm.client, USER, choose(nothing, [], []), NOW);
+    calm.train();
+    expect(raised(await submit(calm.client, await getWeek(calm.client, USER, NOW), fine)).length).toBeGreaterThan(0);
+  });
+
+  test('si en la mañana aceptó comer menos, en la tarde no suma series', async () => {
+    const { client, train } = morning();
+    const said = await submit(client, await getWeek(client, USER, NOW), { ...fine, strength: 'same' });
+    expect(idsOf(said, 'nutrition')).toContain('calories');
+    await decideWeek(client, USER, choose(said, [], ['calories']), NOW);
+    train();
+    const out = await submit(client, await getWeek(client, USER, NOW), fine);
+    expect(raised(out).filter(({ suggestion: s }) => s.kind === 'sets')).toEqual([]);
+  });
+
+  test('la comida no vuelve a salir al otro día porque se cerró el entreno', async () => {
+    const { client, train } = morning();
+    const said = await submit(client, await getWeek(client, USER, NOW), { ...fine, strength: 'same' });
+    await decideWeek(client, USER, choose(said, [], ['calories']), NOW);
+    train();
+    const tomorrow = new Date(NOW.getTime() + 86_400_000);
+    expect((await getWeek(client, USER, tomorrow)).areas).toEqual(['training']);
+  });
+
+  const accepted = (week: number, suggestion: object): Row => ({
+    id: `t${week}`, program_id: PROGRAM, week, answers: { pain: [] }, suggestions: [suggestion], accepted: [(suggestion as { id: string }).id],
+    decided_at: `${ago(1)}T18:00:00Z`,
+  });
+  const reason = { title: '', text: '', evidence: [] };
+
+  test('un entreno saltado hace semanas no esconde la descarga de esta', async () => {
+    const tables = seed({ food: 41 });
+    const { client } = db({
+      ...tables,
+      workout_sessions: tables.workout_sessions.filter((s) => s.program_day_id !== 'd1-2'),
+      program_reviews: [accepted(3, { id: 'deload', kind: 'deload', title: 'Descarga', reason })],
+    });
+    const view = await getWeek(client, USER, NOW);
+    expect(view.areas).toEqual(['nutrition']);
+    const out = await submit(client, view, { ...fine, strength: 'same' });
+    expect(idsOf(out, 'nutrition')).toContain('keep:hold');
+    expect(idsOf(out, 'nutrition')).not.toContain('calories');
+  });
+
+  test('si esta semana ya aceptó sumar series, la comida espera para bajar', async () => {
+    const { client } = db({
+      ...seed({ food: 41 }),
+      program_reviews: [accepted(3, { id: 'sets:pecho', kind: 'sets', group: 'pecho', delta: 2, title: 'Suma', reason })],
+    });
+    const out = await submit(client, await getWeek(client, USER, NOW), { ...fine, strength: 'same' });
+    expect(out.suggestions.find((one) => one.suggestion.id === 'keep:hold')!.suggestion.reason.title).toBe('Esta semana sumas series');
+  });
+});
+
+describe('solo se deciden juntas las que se contestaron juntas', () => {
+  test('dos mitades de la versión anterior, sin decidir: se pregunta otra vez', async () => {
+    const reason = { title: '', text: '', evidence: [] };
+    const tables = seed();
+    const old = db({
+      ...tables,
+      program_reviews: [{
+        id: 't3', program_id: PROGRAM, week: 3, answers: { stress: 'low', pain: [] }, accepted: [], decided_at: null,
+        suggestions: [{ id: 'load:squat', kind: 'load', slug: 'squat', percent: 5, title: 'Sube 5 %', reason }],
+      }],
+      nutrition_reviews: [...tables.nutrition_reviews, {
+        id: 'n5', plan_id: PLAN, week: 5, answers: {}, accepted: [], created_at: NOW.toISOString(), decided_at: null,
+        suggestions: [{ id: 'consult', kind: 'consult', title: 'Consulta', reason }],
+      }],
+    });
+    const view = await getWeek(old.client, USER, NOW);
+    expect(view).toMatchObject({ status: 'questions', areas: ['training', 'nutrition'], suggestions: [] });
+    await expect(decideWeek(old.client, USER, choose(view, ['load:squat'], []), NOW)).rejects.toMatchObject({ status: 409 });
+    expect(old.calls).toEqual([]);
+    expect((await submit(old.client, view, fine)).status).toBe('suggestions');
+    // Una sola sí se puede decidir como estaba.
+    const alone = db({ ...seed({ food: null }), program_reviews: old.tables.program_reviews.map((r) => ({ ...r, answers: { pain: [] } })) });
+    expect((await getWeek(alone.client, USER, NOW)).status).toBe('suggestions');
+  });
+
+  test('si al contestar de nuevo una no se guardó, no quedan mezcladas', async () => {
+    const { client, tables } = db(seed());
+    const view = await getWeek(client, USER, NOW);
+    await submit(client, view, fine);
+    const from = client.from.bind(client);
+    client.from = ((table: string) =>
+      table === 'program_reviews'
+        ? Object.assign(from(table), { update: () => ({ eq: () => ({ is: () => ({ select: async () => ({ data: null, error: { code: '500' } }) }) }) }) })
+        : from(table)) as typeof client.from;
+    await expect(submit(client, view, tired)).rejects.toMatchObject({ status: 500 });
+    client.from = from;
+    expect(tables.nutrition_reviews.at(-1)!.answers).toMatchObject({ energy: 'poor' });
+    expect((await getWeek(client, USER, NOW)).status).toBe('questions');
+  });
+});
+
+describe('lo obligatorio por salud', () => {
+  const women: Setup = { eats: { sex: 'female' } };
+  const ill = { ...fine, signs: ['no-period' as const] };
+
+  test.each(['PT409', '500'])('si no se pudo aplicar (%s), no queda como algo que se elige: se vuelve a preguntar', async (code) => {
+    const { client, failing, calls } = db(seed(women), { apply_nutrition_review: code });
+    const view = await getWeek(client, USER, NOW);
+    await expect(submit(client, view, ill)).rejects.toMatchObject({ status: code === '500' ? 500 : 409 });
+    const again = await getWeek(client, USER, NOW);
+    expect(again).toMatchObject({ status: 'questions', suggestions: [] });
+    delete failing.apply_nutrition_review;
+    const out = await submit(client, again, ill);
+    expect(out.nutrition!.accepted).toEqual(['stop']);
+    expect(calls.at(-1)![1]).toMatchObject({ p_accepted: ['stop'], p_final: false });
+    expect((await getWeek(client, USER, NOW)).nutrition!.accepted).toEqual(['stop']);
+  });
+
+  test('si se aplicó pero no se alcanzó a guardar lo demás, tampoco se puede deshacer', async () => {
+    const { client, tables } = db(seed(women));
+    const view = await getWeek(client, USER, NOW);
+    const from = client.from.bind(client);
+    client.from = ((table: string) => {
+      const query = from(table);
+      return table === 'nutrition_reviews'
+        ? Object.assign(query, { update: () => ({ eq: () => ({ is: () => ({ select: async () => ({ data: null, error: { code: '500' } }) }) }) }) })
+        : query;
+    }) as typeof client.from;
+    await expect(submit(client, view, ill)).rejects.toMatchObject({ status: 500 });
+    client.from = from;
+    expect(tables.nutrition_reviews.at(-1)).toMatchObject({ accepted: ['stop'], suggestions: [] });
+    expect((await getWeek(client, USER, NOW)).status).toBe('questions');
+  });
+});
+
 describe('decidir', () => {
   const answered = async (setup: Setup = {}, broken = {}) => {
     const base = db(seed(setup), broken);
@@ -210,6 +480,24 @@ describe('decidir', () => {
     expect(args.apply_program_review).toMatchObject({ p_accepted: [] });
     expect(args.apply_nutrition_review).toMatchObject({ p_accepted: ['calories'], p_was: 'v1', p_final: true });
     expect((args.apply_nutrition_review.p_targets as { default: { kcal: number } }).default.kcal).toBeLessThan(2160);
+  });
+
+  test('la descarga cambia solo las semanas que siguen, no el día que faltó de la revisada', async () => {
+    const tables = seed({ food: null });
+    // Solo hizo el primer día de la semana 3, hace ocho.
+    tables.workout_sessions = tables.workout_sessions
+      .filter((s) => s.id !== 'sd3-2')
+      .map((s) => (s.id === 'sd3-1' ? { ...s, started_at: `${ago(8)}T18:00:00Z` } : s));
+    const { client, calls } = db(tables);
+    const view = await submit(client, await getWeek(client, USER, NOW), tired);
+    expect(view.training!.week).toBe(3);
+    await decideWeek(client, USER, choose(view, ['deload'], []), NOW);
+    const sent = calls[0][1].p_days as { id: string; was: { sets: object[] }[]; prescription: { sets: object[] }[] }[];
+    expect(sent.map((d) => d.id)).not.toContain('d3-2');
+    const setsOf = (id: string, key: 'was' | 'prescription') =>
+      sent.find((d) => d.id === id)![key].reduce((n, e) => n + e.sets.length, 0);
+    expect(setsOf('d4-1', 'prescription')).toBeLessThan(setsOf('d4-1', 'was'));
+    expect(setsOf('d5-1', 'prescription')).toBe(setsOf('d5-1', 'was'));
   });
 
   test('si falla una, la otra queda hecha, la que falta sigue a la vista y reintentar la completa', async () => {
@@ -270,6 +558,11 @@ describe('el aviso', () => {
     // No se sabe si come por porciones: la pantalla usa lo que recuerda el teléfono.
     expect(today.silent).toBeNull();
     expect((await briefWeek(client, USER, null, NOW)).review.status).toBe('none');
+    client.from = ((table: string) => {
+      if (table === 'program_reviews') throw new Error('relation does not exist');
+      return from(table);
+    }) as typeof client.from;
+    expect((await getToday(client, USER, NOW)).weekReview).toEqual({ status: 'questions', areas: ['nutrition'] });
   });
 });
 

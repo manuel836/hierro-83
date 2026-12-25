@@ -347,6 +347,8 @@ describe('la fuerza, semana contra semana', () => {
     expect(ids(review({ ...worn, data: data({ trends: [twice, { ...twice, slug: 'remo' }] }) }))).not.toContain('deload');
     const fell = press([2, 100], [2, 90], [3, 96], [3, 90]);
     expect(ids(review({ ...worn, data: data({ trends: [fell, { ...fell, slug: 'remo' }] }) }))).toContain('deload');
+    // Un solo ejercicio que baja no es señal de cansancio.
+    expect(ids(review({ ...worn, data: data({ trends: [fell] }) }))).not.toContain('deload');
   });
 
   test('si bajó y no hay nada que cambiar, lo dice en vez de callarlo', () => {

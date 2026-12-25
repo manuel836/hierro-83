@@ -146,7 +146,7 @@ test('una señal de salud se aplica al contestar y no deja escrito cuál fue', a
     union all select row_to_json(r)::text from nutrition_reviews r where user_id = $me
     union all select row_to_json(p)::text from nutrition_plans p where user_id = $me`);
   expect(kept).toHaveLength(3);
-  expect(kept.map((r) => r.row).join()).not.toMatch(/no-period|regla|menstru/i);
+  expect(kept.map((r) => r.row).join()).not.toMatch(/no-period|regla|menstru|en esta situación/i);
 });
 
 test('dos teléfonos a la vez y una cuenta ajena no rompen nada', async ({ browser }) => {

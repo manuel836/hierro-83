@@ -445,7 +445,11 @@ aquí para no reabrirlas sin motivo.
 
 - **La base no cambió**: cada mitad sigue en su tabla y se aplica con su función. Si una falla, la otra queda hecha y la
   pantalla enseña lo que falta; reintentar no aplica nada dos veces.
-- **El entreno marca el día** y la comida lo espera a lo más seis: sus ajustes son para la semana que sigue.
+- **El entreno marca el día** y la comida lo espera a lo más seis: sus ajustes son para la semana que sigue. La de comida se
+  cuenta desde la última que se decidió: por semanas de calendario salían dos en dos días y las calorías cambiaban dos veces.
+- **Solo se deciden juntas las que se contestaron juntas**; si no, se pregunta otra vez. Y la que sale sola respeta lo que dejó la
+  última revisión de la otra.
+- **Lo obligatorio por salud se aplica antes de escribir las propuestas**: al revés, si fallaba quedaba como algo que se elige.
 - **Los dos motores no se conocen; un árbitro los junta** (`lib/weekly/join.ts`): quita lo que se estorba y dice por qué.
   Mezclar sus reglas haría que cada cambio en uno rompiera el otro.
 - **La salud pasa siempre**, no cuenta para el tope de seis, y en el entreno solo queda escrito que hay algo que consultar.

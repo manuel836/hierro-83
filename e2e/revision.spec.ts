@@ -103,8 +103,8 @@ test('un solo cuestionario para la rutina y la comida, y se aplica lo que elige'
     energy: 'good', sleep: 'good', motivation: 'medium', stillSore: [], pain: [], timeOk: true,
     adherence: 'most', hunger: 'ok', waterShift: false, signs: [],
   });
-  expect(server.tables.program_reviews[0]).toMatchObject({ accepted: [], decided_at: 'ahora' });
-  expect(server.tables.nutrition_reviews.at(-1)).toMatchObject({ accepted: ['calories'], decided_at: 'ahora' });
+  expect(server.tables.program_reviews[0]).toMatchObject({ accepted: [], decided_at: NOW.toISOString() });
+  expect(server.tables.nutrition_reviews.at(-1)).toMatchObject({ accepted: ['calories'], decided_at: NOW.toISOString() });
   await page.getByRole('link', { name: 'Volver a Hoy', exact: true }).last().click();
   await expect(page).toHaveURL(/\/hoy$/);
   await expect(page.getByRole('link', { name: /¿Cómo te fue esta semana\?/ })).toHaveCount(0);
@@ -275,6 +275,22 @@ test('comiendo por porciones no se ve ni una caloría en todo el recorrido', asy
   await page.getByRole('button', { name: /^Aplicar/ }).click();
   await expect(title(page, 'Semana revisada')).toBeVisible();
   await clean();
+});
+
+test('si deja de contar, Hoy no le enseña calorías ni con una copia vieja', async ({ page }) => {
+  const server = await open(page, {}, '/hoy');
+  await expect(page.locator('main')).toContainText('kcal');
+  await page.locator('a[href="/revision"]').click();
+  await answer(page, { '¿Te pasó algo de esto?': 'Atracones' });
+  await send(page);
+  await expect(page.getByRole('checkbox', { name: 'Deja de contar por ahora' })).toBeChecked();
+  await page.getByRole('button', { name: /^Aplicar/ }).click();
+  await expect(title(page, 'Semana revisada')).toBeVisible();
+  // Vuelve sin señal: Hoy abre lo que guardó antes de la revisión.
+  server.works = false;
+  await page.getByRole('link', { name: 'Volver a Hoy', exact: true }).last().click();
+  await expect(page.getByText('Sigue tus porciones del día.')).toBeVisible();
+  await expect(page.locator('main')).not.toContainText('kcal');
 });
 
 test('un solo aviso en Hoy, y las direcciones viejas llevan a la misma pantalla', async ({ page }) => {

@@ -40,18 +40,20 @@ const eat = {
   keep: { id: 'keep', kind: 'keep', title: 'Sigue igual', reason },
 } satisfies Record<string, NutriSuggestion>;
 
-const calm = { light: false, taper: false };
+const calm = { light: false, more: false, taper: false };
+const nothing = { consult: false, less: false };
 function join(
   training: Suggestion[] | null,
   food: NutriSuggestion[] | null,
-  over: Partial<Pick<JoinInput, 'answers' | 'coming'>> & { knowsMeet?: boolean; deficit?: boolean } = {},
+  over: Partial<Pick<JoinInput, 'answers' | 'coming' | 'lately'>> & { knowsMeet?: boolean; deficit?: boolean } = {},
 ) {
-  const { answers = { energy: 'good' }, coming = calm, knowsMeet = false, deficit = false } = over;
+  const { answers = { energy: 'good' }, coming = calm, lately = nothing, knowsMeet = false, deficit = false } = over;
   return joinReviews({
     answers,
     training,
-    nutrition: food && { suggestions: food, fromKcal: FROM, deficit, knowsMeet },
+    nutrition: food && { suggestions: food, deficit, knowsMeet },
     coming,
+    lately,
   });
 }
 const ids = (list: { id: string }[]) => list.map((s) => s.id);
@@ -77,8 +79,8 @@ describe('lo que se estorba', () => {
     expect(ids(out.training)).toEqual(['deload']);
     expect(out.nutrition).toMatchObject([{ id: 'keep:hold', kind: 'keep', title: 'Come igual por ahora' }, eat.data]);
     // Tampoco si el programa ya la trae ligera, o si la descarga la aceptó antes.
-    expect(ids(join([train.keep], [eat.cut], { coming: { light: true, taper: false } }).nutrition)).toEqual(['keep:hold']);
-    expect(ids(join(null, [eat.cut], { coming: { light: true, taper: false } }).nutrition)).toEqual(['keep:hold']);
+    expect(ids(join([train.keep], [eat.cut], { coming: { ...calm, light: true } }).nutrition)).toEqual(['keep:hold']);
+    expect(ids(join(null, [eat.cut], { coming: { ...calm, light: true } }).nutrition)).toEqual(['keep:hold']);
   });
 
   test('ni se vuelve a la dieta: el descanso sigue una semana', () => {
@@ -88,7 +90,7 @@ describe('lo que se estorba', () => {
   });
 
   test('cerca de competir tampoco, salvo que su plan ya lo cuente', () => {
-    const coming = { light: false, taper: true };
+    const coming = { ...calm, taper: true };
     expect(join([train.keep], [eat.cut], { coming }).nutrition[0].reason.title).toBe('Vienen tus pesos más altos');
     expect(join([train.keep], [eat.cut], { coming, knowsMeet: true }).nutrition).toEqual([eat.cut]);
     // Pero una descarga manda aunque el plan cuente la competencia.
@@ -102,6 +104,21 @@ describe('lo que se estorba', () => {
     expect(ids(join([train.sets], [eat.resume]).training)).toEqual(['keep:hold']);
     // Llegar a su peso y mantenerlo no es recortar.
     expect(ids(join([train.sets], [eat.reached]).training)).toEqual(['sets:espalda']);
+  });
+
+  test('lo que dejó la última revisión de comida cuenta aunque ahora solo toque el entreno', () => {
+    const ill = join([train.max, train.sets, train.fewer], null, { lately: { consult: true, less: false } });
+    expect(ids(ill.training)).toEqual(['sets:pecho', 'keep:hold']);
+    expect(ill.training[1].reason.title).toBe('Primero, consultar');
+    const less = join([train.max, train.sets], null, { lately: { consult: false, less: true } });
+    expect(ids(less.training)).toEqual(['max:squat', 'keep:hold']);
+    expect(less.training[1].reason.title).toBe('Esta semana comes menos');
+  });
+
+  test('si esta semana ya suma series, la comida espera', () => {
+    const [held] = join(null, [eat.cut], { coming: { ...calm, more: true } }).nutrition;
+    expect(held).toMatchObject({ id: 'keep:hold', reason: { title: 'Esta semana sumas series' } });
+    expect(join(null, [eat.raise], { coming: { ...calm, more: true } }).nutrition).toEqual([eat.raise]);
   });
 
   test('con la proteína corta, primero la proteína', () => {
@@ -134,7 +151,7 @@ describe('lo que se estorba', () => {
     expect(join([train.keep], [eat.raise], { answers }).nutrition).toEqual([eat.raise]);
     expect(join([train.keep], [eat.cut], { answers, knowsMeet: true }).nutrition).toEqual([eat.cut]);
     // En semana ligera el motivo es ese.
-    const light = join([train.keep], [eat.cut], { answers, coming: { light: true, taper: false } });
+    const light = join([train.keep], [eat.cut], { answers, coming: { ...calm, light: true } });
     expect(light.nutrition[0].reason.title).toBe('Es semana de recuperarte');
   });
 
@@ -162,6 +179,13 @@ describe('cuántas y en qué orden', () => {
     expect(out.training.length + out.nutrition.length).toBe(MOST);
     expect(ids(out.nutrition)).toEqual(['meals']);
     expect(ids(out.training)).not.toContain('load:row');
+  });
+
+  test('lo de una molestia sale completo aunque pase de seis, y la comida no se queda sin nada', () => {
+    const swaps = Array.from({ length: 8 }, (_, i) => ({ ...train.swap, id: `swap:${i}` }));
+    const out = join([...swaps, train.max], [eat.data, eat.cut]);
+    expect(ids(out.training)).toEqual(ids(swaps));
+    expect(ids(out.nutrition)).toEqual(['calories']);
   });
 
   test('solo se eligen los cambios; consejos, consultas y «rehacer la rutina» se leen', () => {
@@ -201,7 +225,8 @@ describe('en miles de semanas inventadas', () => {
     training: fc.option(routine),
     food: fc.option(food.filter((list) => list.length > 0)),
     answers: fc.record({ energy: level, sleep: level, hunger: fc.constantFrom('low' as const, 'ok' as const, 'high' as const) }),
-    coming: fc.record({ light: fc.boolean(), taper: fc.boolean() }),
+    coming: fc.record({ light: fc.boolean(), more: fc.boolean(), taper: fc.boolean() }),
+    lately: fc.record({ consult: fc.boolean(), less: fc.boolean() }),
     knowsMeet: fc.boolean(),
     deficit: fc.boolean(),
   });
@@ -211,6 +236,8 @@ describe('en miles de semanas inventadas', () => {
       fc.property(week, ({ training, food: wanted, ...over }) => {
         const out = join(training, wanted, over);
         const less = out.nutrition.some((s) => (s.kind === 'calories' || s.kind === 'resume') && s.toKcal < FROM);
+        if (over.lately.consult) expect(out.training.filter(raising)).toEqual([]);
+        if (over.coming.more && !over.knowsMeet) expect(less).toBe(false);
         const light = over.coming.light || out.training.some((s) => s.kind === 'deload');
 
         // Salud: todo lo que entró, sale.
@@ -227,7 +254,7 @@ describe('en miles de semanas inventadas', () => {
         if (light || (over.coming.taper && !over.knowsMeet)) expect(less).toBe(false);
         const sleepless = over.answers.sleep === 'poor' && (over.answers.energy === 'poor' || over.answers.hunger === 'high');
         if (sleepless && !over.knowsMeet && training) expect(less).toBe(false);
-        if (less || wanted?.includes(eat.protein) || sleepless) {
+        if (less || over.lately.less || wanted?.includes(eat.protein) || sleepless) {
           expect(out.training.filter((s) => s.kind === 'sets' && s.delta > 0)).toEqual([]);
         }
 
@@ -240,7 +267,7 @@ describe('en miles de semanas inventadas', () => {
         // Lo que explica una espera habla de algo que sí se ve.
         const held = out.training.find((s) => s.id === 'keep:hold');
         if (held?.title === 'Las mismas series por ahora' && held.reason.title === 'Esta semana comes menos') {
-          expect(less).toBe(true);
+          expect(less || over.lately.less).toBe(true);
         }
       }),
       { numRuns: 5000 },

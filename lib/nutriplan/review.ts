@@ -195,11 +195,13 @@ function consultOf(data: NutriReviewData, f: Facts): NutriSuggestion | null {
   };
 }
 
+/** Solo se dice en pantalla: guardado, delataría cuál fue la señal. */
+export const REQUIRED_TEXT = 'La app no te ayuda a bajar de peso en esta situación. ';
+
 /**
  * Con una señal o ya en bajo peso, se acaba el recorte: para volver a bajar hay
  * que rehacer el plan y pasar otra vez por las preguntas de salud. Lo que al
- * inicio impide el plan (sin regla, bajo peso) no queda a elección. El texto se
- * guarda: no dice cuál fue la señal.
+ * inicio impide el plan (sin regla, bajo peso) no queda a elección.
  */
 function stopRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
   const { signs } = data.current;
@@ -215,7 +217,7 @@ function stopRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
     title: `Pausa la dieta: ${kcal(to)}`,
     reason: why(
       'Come lo que gastas',
-      `${required ? 'La app no te ayuda a bajar de peso en esta situación. ' : ''}Son ${kcal(to)}, hasta que lo consultes. Cuando quieras volver a bajar, haz tu plan de nuevo.`,
+      `${required ? REQUIRED_TEXT : ''}Son ${kcal(to)}, hasta que lo consultes. Cuando quieras volver a bajar, haz tu plan de nuevo.`,
       ['reds-2023'],
     ),
   };

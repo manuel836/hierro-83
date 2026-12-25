@@ -25,7 +25,10 @@ import {
 import { fakeDb, type Row } from './fake-db';
 
 // La revisión y su aplicación tienen sus propias pruebas.
-vi.mock('../lib/nutriplan/review', () => ({ reviewNutrition: vi.fn() }));
+vi.mock('../lib/nutriplan/review', async (original) => ({
+  ...(await original<typeof import('../lib/nutriplan/review')>()),
+  reviewNutrition: vi.fn(),
+}));
 vi.mock('../lib/nutriplan/apply', () => ({ applyNutriSuggestions: vi.fn() }));
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -347,6 +350,7 @@ describe('revisión semanal', () => {
     answers: week,
     suggestions: [suggestion],
     accepted: [],
+    created_at: '2026-12-23T18:00:00Z',
     decided_at: null,
   };
 
@@ -409,7 +413,7 @@ describe('revisión semanal', () => {
     const { client, tables } = db({ ...seed(), nutrition_reviews: [saved] });
     // Se decide justo después de leerla.
     vi.mocked(reviewNutrition).mockImplementation(() => {
-      tables.nutrition_reviews[0].decided_at = 'ahora';
+      tables.nutrition_reviews[0].decided_at = '2026-12-24T18:00:00Z';
       return [suggestion];
     });
     await expect(submit(client, { ...week, hunger: 'high' })).rejects.toMatchObject({
@@ -420,7 +424,7 @@ describe('revisión semanal', () => {
   });
 
   test('ya decidida no se repite, y si el plan cambió es 409', async () => {
-    const done = db({ ...seed(), nutrition_reviews: [{ ...saved, decided_at: 'ayer' }] });
+    const done = db({ ...seed(), nutrition_reviews: [{ ...saved, decided_at: '2026-12-23T18:00:00Z' }] });
     await decide(done.client, [], SEEN);
     expect(done.rpc).not.toHaveBeenCalled();
 

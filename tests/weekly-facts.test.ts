@@ -31,6 +31,8 @@ describe('la fuerza', () => {
     // Dos veces por semana: subió contra la pasada, y su segundo día fue igual o más ligero.
     expect(changesOf([trend([2, 100], [2, 101], [3, 104], [3, 104])], 3)).toEqual({ up: 1, down: 0, known: 1 });
     expect(changesOf([trend([2, 100], [2, 80], [3, 101], [3, 80])], 3)).toEqual({ up: 1, down: 0, known: 1 });
+    // Contra la semana pasada, no contra la mejor de siempre.
+    expect(changesOf([trend([1, 110], [2, 100], [3, 102])], 3)).toEqual({ up: 1, down: 0, known: 1 });
     // Si la semana 2 no lo entrenó, contra la 1.
     expect(changesOf([trend([1, 100], [3, 95])], 3)).toEqual({ up: 0, down: 1, known: 1 });
   });
@@ -95,9 +97,9 @@ describe('la comida y el peso', () => {
 
   test('promedia los días completos de la última semana, sin hoy', () => {
     expect(foodOf(data([[0, 9000], [1, 2000], [7, 2400], [8, 9000], [3, 900]])).food).toEqual({
-      days: 2, kcal: 2200, proteinG: 100,
+      days: 3, full: 2, kcal: 2200, proteinG: 100,
     });
-    expect(foodOf(data([])).food).toEqual({ days: 0, kcal: 0, proteinG: 0 });
+    expect(foodOf(data([])).food).toEqual({ days: 0, full: 0, kcal: 0, proteinG: 0 });
   });
 
   test('compara el promedio de una semana con el de la otra', () => {
@@ -109,7 +111,7 @@ describe('la comida y el peso', () => {
 describe('en palabras', () => {
   const facts: WeekFacts = {
     training: { done: 3, planned: 4, up: 2, down: 1 },
-    food: { days: 5, kcal: 2204, proteinG: 151.4 },
+    food: { days: 5, full: 5, kcal: 2204, proteinG: 151.4 },
     weight: { weighIns: 6, changeKg: -0.4 },
     videos: { sets: 3, slower: ['squat', 'deadlift'], faster: ['bench'] },
   };
@@ -128,11 +130,19 @@ describe('en palabras', () => {
 
   test('uno, ninguno y sin cambios se dicen bien', () => {
     expect(said({ training: { done: 1, planned: 1, up: 0, down: 0 } })).toEqual(['Hiciste 1 de 1 entreno.']);
-    expect(said({ food: { days: 0, kcal: 0, proteinG: 0 } })).toEqual(['Sin días de comida anotados.']);
+    expect(said({ food: { days: 0, full: 0, kcal: 0, proteinG: 0 } })).toEqual(['Sin días de comida anotados.']);
     expect(said({ weight: { weighIns: 0, changeKg: null } })).toEqual(['Sin pesajes en 2 semanas.']);
     expect(said({ weight: { weighIns: 1, changeKg: null } })).toEqual(['1 pesaje en 2 semanas.']);
     expect(said({ weight: { weighIns: 4, changeKg: 0 } })).toEqual(['4 pesajes en 2 semanas: tu promedio casi no cambió.']);
     expect(said({ videos: { sets: 1, slower: [], faster: [] } })).toEqual(['1 serie en video: nada fuera de lo normal.']);
+  });
+
+  test('si anotó poco lo dice, en vez de decir que no anotó', () => {
+    expect(said({ food: { days: 7, full: 0, kcal: 0, proteinG: 0 } })).toEqual(['7 días anotados, muy por debajo de tu meta.']);
+    expect(said({ food: { days: 6, full: 4, kcal: 2000, proteinG: 150 } })).toEqual([
+      '4 días completos y 2 a medias: 2,000\u00a0kcal y 150\u00a0g de proteína en promedio.',
+    ]);
+    expect(said({ food: { days: 7, full: 0, kcal: 0, proteinG: 0 } }, true)).toEqual(['7 días anotados.']);
   });
 
   test('comiendo por porciones no sale ni una caloría', () => {

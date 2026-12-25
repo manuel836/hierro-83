@@ -24,7 +24,7 @@ import ReviewBanner from '../../../components/weekly/ReviewBanner';
 import { sessionHref } from '../../../lib/sessions/link';
 import { hasDay, refreshReady } from '../../../lib/sessions/ready-copy';
 import { startWorkout, StartError } from '../../../lib/sessions/start';
-import { isPortions } from '../../../lib/nutriplan/portions';
+import { isPortions, rememberPortions } from '../../../lib/nutriplan/portions';
 import type { TodaySummary } from '../../../lib/today/store';
 
 const WEEKDAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
@@ -66,6 +66,12 @@ export default function HoyPage() {
   const [startError, setStartError] = useState('');
   const { open: openSession, finishedDay, trainedOn } = useOpenWorkout(today?.openSession);
   const localDate = useToday();
+
+  // Si apenas dejó de contar, una copia todavía no lo sabe: basta con que lo recuerde el teléfono.
+  const silent = copy ? today?.silent || isPortions() : (today?.silent ?? isPortions());
+  useEffect(() => {
+    if (!copy && typeof today?.silent === 'boolean') rememberPortions(today.silent);
+  }, [copy, today?.silent]);
 
   // Programa nuevo, día siguiente o uno que se reabrió: se guarda para poder empezarlo sin señal.
   const dayId = copy ? undefined : today?.program?.nextDay?.id;
@@ -320,7 +326,7 @@ export default function HoyPage() {
               </h2>
               <ChevronRight aria-hidden="true" className="h-5 w-5 text-muted" />
             </div>
-            {(today.silent ?? isPortions()) ? (
+            {silent ? (
               <p className="text-base text-muted">Sigue tus porciones del día. Aquí está tu guía y tu menú.</p>
             ) : nutrition.status === 'empty' ? (
               <p className="text-base text-muted">

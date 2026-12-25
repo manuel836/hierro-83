@@ -46,8 +46,8 @@ export interface WeekAnswers {
 export interface WeekFacts {
   /** `up` y `down`: ejercicios cuyo máximo estimado subió o bajó. */
   training: { done: number; planned: number; up: number; down: number } | null;
-  /** De los últimos 7 días, sin hoy; promedios de los días anotados. */
-  food: { days: number; kcal: number; proteinG: number } | null;
+  /** Días anotados de los últimos 7, sin hoy; `full`, los completos, y sus promedios. */
+  food: { days: number; full: number; kcal: number; proteinG: number } | null;
   /** Dos semanas de pesajes; `changeKg`, de una a otra. */
   weight: { weighIns: number; changeKg: number | null } | null;
   /** Series analizadas en la semana y cómo subió la barra contra lo normal. */
@@ -92,6 +92,8 @@ export interface WeekReview extends WeekBrief {
   suggestions: WeekSuggestion[];
   /** Pregunta por la regla. */
   periods: boolean;
+  /** Come por porciones: ninguna pantalla enseña calorías. */
+  silent: boolean;
   /** Cuándo toca la que sigue: al cerrar la semana de entreno o en una fecha. */
   next: { routine: boolean; date: string | null };
 }

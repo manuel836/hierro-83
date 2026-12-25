@@ -18,6 +18,7 @@ import { seenOf } from '../reviews';
 import { applyNutriSuggestions } from './apply';
 import { measureMaintenance } from './energy';
 import { buildNutriPlan, startError, startState } from './plan';
+import { REQUIRED_TEXT } from './review';
 import type {
   IntakeDay,
   LiftingExperience,
@@ -181,7 +182,7 @@ async function lastRoutine(client: DbClient, userId: string): Promise<PlannerAns
 async function reviewRows(client: DbClient, planId: string) {
   const { data, error } = await client
     .from('nutrition_reviews')
-    .select('id,week,answers,suggestions,accepted,decided_at')
+    .select('id,week,answers,suggestions,accepted,created_at,decided_at')
     .eq('plan_id', planId)
     .order('week');
   if (error) throw new NutritionError(500, 'server_error');
@@ -192,6 +193,8 @@ async function reviewRows(client: DbClient, planId: string) {
     suggestions: (row.suggestions as NutriSuggestion[]) ?? [],
     accepted: (row.accepted as string[]) ?? [],
     decided: row.decided_at != null,
+    /** Fecha local en que se decidió o, sin decidir, en que se contestó. */
+    on: toLocalDate(String(row.decided_at ?? row.created_at)),
   }));
 }
 
@@ -204,7 +207,7 @@ const forRecord = (suggestions: NutriSuggestion[], signs: NutriWeekAnswers['sign
     }
     if (s.kind !== 'maintain') return s;
     const { required: _required, ...rest } = s;
-    return rest;
+    return { ...rest, reason: { ...s.reason, text: s.reason.text.replace(REQUIRED_TEXT, '') } };
   });
 
 interface Accepted {
@@ -408,13 +411,20 @@ export async function nutriWeekData(
     targets,
     intake,
     weights,
-    previous: reviews.find((r) => r.week === week - 1)?.answers ?? null,
+    // «Dos semanas seguidas» pide que la anterior sea reciente.
+    previous:
+      reviews.filter((r) => r.week < week && r.on >= addDays(today, -14)).at(-1)?.answers ?? null,
   };
 }
 
+/** Contestada del todo: sin sugerencias, algo falló a medias y se vuelve a preguntar. */
+export const isAnswered = (r: OpenNutriReview['reviews'][number]): boolean =>
+  r.decided || r.suggestions.length > 0;
+
 /**
  * Guarda respuestas y sugerencias; responder otra vez antes de decidir las sustituye.
- * Lo que es por salud no espera al botón: se aplica aquí y se devuelve en `accepted`.
+ * Lo que es por salud no espera al botón: se aplica aquí y se devuelve en `accepted`. Las
+ * sugerencias se escriben después: si no se pudo aplicar, no queda como algo que se elige.
  */
 export async function saveNutriReview(
   client: DbClient,
@@ -427,7 +437,12 @@ export async function saveNutriReview(
   const saved = reviews.find((r) => r.week === week);
   // Las señales de salud se usan para calcular y no se guardan.
   const record = forRecord(suggestions, answers.signs);
-  const row = { answers: { ...answers, signs: [] }, suggestions: record, accepted: [] };
+  const urgent = suggestions.filter((s) => 'required' in s && s.required).map((s) => s.id);
+  const row = {
+    answers: { ...answers, signs: [] },
+    suggestions: urgent.length > 0 ? [] : record,
+    accepted: [],
+  };
   const { data: rows, error } = saved
     ? await client
         .from('nutrition_reviews')
@@ -444,7 +459,6 @@ export async function saveNutriReview(
   // Otra pantalla contestó al mismo tiempo, o ya la decidió.
   if (error || !review) throw new NutritionError(409, 'review_changed');
 
-  const urgent = suggestions.filter((s) => 'required' in s && s.required).map((s) => s.id);
   if (urgent.length > 0) {
     await applyAccepted(client, {
       review: String(review),
@@ -455,6 +469,14 @@ export async function saveNutriReview(
       fresh: urgent,
       final: false,
     });
+    const { data: written, error: failed } = await client
+      .from('nutrition_reviews')
+      .update({ suggestions: record })
+      .eq('id', String(review))
+      .is('decided_at', null)
+      .select('id');
+    if (failed) throw new NutritionError(500, 'server_error');
+    if (!written?.length) throw new NutritionError(409, 'review_changed');
   }
   return { accepted: urgent, seen: seenOf(record) };
 }

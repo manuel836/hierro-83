@@ -216,6 +216,8 @@ export interface WeeklyAnswers {
   pain: { area: SoreArea; level: number }[];
   /** ¿Le alcanzó el tiempo? */
   timeOk: boolean;
+  /** La misma en la rutina y la comida cuando se contestaron juntas (lib/weekly/store.ts). */
+  pair?: string;
 }
 
 /** Lo que la app ya sabe por las series registradas. */

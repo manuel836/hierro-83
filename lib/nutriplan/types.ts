@@ -418,6 +418,8 @@ export interface NutriWeekAnswers {
   /** Algo movió la báscula sin ser grasa: creatina nueva, regla, viaje, mucha sal. */
   waterShift: boolean;
   signs: WarningSign[];
+  /** La misma en la rutina y la comida cuando se contestaron juntas (lib/weekly/store.ts). */
+  pair?: string;
 }
 
 export interface IntakeDay {

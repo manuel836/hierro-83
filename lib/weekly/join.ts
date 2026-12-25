@@ -14,14 +14,15 @@ export interface JoinInput {
   /** null si no toca revisar la comida. */
   nutrition: {
     suggestions: NutriSuggestion[];
-    fromKcal: number;
     /** Come menos de lo que gasta. */
     deficit: boolean;
     /** Su plan de comida ya cuenta con la competencia. */
     knowsMeet: boolean;
   } | null;
   /** Lo que su rutina ya trae para los próximos días, toque o no revisarla. */
-  coming: { light: boolean; taper: boolean };
+  coming: { light: boolean; more: boolean; taper: boolean };
+  /** Lo que dejó su última revisión de comida, si ahora no toca. */
+  lately: { consult: boolean; less: boolean };
 }
 
 export interface Joined {
@@ -38,8 +39,8 @@ const raises = (s: Suggestion): boolean =>
   (s.kind === 'sets' && s.delta > 0);
 const addsSets = (s: Suggestion) => s.kind === 'sets' && s.delta > 0;
 /** Comer menos: por lo medido o porque acabó su descanso. Parar al llegar a su peso no es recortar. */
-const cuts = (s: NutriSuggestion, from: number) =>
-  (s.kind === 'calories' || s.kind === 'resume') && s.toKcal < from;
+export const cuts = (s: NutriSuggestion): boolean =>
+  s.kind === 'resume' || (s.kind === 'calories' && s.toKcal < s.fromKcal);
 const feeds = (s: NutriSuggestion) =>
   s.kind === 'pace' || s.kind === 'break' || (s.kind === 'calories' && s.toKcal > s.fromKcal);
 
@@ -54,7 +55,7 @@ const holdTraining = (
 ): Suggestion => ({ id: HOLD, kind: 'keep', title, reason: { title: why, text, evidence } });
 
 /** Por qué comer menos puede esperar una semana. */
-type Wait = 'light' | 'peak' | 'sleep';
+type Wait = 'light' | 'peak' | 'more' | 'sleep';
 const WAITS: Record<Wait, { title: string; why: string; evidence: NutriSuggestion['reason']['evidence'] }> = {
   light: {
     title: 'Es semana de recuperarte',
@@ -64,6 +65,11 @@ const WAITS: Record<Wait, { title: string; why: string; evidence: NutriSuggestio
   peak: {
     title: 'Vienen tus pesos más altos',
     why: 'pero estás por llegar a tus pesos más altos: llega con energía. Lo vemos después.',
+    evidence: ['reds-2023'],
+  },
+  more: {
+    title: 'Esta semana sumas series',
+    why: 'pero esta semana haces más series: con menos comida cuesta más recuperarse. Lo vemos en la siguiente.',
     evidence: ['reds-2023'],
   },
   sleep: {
@@ -98,7 +104,7 @@ const also = <T extends { reason: { text: string } }>(s: T, text: string): T => 
 const groupsOf = (list: Suggestion[]) =>
   new Intl.ListFormat('es').format(list.flatMap((s) => (s.kind === 'sets' ? [s.group] : [])));
 
-export function joinReviews({ answers, training, nutrition, coming }: JoinInput): Joined {
+export function joinReviews({ answers, training, nutrition, coming, lately }: JoinInput): Joined {
   let ours = training ?? [];
   let food = nutrition?.suggestions ?? [];
   const deload = ours.some((s) => s.kind === 'deload');
@@ -106,7 +112,7 @@ export function joinReviews({ answers, training, nutrition, coming }: JoinInput)
   const sleepless = answers.sleep === 'poor' && (answers.energy === 'poor' || answers.hunger === 'high');
 
   // 1. Con algo que consultar, no se sube nada. El texto no dice qué: esto se guarda.
-  if (food.some((s) => s.kind === 'consult') && ours.some(raises)) {
+  if ((lately.consult || food.some((s) => s.kind === 'consult')) && ours.some(raises)) {
     ours = [
       ...ours.filter((s) => !raises(s)),
       holdTraining(
@@ -117,50 +123,50 @@ export function joinReviews({ answers, training, nutrition, coming }: JoinInput)
     ];
   }
 
-  if (nutrition) {
-    // 2. Comer menos espera a que se recupere, a que pasen sus pesos más altos o a que duerma.
-    // Si su plan ya cuenta con la competencia tiene que dar el peso: solo espera la descarga.
-    const wait: Wait | null =
-      deload || coming.light
-        ? 'light'
-        : nutrition.knowsMeet
-          ? null
-          : coming.taper
-            ? 'peak'
+  // 2. Comer menos espera a que se recupere, a que pasen sus pesos más altos, a que no sume
+  // series o a que duerma. Si tiene que dar el peso para competir, solo espera la descarga.
+  const wait: Wait | null =
+    deload || coming.light
+      ? 'light'
+      : nutrition?.knowsMeet
+        ? null
+        : coming.taper
+          ? 'peak'
+          : coming.more
+            ? 'more'
             : sleepless
               ? 'sleep'
               : null;
-    if (wait) food = food.map((s) => (cuts(s, nutrition.fromKcal) ? holdFood(s, wait) : s));
+  if (wait) food = food.map((s) => (cuts(s) ? holdFood(s, wait) : s));
 
-    // 3. Más series piden comida: ni la semana que baja, ni con la proteína corta.
-    const more = ours.filter(addsSets);
-    const less = food.some((s) => cuts(s, nutrition.fromKcal));
-    if (more.length > 0 && (less || food.some((s) => s.id === 'protein'))) {
-      ours = [
-        ...ours.filter((s) => !addsSets(s)),
-        holdTraining(
-          'Las mismas series por ahora',
-          less ? 'Esta semana comes menos' : 'Primero, tu proteína',
-          `Ibas a sumar series de ${groupsOf(more)}. ${
-            less
-              ? 'Con menos comida cuesta más recuperarse: lo vemos en la siguiente.'
-              : 'Completa antes tu proteína: sin ella, esas series rinden menos.'
-          }`,
-          ['dejong-2025'],
-        ),
-      ];
-    } else if (nutrition.deficit) {
-      ours = ours.map((s) =>
-        addsSets(s) ? also(s, 'Comes menos de lo que gastas: avanzar más lento es normal.') : s,
-      );
-    }
+  // 3. Más series piden comida: ni la semana que baja, ni con la proteína corta.
+  const adding = ours.filter(addsSets);
+  const less = lately.less || food.some(cuts);
+  if (adding.length > 0 && (less || food.some((s) => s.id === 'protein'))) {
+    ours = [
+      ...ours.filter((s) => !addsSets(s)),
+      holdTraining(
+        'Las mismas series por ahora',
+        less ? 'Esta semana comes menos' : 'Primero, tu proteína',
+        `Ibas a sumar series de ${groupsOf(adding)}. ${
+          less
+            ? 'Con menos comida cuesta más recuperarse: lo vemos en la siguiente.'
+            : 'Completa antes tu proteína: sin ella, esas series rinden menos.'
+        }`,
+        ['dejong-2025'],
+      ),
+    ];
+  } else if (nutrition?.deficit) {
+    ours = ours.map((s) =>
+      addsSets(s) ? also(s, 'Comes menos de lo que gastas: avanzar más lento es normal.') : s,
+    );
+  }
 
-    // 4. Las dos para recuperarse: que se note que van juntas.
-    if (deload) {
-      food = food.map((s) =>
-        feeds(s) ? also(s, 'Va junto con tu semana de descarga: menos carga y más comida.') : s,
-      );
-    }
+  // 4. Las dos para recuperarse: que se note que van juntas.
+  if (deload) {
+    food = food.map((s) =>
+      feeds(s) ? also(s, 'Va junto con tu semana de descarga: menos carga y más comida.') : s,
+    );
   }
 
   // 5. Sin dormir, sumar rinde poco. Con descarga ya se dijo.

@@ -26,9 +26,10 @@ Qué se estorba con qué es criterio nuestro.
 
 **Un aviso y una pantalla**, `/revision`. Las direcciones viejas llevan ahí.
 
-**Un solo día.** La semana de entreno marca el paso, porque sus ajustes son para la semana que sigue. La de comida, cuando ya
-toca, espera hasta 6 días a que se cierre la de entreno para ir juntas. Si no hay rutina a la medida, o en 7 días no entrenó,
-no espera.
+**Un solo día.** La semana de entreno marca el paso, porque sus ajustes son para la semana que sigue. La de comida toca a los 7
+días de la última que se decidió; espera hasta 6 más a que se cierre la de entreno y, si esta se adelanta, la acompaña desde el
+quinto. Se cuenta desde la última y no por semanas de calendario: así nunca salen dos casi seguidas, cada una con su ajuste. Si no
+hay rutina a la medida, ya no le quedan semanas por revisar o en 7 días no entrenó, no espera.
 
 **Lo que ya sé.** Arriba, lo que dicen sus datos: días entrenados y fuerza, comida anotada, peso y videos.
 
@@ -40,10 +41,13 @@ decir que nada duele.
 
 - Con algo que consultar, no se sube nada en el entreno.
 - La semana de descarga no se bajan las calorías.
-- La semana que bajan las calorías, o si falta proteína, no se suman series.
+- La semana que bajan las calorías, o si falta proteína, no se suman series. Y si ya aceptó sumar series, no bajan las calorías.
 - A dos semanas de competir no se bajan las calorías, salvo que el plan de comida ya cuente con la competencia.
 - Si en sus videos la barra sube más lento con el mismo peso, cuenta como señal de fatiga y no se sube ese levantamiento.
 - Si duerme mal y además trae hambre o cansancio, primero el sueño: ni se come menos ni se suman series.
+
+Si una parte sale sola, cuenta lo que dejó la última revisión de la otra: una señal de salud de la mañana frena el entreno de la
+tarde, y una descarga aceptada frena el recorte.
 
 Hasta 6 propuestas entre las dos, la salud siempre. Nada se aplica sin que lo acepte, salvo lo que ya era por salud.
 
@@ -51,9 +55,13 @@ Hasta 6 propuestas entre las dos, la salud siempre. Nada se aplica sin que lo ac
 
 - **La base no cambia.** Cada parte se guarda en su tabla (`program_reviews`, `nutrition_reviews`) y se aplica con su función,
   que ya es todo o nada. Si una falla, la otra queda hecha y la pantalla enseña lo que falta.
+- **Solo se deciden juntas las que se contestaron juntas.** Las dos guardan la misma clave (`pair`, dentro de las respuestas). Si no
+  coincide (falló una, contestaron dos teléfonos o son de la versión anterior), se pregunta otra vez.
+- **Lo obligatorio por salud se aplica antes de escribir las propuestas.** Si no se pudo, no queda como algo que se elige.
 - `lib/weekly/`: `due` (cuándo), `ask` (qué se pregunta y a dónde va cada respuesta), `facts` (lo que ya se sabe), `join` (el
   árbitro) y `store` (junta todo). Los dos motores siguen en su lugar.
-- Las señales de salud no se guardan, como hasta hoy; en el entreno tampoco queda cuál fue.
+- Las señales de salud no se guardan, como hasta hoy; queda su efecto (consultar, pausar la dieta, dejar de contar), no el
+  motivo. En el entreno solo queda que hay algo que consultar.
 - Quien tiene solo rutina o solo plan de comida ve su mitad.
 
 ## Qué no hace
@@ -66,6 +74,7 @@ Hasta 6 propuestas entre las dos, la salud siempre. Nada se aplica sin que lo ac
 
 - Que el árbitro quite algo de salud, o deje pasar dos cosas que se estorban.
 - Que se decida una mitad y se pierda la otra.
-- Que la de comida nunca toque por esperar, o toque dos veces.
+- Que la de comida nunca toque por esperar, o salgan dos casi seguidas.
+- Que una parte salga sola y no sepa lo que dejó la otra.
 - Que se vea una caloría con el plan por porciones.
 - Que quede escrito cuál fue la señal de salud.

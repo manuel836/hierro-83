@@ -52,16 +52,17 @@ export function videosOf(
 }
 
 export function foodOf(data: NutriWeekData): Pick<WeekFacts, 'food' | 'weight'> {
-  const days = loggedDays(data);
+  const full = loggedDays(data);
   const points = data.weights.filter((w) => w.logDate >= addDays(data.today, -13));
   const recent = points.filter((w) => w.logDate >= addDays(data.today, -6));
   const before = points.filter((w) => w.logDate < addDays(data.today, -6));
   const kg = (list: typeof points) => mean(list.map((w) => w.weightKg));
   return {
     food: {
-      days: days.length,
-      kcal: days.length ? mean(days.map((d) => d.kcal)) : 0,
-      proteinG: days.length ? mean(days.map((d) => d.proteinG)) : 0,
+      days: data.intake.filter((d) => d.date >= addDays(data.today, -7) && d.date < data.today).length,
+      full: full.length,
+      kcal: full.length ? mean(full.map((d) => d.kcal)) : 0,
+      proteinG: full.length ? mean(full.map((d) => d.proteinG)) : 0,
     },
     weight: {
       weighIns: points.length,
@@ -92,14 +93,21 @@ export function factLines({ training, food, weight, videos }: WeekFacts, silent:
     });
   }
   if (food) {
+    const { days, full } = food;
+    const means = `${unit(food.kcal, 0, 'kcal')} y ${unit(food.proteinG, 0, 'g')} de proteína en promedio.`;
+    const logged = count(days, 'día anotado', 'días anotados');
     lines.push({
       id: 'food',
       text:
-        food.days === 0
+        days === 0
           ? 'Sin días de comida anotados.'
-          : `${count(food.days, 'día anotado', 'días anotados')}${
-              silent ? '' : `: ${unit(food.kcal, 0, 'kcal')} y ${unit(food.proteinG, 0, 'g')} de proteína en promedio`
-            }.`,
+          : silent
+            ? `${logged}.`
+            : full === 0
+              ? `${logged}, muy por debajo de tu meta.`
+              : full === days
+                ? `${logged}: ${means}`
+                : `${count(full, 'día completo', 'días completos')} y ${days - full} a medias: ${means}`,
     });
   }
   if (weight) {

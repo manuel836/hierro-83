@@ -40,12 +40,14 @@ export interface Setup {
   /** Semanas del plan de comida ya decididas. */
   decided?: number;
   weighs?: boolean;
+  /** Kilos por semana que marca la báscula. */
+  rate?: number;
   feedback?: Row[];
   videos?: Row[];
 }
 
 export function seed({
-  weeks = 3, gain = 0, food = 35, eats = {}, decided = 4, weighs = true, feedback = [], videos = [],
+  weeks = 3, gain = 0, food = 35, eats = {}, decided = 4, weighs = true, rate = 0, feedback = [], videos = [],
 }: Setup = {}) {
   const days: Row[] = [];
   const sessions: Row[] = [];
@@ -97,7 +99,9 @@ export function seed({
       state: { maintenance: 2600, source: 'formula', caloriesSince: ago(food), dietSince: ago(food), break: null },
     }],
     nutrition_reviews: Array.from({ length: food === null ? 0 : decided }, (_, i) => ({
-      id: `n${i + 1}`, plan_id: PLAN, week: i + 1, answers: {}, suggestions: [], accepted: [], decided_at: 'antes',
+      id: `n${i + 1}`, plan_id: PLAN, week: i + 1, answers: {}, suggestions: [], accepted: [],
+      // Cada una, el día que le tocaba.
+      created_at: `${addDays(ago(food!), 7 * (i + 1))}T18:00:00Z`, decided_at: `${addDays(ago(food!), 7 * (i + 1))}T18:00:00Z`,
     })),
     nutrition_targets: Object.entries(targets).map(([applies_to, t]) => ({
       user_id: USER, applies_to, kcal: t.kcal, protein_g: t.proteinG, carbs_g: t.carbsG, fat_g: t.fatG, adaptive: false,
@@ -107,25 +111,56 @@ export function seed({
       id: `f${i}`, user_id: USER, log_date: ago(i + 1), kcal: targets.default.kcal, protein_g: targets.default.proteinG,
     })),
     body_weight_logs: weighs
-      ? Array.from({ length: 28 }, (_, i) => ({ id: `w${i}`, user_id: USER, log_date: ago(i + 1), weight_kg: 80 }))
+      ? Array.from({ length: 28 }, (_, i) => ({ id: `w${i}`, user_id: USER, log_date: ago(i + 1), weight_kg: 80 - (rate * (i + 1)) / 7 }))
       : [],
   } satisfies Record<string, Row[]>;
 }
 
-/** `rpc` hace lo que las funciones SQL: apunta lo aceptado y cierra la revisión. */
+type Macros = { kcal: number; proteinG: number; carbsG: number; fatG: number };
+
+/** `rpc` hace lo que `apply_program_review` y `apply_nutrition_review` (migraciones 0007 y 0008). */
 export function db(tables: Record<string, Row[]>, broken: { apply_nutrition_review?: string } = {}) {
   const fake = fakeDb(tables, USER);
+  const from = fake.client.from.bind(fake.client);
+  // Lo que se guarda, se guarda hoy.
+  fake.client.from = ((table: string) => {
+    const query = from(table) as unknown as { insert: (row: Row) => unknown };
+    const { insert } = query;
+    return Object.assign(query, { insert: (row: Row) => insert({ created_at: NOW.toISOString(), ...row }) });
+  }) as unknown as typeof fake.client.from;
   const failing = { ...broken };
   const calls: [name: string, args: Row][] = [];
+  const find = (table: string, id: unknown) => fake.tables[table].find((r) => r.id === id)!;
+
+  function applyProgram(row: Row, args: Row) {
+    for (const { id, prescription } of args.p_days as Row[]) find('program_days', id).prescription = prescription;
+    const program = find('programs', row.program_id);
+    const config = program.config as { planner: object };
+    program.config = { ...config, ...(args.p_config as object), planner: { ...config.planner, ...(args.p_planner as object) } };
+  }
+  /** false: el plan cambió desde que se leyó. */
+  function applyFood(row: Row, args: Row): boolean {
+    const plan = find('nutrition_plans', row.plan_id);
+    if (plan.updated_at !== args.p_was) return false;
+    Object.assign(plan, { answers: args.p_answers, state: args.p_state, updated_at: `v${calls.length + 1}` });
+    for (const [day, target] of Object.entries((args.p_targets ?? {}) as Record<string, Macros>)) {
+      const { kcal, proteinG: protein_g, carbsG: carbs_g, fatG: fat_g } = target;
+      Object.assign(fake.tables.nutrition_targets.find((r) => r.applies_to === day)!, { kcal, protein_g, carbs_g, fat_g });
+    }
+    return true;
+  }
+
   const rpc = async (name: string, args: Row) => {
     calls.push([name, args]);
     const code = failing[name as keyof typeof failing];
     if (code) return { data: null, error: { code } };
-    const table = name === 'apply_program_review' ? 'program_reviews' : 'nutrition_reviews';
-    const row = fake.tables[table].find((r) => r.id === args.p_review)!;
+    const food = name === 'apply_nutrition_review';
+    const row = find(food ? 'nutrition_reviews' : 'program_reviews', args.p_review);
     if (row.decided_at) return { data: false, error: null };
+    if (food && !applyFood(row, args)) return { data: null, error: { code: 'PT409' } };
+    if (!food) applyProgram(row, args);
     row.accepted = args.p_accepted;
-    if (args.p_final !== false) row.decided_at = 'ahora';
+    if (args.p_final !== false) row.decided_at = NOW.toISOString();
     return { data: true, error: null };
   };
   const client = Object.assign(fake.client, { rpc }) as unknown as Parameters<typeof getWeek>[0];

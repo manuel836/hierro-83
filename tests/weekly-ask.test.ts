@@ -4,8 +4,8 @@ import { hadTrouble, missing, questionsFor, toNutrition, toTraining } from '../l
 import type { WeekAnswers } from '../lib/weekly/types';
 
 const all: WeekAnswers = {
-  energy: 'fair',
-  sleep: 'poor',
+  energy: 'poor',
+  sleep: 'fair',
   motivation: 'low',
   strength: 'up',
   stillSore: ['pecho'],
@@ -56,8 +56,8 @@ describe('las preguntas', () => {
 describe('a dónde van', () => {
   test('la energía sirve a los dos motores', () => {
     expect(toTraining(all)).toEqual({
-      recovery: 'fair',
-      sleep: 'poor',
+      recovery: 'poor',
+      sleep: 'fair',
       motivation: 'low',
       stillSore: ['pecho'],
       pain: [{ area: 'knee', level: 4 }],
@@ -66,7 +66,7 @@ describe('a dónde van', () => {
     expect(toNutrition(all, null)).toEqual({
       adherence: 'half',
       hunger: 'high',
-      energy: 'fair',
+      energy: 'poor',
       strength: 'up',
       obstacle: 'weekends',
       waterShift: true,

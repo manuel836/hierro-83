@@ -305,9 +305,12 @@ export async function openReview(
   const today = toLocalDate(now);
   const week = weekToReview(days, done, today);
   const saved = week === null ? undefined : reviews.find((r) => r.week === week);
+  const last = Math.max(0, ...days.map((d) => d.week));
+  /** Le quedan semanas por revisar: la última no se revisa. */
+  const more = days.some((d) => d.week > (week ?? 0) && d.week < last);
   const status: ReviewStatus =
     week === null ? 'none' : !saved ? 'questions' : saved.decided ? 'done' : 'suggestions';
-  return { program, config: program.config, plan, days, done, reviews, week, saved, status, today };
+  return { program, config: program.config, plan, days, done, reviews, week, saved, status, more, today };
 }
 
 export type OpenReview = NonNullable<Awaited<ReturnType<typeof openReview>>>;
@@ -477,16 +480,20 @@ export const daysOf = ({ days }: OpenReview, week: number) => ({
   planned: days.filter((d) => d.week === week).length,
 });
 
-/** Cómo viene la semana que sigue a `week`: si ya baja la carga y si se acerca la competencia. */
-export function comingWeek(open: OpenReview, week: number) {
-  const { program, plan, days, reviews, today } = open;
+/** Cómo viene la semana que sigue a la última que se cerró; null si ya acabó su rutina. */
+export function comingWeek({ program, plan, days, reviews, saved, week: closed, today }: OpenReview) {
+  if (days.every((d) => d.status === 'done')) return null;
+  const week = closed ?? 0;
   const busiest = Math.max(0, ...days.map((d) => setCount(days, d.week)));
-  const next = setCount(days, week + 1);
   return {
     /** El programa ya la trae ligera. */
-    reduced: next < busiest * 0.75,
+    reduced: setCount(days, week + 1) < busiest * 0.75,
     /** Aceptó descargar en ella. */
     deload: deloadWeeks(reviews).includes(week + 1),
+    /** Aceptó sumar series en ella. */
+    more: (saved?.suggestions ?? []).some(
+      (s) => s.kind === 'sets' && s.delta > 0 && saved!.accepted.includes(s.id),
+    ),
     taper: isTaper({ goal: plan.goal, plan, today, data: { week, weeksTotal: program.weeks } }),
   };
 }
@@ -523,7 +530,7 @@ export function proposeReview(
     nextWeek: nextExercises(days, week + 1, plan),
     trainingMax: config.trainingMax,
     roundTo: config.roundTo,
-    nextWeekReduced: comingWeek(open, week).reduced,
+    nextWeekReduced: comingWeek(open)?.reduced,
     today,
     lastAdjusted: lastAdjusted(reviews),
     slower,

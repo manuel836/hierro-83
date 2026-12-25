@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import WeekQuestions from '../../../components/weekly/WeekQuestions';
 import WeekSuggestions from '../../../components/weekly/WeekSuggestions';
+import { rememberPortions } from '../../../lib/nutriplan/portions';
 import type { Area, Half, WeekAnswers, WeekReview } from '../../../lib/weekly/types';
 
 const PRIMARY =
@@ -40,6 +41,8 @@ export default function RevisionPage() {
 
   const show = useCallback((next: WeekReview) => {
     setReview(next);
+    // Si acaba de dejar de contar, Hoy no le enseña calorías aunque abra una copia vieja.
+    if (next.silent) rememberPortions(true);
     // Lo que ya contó al terminar sus entrenos sale marcado, una sola vez.
     if (next.reported.length > 0) setForm((now) => (now.pain ? now : { ...now, pain: next.reported }));
   }, []);
