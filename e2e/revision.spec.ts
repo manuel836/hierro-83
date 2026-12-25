@@ -205,6 +205,10 @@ test('decir que no duele nada borra lo que venía marcado', async ({ page }) => 
   });
   await answer(page);
   await expect(page.getByRole('slider')).toHaveCount(0);
+  // «No» queda elegido y las zonas se guardan.
+  const pain = page.getByRole('group', { name: '¿Alguna molestia en una articulación?' }).getByRole('button');
+  await expect(pain).toHaveText(['Sí', 'No']);
+  await expect(pain.last()).toHaveAttribute('aria-pressed', 'true');
   await send(page);
   await expect(title(page, 'Mis sugerencias')).toBeVisible();
   expect(server.sent[0].body.answers.pain).toEqual([]);
