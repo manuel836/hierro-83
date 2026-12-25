@@ -130,6 +130,13 @@ describe('inclinación en sentadilla', () => {
     expect(run('squat', [{ depth: null, lean: over, shin: 18 }])).toEqual([]);
   });
 
+  test('la espinilla sale de las mismas repeticiones que la espalda', () => {
+    const measures = [{ depth: -12, shin: 20 }, { depth: 6, lean: over, shin: 33 }, { depth: -12, shin: 20 }];
+    const said = titles(run('squat', measures));
+    expect(said).toContain('Mantén el pecho arriba');
+    expect(said).not.toContain('Deja que las rodillas avancen');
+  });
+
   test('sin kilos solo opina si se pasa hasta con la barra sola', () => {
     const light = squatLean(BUILD, { shin: 30, kg: 20, heightCm: null });
     expect(light).toBeGreaterThan(SQUAT_LEAN);
@@ -413,6 +420,10 @@ describe('lo que le toca a su cuerpo', () => {
     expect(note(leanFor(long), long)).toMatch(/muslo es largo.*de cada 10.*inclinarte más/);
     const short = { ...BUILD, thigh: 0.67 };
     expect(note(leanFor(short), short)).toMatch(/muslo es corto.*más derecho/);
+    // Solo cuando explica que es normal, y nunca para enderezar a quien le molesta la rodilla.
+    expect(note(leanFor(long) - 8, long)).not.toContain('muslo');
+    expect(note(leanFor(long) + 12, long)).not.toContain('muslo');
+    expect(note(leanFor(short), short, 'squat', { ...PULLER, soreKnee: true })).not.toContain('muslo');
   });
 
   test('en peso muerto convencional habla del arranque', () => {

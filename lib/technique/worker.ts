@@ -9,8 +9,6 @@ let video: TechniqueVideo | null = null;
 let turn: Promise<void> = Promise.resolve();
 /** Se queda abierto entre un análisis y otro: cargarlo tarda. */
 let model: PoseModel | null = null;
-/** Cada cuánto se avisa de la descarga. Si carga antes, ya estaba en el teléfono y no se avisa. */
-const DOWNLOAD_MS = 400;
 
 const send = (answer: Answer, transfer: Transferable[] = []) =>
   self.postMessage(answer, { transfer });
@@ -45,19 +43,12 @@ async function getEyes(
   if (lift === 'bench') return { eyes: null, problem: null };
   if (box.rx / box.ry < LEAST_WIDE) return { eyes: null, problem: 'angle' };
   if (barOnly) return { eyes: null, problem: 'failed' };
-  // Aunque no llegue nada, cada tanto se avisa: la pantalla creería que esto se trabó.
-  let done = 0;
-  const beat = setInterval(() => tell(done), DOWNLOAD_MS);
   try {
-    model ??= await PoseModel.load((part) => {
-      done = part;
-    });
+    model ??= await PoseModel.load(tell);
     return { eyes: model, problem: null };
   } catch (error) {
     console.error('No se pudo abrir el modelo del cuerpo', describe(error));
     return { eyes: null, problem: error instanceof NotDownloaded ? 'model' : 'failed' };
-  } finally {
-    clearInterval(beat);
   }
 }
 
@@ -72,8 +63,6 @@ async function run(source: TechniqueVideo, ask: Extract<Ask, { kind: 'run' }>): 
   const { eyes, problem } = await getEyes(ask.options, tell('model'));
   const began = performance.now();
   const measured = await source.measure(ask.options, tell('track'), eyes);
-  // Pudo quedar dañado: el siguiente análisis abre otro.
-  if (measured.bodyProblem === 'failed') model = null;
   const result: RunResult = {
     analysis: measured.analysis,
     body: measured.body,

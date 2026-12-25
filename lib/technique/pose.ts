@@ -15,6 +15,9 @@ const ALL_BYTES = 22_700_000;
 /** Segundos sin que llegue nada antes de seguir sin el modelo. */
 const STALLED_S = 25;
 
+/** Cada cuánto se avisa de la descarga. Si todo carga antes, ya estaba en el teléfono y no se avisa. */
+const BEAT_MS = 400;
+
 /** No se pudo bajar: con internet sí funcionaría. */
 export class NotDownloaded extends Error {}
 
@@ -47,7 +50,10 @@ async function download(path: string, onBytes: (bytes: number) => void, signal: 
   return all;
 }
 
-/** Baja todo a la vez. Si deja de llegar, se rinde para no detener el análisis de la barra. */
+/**
+ * Baja todo a la vez. Si deja de llegar, se rinde para no detener el análisis de la barra.
+ * Mientras tanto avisa cada tanto, aunque no llegue nada: la pantalla creería que se trabó.
+ */
 async function downloadAll(paths: string[], onProgress: (done: number) => void): Promise<Uint8Array[]> {
   const control = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -56,9 +62,9 @@ async function downloadAll(paths: string[], onProgress: (done: number) => void):
     clearTimeout(timer);
     timer = setTimeout(() => control.abort(), STALLED_S * 1000);
     bytes += more;
-    onProgress(Math.min(1, bytes / ALL_BYTES));
   };
   news(0);
+  const beat = setInterval(() => onProgress(Math.min(1, bytes / ALL_BYTES)), BEAT_MS);
   try {
     return await Promise.all(paths.map((path) => download(path, news, control.signal)));
   } catch (error) {
@@ -66,6 +72,7 @@ async function downloadAll(paths: string[], onProgress: (done: number) => void):
     throw new NotDownloaded(String(error));
   } finally {
     clearTimeout(timer);
+    clearInterval(beat);
   }
 }
 
@@ -83,12 +90,24 @@ function peak(values: ArrayLike<number>, from: number, size: number): { at: numb
 
 /** LiteRT solo se puede cargar una vez; si falla, se vuelve a intentar. */
 let engine: Promise<unknown> | null = null;
-/** Su programa ya se bajó: así no espera a la red, que dejaría trabado al trabajador. */
-function start(program: string, wasmBinary: Uint8Array): Promise<unknown> {
+/** Con su programa ya bajado: así no espera a la red, que dejaría trabado al trabajador. */
+function start(program: string, wasm: Uint8Array): Promise<unknown> {
   const quiet = () => {};
   const scope = self as unknown as { Module?: object };
-  scope.Module = { wasmBinary, locateFile: (file: string) => LITERT_PATH + file, print: quiet, printErr: quiet };
-  return loadLiteRt(`${program}.js`).catch((error: unknown) => {
+  const loaded = new Promise((resolve, reject) => {
+    scope.Module = {
+      print: quiet,
+      printErr: quiet,
+      locateFile: (file: string) => LITERT_PATH + file,
+      instantiateWasm(imports: WebAssembly.Imports, ready: (instance: WebAssembly.Instance) => void) {
+        // LiteRT no se entera de un error aquí: se rechaza por fuera.
+        WebAssembly.instantiate(wasm as BufferSource, imports).then(({ instance }) => ready(instance), reject);
+        return {};
+      },
+    };
+    loadLiteRt(`${program}.js`).then(resolve, reject);
+  });
+  return loaded.catch((error: unknown) => {
     engine = null;
     throw error;
   });

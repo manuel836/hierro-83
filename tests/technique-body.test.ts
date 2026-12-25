@@ -197,6 +197,36 @@ describe('sentadilla', () => {
     }
   });
 
+  test('con la cadera tapada hacia un lado del fondo no se queda corto: calla o acierta', () => {
+    for (const long of [1.5, 1.8, 2.4]) {
+      for (const [before, after] of [[0.05, 0.2], [0.05, 0.3], [0.2, 0.05], [0.3, 0.1], [0.1, 0.25]]) {
+        const covered = (t: number) => lows(long).some((low) => t > low - before && t < low + after);
+        const { body } = measure({
+          ...squats(BOTTOM, { long }),
+          sure: (joint, t) => (joint === 'hip' && covered(t) ? 0.2 : 0.6),
+        });
+        for (const rep of body?.reps ?? []) if (rep.depth !== null) expect(Math.abs(rep.depth - 2)).toBeLessThan(5);
+      }
+    }
+  });
+
+  test('una pausa abajo no le quita la medida', () => {
+    const base = squats(BOTTOM);
+    for (const pause of [0.4, 1, 1.7]) {
+      const [down, rest] = [1.2, 1];
+      const whole = 2 * down + pause + rest;
+      const at = (t: number) => {
+        const u = t < 1 ? 0 : (t - 1) % whole;
+        // El mismo movimiento, detenido `pause` segundos hasta abajo.
+        const same = u < down ? u : u < down + pause ? down : u - pause;
+        return base.at(1 + Math.min(same, 2 * down));
+      };
+      const { body } = measure({ at, seconds: 1 + 3 * whole });
+      expect(body!.reps).toHaveLength(3);
+      for (const rep of body!.reps) expect(Math.abs(rep.depth! - 2)).toBeLessThan(4);
+    }
+  });
+
   test('una sola postura dudosa abajo no le quita la medida', () => {
     const { body } = measure({
       ...squats(BOTTOM),

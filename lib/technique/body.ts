@@ -58,6 +58,8 @@ const GUESS = 0.3;
 const REACH_S = 0.3;
 /** Y a cuántos, cuando mucho, debe haberse visto bien. Con la barra quieta se mira 3 veces por segundo. */
 const CLOSE_S = 0.17;
+/** Una postura a menos de esto es la de ese momento. */
+const SAME_S = 0.06;
 
 const degrees = (rad: number) => (rad * 180) / Math.PI;
 const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
@@ -74,11 +76,18 @@ interface Seen extends Dot {
 class Track {
   constructor(private readonly seen: Seen[]) {}
 
-  /** Dónde está en el segundo `t`, según una curva ajustada a lo cercano. null si no se vio ahí. */
-  at(t: number): Dot | null {
+  /**
+   * Dónde está en el segundo `t`, según una curva ajustada a lo cercano. null si no se vio ahí.
+   * `turning`: en ese momento cambia de sentido, y solo vale con puntos a los dos lados.
+   */
+  at(t: number, turning = false): Dot | null {
     const near = this.seen.filter((point) => point.sure >= GUESS && Math.abs(point.t - t) < REACH_S);
     // Sin verla casi en ese momento, la curva inventaría: abajo todo cambia muy rápido.
-    if (!near.some((point) => point.sure >= SURE && Math.abs(point.t - t) <= CLOSE_S)) return null;
+    const sure = near.filter((point) => point.sure >= SURE && Math.abs(point.t - t) <= CLOSE_S);
+    if (!sure.length) return null;
+    const closest = sure.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a));
+    const same = Math.abs(closest.t - t) <= SAME_S;
+    if (turning && !same && !(sure.some((point) => point.t < t) && sure.some((point) => point.t > t))) return null;
     /** Suma con peso: cuenta más lo cercano y lo seguro. */
     const sum = (value: (point: Seen, u: number) => number) =>
       near.reduce((all, point) => {
@@ -98,6 +107,8 @@ class Track {
       const all = s0 * a + s1 * b + s2 * c;
       return fit(a / all, b / all, c / all);
     }
+    // Al cambiar de sentido, una recta o un promedio se quedan cortos.
+    if (turning) return same ? { x: closest.x, y: closest.y } : null;
     const spread = s0 * s2 - s1 * s1;
     // Con puntos de un solo lado la recta se dispararía: basta el promedio.
     return spread < s0 * s0 * 0.022 ? fit(1 / s0, 0, 0) : fit(s2 / spread, -s1 / spread, 0);
@@ -173,7 +184,7 @@ class Measurer {
   /** Segundos en que está de pie. */
   private readonly standing: number[];
   /** Inclinación de la espalda desde la vertical, en el segundo `t`. */
-  readonly lean: (t: number) => number | null;
+  readonly lean: (t: number, turning?: boolean) => number | null;
 
   constructor(private readonly input: BodyInput) {
     const { analysis, box } = input;
@@ -236,22 +247,22 @@ class Measurer {
    * se lleva a la distancia del cuerpo; y de pie, para no caerse, la barra está sobre el
    * medio pie: eso dice dónde va, aunque la cámara no esté derecha.
    */
-  private leanToBar(): (t: number) => number | null {
+  private leanToBar(): (t: number, turning?: boolean) => number | null {
     const { path, box, discCm, height } = this.input;
     const scale = this.bodyScale();
     const foot = this.midFoot(scale);
     if (scale === null || foot === null) return () => null;
     const nearer = clamp((2 * box.ry) / discCm / scale, 1, 1.6);
     const rest = median(this.standing.map((t) => barAt(path, t).x));
-    const lean = (t: number) => {
-      const hip = this.joints.hip.at(t);
+    const lean = (t: number, turning = false) => {
+      const hip = this.joints.hip.at(t, turning);
       if (!hip) return null;
       const seen = barAt(path, t);
       const bar = { x: foot + (seen.x - rest) / nearer, y: height / 2 + (seen.y - height / 2) / nearer };
       return this.tilt(hip, bar) + BEHIND;
     };
     // De pie la espalda va casi derecha: si no sale así, algo se vio mal.
-    const upright = known(this.standing.map(lean));
+    const upright = known(this.standing.map((t) => lean(t)));
     const usable = upright.length > 0 && Math.abs(median(upright) - 8) < 22;
     return usable ? lean : () => null;
   }
@@ -267,9 +278,11 @@ class Measurer {
 
   rep(rep: Rep): BodyRep {
     const squat = this.input.analysis.lift === 'squat';
-    const lean = this.lean(squat ? rep.low : rep.start);
-    const hip = this.joints.hip.at(rep.low);
-    const knee = this.joints.knee.at(rep.low);
+    // Con pausa se queda ahí; sin ella, abajo cambia de sentido.
+    const turning = (rep.pauseS ?? 0) < 0.3;
+    const lean = squat ? this.lean(rep.low, turning) : this.lean(rep.start);
+    const hip = this.joints.hip.at(rep.low, turning);
+    const knee = this.joints.knee.at(rep.low, turning);
     const ankle = this.joints.ankle.still() ?? this.joints.ankle.at(rep.low);
     // Cuánto queda la cadera arriba de la rodilla, en grados del muslo.
     const thigh =

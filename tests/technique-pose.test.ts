@@ -63,9 +63,14 @@ describe('bajar y abrir', () => {
       // `importScripts` detiene al trabajador: para entonces todo debe estar en el teléfono.
       expect(asked).toContain(`${LITERT_PATH}${name}.js`);
       expect(asked).toContain(`${LITERT_PATH}${name}.wasm`);
-      expect((self as unknown as { Module: { wasmBinary: Uint8Array } }).Module.wasmBinary).toEqual(
-        new Uint8Array([1, 2, 3]),
-      );
+      // Y se le da ya bajado: LiteRT, por su cuenta, volvería a pedirlo.
+      const instance = {};
+      const instantiate = vi.spyOn(WebAssembly, 'instantiate').mockResolvedValue({ instance } as never);
+      const { Module } = self as unknown as { Module: { instantiateWasm: (i: object, r: unknown) => object } };
+      const ready = await new Promise((resolve) => Module.instantiateWasm({ env: 1 }, resolve));
+      expect(ready).toBe(instance);
+      expect(instantiate).toHaveBeenCalledWith(new Uint8Array([1, 2, 3]), { env: 1 });
+      instantiate.mockRestore();
     });
     await PoseModel.load(() => {});
     expect(litert.loadLiteRt).toHaveBeenCalledWith(`${LITERT_PATH}${name}.js`);
@@ -98,6 +103,35 @@ describe('bajar y abrir', () => {
     const error = await PoseModel.load(() => {}).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(Error);
     expect(error).not.toBeInstanceOf(NotDownloaded);
+  });
+
+  test('un programa que no se puede abrir se dice: LiteRT se quedaría esperando', async () => {
+    litert.loadLiteRt.mockImplementation(() => {
+      const { Module } = self as unknown as { Module: { instantiateWasm: (i: object, r: () => void) => object } };
+      Module.instantiateWasm({}, () => {});
+      return new Promise(() => {});
+    });
+    const { NotDownloaded, PoseModel } = await fresh();
+    // [1, 2, 3] no es un programa.
+    const error = await PoseModel.load(() => {}).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(WebAssembly.CompileError);
+    expect(error).not.toBeInstanceOf(NotDownloaded);
+  });
+
+  test('avisa del avance cada tanto mientras baja, y al terminar de bajar se calla', async () => {
+    vi.useFakeTimers();
+    network = (path) => (path.endsWith('.tflite') ? 'stuck' : 'ok');
+    const { PoseModel } = await fresh();
+    const onProgress = vi.fn();
+    const result = PoseModel.load(onProgress).catch(() => {});
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(onProgress).toHaveBeenCalledTimes(5);
+    await vi.advanceTimersByTimeAsync(24_000);
+    await result;
+    const told = onProgress.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(5_000);
+    // Desde aquí, si algo se traba, la pantalla lo nota por el silencio.
+    expect(onProgress).toHaveBeenCalledTimes(told);
   });
 
   test('LiteRT que falla al arrancar se puede volver a intentar; ya cargado, no se repite', async () => {

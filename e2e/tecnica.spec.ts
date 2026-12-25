@@ -55,7 +55,7 @@ test('cuenta, mide la barra y el cuerpo, y regresa el video con el análisis', a
   await page.getByRole('button', { name: 'Analizar' }).click();
 
   await expect(page.getByRole('heading', { name: 'Tu serie' })).toBeVisible({ timeout: 50_000 });
-  await expect(page.getByText('Las 3 llegaron completas.')).toBeVisible();
+  await expect(page.getByText('Recorrido parejo en las 3.')).toBeVisible();
   const range = (await column(page, 'Recorrido')).map(Number);
   expect(range).toHaveLength(3);
   for (const cm of range) expect(Math.abs(cm - 68)).toBeLessThanOrEqual(3);

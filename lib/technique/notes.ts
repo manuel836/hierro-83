@@ -30,8 +30,9 @@ function capital(text: string): string {
 
 function rangeNote(a: Analysis, bestCm: number, short: number[]): Note {
   if (!short.length) {
+    // «Completas» sería prometer de más: se comparan con la mejor, y esa pudo quedarse alta.
     const who = a.reps.some((rep) => rep.doubt || rep.failed) ? 'demás' : a.reps.length;
-    return { tone: 'good', text: `Las ${who} llegaron completas.` };
+    return { tone: 'good', text: `Recorrido parejo en las ${who}.` };
   }
   if (short.length === 1) {
     // Hacia abajo: una corta nunca debe leerse como «95 %».
