@@ -54,6 +54,8 @@ const cacheKey = (userId: string, id: string) => `${userId}:${id}`;
 export async function scheduleAlert(alert: RestAlert, seconds: number): Promise<void> {
   if (process.env.VERCEL) {
     await send(TOPIC, alert, {
+      // Si el teléfono repite porque no le llegó la respuesta, sale uno solo.
+      idempotencyKey: alert.id,
       delaySeconds: seconds,
       retentionSeconds: Math.max(60, seconds + 120),
     });

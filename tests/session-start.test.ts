@@ -10,9 +10,11 @@ import {
   readReady,
   refreshReady,
   rememberSets,
+  renewOffline,
 } from '../lib/sessions/ready-copy';
 import { startWorkout, StartError, type Choice, type StartDeps } from '../lib/sessions/start';
 import type { SessionDetail, SetRow } from '../lib/sessions/store';
+import { getWorkbook } from '../lib/sessions/workbook';
 import { setCreateSchema } from '../lib/validation/set';
 import * as fc from 'fast-check';
 
@@ -51,6 +53,7 @@ function phone(answer: () => Promise<Response>, over: Partial<StartDeps> = {}) {
       get: (id) => (begun.some((s) => s.id === id) ? ({} as never) : null),
       begin: (session) => void begun.push(session),
       load: async () => ({ state: 'waiting', session: null }),
+      closed: () => [],
     },
     fetcher: (async (url: string, init: RequestInit) => {
       sent.push({ url, body: JSON.parse(String(init.body)) });
@@ -126,11 +129,30 @@ describe('empezar', () => {
     const here = phone(offline);
     const going = { session: { id: OTHER } } as never;
     expect(
-      await startWorkout({ templateId: 'rutina' }, { book: { open: () => going, get: () => null, begin: () => {}, load: async () => ({ state: 'saved', session: null }) }, fetcher: offline as never, ready: () => ready }),
+      await startWorkout({ templateId: 'rutina' }, { book: { open: () => going, get: () => null, begin: () => {}, load: async () => ({ state: 'saved', session: null }), closed: () => [] }, fetcher: offline as never, ready: () => ready }),
     ).toEqual({ sessionId: OTHER, alreadyOpen: true });
     expect(here.begun).toEqual([]);
     const { start } = phone(json({ error: 'active_session_exists', sessionId: OTHER }, 409));
     expect(await start({ templateId: 'rutina' })).toEqual({ sessionId: OTHER, alreadyOpen: true });
+  });
+
+  test('un día ya terminado en este teléfono no se empieza otra vez; uno descartado sí', async () => {
+    const closed = (finished: boolean) => ({
+      open: () => null,
+      get: () => null,
+      begin: () => {},
+      load: async () => ({ state: 'saved' as const, session: null }),
+      closed: () => [{ id: OTHER, dayId: 'dia', startedAt: NOW.toISOString(), finished }],
+    });
+    const choice = { programId: 'p', dayId: 'dia' };
+    const done = phone(offline, { book: closed(true) });
+    await expect(done.start(choice)).rejects.toMatchObject({ code: 'finished' });
+    expect(done.sent).toEqual([]);
+    await expect(phone(offline, { book: closed(false) }).start(choice)).resolves.toMatchObject({ sessionId: ID });
+    // Una rutina suelta sí se puede repetir.
+    await expect(
+      phone(offline, { book: closed(true) }).start({ templateId: 'rutina' }),
+    ).resolves.toMatchObject({ sessionId: ID });
   });
 
   test('si el que ya existe es este mismo, es que la respuesta anterior se perdió', async () => {
@@ -192,6 +214,41 @@ describe('lo guardado para empezar', () => {
     box.delete('h83-copia:/api/today');
     await prepareOffline();
     expect(fetcher.mock.calls.map(([url]) => url)).toEqual(['/api/today']);
+  });
+
+  test('lo que se exige mientras hay una petición en camino se pide otra vez al llegar', async () => {
+    let arrive = (_: Response) => {};
+    fetcher.mockImplementationOnce(() => new Promise<Response>((resolve) => (arrive = resolve)));
+    const first = refreshReady();
+    const forced = refreshReady(true);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    arrive(Response.json({ ready: { ...ready, drafts: [] } }));
+    await Promise.all([first, forced]);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(readReady()).toEqual(ready);
+  });
+
+  test('un día que el servidor vuelve a ofrecer se reabrió; si aún no lo sabía terminado, no', async () => {
+    const page = { localStorage, addEventListener() {}, removeEventListener() {}, dispatchEvent() {} };
+    vi.stubGlobal('window', page);
+    const closed = (id: string, dayId: string) => ({ id, dayId, startedAt: NOW.toISOString(), finished: true });
+    const days = () => getWorkbook().closed().map(({ dayId }) => dayId);
+    box.set('h83-cerrados', JSON.stringify([closed(ID, 'dia'), closed(OTHER, 'otro')]));
+    const session = { id: ID, status: 'completed', started_at: NOW.toISOString(), sets: [] };
+    const waiting = { session, start: true, changed: {}, removed: {}, status: 'x', feedback: null };
+    box.set('h83-entrenos', JSON.stringify({ [ID]: waiting }));
+    await refreshReady(true);
+    expect(days()).toEqual(['dia', 'otro']);
+    box.set('h83-entrenos', '{}');
+    await refreshReady(true);
+    expect(days()).toEqual(['otro']);
+  });
+
+  test('un entreno recién subido renueva lo que sigue y las pantallas', async () => {
+    await prepareOffline();
+    fetcher.mockClear();
+    await renewOffline();
+    expect(fetcher).toHaveBeenCalledTimes(4);
   });
 
   test('sin red se queda lo que había, y si cambió la cuenta no se guarda', async () => {

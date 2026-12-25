@@ -4,13 +4,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import SyncBadge from './SyncBadge';
 import { localSyncQueue } from '../lib/db/dexie';
 import { isOnline, syncNowViaApi } from '../lib/sync/queue';
-import { prepareOffline } from '../lib/sessions/ready-copy';
+import { quiet } from '../lib/offline/signal';
+import { prepareOffline, renewOffline } from '../lib/sessions/ready-copy';
 import { getWorkbook } from '../lib/sessions/workbook';
 import { getShelf } from '../lib/technique/shelf';
 
 /**
  * SyncBadgeLive — conecta el SyncBadge a la realidad (T8).
- * Lee navigator.onLine y lo que falta por subir: el entreno del
+ * Lee navigator.onLine, si la red contesta y lo que falta por subir: el entreno del
  * teléfono (lib/sessions/workbook.ts) y la cola de Dexie, que solo
  * vacía lo que dejaron versiones anteriores. Al abrir la app, al
  * volver a ella y al recuperar la señal, sube lo pendiente y deja
@@ -26,7 +27,7 @@ export default function SyncBadgeLive() {
   const since = useRef<number | null>(null);
 
   const refresh = useCallback(async () => {
-    setOnline(isOnline());
+    setOnline(isOnline() && !quiet());
     let workout = getWorkbook().waiting();
     since.current = workout === 0 ? null : (since.current ?? Date.now());
     // Con señal cada serie tarda un momento en subir: decirlo haría parpadear la cabecera.
@@ -41,7 +42,6 @@ export default function SyncBadgeLive() {
 
   useEffect(() => {
     const handleOnline = async () => {
-      setOnline(true);
       await refresh();
       // Los análisis por video van aparte de la cola.
       if (getShelf().waiting() > 0) void getShelf().push();
@@ -73,6 +73,7 @@ export default function SyncBadgeLive() {
     window.addEventListener('offline', handleOffline);
     document.addEventListener('visibilitychange', handleVisible);
     const stopListening = getWorkbook().subscribe(handleQueueChanged);
+    const stopUploads = getWorkbook().onUploaded(() => void renewOffline());
     window.addEventListener(
       'hierro83:sync-queue-changed',
       handleQueueChanged,
@@ -89,6 +90,7 @@ export default function SyncBadgeLive() {
       window.removeEventListener('offline', handleOffline);
       document.removeEventListener('visibilitychange', handleVisible);
       stopListening();
+      stopUploads();
       window.removeEventListener(
         'hierro83:sync-queue-changed',
         handleQueueChanged,
@@ -97,11 +99,21 @@ export default function SyncBadgeLive() {
     };
   }, [refresh]);
 
-  // Al abrir la app, y si vuelve la señal, el teléfono guarda las pantallas del entreno (public/sw.js).
+  // Al abrir la app, si vuelve la señal y al estrenar versión, el teléfono guarda las pantallas del
+  // entreno (public/sw.js).
   useEffect(() => {
-    if (!online) return;
-    void navigator.serviceWorker?.ready.then(({ active }) => active?.postMessage('guarda-pantallas'));
-  }, [online]);
+    const { serviceWorker } = navigator;
+    if (!serviceWorker) return;
+    const keep = () =>
+      void serviceWorker.ready.then(({ active }) => active?.postMessage('guarda-pantallas'));
+    keep();
+    window.addEventListener('online', keep);
+    serviceWorker.addEventListener('controllerchange', keep);
+    return () => {
+      window.removeEventListener('online', keep);
+      serviceWorker.removeEventListener('controllerchange', keep);
+    };
+  }, []);
 
   return <SyncBadge online={online} pendingCount={pending} />;
 }

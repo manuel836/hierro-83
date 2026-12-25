@@ -1,6 +1,7 @@
 /** Abrir Hoy y Entreno sin señal: la última respuesta del servidor (lib/offline/copy.ts). */
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { getWithCopy, SignedOut } from '../lib/offline/copy';
+import { getWithCopy, onFresh, SignedOut } from '../lib/offline/copy';
+import { noteAnswer, quiet } from '../lib/offline/signal';
 
 const PATH = '/api/today';
 let box: Map<string, string>;
@@ -35,6 +36,40 @@ describe('la última respuesta', () => {
     expect(await get()).toEqual({ body: { n: 1 }, copy: true });
     arrive();
     await vi.waitFor(() => expect(box.get(`h83-copia:${PATH}`)).toBe('{"n":2}'));
+  });
+
+  test('avisa a la pantalla cada vez que llega algo, y una respuesta vieja no pisa a la nueva', async () => {
+    const seen: number[] = [];
+    const stop = onFresh<{ n: number }>(PATH, ({ n }) => seen.push(n));
+    let arrive = () => {};
+    fetcher.mockImplementationOnce(
+      () => new Promise((resolve) => (arrive = () => resolve(Response.json({ n: 1 })))),
+    );
+    const old = get();
+    answers(2);
+    expect(await get()).toEqual({ body: { n: 2 }, copy: false });
+    arrive();
+    // Quien pidió primero también recibe lo más nuevo.
+    expect(await old).toEqual({ body: { n: 2 }, copy: false });
+    expect(seen).toEqual([2]);
+    expect(box.get(`h83-copia:${PATH}`)).toBe('{"n":2}');
+    stop();
+    answers(3);
+    await get();
+    expect(seen).toEqual([2]);
+  });
+
+  test('si la red no contesta, lo recuerda hasta que algo conteste', async () => {
+    noteAnswer();
+    answers(1);
+    await get();
+    expect(quiet()).toBe(false);
+    fetcher.mockImplementationOnce(() => new Promise(() => {}));
+    await get();
+    expect(quiet()).toBe(true);
+    answers(2);
+    await get();
+    expect(quiet()).toBe(false);
   });
 
   test('sin copia espera a la red, y si falla lo dice', async () => {

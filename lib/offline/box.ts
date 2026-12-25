@@ -3,6 +3,7 @@
  * lib/sessions/workbook.ts): escribir aunque el almacenamiento esté lleno, subir de a uno y no
  * confundir una cuenta con otra. Las claves empiezan con `h83-` (lib/device.ts).
  */
+import { noteAnswer, noteQuiet } from './signal';
 
 /** La huella de la cuenta (lib/device.ts): si cambia, lo que venía en camino ya no es de aquí. */
 const ACCOUNT = 'h83-cuenta';
@@ -86,7 +87,15 @@ export class PhoneBox {
     return next;
   }
 
-  protected request(url: string, init: RequestInit = {}): Promise<Response> {
-    return this.fetcher(url, { ...init, signal: AbortSignal.timeout(PATIENCE_MS) });
+  protected async request(url: string, init: RequestInit = {}): Promise<Response> {
+    const signal = AbortSignal.timeout(PATIENCE_MS);
+    try {
+      const response = await this.fetcher(url, { ...init, signal });
+      noteAnswer();
+      return response;
+    } catch (error) {
+      if (signal.aborted) noteQuiet();
+      throw error;
+    }
   }
 }

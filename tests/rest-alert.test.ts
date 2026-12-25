@@ -4,13 +4,15 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { sendNotification, WebPushError } from 'web-push';
 import { alertRequestSchema, isPushEndpoint, type RestAlert } from '../lib/rest/alert';
 import { NO_SESSION } from '../lib/rest/next';
-import { cancelAlert, deliver, vapidKeys } from '../lib/rest/send';
+import { send } from '@vercel/queue';
+import { cancelAlert, deliver, scheduleAlert, vapidKeys } from '../lib/rest/send';
 import { DELETE, GET, POST } from '../app/api/rest-alert/route';
 
 vi.mock('web-push', async (original) => ({
   ...(await original<typeof import('web-push')>()),
   sendNotification: vi.fn(),
 }));
+vi.mock('@vercel/queue', () => ({ send: vi.fn(), handleCallback: () => undefined }));
 let user: { id: string } | null;
 vi.mock('../lib/db/server', () => ({
   getServerClient: () => ({ auth: { getUser: async () => ({ data: { user } }) } }),
@@ -45,6 +47,17 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.useRealTimers();
+});
+
+test('en Vercel queda en la cola a su hora, y repetirlo no lo duplica', async () => {
+  vi.stubEnv('VERCEL', '1');
+  const one = alert();
+  await scheduleAlert(one, 90);
+  expect(send).toHaveBeenCalledWith('descansos', one, {
+    idempotencyKey: one.id,
+    delaySeconds: 90,
+    retentionSeconds: 210,
+  });
 });
 
 describe('lo que se acepta', () => {

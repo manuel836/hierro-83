@@ -40,7 +40,7 @@ import type { ExerciseRow } from '../../lib/exercises/search';
 import { nextUp } from '../../lib/rest/next';
 import { setProblem } from '../../lib/sessions/check';
 import { allowsNoLoad, loadText } from '../../lib/sessions/load';
-import { refreshReady, rememberSets } from '../../lib/sessions/ready-copy';
+import { rememberSets } from '../../lib/sessions/ready-copy';
 import { minutesBetween, summarizeSession } from '../../lib/sessions/summary';
 import { count } from '../../lib/format';
 import { techniqueLift } from '../../lib/technique/lift';
@@ -326,9 +326,8 @@ export default function SessionScreen({ sessionId }: { sessionId: string | null 
       setExpanded(({ [exercise.exercise_id]: _, ...rest }) => rest);
     }
     void edit({ set });
-    if (startRest && exercise.target_rest_s !== 0) {
-      setTimer({ at: Date.now(), rest: exercise.target_rest_s ?? null });
-    }
+    // Sin descanso (0) también cuenta: el que corría ya se acabó.
+    setTimer({ at: Date.now(), rest: startRest ? (exercise.target_rest_s ?? null) : 0 });
     return true;
   }
 
@@ -479,7 +478,7 @@ export default function SessionScreen({ sessionId }: { sessionId: string | null 
     void edit({ status, at: new Date().toISOString() });
   }
 
-  async function handleFinish() {
+  function handleFinish() {
     setNotice('');
     const at = new Date().toISOString();
     const previous = Object.entries(session!.previous ?? {}).flatMap(([exercise_id, list]) =>
@@ -496,8 +495,7 @@ export default function SessionScreen({ sessionId }: { sessionId: string | null 
     rememberSets(session!);
     endRest(sessionId!);
     window.scrollTo({ top: 0 });
-    // Ya arriba, se trae lo que sigue para poder empezarlo sin señal.
-    if ((await edit({ status: 'completed', at })).state === 'saved') void refreshReady(true);
+    void edit({ status: 'completed', at });
   }
 
   function handleDiscard() {
@@ -1006,7 +1004,7 @@ export default function SessionScreen({ sessionId }: { sessionId: string | null 
               )}
               <button
                 type="button"
-                onClick={() => void handleFinish()}
+                onClick={handleFinish}
                 className={`flex h-14 items-center justify-center gap-2 rounded-md px-5 text-base font-semibold ${
                   allDone
                     ? 'bg-accent text-on-accent'

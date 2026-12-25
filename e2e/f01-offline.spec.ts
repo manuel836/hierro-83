@@ -131,6 +131,8 @@ test('terminado sin señal, Hoy lo cuenta y no ofrece repetir ese día', async (
     };
     const workout = { session, start: true, changed: {}, removed: {}, status: at, feedback: null };
     localStorage.setItem('h83-entrenos', JSON.stringify({ x: workout }));
+    const closed = { id: 'x', dayId: 'dia-1', startedAt: at, finished: true };
+    localStorage.setItem('h83-cerrados', JSON.stringify([closed]));
   });
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Terminaste Sentadilla pesada' })).toBeVisible();

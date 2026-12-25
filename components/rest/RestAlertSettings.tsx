@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from 'react';
 import {
+  checkPush,
   disablePush,
   enablePush,
   pushOn,
@@ -13,7 +14,7 @@ import {
 } from '../../lib/rest/push';
 import { unlockTone } from '../../lib/rest/tone';
 
-type State = EnableResult | 'enabling' | 'tested' | 'untested';
+type State = EnableResult | 'enabling' | 'tested' | 'untested' | 'lost';
 
 const NOTES: Partial<Record<State, string>> = {
   enabling: 'Activando…',
@@ -21,6 +22,7 @@ const NOTES: Partial<Record<State, string>> = {
   tested: 'Bloquea el teléfono: en unos segundos te llega uno de prueba.',
   untested: 'Activado, pero no salió la prueba. Revisa tu señal.',
   off: 'Apagado.',
+  lost: 'Tu teléfono lo apagó. Tócalo para activarlo otra vez.',
   'needs-install': 'Para esto, agrega la app a tu pantalla de inicio: Compartir → Agregar a inicio.',
   blocked: 'Está bloqueado en los ajustes de tu iPhone: Ajustes → Notificaciones → Hierro 83.',
   unsupported: 'Este navegador no puede avisarte así.',
@@ -77,8 +79,15 @@ export default function RestAlertSettings() {
   // Se lee ya en el teléfono: al compilar no hay almacenamiento.
   useEffect(() => {
     setTone(restPrefs().tone);
-    const support = pushSupport();
-    setState(support !== 'ready' ? support : pushOn() ? 'on' : 'off');
+    const now = () => {
+      const support = pushSupport();
+      if (support !== 'ready') return support;
+      return pushOn() ? 'on' : restPrefs().lost ? 'lost' : 'off';
+    };
+    setState(now());
+    void checkPush().then((works) => {
+      if (!works) setState((before) => (before === 'on' || before === 'off' ? now() : before));
+    });
   }, []);
 
   const pushed = state === 'on' || state === 'tested' || state === 'untested';

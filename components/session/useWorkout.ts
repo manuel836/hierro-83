@@ -2,7 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { SessionDetail } from '../../lib/sessions/store';
-import { getWorkbook, type Edit, type Outcome, type WorkbookState } from '../../lib/sessions/workbook';
+import {
+  getWorkbook,
+  pendingCount,
+  type Edit,
+  type Outcome,
+  type WorkbookState,
+} from '../../lib/sessions/workbook';
 
 const subscribe = (listener: () => void) => getWorkbook().subscribe(listener);
 const NONE: ReadonlySet<string> = new Set();
@@ -18,7 +24,7 @@ export function useWorkout(id: string | null | undefined) {
     () => null,
   );
   const [remote, setRemote] = useState<SessionDetail | null>(null);
-  const [state, setState] = useState<WorkbookState | null>(null);
+  const [answered, setState] = useState<WorkbookState | null>(null);
   const [asked, setAsked] = useState(false);
   // Ya terminado y subido sale del teléfono, pero sigue en pantalla.
   const last = useRef<SessionDetail | null>(null);
@@ -60,6 +66,10 @@ export function useWorkout(id: string | null | undefined) {
     },
     [session, follow],
   );
+
+  // Pudo subirlo otro intento, sin que esta pantalla lo pidiera.
+  const uploaded = session !== null && (!local || pendingCount(local) === 0);
+  const state = uploaded && answered && answered !== 'signed-out' ? 'saved' : answered;
 
   // Mientras se sube no se dice que falta: con señal tarda menos de un segundo.
   const waiting =

@@ -1,11 +1,15 @@
 /**
  * Lo último que contestó el servidor, para ver una pantalla sin señal. La pantalla dice que es
- * una copia.
+ * una copia (components/useWithCopy.ts).
  */
 import type { PhoneStorage } from './box';
+import { noteAnswer, noteQuiet, quiet } from './signal';
 
 const PREFIX = 'h83-copia:';
 const ACCOUNT = 'h83-cuenta';
+const PATIENCE_MS = 4_000;
+/** Si la red acaba de no contestar. */
+const SHORT_MS = 500;
 
 export class SignedOut extends Error {
   constructor() {
@@ -37,6 +41,20 @@ export function hasCopy(path: string): boolean {
   }
 }
 
+type Listener = (body: never) => void;
+const listeners = new Map<string, Set<Listener>>();
+
+/** Avisa cada vez que el servidor contesta esa ruta, la haya pedido quien la haya pedido. */
+export function onFresh<T>(path: string, listener: (body: T) => void): () => void {
+  const list = listeners.get(path) ?? new Set();
+  listeners.set(path, list.add(listener));
+  return () => void list.delete(listener);
+}
+
+let turn = 0;
+/** La petición más nueva que ya contestó en cada ruta: una vieja que llega tarde no la pisa. */
+const newest = new Map<string, number>();
+
 export async function getWithCopy<T>(
   path: string,
   options: CopyOptions = {},
@@ -44,7 +62,7 @@ export async function getWithCopy<T>(
   const {
     storage = phone,
     fetcher = (...request: Parameters<typeof fetch>) => fetch(...request),
-    patienceMs = 5_000,
+    patienceMs = quiet() ? SHORT_MS : PATIENCE_MS,
   } = options;
   const stored = (key: string) => {
     try {
@@ -62,8 +80,10 @@ export async function getWithCopy<T>(
     saved = null;
   }
 
+  const mine = ++turn;
   const live = (async () => {
     const response = await fetcher(path);
+    noteAnswer();
     if (response.status === 401) throw new SignedOut();
     if (!response.ok) {
       const Failure = response.status < 500 ? Refused : Error;
@@ -72,11 +92,17 @@ export async function getWithCopy<T>(
     const body = (await response.json()) as T;
     // Si salió de la cuenta mientras llegaba, no es de quien está ahora.
     if (stored(ACCOUNT) !== owner) throw new SignedOut();
+    if (mine < (newest.get(path) ?? 0)) {
+      const newer = stored(PREFIX + path);
+      return newer === null ? body : (JSON.parse(newer) as T);
+    }
+    newest.set(path, mine);
     try {
       storage.setItem(PREFIX + path, JSON.stringify(body));
     } catch {
       // Con el teléfono lleno se queda sin copia.
     }
+    listeners.get(path)?.forEach((listener) => listener(body as never));
     return body;
   })();
 
@@ -85,7 +111,10 @@ export async function getWithCopy<T>(
   try {
     // Si tarda, la petición sigue: cuando llegue, actualiza la copia.
     const slow = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error('slow')), patienceMs);
+      timer = setTimeout(() => {
+        noteQuiet();
+        reject(new Error('slow'));
+      }, patienceMs);
     });
     return { body: await Promise.race([live, slow]), copy: false };
   } catch (error) {

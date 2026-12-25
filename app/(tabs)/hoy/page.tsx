@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NutriReviewBanner } from '../../../components/nutriplan/PlanCard';
 import ReviewBanner from '../../../components/planner/ReviewBanner';
 import ProgressRing from '../../../components/ProgressRing';
@@ -19,7 +19,7 @@ import { count, num } from '../../../lib/format';
 import CopyNote from '../../../components/session/CopyNote';
 import { useOpenWorkout } from '../../../components/session/useOpenWorkout';
 import { useToday } from '../../../components/useToday';
-import { getWithCopy, SignedOut } from '../../../lib/offline/copy';
+import { useWithCopy } from '../../../components/useWithCopy';
 import { sessionHref } from '../../../lib/sessions/link';
 import { hasDay, refreshReady } from '../../../lib/sessions/ready-copy';
 import { startWorkout, StartError } from '../../../lib/sessions/start';
@@ -58,33 +58,21 @@ function greeting(name: string): string {
 /** Hoy: qué toca, cómo va la semana, qué falta de comer y el peso. */
 export default function HoyPage() {
   const router = useRouter();
-  const [today, setToday] = useState<TodaySummary | null>(null);
-  const [state, setState] = useState<'loading' | 'ready' | 'signed-out' | 'error'>(
-    'loading',
-  );
-  const [copy, setCopy] = useState(false);
+  const { status, body, copy, load, retry } = useWithCopy<{ today: TodaySummary }>('/api/today');
+  const today = body?.today;
   const [busy, setBusy] = useState(false);
   const [startError, setStartError] = useState('');
-  const { open: openSession, waitsUpload, trainedOn } = useOpenWorkout(today?.openSession ?? null);
+  const { open: openSession, finishedDay, trainedOn } = useOpenWorkout(today?.openSession);
   const localDate = useToday();
 
-  const load = useCallback(async () => {
-    try {
-      const { body, copy } = await getWithCopy<{ today: TodaySummary }>('/api/today');
-      setToday(body.today);
-      setCopy(copy);
-      setState('ready');
-      const next = body.today.program?.nextDay;
-      // Programa nuevo o día siguiente: se guarda para poder empezarlo sin señal.
-      if (!copy && next && !hasDay(next.id)) void refreshReady(true);
-    } catch (error) {
-      if (error instanceof SignedOut) setState('signed-out');
-      else setState((prev) => (prev === 'ready' ? prev : 'error'));
-    }
-  }, []);
+  // Programa nuevo, día siguiente o uno que se reabrió: se guarda para poder empezarlo sin señal.
+  const dayId = copy ? undefined : today?.program?.nextDay?.id;
+  const reopened = dayId !== undefined && finishedDay(dayId);
+  useEffect(() => {
+    if (dayId && (reopened || !hasDay(dayId))) void refreshReady(true);
+  }, [dayId, reopened]);
 
   useEffect(() => {
-    void load();
     // Al volver a la app puede ser otro día.
     const onVisible = () => {
       if (document.visibilityState === 'visible') void load();
@@ -111,11 +99,11 @@ export default function HoyPage() {
     }
   }
 
-  if (state !== 'ready' || !today) {
+  if (!today) {
     return (
       <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
         <h1 className="text-3xl font-extrabold text-text">Hoy</h1>
-        {state === 'loading' && (
+        {status === 'loading' && (
           <div role="status" className="flex flex-col gap-4">
             <span className="sr-only">Cargando…</span>
             <div className="h-44 animate-pulse rounded-lg bg-surface-muted" />
@@ -123,7 +111,7 @@ export default function HoyPage() {
             <div className="h-36 animate-pulse rounded-lg bg-surface-muted" />
           </div>
         )}
-        {state === 'signed-out' && (
+        {status === 'signed-out' && (
           <section className={`${CARD} flex flex-col gap-4`}>
             <p className="text-base text-text">
               Entra para ver qué te toca hoy y guardar tu progreso.
@@ -133,19 +121,12 @@ export default function HoyPage() {
             </Link>
           </section>
         )}
-        {state === 'error' && (
+        {status === 'error' && (
           <section role="alert" className={`${CARD} flex flex-col gap-4`}>
             <p className="text-base text-text">
               No se pudo cargar tu día. Tus entrenos siguen disponibles.
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                setState('loading');
-                void load();
-              }}
-              className={PRIMARY}
-            >
+            <button type="button" onClick={() => void retry()} className={PRIMARY}>
               Reintentar
             </button>
           </section>
@@ -157,8 +138,8 @@ export default function HoyPage() {
   const { program, nutrition, weight } = today;
   const week = today.week.map((d) => ({ ...d, trained: d.trained || trainedOn(d.date) }));
   const next = program?.nextDay ?? null;
-  // Recién terminado y sin subir: el servidor todavía no sabe cuál sigue.
-  const justDone = next !== null && waitsUpload(next.id);
+  // Terminado aquí: esto que se ve es de antes de que el servidor lo supiera.
+  const justDone = next !== null && finishedDay(next.id);
   // Una copia de otro día sirve para entrenar, pero no dice cómo va hoy.
   const outdated = copy && localDate !== '' && localDate !== today.date;
   const done = week.filter((d) => d.trained).length;
@@ -201,7 +182,7 @@ export default function HoyPage() {
           <div>
             <h2 className="text-2xl font-bold text-text">Terminaste {next.title}</h2>
             <p className="mt-1 text-base text-muted">
-              Está guardado en tu teléfono. Se sube cuando vuelva la señal, y ahí verás lo que sigue.
+              Ya quedó guardado. Lo que sigue aparece en cuanto haya señal.
             </p>
           </div>
         ) : program && next ? (

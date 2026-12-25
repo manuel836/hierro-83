@@ -1,7 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
-import { getWorkbook, type PhoneWorkout } from '../../lib/sessions/workbook';
+import { getWorkbook, type ClosedWorkout, type PhoneWorkout } from '../../lib/sessions/workbook';
 import { toLocalDate } from '../../lib/stats/calendar';
 
 interface OpenWorkout {
@@ -10,19 +10,21 @@ interface OpenWorkout {
   paused: boolean;
 }
 
-const NONE: PhoneWorkout[] = [];
 const subscribe = (listener: () => void) => getWorkbook().subscribe(listener);
+const NONE: PhoneWorkout[] = [];
+const NONE_CLOSED: ClosedWorkout[] = [];
 
 /**
- * El entreno en curso: manda el del teléfono, que puede ir adelante del servidor. De los que ya
- * terminó y faltan por subir: `waitsUpload(dayId)`, si es ese día del programa, y `trainedOn(fecha)`.
+ * Lo que este teléfono sabe y el servidor, o su copia, quizá todavía no: cuál es el entreno en
+ * curso, si ese día del programa ya se terminó y en qué fechas se entrenó.
  */
-export function useOpenWorkout(server: OpenWorkout | null) {
-  const mine = useSyncExternalStore(subscribe, () => getWorkbook().all(), () => NONE).map(
-    ({ session }) => session,
-  );
-  const local = mine.find(({ status }) => status === 'active' || status === 'paused');
-  const done = mine.filter(({ status }) => status === 'completed');
+export function useOpenWorkout(server: OpenWorkout | null = null) {
+  const mine = useSyncExternalStore(subscribe, () => getWorkbook().all(), () => NONE);
+  const closed = useSyncExternalStore(subscribe, () => getWorkbook().closed(), () => NONE_CLOSED);
+  const local = mine
+    .map(({ session }) => session)
+    .find(({ status }) => status === 'active' || status === 'paused');
+  const finished = closed.filter((one) => one.finished);
   return {
     open: local
       ? {
@@ -30,12 +32,12 @@ export function useOpenWorkout(server: OpenWorkout | null) {
           startedAt: local.started_at,
           paused: local.status === 'paused',
         }
-      : // El servidor aún lo cree abierto, pero aquí ya se terminó.
-        mine.some(({ id }) => id === server?.id)
+      : // El servidor aún lo cree abierto, pero aquí ya se cerró.
+        closed.some(({ id }) => id === server?.id)
         ? null
         : server,
-    waitsUpload: (dayId: string) => done.some(({ program_day_id }) => program_day_id === dayId),
+    finishedDay: (dayId: string) => finished.some((one) => one.dayId === dayId),
     trainedOn: (date: string) =>
-      done.some(({ started_at }) => toLocalDate(new Date(started_at)) === date),
+      finished.some(({ startedAt }) => toLocalDate(new Date(startedAt)) === date),
   };
 }

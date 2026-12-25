@@ -11,12 +11,16 @@ const SCHEDULED = 'h83-descanso-programado';
 const URL_ = '/api/rest-alert';
 /** Junta varios toques seguidos a «+15 s» en una sola petición. */
 const SETTLE_MS = 600;
-/** El service worker puede no estar (desarrollo, registro fallido). */
+/** El service worker puede no estar (desarrollo, registro fallido) y la red puede no contestar. */
 const PATIENCE_MS = 8000;
+/** Pasado esto del final, el servidor ya no manda el aviso (lib/rest/send.ts). */
+const LATE_MS = 90_000;
 
 export interface Prefs {
   tone: boolean;
   push: boolean;
+  /** Estaba activado y dejó de servir sin que la persona lo apagara. */
+  lost?: boolean;
 }
 export type PushSupport = 'ready' | 'needs-install' | 'unsupported' | 'blocked';
 export type EnableResult = 'on' | 'off' | 'failed' | Exclude<PushSupport, 'ready'>;
@@ -57,12 +61,13 @@ function sameKey(current: ArrayBuffer | null, key: Uint8Array): boolean {
 export class RestPush {
   private wanted: Rest | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private checked: Promise<boolean> | null = null;
 
   constructor(private readonly phone: Phone) {}
 
   prefs(): Prefs {
     const saved = this.read<Partial<Prefs>>(PREFS);
-    return { tone: saved?.tone !== false, push: saved?.push === true };
+    return { tone: saved?.tone !== false, push: saved?.push === true, lost: saved?.lost === true };
   }
 
   save(change: Partial<Prefs>): void {
@@ -87,13 +92,43 @@ export class RestPush {
       // Lo primero, sin esperar nada antes: iOS solo pregunta dentro del toque.
       const permission = await this.phone.notifications!.requestPermission();
       if (permission !== 'granted') return permission === 'denied' ? 'blocked' : 'off';
-      await this.subscribe();
-      this.save({ push: true });
+      const key = await this.key();
+      const { pushManager } = await this.phone.worker!();
+      await this.subscribe(pushManager, key);
+      this.save({ push: true, lost: false });
       // El descanso que ya corre también avisa.
       if (this.wanted) this.later();
       return 'on';
     } catch {
       return 'failed';
+    }
+  }
+
+  /**
+   * Al abrir la app: iOS puede retirar la suscripción y la clave del servidor puede cambiar. false:
+   * dejó de servir y queda apagado. Sin señal no se sabe y sigue como estaba.
+   */
+  check(): Promise<boolean> {
+    if (!this.prefs().push) return Promise.resolve(false);
+    this.checked ??= this.renew().then((known) => {
+      if (known === null) this.checked = null;
+      else if (!known) this.save({ push: false, lost: true });
+      return known !== false;
+    });
+    return this.checked;
+  }
+
+  private async renew(): Promise<boolean | null> {
+    if (!this.on()) return false;
+    try {
+      const key = await this.key();
+      const { pushManager } = await this.phone.worker!();
+      return await this.subscribe(pushManager, key).then(
+        () => true,
+        () => false,
+      );
+    } catch {
+      return null;
     }
   }
 
@@ -118,11 +153,13 @@ export class RestPush {
     clearTimeout(this.timer);
     this.wanted = rest;
     if (!rest) this.cancel();
-    // Si ya quedó programado antes de que iOS cerrara la app, no se repite.
-    else if (this.scheduled()?.endsAt !== rest.endsAt) {
+    else {
+      const before = this.scheduled();
+      // Si ya quedó programado antes de que iOS cerrara la app, no se repite.
+      if (before?.sent && before.endsAt === rest.endsAt) return Promise.resolve();
       // El de un descanso nuevo sale ya: es común guardar la serie y bloquear enseguida.
-      if ((this.scheduled()?.endsAt ?? 0) > Date.now()) this.later();
-      else return this.schedule();
+      if ((before?.endsAt ?? 0) <= Date.now()) return this.schedule();
+      this.later();
     }
     return Promise.resolve();
   }
@@ -174,36 +211,44 @@ export class RestPush {
     const rest = this.wanted;
     if (!rest) return;
     this.cancel();
-    try {
-      if (!this.on()) return;
-      const subscription = await this.current();
-      // Mientras tanto se pudo saltar o cambiar.
-      if (!subscription || this.wanted?.endsAt !== rest.endsAt) return;
+    if (!this.on()) return;
+    const subscription = await this.current().catch(() => null);
+    if (!subscription) return;
+    const id = crypto.randomUUID();
+    const response = await this.insist(() => {
       const seconds = Math.round((rest.endsAt - Date.now()) / 1000);
-      if (seconds < 1 || seconds > 900) return;
-      const id = crypto.randomUUID();
+      // Mientras tanto se pudo saltar, cambiar o acabar.
+      if (this.wanted?.endsAt !== rest.endsAt || seconds < 1 || seconds > 900) return null;
       // Antes de pedirlo: así se puede cancelar aunque la respuesta no llegue.
       this.write(SCHEDULED, { id, endsAt: rest.endsAt });
-      const response = await this.post({
-        id,
-        seconds,
-        body: this.wanted.body.slice(0, 140),
-        sessionId: rest.sessionId,
-        subscription,
-      });
-      if (!response.ok && this.scheduled()?.id === id) this.forget();
-    } catch {
-      // Sin señal no hay aviso; el tono sigue.
-    }
+      const body = this.wanted.body.slice(0, 140);
+      return this.post({ id, seconds, body, sessionId: rest.sessionId, subscription });
+    });
+    if (this.scheduled()?.id !== id) return;
+    if (response?.ok) this.write(SCHEDULED, { id, endsAt: rest.endsAt, sent: true });
+    else this.forget();
   }
 
   private cancel(): void {
     const scheduled = this.scheduled();
     if (!scheduled) return;
     this.forget();
-    // Pasado minuto y medio el servidor ya no lo manda.
-    if (Date.now() - scheduled.endsAt > 90_000) return;
-    void this.request('DELETE', { id: scheduled.id }).catch(() => {});
+    void this.insist(() =>
+      Date.now() - scheduled.endsAt > LATE_MS
+        ? null
+        : this.request('DELETE', { id: scheduled.id }),
+    );
+  }
+
+  /** Un corte de un segundo no debe costar el aviso: repite mientras `ask` diga que aún sirve. */
+  private async insist(ask: () => Promise<Response> | null): Promise<Response | null> {
+    for (let wait = 1_000; ; wait = Math.min(wait * 2, 15_000)) {
+      const asked = ask();
+      if (!asked) return null;
+      const response = await asked.catch(() => null);
+      if (response && response.status < 500) return response;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
   }
 
   private async current(): Promise<AlertRequest['subscription'] | null> {
@@ -212,11 +257,13 @@ export class RestPush {
     return (subscription?.toJSON() as AlertRequest['subscription'] | undefined) ?? null;
   }
 
-  private async subscribe(): Promise<void> {
+  private async key(): Promise<Uint8Array<ArrayBuffer>> {
     const response = await this.phone.fetcher(URL_, { signal: AbortSignal.timeout(PATIENCE_MS) });
     if (!response.ok) throw new Error('sin clave');
-    const key = toBytes(((await response.json()) as { key: string }).key);
-    const { pushManager } = await this.phone.worker!();
+    return toBytes(((await response.json()) as { key: string }).key);
+  }
+
+  private async subscribe(pushManager: PushManager, key: Uint8Array<ArrayBuffer>): Promise<void> {
     const current = await pushManager.getSubscription();
     if (current && sameKey(current.options.applicationServerKey, key)) return;
     await current?.unsubscribe();
@@ -234,10 +281,12 @@ export class RestPush {
       body: JSON.stringify(body),
       // Que salga aunque se bloquee el teléfono justo después.
       keepalive: true,
+      signal: AbortSignal.timeout(PATIENCE_MS),
     });
   }
 
-  private scheduled(): { id: string; endsAt: number } | null {
+  /** `sent`: el servidor ya dijo que sí. */
+  private scheduled(): { id: string; endsAt: number; sent?: boolean } | null {
     return this.read(SCHEDULED);
   }
 
@@ -303,6 +352,7 @@ export const restPrefs = () => get().prefs();
 export const saveRestPrefs = (change: Partial<Prefs>) => get().save(change);
 export const pushSupport = () => get().support();
 export const pushOn = () => get().on();
+export const checkPush = () => get().check();
 export const enablePush = () => get().enable();
 export const disablePush = () => get().disable();
 export const setRestAlert = (rest: Rest | null) => get().set(rest);

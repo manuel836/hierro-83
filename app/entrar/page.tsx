@@ -1,7 +1,9 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { rememberAccount } from '../../lib/device';
+import { isAnotherAccount, rememberAccount } from '../../lib/device';
+import { getWorkbook } from '../../lib/sessions/workbook';
+import { getShelf } from '../../lib/technique/shelf';
 
 const ERRORS: Record<string, string> = {
   invalid_email: 'Revisa el correo: no parece válido.',
@@ -25,6 +27,19 @@ async function post(path: string, body: unknown): Promise<string | null> {
   }
 }
 
+/** Al entrar otra cuenta se borra lo de la anterior: si hay algo sin subir, primero se pregunta. */
+async function agreesToLose(email: string): Promise<boolean> {
+  try {
+    if (getWorkbook().waiting() + getShelf().waiting() === 0) return true;
+    if (!(await isAnotherAccount(window.localStorage, email))) return true;
+  } catch {
+    return true;
+  }
+  return window.confirm(
+    'En este teléfono hay entrenos de otra cuenta que no se han subido. Si entras con este correo, se borran. ¿Quieres seguir?',
+  );
+}
+
 /**
  * Pantalla de acceso en dos pasos: correo y código de un solo uso.
  * Con código, y no enlace, se entra también desde la app instalada:
@@ -41,6 +56,10 @@ export default function EntrarPage() {
     event.preventDefault();
     setBusy(true);
     setError(null);
+    if (step === 'email' && !(await agreesToLose(email))) {
+      setBusy(false);
+      return;
+    }
     const failure =
       step === 'email'
         ? await post('/api/auth/send-code', { email })

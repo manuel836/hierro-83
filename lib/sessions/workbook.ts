@@ -9,6 +9,9 @@ import type { ExercisePlan, SessionUpload, SetUpload } from './contract';
 import type { SessionDetail, SessionStatus, SetRow } from './store';
 
 const BOOK = 'h83-entrenos';
+/** Los que se cerraron aquí, también ya subidos: la copia de Hoy o Entreno puede ser de antes. */
+const CLOSED = 'h83-cerrados';
+const CLOSED_MAX = 20;
 
 export interface PhoneWorkout {
   /** Lo que se ve: lo del servidor más lo hecho aquí. */
@@ -23,6 +26,14 @@ export interface PhoneWorkout {
   status: string | null;
   /** Si falta subirlo. */
   feedback: SessionFeedback | null;
+}
+
+export interface ClosedWorkout {
+  id: string;
+  dayId: string | null;
+  startedAt: string;
+  /** false: se descartó. */
+  finished: boolean;
 }
 
 export type Edit =
@@ -44,7 +55,8 @@ const SEVERITY: WorkbookState[] = ['saved', 'waiting', 'blocked', 'refused', 'un
 
 const isOpen = (status: SessionStatus) => status === 'active' || status === 'paused';
 
-function pendingCount(w: PhoneWorkout): number {
+/** Cuántos cambios de este entreno solo existen aquí. */
+export function pendingCount(w: PhoneWorkout): number {
   return (
     Number(w.start) +
     Object.keys(w.changed).length +
@@ -217,6 +229,9 @@ export class Workbook extends PhoneBox {
   private seen = '';
   private book: Record<string, PhoneWorkout> = {};
   private list: PhoneWorkout[] = [];
+  private closedSeen = '';
+  private closedList: ClosedWorkout[] = [];
+  private readonly onUp = new Set<() => void>();
   /** Cómo le fue a cada entreno la última vez: uno terminado y subido ya no está en la libreta. */
   private readonly last = new Map<string, Outcome>();
   /** La subida que aún espera turno: lo que se anote antes de que empiece va con ella. */
@@ -246,6 +261,33 @@ export class Workbook extends PhoneBox {
 
   readonly get = (id: string): PhoneWorkout | null => this.records()[id] ?? null;
 
+  /** Los últimos que se cerraron en este teléfono. La misma referencia mientras nada cambie. */
+  readonly closed = (): ClosedWorkout[] => {
+    const now = this.raw(CLOSED);
+    if (now !== this.closedSeen) {
+      this.closedSeen = now;
+      try {
+        const value: unknown = JSON.parse(now || '[]');
+        this.closedList = Array.isArray(value) ? value : [];
+      } catch {
+        this.closedList = [];
+      }
+    }
+    return this.closedList;
+  };
+
+  /** El servidor los volvió a abrir. */
+  forgetClosed(ids: string[]): void {
+    const left = this.closed().filter(({ id }) => !ids.includes(id));
+    if (left.length < this.closed().length) this.write(CLOSED, left);
+  }
+
+  /** Avisa cuando un entreno cerrado termina de subir: lo que el servidor ofrece ya cambió. */
+  readonly onUploaded = (listener: () => void): (() => void) => {
+    this.onUp.add(listener);
+    return () => void this.onUp.delete(listener);
+  };
+
   /** Empezado aquí, sin servidor. */
   begin(session: SessionDetail): void {
     this.put(session.id!, fromScratch(clean(session)));
@@ -254,6 +296,7 @@ export class Workbook extends PhoneBox {
   /** Anota en el acto y luego sube. */
   edit(base: SessionDetail, change: Edit): Promise<Outcome> {
     const id = base.id!;
+    if ('status' in change) this.noteStatus(base, change.status);
     const w = this.get(id) ?? clean(base);
     this.put(id, applyEdit(w, 'set' in change ? { set: this.stamped(w, change.set) } : change));
     return this.outcome(id, this.push());
@@ -310,10 +353,24 @@ export class Workbook extends PhoneBox {
 
   private put(id: string, w: PhoneWorkout | null): void {
     const book = { ...this.records() };
-    if (w && (isOpen(w.session.status) || pendingCount(w) > 0)) book[id] = w;
+    const stays = w !== null && (isOpen(w.session.status) || pendingCount(w) > 0);
+    if (stays) book[id] = w;
     else if (id in book) delete book[id];
     else return;
     this.write(BOOK, book);
+    if (!stays) this.onUp.forEach((listener) => listener());
+  }
+
+  private noteStatus(session: SessionDetail, status: SessionStatus): void {
+    const others = this.closed().filter(({ id }) => id !== session.id);
+    if (isOpen(status)) return this.forgetClosed([session.id!]);
+    const one: ClosedWorkout = {
+      id: session.id!,
+      dayId: session.program_day_id ?? null,
+      startedAt: session.started_at,
+      finished: status === 'completed',
+    };
+    this.write(CLOSED, [...others, one].slice(-CLOSED_MAX));
   }
 
   /** Cada corrección queda más nueva que la anterior, aunque caigan en el mismo milisegundo. */
@@ -377,7 +434,10 @@ export class Workbook extends PhoneBox {
         body: JSON.stringify(sent),
       }).catch(() => null);
       if (this.owner() !== owner || response?.status === 401) return done('signed-out');
-      if (response?.status === 409) return done('blocked');
+      if (response?.status === 409) {
+        const body = (await response.json().catch(() => null)) as { error?: string } | null;
+        return done(body?.error === 'active_session_exists' ? 'blocked' : 'refused');
+      }
       if (response?.status === 400) return done('refused');
       if (response?.status === 404 && !recreated && !w.start) {
         recreated = true;

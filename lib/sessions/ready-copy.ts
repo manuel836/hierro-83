@@ -5,6 +5,7 @@
 import { getWithCopy, hasCopy } from '../offline/copy';
 import type { Draft, Ready } from './contract';
 import type { PreviousSet, SessionDetail } from './store';
+import { getWorkbook } from './workbook';
 
 const KEY = 'h83-listos';
 const ACCOUNT = 'h83-cuenta';
@@ -48,13 +49,29 @@ export function readReady(): Ready | null {
 }
 
 let asking: Promise<void> | null = null;
+let again = false;
 
 /** Como mucho cada 10 minutos, salvo `force`. Nunca lanza. */
 export function refreshReady(force = false): Promise<void> {
   const before = kept();
   if (!force && before && Date.now() - before.at < FRESH_MS) return Promise.resolve();
-  asking ??= ask().finally(() => (asking = null));
+  // Lo que ya va en camino no sabe lo que acaba de cambiar: se pide otra vez al llegar.
+  if (asking && force) again = true;
+  asking ??= (async () => {
+    do {
+      again = false;
+      await ask();
+    } while (again);
+  })().finally(() => (asking = null));
   return asking;
+}
+
+const renewScreens = (paths: string[]) =>
+  Promise.all(paths.map((path) => getWithCopy(path).catch(() => null)));
+
+/** Un entreno acaba de subir: lo que sigue ya es otra cosa. */
+export async function renewOffline(): Promise<void> {
+  await Promise.all([refreshReady(true), renewScreens(SCREENS)]);
 }
 
 /** Al abrir la app: lo que se puede empezar y las dos pantallas, aunque no se visiten. */
@@ -63,8 +80,7 @@ export async function prepareOffline(): Promise<void> {
   await refreshReady();
   const renewed = kept()?.at !== before;
   // Si cambió de pantalla antes de que llegaran, las que falten se piden otra vez.
-  const wanted = SCREENS.filter((path) => renewed || !hasCopy(path));
-  await Promise.all(wanted.map((path) => getWithCopy(path).catch(() => null)));
+  await renewScreens(SCREENS.filter((path) => renewed || !hasCopy(path)));
 }
 
 /** ¿Ya se podría empezar ese día del programa sin señal? */
@@ -73,6 +89,8 @@ export const hasDay = (dayId: string): boolean =>
 
 async function ask(): Promise<void> {
   const owner = stored(ACCOUNT);
+  const book = getWorkbook();
+  const uploaded = book.closed().filter(({ id }) => !book.get(id));
   try {
     const response = await fetch('/api/sessions/ready', { signal: AbortSignal.timeout(15_000) });
     if (!response.ok) return;
@@ -80,6 +98,11 @@ async function ask(): Promise<void> {
     // Si salió de la cuenta mientras llegaba, no es de quien está ahora.
     if (ready && Array.isArray(ready.drafts) && stored(ACCOUNT) === owner) {
       keep({ at: Date.now(), ready });
+      // Si ofrece un día que ya sabía terminado, se reabrió.
+      const offered = new Set(ready.drafts.map(({ programDayId }) => programDayId));
+      book.forgetClosed(
+        uploaded.filter(({ dayId }) => dayId && offered.has(dayId)).map(({ id }) => id),
+      );
     }
   } catch {
     // Sin señal se queda la copia que había.

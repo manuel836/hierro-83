@@ -1,6 +1,7 @@
 /**
  * Empezar un entreno: con el servidor si contesta pronto y, si no, con lo guardado en el teléfono.
  */
+import { noteAnswer, noteQuiet, quiet } from '../offline/signal';
 import type { Ready } from './contract';
 import { localSession, readReady } from './ready-copy';
 import { getWorkbook, type Workbook } from './workbook';
@@ -8,11 +9,12 @@ import { getWorkbook, type Workbook } from './workbook';
 /** Sin `templateId` ni día: entreno libre. */
 export type Choice = { templateId?: string } | { programId: string; dayId: string };
 
-export type StartErrorCode = 'signed-out' | 'failed' | 'no_draft' | 'free_offline';
+export type StartErrorCode = 'signed-out' | 'failed' | 'finished' | 'no_draft' | 'free_offline';
 
 const MESSAGES: Record<StartErrorCode, string> = {
   'signed-out': 'Tu sesión caducó. Entra otra vez para empezar.',
   failed: 'No se pudo empezar el entreno. Inténtalo de nuevo.',
+  finished: 'Ese entreno ya lo terminaste. Lo que sigue aparece en cuanto haya señal.',
   no_draft:
     'Sin señal solo puedes empezar lo que ya está en tu teléfono, y este entreno no está. Abre la app una vez con señal.',
   free_offline:
@@ -27,7 +29,7 @@ export class StartError extends Error {
 }
 
 export interface StartDeps {
-  book: Pick<Workbook, 'open' | 'get' | 'begin' | 'load'>;
+  book: Pick<Workbook, 'open' | 'get' | 'begin' | 'load' | 'closed'>;
   fetcher: typeof fetch;
   ready: () => Ready | null;
   newId: () => string;
@@ -35,6 +37,11 @@ export interface StartDeps {
   /** Cuánto se espera al servidor. */
   patienceMs: number;
 }
+
+/** Con el entreno ya en el teléfono, no vale la pena esperar mucho. */
+const PATIENCE_MS = 5_000;
+const SHORT_MS = 500;
+const WITHOUT_DRAFT_MS = 12_000;
 
 export async function startWorkout(
   choice: Choice,
@@ -46,7 +53,6 @@ export async function startWorkout(
     ready = readReady,
     newId = () => crypto.randomUUID(),
     now = () => new Date(),
-    patienceMs = 6_000,
   } = deps;
 
   const going = book.open();
@@ -54,11 +60,16 @@ export async function startWorkout(
 
   const id = newId();
   const day = 'dayId' in choice ? choice : null;
+  if (day && book.closed().some(({ dayId, finished }) => finished && dayId === day.dayId)) {
+    throw new StartError('finished');
+  }
   const templateId = 'templateId' in choice ? choice.templateId : undefined;
   const copy = ready();
   const draft = copy?.drafts.find((one) =>
     day ? one.programDayId === day.dayId : Boolean(templateId) && one.templateId === templateId,
   );
+  const patienceMs =
+    deps.patienceMs ?? (!draft ? WITHOUT_DRAFT_MS : quiet() ? SHORT_MS : PATIENCE_MS);
   const beginHere = () => book.begin(localSession(draft!, copy!, id, now()));
 
   /** Lo que el servidor creó se deja en el teléfono, por si la señal se va enseguida. */
@@ -77,15 +88,18 @@ export async function startWorkout(
     if (draft && !book.get(id)) beginHere();
   }
 
+  const signal = AbortSignal.timeout(patienceMs);
   const response = await fetcher(
     day ? `/api/programs/${day.programId}/days/${day.dayId}/start` : '/api/sessions',
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(day ? { clientId: id } : { templateId, clientId: id }),
-      signal: AbortSignal.timeout(patienceMs),
+      signal,
     },
   ).catch(() => null);
+  if (response) noteAnswer();
+  else if (signal.aborted) noteQuiet();
 
   if (response?.status === 201) {
     await bringDown();

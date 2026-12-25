@@ -1,6 +1,6 @@
 /** Lo que queda en el teléfono al salir o al cambiar de cuenta. */
 import { expect, test } from 'vitest';
-import { forgetPerson, rememberAccount } from '../lib/device';
+import { forgetPerson, isAnotherAccount, rememberAccount } from '../lib/device';
 import { THEME_KEY } from '../lib/theme';
 
 function memory(seed: Record<string, string>) {
@@ -53,4 +53,13 @@ test('la misma cuenta conserva sus borradores; otra no los hereda', async () => 
   for (const key of Object.keys(PERSONAL)) expect(storage.getItem(key), key).toBeNull();
   // Ni la huella deja ver el correo.
   expect(JSON.stringify([...storage.map])).not.toMatch(/ana|beto|@/i);
+});
+
+test('antes de entrar se sabe si es otra cuenta, sin tocar nada', async () => {
+  const storage = memory({ 'h83-entrenos': '{}' });
+  expect(await isAnotherAccount(storage, 'ana@example.com')).toBe(false);
+  await rememberAccount(storage, 'ana@example.com');
+  expect(await isAnotherAccount(storage, ' Ana@Example.com')).toBe(false);
+  expect(await isAnotherAccount(storage, 'beto@example.com')).toBe(true);
+  expect(storage.getItem('h83-entrenos')).toBe('{}');
 });

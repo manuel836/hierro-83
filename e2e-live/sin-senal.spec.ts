@@ -6,7 +6,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Ready } from '../lib/sessions/contract';
 import type { SessionDetail } from '../lib/sessions/store';
-import { newAccount, openedSession } from './cuenta';
+import { newAccount, openedSession, uploaded } from './cuenta';
 
 const PHONE = { viewport: { width: 390, height: 844 } };
 const save = (page: Page) => page.getByRole('button', { name: 'Guardar serie' }).first();
@@ -91,6 +91,7 @@ test('sin señal: de abrir la app a terminar, y sube todo una vez', async ({ bro
   await expect(page.getByText('Guardado en tu teléfono. Se sube cuando vuelva la señal.')).toBeVisible();
 
   await context.setOffline(false);
+  await uploaded(page);
   await expect(badge(page)).toHaveText('En línea');
   const { session } = (await (await api.get(`/api/sessions/${id}`)).json()) as { session: SessionDetail };
   expect(session).toMatchObject({
@@ -167,6 +168,63 @@ test('un día del programa empezado sin señal queda hecho, aunque hubiera otro 
   // El otro sigue abierto, intacto.
   const { today } = await (await api.get('/api/today')).json();
   expect(today.openSession.id).toBe((await other.json()).session.id);
+});
+
+test('terminado sin señal, ese día no se ofrece otra vez, ni al subir ni si la señal se va de nuevo', async ({
+  browser,
+}) => {
+  const { page } = await newAccount(browser, PHONE);
+  const context = page.context();
+  const api = page.request;
+  const { catalog } = await (await api.get('/api/programs')).json();
+  const created = await api.post('/api/programs', {
+    data: {
+      slug: catalog[0].slug,
+      maxes: { squat: 160, 'bench-press': 120, deadlift: 170, ohp: 70 },
+      startedOn: '2026-12-21',
+    },
+  });
+  test.skip(!created.ok(), 'falta npm run db:exercises');
+  const first = (await (await api.get('/api/programs')).json()).active.nextDay;
+  await prepared(page);
+  await page.goto('/hoy');
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('h83-listos')))
+    .toContain(first.id);
+
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Empezar entreno' }).click();
+  await openedSession(page);
+  await save(page).click();
+  await page.getByRole('button', { name: 'Terminar sesión' }).click();
+  await expect(page.getByText('Resumen de sesión')).toBeVisible();
+  await page.getByRole('link', { name: 'Volver a Entreno' }).click();
+  const program = page.getByLabel(/^Programa activo/);
+  await expect(program.getByRole('heading')).toHaveText(`Terminaste: ${first.title}`);
+  await expect(program.getByRole('button')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Hoy', exact: true }).click();
+  const today = page.getByLabel('Entreno de hoy');
+  await expect(today.getByRole('heading')).toHaveText(`Terminaste ${first.title}`);
+  await expect(page.getByText('1 entreno esta semana')).toBeVisible();
+
+  // Con Hoy abierta vuelve la señal: sin tocar nada aparece el que sigue.
+  await context.setOffline(false);
+  await expect(today.getByRole('button', { name: 'Empezar entreno' })).toBeVisible({ timeout: 15_000 });
+  const second = (await (await api.get('/api/programs')).json()).active.nextDay;
+  expect(second.id).not.toBe(first.id);
+  await expect(today.getByRole('heading')).toContainText(second.title);
+  await expect(page.getByText('1 entreno esta semana')).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('h83-listos')))
+    .toContain(second.id);
+
+  // Y se puede empezar aunque la señal se vaya otra vez.
+  await context.setOffline(true);
+  await page.goto('/hoy');
+  await expect(today.getByRole('heading')).toContainText(second.title);
+  await today.getByRole('button', { name: 'Empezar entreno' }).click();
+  await openedSession(page);
+  await expect(page.getByRole('heading', { level: 1, name: second.title })).toBeVisible();
 });
 
 test('el aviso del descanso se muestra y lleva al entreno', async ({ browser }) => {

@@ -29,7 +29,10 @@ async function phone(page: Page) {
     };
     const registration = { pushManager, getNotifications: async () => [], active: null };
     Object.defineProperty(navigator, 'serviceWorker', {
-      value: { ready: Promise.resolve(registration), register: async () => registration },
+      value: Object.assign(new EventTarget(), {
+        ready: Promise.resolve(registration),
+        register: async () => registration,
+      }),
     });
     let permission = 'default';
     Object.defineProperty(window, 'Notification', {
@@ -138,4 +141,44 @@ test('con la app a la vista se cancela al final: basta el tono', async ({ page }
   await expect(page.getByText('¡Descanso terminado!')).toBeVisible({ timeout: 8000 });
   expect(calls.at(-1)!.method).toBe('DELETE');
   expect(await beeps(page)).toBe(3);
+});
+
+test('«−15 s» casi al final también cancela: no llega un aviso a media serie', async ({ page }) => {
+  const calls = await phone(page);
+  await start(page, 12);
+  await saveSet(page);
+  await page.getByRole('button', { name: /^Opciones de descanso/ }).click();
+  await page.getByRole('switch', { name: 'Avisarme con el teléfono bloqueado' }).click();
+  await expect.poll(() => calls.filter(({ method }) => method === 'POST').length).toBe(2);
+  const { id } = calls.find(({ body }) => body!.seconds > 5)!.body!;
+  await page.getByRole('button', { name: 'Quitar 15 segundos' }).click();
+  await expect(page.getByText('¡Descanso terminado!')).toBeVisible();
+  await expect.poll(() => calls.at(-1)).toMatchObject({ method: 'DELETE', body: { id } });
+});
+
+test('guardar una serie que no lleva descanso acaba el que corría', async ({ page }) => {
+  await phone(page);
+  await start(page, 240);
+  await saveSet(page);
+  await expect(page.getByText('Descansando')).toBeVisible();
+  EXERCISES[0].target_rest_s = 0;
+  await page.reload();
+  await expect(page.getByText('Descansando')).toBeVisible();
+  await saveSet(page);
+  await expect(page.getByText('Descansando')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Descanso', exact: true })).toBeVisible();
+});
+
+test('si el teléfono retira el permiso, lo dice en vez de seguir «Activado»', async ({ page }) => {
+  await phone(page);
+  await page.addInitScript(() =>
+    localStorage.setItem('h83-descanso-aviso', '{"tone":true,"push":true}'),
+  );
+  await page.route('**/api/me', (route) => route.fulfill({ status: 401, json: {} }));
+  await page.goto('/ajustes');
+  const push = page.getByRole('switch', { name: 'Avisarme con el teléfono bloqueado' });
+  await expect(page.getByText('Tu teléfono lo apagó. Tócalo para activarlo otra vez.')).toBeVisible();
+  await expect(push).toHaveAttribute('aria-checked', 'false');
+  await push.click();
+  await expect(push).toHaveAttribute('aria-checked', 'true');
 });

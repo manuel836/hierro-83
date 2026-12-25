@@ -2,7 +2,7 @@
 
 import { Timer } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { clearShown, flushRestAlert, restPrefs, setRestAlert } from '../lib/rest/push';
+import { checkPush, clearShown, flushRestAlert, restPrefs, setRestAlert } from '../lib/rest/push';
 import { playTone, unlockTone } from '../lib/rest/tone';
 import RestAlertSettings from './rest/RestAlertSettings';
 
@@ -23,7 +23,7 @@ export interface RestTimerProps {
   startSignal: number | null;
   /** Duración por defecto en segundos (180 = 3 min). */
   defaultSeconds?: number;
-  /** Descanso del ejercicio recién registrado; se aplica al arrancar. */
+  /** Descanso del ejercicio recién registrado; se aplica al arrancar. 0: sigue sin descansar. */
   restSeconds?: number | null;
   /** El del ejercicio en turno, para el botón «Descanso». */
   manualSeconds?: number | null;
@@ -124,6 +124,7 @@ export default function RestTimer({
   // Arranca solo al registrar una serie (cambio de startSignal).
   useEffect(() => {
     if (startSignal == null) return;
+    if (restSeconds === 0) return dismiss();
     const next = restSeconds ?? durationSeconds;
     setDurationSeconds(next);
     setRemainingMs(null);
@@ -159,15 +160,23 @@ export default function RestTimer({
     return () => document.removeEventListener('click', unlock, true);
   }, []);
 
-  // Al volver a la app, el aviso de la pantalla bloqueada ya se vio.
+  useEffect(() => void checkPush(), []);
+
+  // Al volver a la app, el aviso de la pantalla bloqueada ya se vio. Al salir de ella en los últimos
+  // segundos, el que se había cancelado vuelve a hacer falta.
   useEffect(() => {
-    const clear = () => {
-      if (document.visibilityState === 'visible') void clearShown();
-      else flushRestAlert();
+    const change = () => {
+      if (document.visibilityState === 'visible') return void clearShown();
+      if (endAt != null && !paused && alertId && endAt > Date.now()) {
+        void setRestAlert({ endsAt: endAt, body: nextSet, sessionId: alertId });
+      }
+      flushRestAlert();
     };
-    clear();
-    document.addEventListener('visibilitychange', clear);
-    return () => document.removeEventListener('visibilitychange', clear);
+    document.addEventListener('visibilitychange', change);
+    return () => document.removeEventListener('visibilitychange', change);
+  }, [endAt, paused, nextSet, alertId]);
+  useEffect(() => {
+    if (document.visibilityState === 'visible') void clearShown();
   }, []);
 
   // Tick cada 250 ms: el resto sale de endAt, no de ticks acumulados.
@@ -179,6 +188,8 @@ export default function RestTimer({
         setRemainingMs(0);
         setFinished(true);
         setEndAt(null);
+        // Con «−15 s» puede acabar de golpe, sin pasar por los últimos segundos.
+        if (document.visibilityState === 'visible') void setRestAlert(null);
         // iOS no vibra desde la web: ahí queda el tono. Si acabó hace rato, ya no suena.
         navigator.vibrate?.([200, 100, 200]);
         if (left > -5000 && restPrefs().tone) playTone();

@@ -149,6 +149,78 @@ describe('lo programado', () => {
     expect(requestPermission).not.toHaveBeenCalled();
   });
 
+  describe('con cortes', () => {
+    let down: boolean;
+    const flaky = () => {
+      const working = phone();
+      const fetcher = (async (url: string, init: RequestInit = {}) => {
+        const response = await working.fetcher(url, init);
+        if (down) throw new TypeError('sin red');
+        return response;
+      }) as typeof fetch;
+      return new RestPush({ ...working, fetcher });
+    };
+
+    test('insiste con el mismo número hasta que sale, y entonces ya no', async () => {
+      down = true;
+      const push = flaky();
+      push.set(rest(120));
+      await vi.advanceTimersByTimeAsync(2_000);
+      down = false;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(methods()).toEqual(['POST', 'POST', 'POST']);
+      expect(new Set(calls.map(({ body }) => body?.id)).size).toBe(1);
+      // Con lo que falta en cada intento, no con lo que faltaba al principio.
+      expect(calls.map(({ body }) => body?.seconds)).toEqual([120, 119, 117]);
+    });
+
+    test('si iOS cierra la app sin que saliera, al volver a abrirla se pide', async () => {
+      down = true;
+      const one = rest(120);
+      flaky().set(one);
+      await vi.advanceTimersByTimeAsync(0);
+      calls = [];
+      down = false;
+      void flaky().set(one);
+      await settle();
+      expect(methods()).toEqual(['DELETE', 'POST']);
+    });
+
+    test('ya no insiste si se saltó el descanso o se acabó', async () => {
+      down = true;
+      const push = flaky();
+      push.set(rest(120));
+      await vi.advanceTimersByTimeAsync(0);
+      push.set(null);
+      calls = [];
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(new Set(methods())).toEqual(new Set(['DELETE']));
+      const short = flaky();
+      short.set(rest(5));
+      calls = [];
+      await vi.advanceTimersByTimeAsync(300_000);
+      // Al momento, al segundo y a los tres.
+      expect(calls.filter(({ method }) => method === 'POST')).toHaveLength(3);
+      // Y minuto y medio después del final, cancelar tampoco sirve de nada.
+      calls = [];
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect(calls).toEqual([]);
+    });
+
+    test('cancelar también insiste: si no, llegaría el aviso de un descanso saltado', async () => {
+      down = false;
+      const push = flaky();
+      await push.set(rest(120));
+      down = true;
+      push.set(null);
+      await vi.advanceTimersByTimeAsync(1_500);
+      down = false;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(methods()).toEqual(['POST', 'DELETE', 'DELETE', 'DELETE']);
+      expect(new Set(calls.map(({ body }) => body?.id)).size).toBe(1);
+    });
+  });
+
   test('sin señal no lanza', async () => {
     const push = new RestPush(phone({ fetcher: async () => Promise.reject(new TypeError('sin red')) }));
     push.set(rest(120));
@@ -178,7 +250,7 @@ describe('activar', () => {
     await settle();
     expect(subscribe).toHaveBeenCalledTimes(1);
     expect(methods()).toEqual(['GET', 'POST']);
-    expect(push.prefs()).toEqual({ tone: true, push: true });
+    expect(push.prefs()).toEqual({ tone: true, push: true, lost: false });
   });
 
   test('con la misma clave no se suscribe otra vez; con otra, sí', async () => {
@@ -188,6 +260,57 @@ describe('activar', () => {
     await new RestPush(phone()).enable();
     expect(unsubscribe).toHaveBeenCalledTimes(1);
     expect(subscribe).toHaveBeenCalledTimes(1);
+  });
+
+  describe('al abrir la app', () => {
+    test('si iOS retiró la suscripción o cambió la clave, se renueva sola', async () => {
+      for (const before of [null, new Uint8Array([9]).buffer]) {
+        vi.clearAllMocks();
+        subscribed = before;
+        const push = new RestPush(phone());
+        expect(await push.check()).toBe(true);
+        expect(subscribe).toHaveBeenCalledTimes(1);
+        // Una vez por apertura.
+        await push.check();
+        expect(subscribe).toHaveBeenCalledTimes(1);
+      }
+    });
+
+    test('si no se puede renovar o quitaron el permiso, queda apagado y lo dice', async () => {
+      subscribed = null;
+      subscribe.mockRejectedValueOnce(new DOMException('hace falta un toque', 'NotAllowedError'));
+      const push = new RestPush(phone());
+      expect(await push.check()).toBe(false);
+      expect(push.prefs()).toEqual({ tone: true, push: false, lost: true });
+      expect(await push.enable()).toBe('on');
+      expect(push.prefs().lost).toBe(false);
+      permission = 'denied';
+      expect(await new RestPush(phone()).check()).toBe(false);
+    });
+
+    test('sin señal no se sabe: sigue como estaba y se pregunta después', async () => {
+      const working = phone();
+      let down = true;
+      const push = new RestPush({
+        ...working,
+        fetcher: (async (...request: Parameters<typeof fetch>) => {
+          if (down) throw new TypeError('sin red');
+          return working.fetcher(...request);
+        }) as typeof fetch,
+      });
+      subscribed = null;
+      expect(await push.check()).toBe(true);
+      expect([push.prefs().push, subscribe.mock.calls.length]).toEqual([true, 0]);
+      down = false;
+      expect(await push.check()).toBe(true);
+      expect(subscribe).toHaveBeenCalledTimes(1);
+    });
+
+    test('apagado no pregunta nada', async () => {
+      data.clear();
+      expect(await new RestPush(phone()).check()).toBe(false);
+      expect(calls).toEqual([]);
+    });
   });
 
   test('apagar cancela y suelta la suscripción', async () => {

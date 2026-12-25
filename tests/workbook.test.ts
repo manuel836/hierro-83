@@ -260,6 +260,14 @@ describe('lo que puede salir mal', () => {
     expect(book.waiting()).toBeGreaterThan(0);
   });
 
+  test('un ejercicio que ya no existe no se confunde con otro entreno abierto', async () => {
+    const book = open();
+    book.begin(session());
+    tables.exercises.length = 0;
+    expect((await book.edit(session(), { set: set(1, 100) })).state).toBe('refused');
+    expect(seen(book)).toEqual(['100×5']);
+  });
+
   test('si el servidor ya no lo tiene, se crea otra vez con todo', async () => {
     onServer();
     const book = open();
@@ -302,6 +310,54 @@ describe('lo que puede salir mal', () => {
     await open().load(ID);
     faults = ['before'];
     expect(await open().load(ID)).toMatchObject({ state: 'waiting', session: { id: ID } });
+  });
+});
+
+describe('lo que se cerró aquí', () => {
+  const day = (patch: Partial<SessionDetail> = {}) => session({ program_day_id: 'dia', ...patch });
+  const end = '2026-01-10T19:00:00.000Z';
+
+  test('se recuerda al terminar, y también después de subirlo y de cerrar la app', async () => {
+    faults = ['before', 'before'];
+    const book = open();
+    book.begin(session());
+    expect(book.closed()).toEqual([]);
+    await book.edit(day(), { status: 'paused', at: end });
+    expect(book.closed()).toEqual([]);
+    await book.edit(day(), { status: 'completed', at: end });
+    const one = { id: ID, dayId: 'dia', startedAt: START, finished: true };
+    expect(book.closed()).toEqual([one]);
+    expect(await book.push()).toBe('saved');
+    expect(book.all()).toEqual([]);
+    expect(open().closed()).toEqual([one]);
+    // La misma referencia mientras nada cambie: React la compara.
+    expect(book.closed()).toBe(book.closed());
+  });
+
+  test('descartado se recuerda como tal, y si el día se reabre se olvida', async () => {
+    const book = open();
+    await book.edit(day(), { status: 'abandoned', at: end });
+    expect(book.closed()).toMatchObject([{ id: ID, finished: false }]);
+    book.forgetClosed([OTHER]);
+    expect(book.closed()).toHaveLength(1);
+    book.forgetClosed([ID]);
+    expect(book.closed()).toEqual([]);
+  });
+
+  test('avisa una vez, cuando ya está arriba', async () => {
+    onServer();
+    faults = ['ok', 'before'];
+    const book = open();
+    let times = 0;
+    const stop = book.onUploaded(() => (times += 1));
+    const base = (await book.load(ID)).session!;
+    await book.edit(base, { status: 'completed', at: end });
+    expect(times).toBe(0);
+    await book.push();
+    expect(times).toBe(1);
+    stop();
+    await book.edit(book.get(ID)?.session ?? base, { status: 'completed', at: end });
+    expect(times).toBe(1);
   });
 });
 
