@@ -3,6 +3,7 @@
    - Páginas: primero la red, para no abrir una versión vieja tras
      publicar; sin red o si tarda más de 4 s, la copia guardada.
    - /_next/static/*: primero la copia; su nombre cambia con el contenido.
+   - /pose/*: igual; es lo que reconoce el cuerpo en el análisis por video.
    El precache va entrada por entrada: addAll falla entero por un 404. */
 
 const CACHE = 'hierro83-shell-v2';
@@ -73,6 +74,16 @@ async function asset(request) {
   return cached ?? store(request, await fetch(request));
 }
 
+/** Archivos grandes: se guardan aparte para no esperar a tenerlos completos. */
+async function heavy(event) {
+  const cached = await caches.match(event.request);
+  if (cached) return cached;
+  const response = await fetch(event.request);
+  // Sin espacio en el teléfono se usan igual; la próxima vez se bajan otra vez.
+  event.waitUntil(store(event.request, response.clone()).catch(() => {}));
+  return response;
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
@@ -80,6 +91,8 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/')) return;
   if (request.mode === 'navigate') {
     event.respondWith(page(event));
+  } else if (url.pathname.startsWith('/pose/')) {
+    event.respondWith(heavy(event));
   } else if (url.pathname.startsWith('/_next/static/') || SHELL.includes(url.pathname)) {
     event.respondWith(asset(request));
   }

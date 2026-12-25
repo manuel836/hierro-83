@@ -73,6 +73,81 @@ export interface Analysis {
   cameraCm: number;
 }
 
+/** Cómo jala en peso muerto. */
+export type PullStyle = 'conventional' | 'sumo';
+
+/** Lo que la persona cuenta de sí para afinar los consejos. Todo es opcional. */
+export interface Athlete {
+  heightCm: number | null;
+  /** Con cinta, de pie y sin zapatos: del piso a cada punto. */
+  kneeCm: number | null;
+  hipCm: number | null;
+  shoulderCm: number | null;
+  style: PullStyle;
+  /** Entrena para competir. */
+  competes: boolean;
+  /** En banca: de mano a mano y de hombro a hombro. */
+  gripCm: number | null;
+  shouldersCm: number | null;
+  soreShoulder: boolean;
+  soreKnee: boolean;
+}
+
+/** Largos del cuerpo entre el del torso, que va de la cadera al hombro. */
+export interface Build {
+  thigh: number;
+  /** De la rodilla al tobillo. */
+  shank: number;
+  source: 'video' | 'tape';
+}
+
+/** Lo que hizo el cuerpo en una repetición. null: no se vio bien. */
+export interface BodyRep {
+  /** Grados del muslo bajo el paralelo de competencia; negativos, lo que le faltó. */
+  depth: number | null;
+  /** Inclinación de la espalda desde la vertical, en el fondo; en peso muerto, al despegar. */
+  lean: number | null;
+  /** Inclinación de la espinilla en el fondo: cuánto avanza la rodilla. */
+  shin: number | null;
+  /** Grados que la espalda se inclinó de más al empezar a subir. */
+  tip: number | null;
+  /** Lo más que se fue la barra hacia adelante al subir. */
+  forwardCm: number | null;
+}
+
+/** Un punto del cuerpo, en pixeles de trabajo sobre el fondo. */
+export interface Dot {
+  x: number;
+  y: number;
+}
+
+/** El cuerpo en un instante, para dibujarlo. null: tapado. */
+export interface Skeleton {
+  t: number;
+  shoulder: Dot | null;
+  hip: Dot | null;
+  knee: Dot | null;
+  ankle: Dot | null;
+  toe: Dot | null;
+}
+
+export interface Body {
+  /** 1 si mira a la derecha del cuadro; -1, a la izquierda. */
+  facing: 1 | -1;
+  build: Build | null;
+  /** Una por repetición, en el orden de `Analysis.reps`. */
+  reps: BodyRep[];
+  skeleton: Skeleton[];
+}
+
+export type BodyProblem =
+  /** La cámara no está de lado. */
+  | 'angle'
+  /** No se vio lo suficiente. */
+  | 'hidden'
+  /** No se pudo bajar o abrir lo que reconoce el cuerpo. */
+  | 'model';
+
 export interface VideoInfo {
   /** En segundos. */
   duration: number;
@@ -93,10 +168,15 @@ export interface RunOptions {
   box: Box;
   /** Diámetro real del disco. */
   discCm: number;
+  athlete: Athlete;
 }
 
 export interface RunResult {
   analysis: Analysis;
+  /** null en banca o si no se pudo medir. */
+  body: Body | null;
+  /** Por qué no se midió el cuerpo; null si se midió o no hacía falta. */
+  bodyProblem: BodyProblem | null;
   /** null si no hubo repeticiones o el teléfono no pudo armarlo. */
   video: Blob | null;
   videoWidth: number;
@@ -108,7 +188,8 @@ export interface RunResult {
 }
 
 export interface Progress {
-  stage: 'track' | 'render';
+  /** `model`: baja lo que reconoce el cuerpo, solo la primera vez. */
+  stage: 'model' | 'track' | 'render';
   /** De 0 a 1. */
   done: number;
 }

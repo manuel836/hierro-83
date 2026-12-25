@@ -1,13 +1,6 @@
 import { CircleX, EyeOff, TriangleAlert } from 'lucide-react';
-import type { Rep } from '../../lib/technique/types';
-
-const HEADS = [
-  ['Recorrido', 'cm'],
-  ['Subida', 'm/s'],
-  ['Bajada', 's'],
-  ['Pausa', 's'],
-  ['Desvío', 'cm'],
-] as const;
+import { gradeDepth } from '../../lib/technique/notes';
+import type { Body, Lift, Rep } from '../../lib/technique/types';
 
 /** Decimales fijos, para que las cifras de una columna se comparen. */
 const value = (n: number | null, decimals: number) =>
@@ -17,6 +10,27 @@ const value = (n: number | null, decimals: number) =>
         minimumFractionDigits: decimals,
         maximumFractionDigits: decimals,
       });
+
+/** Desde cuántos segundos parado abajo cuenta como pausa y no como el cambio de sentido. */
+const PAUSE_S = 0.3;
+
+/** Columnas que no siempre salen: las del cuerpo, si se midió; la pausa, en banca o si la hubo. */
+export function extraColumns(lift: Lift, reps: Rep[], body: Body | null) {
+  return {
+    depth: body !== null && lift === 'squat',
+    pause: lift === 'bench' || reps.some((rep) => (rep.pauseS ?? 0) >= PAUSE_S),
+    back: body !== null && lift !== 'bench',
+  };
+}
+export type ExtraColumns = ReturnType<typeof extraColumns>;
+
+/** La palabra dice todo; el color solo acompaña. */
+const DEPTHS = {
+  good: { word: 'Bien', color: 'text-success' },
+  close: { word: 'Justo', color: 'text-warning' },
+  high: { word: 'Falta', color: 'text-warning' },
+};
+const NO_DEPTH = { word: '—', color: '' };
 
 /** Marcas de una repetición: qué se oye junto a su número y qué se lee bajo la tabla. */
 const MARKS = {
@@ -32,8 +46,26 @@ function markOf(rep: Rep, isShort: boolean): MarkName | null {
   return isShort ? 'short' : null;
 }
 
-/** `short`: índices de las repeticiones que se quedaron cortas. */
-export default function RepTable({ reps, short }: { reps: Rep[]; short: number[] }) {
+interface RepTableProps {
+  lift: Lift;
+  reps: Rep[];
+  /** Índices de las repeticiones que se quedaron cortas. */
+  short: number[];
+  body: Body | null;
+}
+
+export default function RepTable({ lift, reps, short, body }: RepTableProps) {
+  const columns = extraColumns(lift, reps, body);
+  // Sin unidad, un espacio: así su nombre queda a la altura de los demás.
+  const heads = [
+    ['Recorrido', 'cm'],
+    ...(columns.depth ? [['Fondo', '\u00a0']] : []),
+    ['Subida', 'm/s'],
+    ['Bajada', 's'],
+    ...(columns.pause ? [['Pausa', 's']] : []),
+    ['Desvío', 'cm'],
+    ...(columns.back ? [['Espalda', '\u00a0']] : []),
+  ];
   const marks = reps.map((rep, i) => markOf(rep, short.includes(i)));
   return (
     <div className="flex flex-col gap-2">
@@ -46,7 +78,7 @@ export default function RepTable({ reps, short }: { reps: Rep[]; short: number[]
                 <span aria-hidden="true">#</span>
                 <span className="sr-only">Repetición</span>
               </th>
-              {HEADS.map(([name, unit]) => (
+              {heads.map(([name, unit]) => (
                 <th key={name} scope="col" className="py-2 pl-1 text-right font-semibold">
                   {name}
                   <span className="block font-normal text-muted">{unit}</span>
@@ -59,6 +91,8 @@ export default function RepTable({ reps, short }: { reps: Rep[]; short: number[]
               const mark = marks[i];
               const Icon = mark && MARKS[mark].Icon;
               const judged = mark === null || mark === 'short';
+              const { depth: degrees = null, lean = null } = body?.reps[i] ?? {};
+              const depth = degrees === null ? NO_DEPTH : DEPTHS[gradeDepth(degrees)];
               return (
                 <tr key={i} className={`border-b border-border ${judged ? '' : 'text-muted'}`}>
                   <th scope="row" className="py-2 text-left font-semibold">
@@ -75,10 +109,18 @@ export default function RepTable({ reps, short }: { reps: Rep[]; short: number[]
                   <td className={`py-2 pl-1 text-right ${mark === 'short' ? 'font-bold text-warning' : ''}`}>
                     {value(rep.rangeCm, 0)}
                   </td>
+                  {columns.depth && (
+                    <td className={`py-2 pl-1 text-right ${judged ? depth.color : ''}`}>{depth.word}</td>
+                  )}
                   <td className="py-2 pl-1 text-right">{value(rep.speed, 2)}</td>
                   <td className="py-2 pl-1 text-right">{value(rep.downS, 1)}</td>
-                  <td className="py-2 pl-1 text-right">{value(rep.pauseS, 1)}</td>
+                  {columns.pause && <td className="py-2 pl-1 text-right">{value(rep.pauseS, 1)}</td>}
                   <td className="py-2 pl-1 text-right">{value(rep.driftCm, 0)}</td>
+                  {columns.back && (
+                    <td className="py-2 pl-1 text-right">
+                      {lean === null ? '—' : `${value(lean, 0)}°`}
+                    </td>
+                  )}
                 </tr>
               );
             })}

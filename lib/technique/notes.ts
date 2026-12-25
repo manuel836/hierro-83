@@ -6,6 +6,15 @@ import type { Analysis, Rep } from './types';
 /** Movimiento de cámara que vale la pena mencionar. */
 const SHAKY_CM = 3;
 
+/** Grados del paralelo dentro de los que no se afirma nada: es lo que puede fallar la medida. */
+const DEPTH_DOUBT = 5;
+
+/** `degrees`: cuánto pasó del paralelo; negativo, le faltó. */
+export function gradeDepth(degrees: number): 'good' | 'close' | 'high' {
+  if (degrees >= DEPTH_DOUBT) return 'good';
+  return degrees > -DEPTH_DOUBT ? 'close' : 'high';
+}
+
 type Note = { tone: 'good' | 'warn' | 'info'; text: string };
 
 /** «la 6, la 7 y la 8». */

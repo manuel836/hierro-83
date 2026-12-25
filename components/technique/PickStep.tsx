@@ -2,7 +2,8 @@
 
 import { Video } from 'lucide-react';
 import { parseNumber } from '../../lib/format';
-import type { Lift } from '../../lib/technique/types';
+import type { Athlete, Lift } from '../../lib/technique/types';
+import AthleteForm from './AthleteForm';
 import Choices from './Choices';
 import { closeKeyboard, FIELD, LABEL, PRIMARY, SECONDARY } from './styles';
 
@@ -14,7 +15,8 @@ const LIFTS = [
 
 const TIPS = [
   'De lado, con el teléfono fijo a la altura de la cadera.',
-  'Que se vea completo el disco de tu lado, todo el tiempo.',
+  'Que se vean completos tu cuerpo y el disco de tu lado, todo el tiempo.',
+  'Con ropa pegada se mide mejor tu cuerpo.',
   'Video normal, sin cámara lenta.',
 ];
 
@@ -27,6 +29,7 @@ export function readKg(text: string): number | null {
 interface PickStepProps {
   lift: Lift;
   kg: string;
+  athlete: Athlete;
   /** null mientras se pregunta al teléfono. */
   supported: boolean | null;
   opening: boolean;
@@ -34,18 +37,20 @@ interface PickStepProps {
   canResume: boolean;
   onLift: (lift: Lift) => void;
   onKg: (kg: string) => void;
+  onAthlete: (patch: Partial<Athlete>) => void;
   onFile: (file: File) => void;
   onResume: () => void;
 }
 
 export default function PickStep(props: PickStepProps) {
-  const { lift, kg, supported, opening, canResume, onLift, onKg, onFile, onResume } = props;
+  const { lift, kg, athlete, supported, opening, canResume } = props;
+  const { onLift, onKg, onAthlete, onFile, onResume } = props;
   const badKg = kg.trim() !== '' && readKg(kg) === null;
   return (
     <>
       <p className="text-base text-muted">
-        Sube un video de tu serie y te lo regreso con el trazo de la barra, las repeticiones y la
-        velocidad. No sale de tu teléfono.
+        Sube un video de tu serie y te lo regreso con el trazo de la barra, tu cuerpo dibujado y qué
+        mejorar. No sale de tu teléfono.
       </p>
       <Choices label="Levantamiento" options={LIFTS} selected={lift} onSelect={onLift} />
       <div>
@@ -69,6 +74,7 @@ export default function PickStep(props: PickStepProps) {
           {badKg && 'Escribe un número, como 82.5. Si no, se analiza sin kilos.'}
         </p>
       </div>
+      <AthleteForm lift={lift} athlete={athlete} onChange={onAthlete} />
       <section aria-label="Para que salga bien">
         <h2 className="text-base font-semibold text-text">Para que salga bien</h2>
         <ul className="mt-1 list-disc pl-5 text-base text-muted">

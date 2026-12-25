@@ -260,6 +260,22 @@ aquí para no reabrirlas sin motivo.
 - **No calcula el máximo por la velocidad ni juzga la espalda**: porqués en
   `docs/superpowers/specs/2026-12-24-analisis-video-design.md`.
 
+## El cuerpo en el análisis por video (25 dic 2026)
+
+- **RTMPose-s con LiteRT, y no MediaPipe ni ONNX Runtime.** MediaPipe se desvía el doble de
+  perfil; ONNX Runtime tiene abierta una fuga de memoria en iOS 26. Mediciones en el diseño.
+- **El modelo se sube al repositorio y los programas de LiteRT no**: pesan 22 MB y salen del
+  paquete al instalar (`scripts/copy-pose.mjs`). La versión va en la ruta porque el teléfono
+  guarda esos archivos para siempre.
+- **La postura se compara con la que le toca a ese cuerpo**, calculada del equilibrio sobre el
+  medio pie, y no con una ideal. Con menos de 10° de diferencia se dice que es lo normal.
+- **Que falte el cuerpo no detiene nada**: sin internet la primera vez, con la cámara de frente o
+  tapado, salen las medidas de la barra y una frase con el porqué. Lo que no se ve queda en «—».
+- **«Fondo» dice Bien, Justo o Falta**, nunca «nula»: con menos de 5° del paralelo no se afirma
+  nada, porque es lo que puede fallar la medida.
+- **Lo que cuenta de su cuerpo** (estatura, molestias, medidas con cinta) es opcional y se queda
+  en el teléfono (`h83-tecnica-cuerpo`); no se guarda en la base.
+
 ## Aprendizajes
 
 - **Verificación antes de completar, siempre.** Ningún "hecho"

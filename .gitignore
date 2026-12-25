@@ -14,6 +14,9 @@ test-results/
 playwright-report/
 coverage/
 
+# Copiados de node_modules por scripts/copy-pose.mjs
+public/pose/litert-*/
+
 # Herramientas locales de deploy (nunca subir credenciales de CLI)
 .vercel
 .neon

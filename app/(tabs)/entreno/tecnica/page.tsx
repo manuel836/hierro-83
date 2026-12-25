@@ -7,10 +7,11 @@ import DiscStep, { NO_MARKING, type Still } from '../../../../components/techniq
 import PickStep, { readKg } from '../../../../components/technique/PickStep';
 import ResultStep from '../../../../components/technique/ResultStep';
 import TrimStep from '../../../../components/technique/TrimStep';
+import { useAthlete } from '../../../../components/technique/useAthlete';
 import { asTechniqueError, useTechnique } from '../../../../components/technique/useTechnique';
 import WorkStep from '../../../../components/technique/WorkStep';
 import { TechniqueClient, TechniqueError } from '../../../../lib/technique/client';
-import type { Box, Lift, Progress, RunResult } from '../../../../lib/technique/types';
+import type { Athlete, Box, Lift, Progress, RunResult } from '../../../../lib/technique/types';
 import { errorText, trim, workTitle } from '../../../../lib/technique/view';
 
 type Step = 'pick' | 'trim' | 'disc' | 'work' | 'result';
@@ -22,6 +23,13 @@ const TITLES = {
   disc: 'Marca el disco',
   result: 'Tu serie',
 } as const;
+/** El resultado, con lo que se usó para medirlo: cambiarlo después no lo altera. */
+interface Done {
+  run: RunResult;
+  from: number;
+  athlete: Athlete;
+  kg: number | null;
+}
 const START: Progress = { stage: 'track', done: 0 };
 
 /** Lo elegido, para seguir donde iba si se sale de la pantalla sin querer. */
@@ -39,11 +47,12 @@ export default function TecnicaPage() {
   const [supported, setSupported] = useState<boolean | null>(null);
   const [lift, setLift] = useState(kept.lift);
   const [kg, setKg] = useState(kept.kg);
+  const [athlete, setAthlete] = useAthlete();
   const [range, setRange] = useState(kept.range);
   const [marking, setMarking] = useState(kept.marking);
   const [still, setStill] = useState<Still | null>(null);
   const [progress, setProgress] = useState(START);
-  const [result, setResult] = useState<{ run: RunResult; from: number } | null>(null);
+  const [result, setResult] = useState<Done | null>(null);
   const [error, setError] = useState<TechniqueError | null>(null);
 
   useEffect(() => {
@@ -108,10 +117,13 @@ export default function TecnicaPage() {
   async function analyze(box: Box, discCm: number) {
     setProgress(START);
     go('work');
-    const from = range.from;
-    const done = await run({ lift, kg: readKg(kg), from, to: range.to, box, discCm }, setProgress);
+    const used = { from: range.from, athlete, kg: readKg(kg) };
+    const done = await run(
+      { lift, kg: used.kg, from: used.from, to: range.to, box, discCm, athlete },
+      setProgress,
+    );
     if (done) {
-      setResult({ run: done, from });
+      setResult({ run: done, ...used });
       setStep('result');
     } else {
       // Falló (cancelar ya cambió de paso y no deja error): se vuelve con todo marcado.
@@ -162,11 +174,13 @@ export default function TecnicaPage() {
         <PickStep
           lift={lift}
           kg={kg}
+          athlete={athlete}
           supported={supported}
           opening={opening}
           canResume={info !== null}
           onLift={setLift}
           onKg={setKg}
+          onAthlete={setAthlete}
           onFile={(file) => void choose(file)}
           onResume={() => go('trim')}
         />
@@ -205,6 +219,8 @@ export default function TecnicaPage() {
           result={result.run}
           lift={lift}
           from={result.from}
+          athlete={result.athlete}
+          kg={result.kg}
           source={info ? `${info.codec} de ${info.width} × ${info.height}` : ''}
           onRemark={() => go('disc')}
           onAgain={again}

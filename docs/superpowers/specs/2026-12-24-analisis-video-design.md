@@ -1,8 +1,8 @@
 # Análisis de técnica por video — diseño (propuesta)
 
-Fecha: 24 dic 2026. Aprobado. Etapa 1 (la barra) construida en `lib/technique/` y
-`/entreno/tecnica`; falta la prueba en su iPhone. El prototipo desechable quedó en
-`2026-12-24-analisis-video-prototipo/`; todo lo medido aquí sale de él.
+Fecha: 24 dic 2026. Aprobado. Etapas 1 (la barra) y 2 (el cuerpo) construidas en
+`lib/technique/` y `/entreno/tecnica`; falta la prueba en su iPhone. El prototipo desechable
+quedó en `2026-12-24-analisis-video-prototipo/`.
 
 ## Para qué
 
@@ -19,10 +19,29 @@ retroalimentación subió la velocidad de la barra 8.4 % y, a la larga, la fuerz
 | Seguir el disco en un video fabricado, con movimiento conocido, borroso y comprimido | error de 0.1 a 0.2 cm; recorrido con 0.4 cm de diferencia como mucho |
 | 9 tomas reales con licencia libre: rack enfrente, ayudantes, cámara en mano, discos negros | seguidas de principio a fin mientras el disco se ve; repeticiones bien contadas en las 9 |
 | Disco tapado a la mitad | se sigue por partes; tapado por completo casi medio segundo, se detiene y lo dice |
-| Cadera, rodilla y tobillo (MediaPipe Pose, modelo ligero) | bien si se ven; tapados por los discos falla, y el modelo mismo lo avisa |
 | Tiempo, video de 14 s a 720p, en un navegador de escritorio | 6 s de análisis y 2 a 4 de exportación |
 
-Falta probarlo en su iPhone: es lo primero que se hará.
+**El cuerpo**, contra un modelo ocho veces más grande (RTMPose-x) como referencia:
+
+| Prueba | Resultado |
+| --- | --- |
+| Sentadilla, 20 personas y 78 repeticiones, con un disco encima del hombro | fondo +2 ± 4°, espalda +1 ± 4°, espinilla ± 3°. En 15 repeticiones no se dio dato: ropa holgada u oscura |
+| Peso muerto al arrancar, 3 personas y 8 levantamientos | espalda −2 ± 2°, que se corrige |
+| Persona dibujada con ángulos conocidos (`e2e/fixtures/persona.webm`) | fondo a 3°, espalda a 5°, espinilla a 1° |
+| Paralelo de competencia, 24 fotos juzgadas a mano | la ingle iguala a la rodilla con el muslo en −7° según el modelo |
+| Tiempo por cuadro aquí | 52 ms en Chromium, 99 en el motor de Safari |
+
+- **Se descartó MediaPipe**: de perfil se desvía el doble. **ONNX Runtime** también: WebKit
+  tiene abierta una fuga de memoria con él en iOS 26 (bug 304810).
+- **El disco tapa el hombro** y ahí el modelo falla ±11°. En sentadilla la espalda se mide de la
+  cadera a la barra, con la barra sobre el medio pie al estar de pie; en peso muerto el hombro
+  sí se ve.
+- **El encuadre se ancla al piso y al hombro.** El que sigue lo que se ve se encoge y pierde las
+  piernas cuando el disco las tapa.
+- **Sin confianza no hay dato**: cada punto trae qué tan seguro está, y con menos de 0.4 la
+  medida sale vacía.
+
+Falta probarlo en su iPhone.
 
 ## Qué recibe
 
@@ -52,8 +71,10 @@ Calculado con las medidas de 6,068 personas (ANSUR II, dominio público):
 - **La medida que manda es muslo entre torso** (r = 0.91 y −0.97), y sale del propio video,
   cuando está de pie, sin importar la distancia. Las medidas que se toman sentado no sirven
   (r = 0.3). Con cinta, si quiere afinar: del piso a la rodilla, a la cadera y al hombro.
-- El cálculo falla unos 4° y la postura del video unos 7°: solo se dice algo si la diferencia
-  pasa de 10°. Dentro de eso, el mensaje es «para tu cuerpo eso es normal».
+- El cálculo falla unos 4° y la postura del video otros 4°: solo se dice algo si la diferencia
+  pasa de 10°. Dentro de eso, el mensaje es «es lo normal para ti»; más derecho está bien.
+- **La proporción que ve el modelo no es la de la cinta**: sale 0.72 donde la población tiene
+  0.77. Se corrige y se acerca al promedio según cuánto puede fallar (± 0.05).
 
 ## Sugerencias
 
@@ -62,7 +83,7 @@ Calculado con las medidas de 6,068 personas (ANSUR II, dominio público):
 | Los tres | recorrido contra su mejor repetición | baja de 95 % | cuál quedó corta y cuánto; bajar el peso o terminar antes | A: el recorrido completo da más fuerza y más pierna (Pallarés 2021) |
 | Los tres | velocidad de la última contra la mejor | cae 20, 30 o 40 % | qué tan cerca estuvo de su límite | A y C: la velocidad cae con el cansancio (Bakhshinejad 2025); en el máximo, cerca de 0.23, 0.10 y 0.14 m/s (Helms 2017) |
 | Sentadilla | cadera contra rodilla | «justa» o «le falta» | profundidad clara, justa, le falta o no se ve; nunca fallo de juez | regla de competencia; error de 7° (Lima 2024) |
-| Sentadilla | inclinación contra la que le toca | más de 10° | dejar que las rodillas avancen; medir el tobillo contra la pared; probar tacón | Fry 2003 (B); tobillo y profundidad r = 0.69 (Gomes 2022, C); tacón: a favor y en contra (Pangan 2021, Lee 2019) |
+| Sentadilla | inclinación contra la que le toca | más de 10° | dejar que las rodillas avancen; medir el tobillo contra la pared; probar tacón | Fry 2003 (C); tobillo y profundidad r = 0.69 (Gomes 2022, C); tacón: a favor y en contra (Pangan 2021, Lee 2019) |
 | Sentadilla y peso muerto | la cadera sube antes que la barra | el tronco se inclina 10° más al empezar | empujar el piso; si solo pasa al final, es cansancio | mecánica; Bakhshinejad 2025 |
 | Sentadilla y peso muerto | desvío de la barra | más de 5 cm hacia adelante | llevarla sobre el medio pie, pegada a las piernas | mecánica; hasta los expertos varían (Kristiansen 2019) |
 | Banca | pausa en el pecho | menos de 0.3 s y entrena powerlifting | practicar la pausa que pide la competencia | reglamento |
@@ -91,8 +112,10 @@ rodillas atrás (Fry 2003). Si marcó dolor de rodilla, sí se menciona cuánto 
   (suavizado y medidas), `body` (ángulos y qué tan visibles), `proportions` (geometría y
   población), `advice` (las reglas de la tabla) y `evidence`.
 - Un worker lee el video cuadro por cuadro con WebCodecs, sin guardarlos: con `mediabunny`
-  (MPL-2.0) para abrir y escribir el archivo y MediaPipe Pose (Apache-2.0) para el cuerpo.
-- Unos 10 MB que se bajan de la propia app la primera vez y se quedan en el teléfono.
+  (MPL-2.0) para abrir y escribir el archivo y RTMPose-s (Apache-2.0) con LiteRT (Apache-2.0)
+  para el cuerpo: 10 posturas por segundo con la barra en movimiento y 3 con la barra quieta.
+- Unos 14 MB que se bajan de la propia app la primera vez y se quedan en el teléfono. Si no
+  bajan, la barra se mide igual y se dice por qué faltó el cuerpo.
 - Pide iOS 16.4 o más nuevo; con menos, lo dice.
 
 ## Datos y privacidad

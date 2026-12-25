@@ -3,13 +3,17 @@
 import { CircleCheck, Download, Info, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { num } from '../../lib/format';
+import { advice } from '../../lib/technique/advice';
+import { TECHNIQUE_EVIDENCE } from '../../lib/technique/evidence';
 import { notes } from '../../lib/technique/notes';
 import { overview } from '../../lib/technique/reps';
-import type { Lift, RunResult } from '../../lib/technique/types';
+import type { Athlete, Lift, RunResult } from '../../lib/technique/types';
 import { videoName } from '../../lib/technique/view';
+import ReasonList from '../planner/ReasonList';
 import { useToday } from '../useToday';
+import BodyResult from './BodyResult';
 import MeasureHelp from './MeasureHelp';
-import RepTable from './RepTable';
+import RepTable, { extraColumns } from './RepTable';
 import { PRIMARY, SECONDARY } from './styles';
 
 const TONES = {
@@ -85,15 +89,20 @@ interface ResultStepProps {
   from: number;
   /** Formato y tamaño del video original. */
   source: string;
+  /** Lo que se usó al analizar. */
+  athlete: Athlete;
+  kg: number | null;
   onRemark: () => void;
   onAgain: () => void;
 }
 
-export default function ResultStep({ result, lift, from, source, onRemark, onAgain }: ResultStepProps) {
-  const { analysis, video, videoWidth, videoHeight, videoError, ms } = result;
+export default function ResultStep(props: ResultStepProps) {
+  const { result, lift, from, source, athlete, kg, onRemark, onAgain } = props;
+  const { analysis, body, video, videoWidth, videoHeight, videoError, ms } = result;
   const seconds = (value: number) => `${num(value / 1000, 1)} s`;
   const detail = `Video ${source}. Medirlo tardó ${seconds(ms.track)}; armarlo, ${seconds(ms.render)}.`;
   const found = analysis.reps.length > 0;
+  const tips = found ? advice(analysis, body, athlete, kg) : [];
   return (
     <>
       {analysis.lostAt !== null && (
@@ -132,8 +141,15 @@ export default function ResultStep({ result, lift, from, source, onRemark, onAga
               );
             })}
           </ul>
-          <RepTable reps={analysis.reps} short={overview(analysis).short} />
-          <MeasureHelp detail={detail} />
+          {tips.length > 0 && (
+            <section>
+              <h2 className="text-base font-semibold text-text">Qué mejorar</h2>
+              <ReasonList reasons={tips} studies={TECHNIQUE_EVIDENCE} />
+            </section>
+          )}
+          <RepTable lift={lift} reps={analysis.reps} short={overview(analysis).short} body={body} />
+          <BodyResult result={result} athlete={athlete} kg={kg} />
+          <MeasureHelp detail={detail} columns={extraColumns(lift, analysis.reps, body)} />
         </>
       ) : (
         <>

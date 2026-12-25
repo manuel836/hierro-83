@@ -1,6 +1,6 @@
 /** Cuentas de la pantalla del análisis por video: acercamiento, recorte y textos. Puro. */
 
-import type { Lift, Progress, TechniqueErrorCode } from './types';
+import type { BodyProblem, Lift, Progress, TechniqueErrorCode } from './types';
 
 /** Cómo cae la imagen de trabajo en el lienzo: pantalla = imagen × scale + (x, y). */
 export interface View {
@@ -146,8 +146,24 @@ export function videoName(lift: Lift, date: string, type: string): string {
   return `${SLUG[lift]}-${date}.${type.includes('webm') ? 'webm' : 'mp4'}`;
 }
 
+const WORK_TITLES: Record<Progress['stage'], string> = {
+  model: 'Preparando…',
+  track: 'Siguiendo la barra…',
+  render: 'Armando tu video…',
+};
+
 export function workTitle(stage: Progress['stage']): string {
-  return stage === 'track' ? 'Siguiendo la barra…' : 'Armando tu video…';
+  return WORK_TITLES[stage];
+}
+
+const BODY_PROBLEMS: Record<BodyProblem, string> = {
+  angle: 'el disco se ve muy ovalado. Grábate de lado y revisa que el anillo lo rodee bien.',
+  hidden: 'algo lo tapa. Que se vean la cadera, la rodilla y el pie de tu lado.',
+  model: 'no pude bajar lo que lo reconoce. Inténtalo con internet; solo se baja una vez.',
+};
+
+export function bodyProblemText(problem: BodyProblem): string {
+  return `No medí tu cuerpo: ${BODY_PROBLEMS[problem]}`;
 }
 
 export function errorText(code: TechniqueErrorCode): string {

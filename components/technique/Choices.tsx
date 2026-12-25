@@ -8,13 +8,13 @@ interface ChoicesProps<T extends string> {
   children?: ReactNode;
 }
 
-/** Tres opciones en fila, con su nombre a la vista. */
+/** Opciones en fila, con su nombre a la vista; con la letra muy grande bajan de renglón. */
 export default function Choices<T extends string>(props: ChoicesProps<T>) {
   const { label, options, selected, onSelect, children } = props;
   return (
     <fieldset className="min-w-0">
       <legend className="mb-1 text-sm font-semibold text-text">{label}</legend>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2">
         {options.map((option) => (
           <button
             key={option.value}
