@@ -24,11 +24,6 @@ export default function LabelReader({ onRead, onClose }: LabelReaderProps) {
   const [opening, setOpening] = useState(false);
   const [problem, setProblem] = useState('');
 
-  function close() {
-    ai.cancel();
-    onClose();
-  }
-
   async function read(url: string) {
     setProblem('');
     const answer = await ai.ask<{ label: Label | null }>({ photo: url });
@@ -68,9 +63,9 @@ export default function LabelReader({ onRead, onClose }: LabelReaderProps) {
 
   const failed = problem || ai.problem;
   return (
-    <BottomSheet open title="Foto a la etiqueta" onClose={close}>
+    <BottomSheet open title="Foto a la etiqueta" onClose={onClose}>
       <div className="flex flex-col gap-3 pt-3">
-        <AiGate ai={ai} onDecline={close}>
+        <AiGate ai={ai} onDecline={onClose}>
           {photo && (
             // eslint-disable-next-line @next/next/no-img-element -- es un data: local
             <img src={photo} alt="La foto que tomaste" className="max-h-60 w-full rounded-md border border-border object-contain" />

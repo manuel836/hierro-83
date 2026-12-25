@@ -3,7 +3,7 @@
 import { Camera } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { LabelField } from '../../lib/ai/label';
-import { mismatchNote, readyToSave, withLabel, type Draft } from '../../lib/foods/draft';
+import { mismatchNote, missingIn, readyToSave, withLabel, type Draft, type Needed } from '../../lib/foods/draft';
 import type { FoodRow } from '../../lib/foods/search';
 import type { FoodCreateInput, FoodPatchInput } from '../../lib/validation/food';
 import LabelReader from '../ai/LabelReader';
@@ -17,6 +17,9 @@ const NUMBER_FIELDS: [LabelField, string][] = [
   ['carbs', 'Carbohidratos (g)'],
   ['fat', 'Grasa (g)'],
 ];
+const NEEDED: Record<Needed, string> = {
+  name: 'nombre', serving: 'porción', kcal: 'kcal', protein: 'proteína', carbs: 'carbohidratos', fat: 'grasa',
+};
 
 interface FoodFormProps {
   draft: Draft;
@@ -45,7 +48,7 @@ export default function FoodForm({ draft, onChange, onCreate, onUpdate, onSaved,
 
   // Se abre arriba de la lista: que se vea, y que el lector de pantalla lo anuncie.
   useEffect(() => {
-    titleRef.current?.scrollIntoView({ block: 'nearest' });
+    titleRef.current?.scrollIntoView({ block: 'start' });
     titleRef.current?.focus({ preventScroll: true });
   }, [label?.photo]);
 
@@ -61,8 +64,10 @@ export default function FoodForm({ draft, onChange, onCreate, onUpdate, onSaved,
 
   async function save() {
     const ready = readyToSave(draft);
-    if (ready.kind === 'incomplete') {
-      setError('Completa el nombre, la porción y los cuatro valores.');
+    if (!ready) {
+      const missing = missingIn(draft);
+      setError(`Completa: ${missing.map((key) => NEEDED[key]).join(', ')}.`);
+      document.getElementById(`${id}-${missing[0]}`)?.focus();
       return;
     }
     setError('');
@@ -131,6 +136,7 @@ export default function FoodForm({ draft, onChange, onCreate, onUpdate, onSaved,
         <label key={key} className="flex flex-col gap-2">
           <span className="text-sm font-semibold text-text">{key === 'name' ? 'Nombre' : 'Marca (opcional)'}</span>
           <input
+            id={`${id}-${key}`}
             type="text"
             value={draft[key]}
             maxLength={key === 'name' ? 100 : 120}
@@ -154,6 +160,7 @@ export default function FoodForm({ draft, onChange, onCreate, onUpdate, onSaved,
       <label className="flex flex-col gap-2">
         <span className="text-sm font-semibold text-text">Porción (g)</span>
         <input
+          id={`${id}-serving`}
           type="number"
           inputMode="decimal"
           value={draft.serving}

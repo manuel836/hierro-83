@@ -2,7 +2,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
 import { readLabel } from '../lib/ai/label';
-import { draftFromFood, draftFromProposal, mismatchNote, newDraft, readyToSave, withLabel, type Draft } from '../lib/foods/draft';
+import { draftFromFood, draftFromProposal, mismatchNote, missingIn, newDraft, readyToSave, withLabel, type Draft } from '../lib/foods/draft';
 import type { FoodProposal } from '../lib/foods/openfoodfacts';
 import { scaleFoodMacros, type FoodRow } from '../lib/foods/search';
 import { foodCreateSchema, foodPatchSchema } from '../lib/validation/food';
@@ -15,7 +15,7 @@ const FOOD: FoodRow = {
 const filled = (over: Partial<Draft> = {}) => newDraft(ID, { name: ' Barra ', kcal: '400', protein: '20', carbs: '45', fat: '15', ...over });
 const update = (draft: Draft) => {
   const ready = readyToSave(draft);
-  if (ready.kind !== 'update') throw new Error(ready.kind);
+  if (ready?.kind !== 'update') throw new Error(String(ready?.kind));
   expect(foodPatchSchema.safeParse(ready.input).success).toBe(true);
   return ready.input;
 };
@@ -33,13 +33,18 @@ describe('uno nuevo', () => {
     expect(ready).toEqual({
       kind: 'create', input: { id: ID, name: 'Barra', serving_g: 100, kcal: 400, protein_g: 20, carbs_g: 45, fat_g: 15, barcode: '7501011143753' },
     });
-    expect(ready.kind === 'create' && foodCreateSchema.safeParse(ready.input).success).toBe(true);
+    expect(ready?.kind === 'create' && foodCreateSchema.safeParse(ready.input).success).toBe(true);
   });
 
-  test('sin nombre, sin un valor, con letras, negativo o sin porción no se guarda', () => {
-    const bad: Partial<Draft>[] = [{ name: '  ' }, { kcal: '' }, { protein: 'x' }, { carbs: '-1' }, { serving: '0' }, { serving: '' }];
-    for (const over of bad) expect(readyToSave(filled(over)), JSON.stringify(over)).toEqual({ kind: 'incomplete' });
-    expect(readyToSave(filled({ kcal: '0', protein: '0', carbs: '0', fat: '0' })).kind).toBe('create');
+  test('sin nombre, sin un valor, con letras, negativo o sin porción no se guarda, y dice qué falta', () => {
+    const bad: Partial<Draft>[] = [{ name: '  ' }, { kcal: '' }, { protein: 'x' }, { carbs: '-1' }, { fat: ' ' }, { serving: '0' }, { serving: '' }];
+    for (const over of bad) {
+      expect(readyToSave(filled(over)), JSON.stringify(over)).toBeNull();
+      expect(missingIn(filled(over))).toEqual(Object.keys(over));
+    }
+    expect(missingIn(newDraft(ID, { serving: '' }))).toEqual(['name', 'serving', 'kcal', 'protein', 'carbs', 'fat']);
+    expect(missingIn(filled())).toEqual([]);
+    expect(readyToSave(filled({ kcal: '0', protein: '0', carbs: '0', fat: '0' }))?.kind).toBe('create');
   });
 
   test('la etiqueta pone los números; el nombre, el código y el crédito se quedan', () => {
@@ -107,6 +112,9 @@ test('avisa si los valores no cuadran, y calla si falta algo', () => {
   expect(mismatchNote(filled(), false)).toBeNull();
   expect(mismatchNote(filled({ kcal: '1674' }), false)).toMatch(/^Con esos gramos serían unas 395 kcal\./);
   expect(mismatchNote(filled({ kcal: '1674', fat: '' }), false)).toBeNull();
+  // Se perdona hasta una quinta parte: fibra, alcohol y redondeos.
+  expect(mismatchNote(filled({ kcal: '480' }), false)).toBeNull();
+  expect(mismatchNote(filled({ kcal: '500' }), false)).not.toBeNull();
   // Con el plan por porciones, sin decir cuántas.
   expect(mismatchNote(filled({ kcal: '1674' }), true)).toMatch(/^Las calorías no cuadran con los gramos\./);
   // Los valores de 100 g con la porción de 30: entre sí cuadran.

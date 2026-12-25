@@ -227,6 +227,38 @@ Proteínas | 5 g | 10 g | -`);
     expect(slices('15 g').at(-1)).toBe(1);
   });
 
+  test('porcentajes sin su signo: siguen sin ser gramos', () => {
+    const label = read(`porción | 30 g
+columnas | 100 g | %VNR por porción
+Energía | 510 kcal | 8
+Proteínas | 6 g | 4
+Grasas totales | 26 g | 12
+Hidratos de carbono | 62 g | 6`);
+    expect(label).toMatchObject({ serving_g: 100, doubts: [], portions: [{ label: '1 porción', grams: 30 }] });
+    expect(four(label)).toEqual([510, 6, 62, 26]);
+  });
+
+  test('energía solo en kJ, o los dos en una celda con las unidades en el nombre', () => {
+    const only = (row: string) => read(`columnas | 100 g\n${row}\nProteínas | 6 g\nGrasas | 26 g\nHidratos de carbono | 62 g`);
+    expect(only('Energía | 2134 kJ')).toMatchObject({ values: { kcal: 510 }, doubts: [] });
+    expect(only('Energía (kJ/kcal) | 2134/510')).toMatchObject({ values: { kcal: 510 }, doubts: [] });
+    expect(only('Energía (kcal/kJ) | 510/2134')).toMatchObject({ values: { kcal: 510 }, doubts: [] });
+  });
+
+  test('un renglón parecido no toma el lugar del que falta, y los miligramos son miligramos', () => {
+    const label = read(`columnas | 100 g
+Energía | 510 kcal
+Calorías de la grasa | 234
+Proteínas | 900 mg
+Grasas saturadas | 12 g
+Grasas totales | ?
+Azúcares añadidos | 28 g
+Hidratos de carbono | 62 g
+Sodio | 0.65 g`);
+    expect(four(label)).toEqual([510, 0.9, 62, null]);
+    expect(label.micronutrients).toEqual({ saturated_fat_g: 12, sodium_mg: 650 });
+  });
+
   test('sin decir de cuánto es la porción, se pregunta', () => {
     expect(seen(`porción | ?
 columnas | Cantidad por porción
@@ -255,6 +287,17 @@ Carbohidratos | 60 g`);
     expect(one('2.4 g').doubts).toEqual(['kcal', 'protein', 'carbs', 'fat']);
     // No caben 134 g en 100.
     expect(one('74 g').doubts).toHaveLength(4);
+  });
+
+  test('las kcal contra los kJ, y los gramos contra lo que pesa', () => {
+    const one = (energy: string, protein: string) =>
+      read(`columnas | 100 g\nEnergía | ${energy}\nProteínas | ${protein}\nGrasas | 5 g\nHidratos de carbono | 85 g`).doubts;
+    expect(one('405 kcal (1695 kJ)', '5 g')).toEqual([]);
+    // Un dígito cambiado que los gramos no alcanzan a notar.
+    expect(one('465 kcal (1695 kJ)', '5 g')).toEqual(['kcal']);
+    // 105 g de nutrimentos en 100 g ya se perdona por redondeo; 115 no, aunque las calorías cuadren.
+    expect(one('445 kcal', '15 g')).toEqual([]);
+    expect(one('485 kcal', '25 g')).toEqual(['kcal', 'protein', 'carbs', 'fat']);
   });
 
   test('sin encabezado que se entienda, no inventa de cuántos gramos son', () => {

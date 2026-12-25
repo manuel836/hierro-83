@@ -79,21 +79,21 @@ export const withLabel = (draft: Draft, label: Label, photo: string): Draft => (
   label: { photo, liquid: label.liquid, doubts: label.doubts },
 });
 
-interface Values {
-  serving: number;
-  kcal: number;
-  protein: number;
-  carbs: number;
-  fat: number;
+const NUMBERS = ['serving', 'kcal', 'protein', 'carbs', 'fat'] as const;
+/** Lo que hace falta para guardarlo. */
+export type Needed = 'name' | (typeof NUMBERS)[number];
+
+/** Lo que falta o no es un número. */
+export function missingIn(draft: Draft): Needed[] {
+  const good = (key: (typeof NUMBERS)[number]) =>
+    draft[key].trim() !== '' && (key === 'serving' ? Number(draft[key]) > 0 : Number(draft[key]) >= 0);
+  return [...(draft.name.trim() ? [] : (['name'] as const)), ...NUMBERS.filter((key) => !good(key))];
 }
 
-/** null si falta algo o no es un número. */
-function valuesOf(draft: Draft): Values | null {
-  const read = (text: string) => (text.trim() === '' ? NaN : Number(text));
-  const values = {
-    serving: read(draft.serving), kcal: read(draft.kcal), protein: read(draft.protein), carbs: read(draft.carbs), fat: read(draft.fat),
-  };
-  return values.serving > 0 && Object.values(values).every((value) => value >= 0) ? values : null;
+function valuesOf(draft: Draft) {
+  if (missingIn(draft).some((key) => key !== 'name')) return null;
+  const { serving, kcal, protein, carbs, fat } = draft;
+  return { serving: Number(serving), kcal: Number(kcal), protein: Number(protein), carbs: Number(carbs), fat: Number(fat) };
 }
 
 /** Qué no cuadra entre lo escrito; null si cuadra o falta algo. */
@@ -108,17 +108,14 @@ export function mismatchNote(draft: Draft, noNumbers: boolean): string | null {
 
 const cents = (value: number) => Math.round(value * 100) / 100;
 
-export type Ready =
-  | { kind: 'create'; input: FoodCreateInput }
-  | { kind: 'update'; id: string; input: FoodPatchInput }
-  | { kind: 'incomplete' };
+export type Ready = { kind: 'create'; input: FoodCreateInput } | { kind: 'update'; id: string; input: FoodPatchInput };
 
-/** Lo que se manda a guardar. */
-export function readyToSave(draft: Draft): Ready {
+/** Lo que se manda a guardar; null si falta algo. */
+export function readyToSave(draft: Draft): Ready | null {
   const values = valuesOf(draft);
   const name = draft.name.trim();
   const brand = draft.brand.trim();
-  if (!values || !name) return { kind: 'incomplete' };
+  if (!values || !name) return null;
   const { food } = draft;
   if (!food) {
     return {

@@ -297,6 +297,21 @@ describe('alimentos', () => {
     expect(tables.foods.find(({ id }) => id === MINE)).toMatchObject({ serving_g: 100, barcode: null });
   });
 
+  test('si otro teléfono se adelanta con el mismo código, no se lo quita', async () => {
+    const { db, tables } = fakeDb({ foods: [] });
+    let calls = 0;
+    const racing = {
+      from: (table: 'foods') => {
+        // Entre buscarlo y soltar el código del borrado, aparece.
+        calls += 1;
+        if (calls === 2) tables.foods.push({ id: MINE, user_id: ME, name: 'Mi salsa', barcode: '12345678', serving_g: 100 });
+        return db.from(table);
+      },
+    } as unknown as DbClient;
+    await createFood(racing, ME, { name: 'Otra', serving_g: 30, kcal: 9, protein_g: 1, carbs_g: 1, fat_g: 0, barcode: '12345678' });
+    expect(tables.foods.find(({ id }) => id === MINE)).toMatchObject({ barcode: '12345678' });
+  });
+
   test('corregir no cambia el tamaño base, aunque lo pidan', async () => {
     const { db } = fakeDb();
     const patch = foodPatchSchema.parse({ name: 'Mi salsa verde', kcal: 40, serving_g: 30 });
