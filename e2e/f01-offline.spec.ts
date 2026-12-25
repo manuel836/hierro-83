@@ -88,3 +88,52 @@ test('sin señal se empieza, corrige, borra y termina; al volver sube todo una s
   expect(session).toMatchObject({ status: 'completed', sets: [{ weight_kg: 102.5, reps: 5 }] });
   expect(session.sets).toHaveLength(1);
 });
+
+test('terminado sin señal, Hoy lo cuenta y no ofrece repetir ese día', async ({ page }) => {
+  await sessionServer(page);
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date());
+  const day = { id: 'dia-1', week: 1, day: 1, title: 'Sentadilla pesada', status: 'pending', sessionId: null };
+  await page.route('**/api/today', (route) =>
+    route.fulfill({
+      json: {
+        today: {
+          date,
+          name: '',
+          openSession: null,
+          program: {
+            id: 'p', name: 'Mi programa', weeks: 4, status: 'active', totalDays: 12, doneDays: 0,
+            nextDay: { ...day, prescription: [{ slug: 's', name: 'Sentadilla', sets: [{ reps: 5, weightKg: 100 }], restS: 180 }] },
+          },
+          review: null,
+          nutritionReview: null,
+          week: [{ date, trained: false }],
+          streakWeeks: 0,
+          nutrition: {
+            totals: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 },
+            target: { kcal: 2600, proteinG: 200, carbsG: 250, fatG: 80 },
+            status: 'empty',
+          },
+          weight: null,
+        },
+      },
+    }),
+  );
+  await page.goto('/hoy');
+  await expect(page.getByRole('button', { name: 'Empezar entreno' })).toBeVisible();
+  await expect(page.getByText('0 entrenos esta semana')).toBeVisible();
+
+  await page.route('**/sync', (route) => route.abort('failed'));
+  await page.evaluate(() => {
+    const at = new Date().toISOString();
+    const session = {
+      id: 'x', client_id: 'x', user_id: '', program_day_id: 'dia-1', started_at: at, ended_at: at,
+      status: 'completed', sets: [], exercises: [], previous: {}, lastSets: {},
+    };
+    const workout = { session, start: true, changed: {}, removed: {}, status: at, feedback: null };
+    localStorage.setItem('h83-entrenos', JSON.stringify({ x: workout }));
+  });
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Terminaste Sentadilla pesada' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Empezar entreno' })).toHaveCount(0);
+  await expect(page.getByText('1 entreno esta semana')).toBeVisible();
+});

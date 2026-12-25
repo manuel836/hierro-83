@@ -65,7 +65,7 @@ export default function HoyPage() {
   const [copy, setCopy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [startError, setStartError] = useState('');
-  const { open: openSession, waitsUpload } = useOpenWorkout(today?.openSession ?? null);
+  const { open: openSession, waitsUpload, trainedOn } = useOpenWorkout(today?.openSession ?? null);
   const localDate = useToday();
 
   const load = useCallback(async () => {
@@ -154,7 +154,8 @@ export default function HoyPage() {
     );
   }
 
-  const { program, nutrition, weight, week } = today;
+  const { program, nutrition, weight } = today;
+  const week = today.week.map((d) => ({ ...d, trained: d.trained || trainedOn(d.date) }));
   const next = program?.nextDay ?? null;
   // Recién terminado y sin subir: el servidor todavía no sabe cuál sigue.
   const justDone = next !== null && waitsUpload(next.id);

@@ -168,3 +168,42 @@ test('un día del programa empezado sin señal queda hecho, aunque hubiera otro 
   const { today } = await (await api.get('/api/today')).json();
   expect(today.openSession.id).toBe((await other.json()).session.id);
 });
+
+test('el aviso del descanso se muestra y lleva al entreno', async ({ browser }) => {
+  const { page } = await newAccount(browser, PHONE);
+  await prepared(page);
+  const context = page.context();
+  await context.grantPermissions(['notifications']);
+  const cdp = await context.newCDPSession(page);
+  const found = new Promise<string>((resolve) =>
+    cdp.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => {
+      if (registrations[0]) resolve(registrations[0].registrationId);
+    }),
+  );
+  await cdp.send('ServiceWorker.enable');
+  const registrationId = await found;
+  const origin = new URL(page.url()).origin;
+  const shown = () =>
+    page.evaluate(async () => {
+      const worker = await navigator.serviceWorker.ready;
+      return (await worker.getNotifications()).map(({ title, body, tag, data }) => ({ title, body, tag, data }));
+    });
+  const push = (data: string) =>
+    cdp.send('ServiceWorker.deliverPushMessage', { origin, registrationId, data });
+
+  const navigate = `${origin}/entreno/sesion#1`;
+  await push(
+    JSON.stringify({
+      web_push: 8030,
+      notification: { title: 'Descanso terminado', body: 'Sigue: Sentadilla, 140 kg × 5', navigate, tag: 'descanso' },
+    }),
+  );
+  await expect
+    .poll(shown)
+    .toEqual([
+      { title: 'Descanso terminado', body: 'Sigue: Sentadilla, 140 kg × 5', tag: 'descanso', data: { navigate } },
+    ]);
+  // Algo que no se entiende también se muestra, o iOS retira el permiso; y reemplaza al anterior.
+  await push('no es JSON');
+  await expect.poll(shown).toMatchObject([{ title: 'Descanso terminado', body: 'Vuelve a tu entreno.' }]);
+});

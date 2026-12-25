@@ -74,6 +74,12 @@ function writeKept(memory: string, kept: Kept | null): void {
   }
 }
 
+/** Se acabó el entreno: el descanso que corría ya no avisa. */
+export function endRest(memory: string): void {
+  void setRestAlert(null);
+  writeKept(memory, null);
+}
+
 /** Con la app a la vista suena el tono: el aviso del teléfono sobra. */
 const about = (endAt: number) => endAt - Date.now() <= 3000 && document.visibilityState === 'visible';
 

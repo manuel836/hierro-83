@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import SyncBadge from './SyncBadge';
 import { localSyncQueue } from '../lib/db/dexie';
 import { isOnline, syncNowViaApi } from '../lib/sync/queue';
@@ -22,9 +22,15 @@ export default function SyncBadgeLive() {
   const [online, setOnline] = useState<boolean>(true);
   const [pending, setPending] = useState<number>(0);
 
+  /** Desde cuándo hay algo del entreno sin subir. */
+  const since = useRef<number | null>(null);
+
   const refresh = useCallback(async () => {
     setOnline(isOnline());
-    const workout = getWorkbook().waiting();
+    let workout = getWorkbook().waiting();
+    since.current = workout === 0 ? null : (since.current ?? Date.now());
+    // Con señal cada serie tarda un momento en subir: decirlo haría parpadear la cabecera.
+    if (since.current !== null && isOnline() && Date.now() - since.current < 4000) workout = 0;
     try {
       setPending(workout + (await localSyncQueue.pendingCount()));
     } catch {

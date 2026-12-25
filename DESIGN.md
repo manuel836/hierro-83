@@ -248,10 +248,12 @@ filtros y etiquetas.
 - **Style:** una sola barra bajo el título con dos caras del mismo alto: el
   entreno (tiempo, series hechas y botón «Descanso») o el descanso (cuenta
   atrás, ±15 s y «Saltar»), con su avance debajo.
-- **States:** en marcha, en pausa, terminado (texto y vibración si el teléfono
-  la permite, nunca solo sonido). Al descansar queda fija bajo la cabecera.
+- **States:** en marcha, en pausa, terminado (texto, un tono corto y vibración
+  si el teléfono la permite, nunca solo sonido). Al descansar queda fija bajo
+  la cabecera.
 - **Behavior:** arranca solo al registrar una serie y no empuja la pantalla;
-  al tocar el tiempo salen las duraciones rápidas (30 s a 5 min) y la pausa.
+  al tocar el tiempo salen las duraciones rápidas (30 s a 5 min), la pausa y
+  cómo avisa: tono, y aviso con el teléfono bloqueado. Lo mismo en Ajustes.
 
 ### MacroBar (S09, S14)
 - **Style:** barra apilada por macro (proteína / carbohidratos /

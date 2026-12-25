@@ -299,6 +299,26 @@ aquí para no reabrirlas sin motivo.
 - **El día sale del archivo y se corrige a mano**: el iPhone a veces pone la fecha en que copió el
   video y no la de la grabación.
 
+## Modo gimnasio (25 dic 2026)
+
+- **El teléfono primero, y un solo camino**: guardar una serie nunca espera a la red. Antes había dos
+  caminos por acción, con y sin conexión, y con señal mala cada serie tardaba lo que tardara el
+  servidor.
+- **Se sube lo que falta, no una lista de pasos.** El servidor iguala el entreno con lo que recibe:
+  repetir la petición no duplica, aunque la respuesta se haya perdido.
+- **El número del entreno lo pone el teléfono** (`id = client_id`), para que exista antes de llegar.
+- **`localStorage` y no IndexedDB** para el entreno en curso: iOS desconecta IndexedDB al bloquear el
+  teléfono, justo entre series.
+- **Si hay otro entreno abierto en la cuenta, el del teléfono espera y sube al terminarlo.** Nunca se
+  pisa ni se tira uno de los dos.
+- **Añadir o cambiar ejercicios pide señal**: hace falta la biblioteca.
+- **El aviso con el teléfono bloqueado sale del servidor.** iOS no deja programar notificaciones a una
+  app web, y un audio de fondo detendría la música. La suscripción viaja con cada aviso: no se guarda en
+  la base.
+- **Con la app a la vista solo suena el tono**: el aviso se cancela 3 s antes, para no avisar dos veces.
+- **La clave de los avisos se deriva de un secreto que ya existe** (HKDF de `AWS_SECRET_ACCESS_KEY`). Si
+  ese secreto cambia, hay que volver a activar el aviso.
+
 ## Aprendizajes
 
 - **Verificación antes de completar, siempre.** Ningún "hecho"

@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import CalculatorSheet from '../CalculatorSheet';
 import ExerciseSheet from '../ExerciseSheet';
-import RestTimer from '../RestTimer';
+import RestTimer, { endRest } from '../RestTimer';
 import SessionFeedbackCard from '../SessionFeedbackCard';
 import SessionSummary from '../SessionSummary';
 import SetList, { type SetPatch } from '../SetList';
@@ -494,6 +494,7 @@ export default function SessionScreen({ sessionId }: { sessionId: string | null 
       durationMin: minutesBetween(session!.started_at, at),
     });
     rememberSets(session!);
+    endRest(sessionId!);
     window.scrollTo({ top: 0 });
     // Ya arriba, se trae lo que sigue para poder empezarlo sin señal.
     if ((await edit({ status: 'completed', at })).state === 'saved') void refreshReady(true);
@@ -507,6 +508,7 @@ export default function SessionScreen({ sessionId }: { sessionId: string | null 
     ) {
       return;
     }
+    endRest(sessionId!);
     void edit({ status: 'abandoned', at: new Date().toISOString() });
     router.push('/entreno');
   }
