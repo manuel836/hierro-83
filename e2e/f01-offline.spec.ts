@@ -42,7 +42,8 @@ test('F01-offline: serie sin conexión se guarda local y se sincroniza al volver
   await expect(badge(page)).toHaveText('En línea');
   await expect(page.getByText('Por sincronizar')).toHaveCount(0);
   const [session] = sessions.values();
-  expect(session.sets).toMatchObject([{ exercise_id: SQUAT_ID, weight_kg: 100, reps: 5 }]);
+  // Con señal, la cabecera no cuenta lo que tarda un momento en subir: hay que esperar a que llegue.
+  await expect.poll(() => session.sets).toMatchObject([{ exercise_id: SQUAT_ID, weight_kg: 100, reps: 5 }]);
 });
 
 test('sin señal se empieza, corrige, borra y termina; al volver sube todo una sola vez', async ({

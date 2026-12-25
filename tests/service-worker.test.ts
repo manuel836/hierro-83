@@ -130,7 +130,7 @@ describe('sin señal', () => {
   test('las pantallas del entreno abren completas aunque nunca se hayan visitado', async () => {
     await keepScreens();
     network = 'off';
-    for (const name of ['/hoy', '/entreno', '/entreno/sesion', '/entreno/tecnica']) {
+    for (const name of ['/hoy', '/entreno', '/entreno/sesion', '/entreno/tecnica', '/entreno/competencia']) {
       expect(await whole(name)).toBe('v1');
     }
     expect((await open('/')).headers.get('location')).toBe(`${ORIGIN}/hoy`);

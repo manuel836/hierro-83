@@ -47,6 +47,8 @@ export interface SessionUpload {
     programDayId: string | null;
     startedAt: string;
     exercises: ExercisePlan[];
+    /** Las de una competencia dicen sus intentos (lib/meet/save.ts). */
+    notes?: string;
   } | null;
   sets: SetUpload[];
   /** client_id de las series borradas. */

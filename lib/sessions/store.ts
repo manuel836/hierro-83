@@ -22,6 +22,7 @@
  */
 import type { PlannedSet } from '../programs/types';
 import type { DbClient } from '../db/client';
+import { isMeetNote } from '../meet/note';
 import type { SessionFeedback } from '../planner/types';
 import { recomputePrs } from '../prs/recompute';
 import { getTemplateDetail } from '../templates/store';
@@ -239,14 +240,14 @@ async function listPreviousSets(
   if (exerciseIds.length === 0) return found;
   const { data, error } = await client
     .from('workout_sessions')
-    .select('id,started_at')
+    .select('id,started_at,notes')
     .eq('user_id', userId)
     .eq('status', 'completed')
     .order('started_at', { ascending: false });
   if (error) throw new ApiError(500, 'server_error');
   const startedAt = new Map(
     ((data ?? []) as Record<string, unknown>[])
-      .filter((row) => row.id !== sessionId)
+      .filter((row) => row.id !== sessionId && !isMeetNote(row.notes))
       .map((row) => [row.id as string, String(row.started_at)]),
   );
   const doneBy = new Map<string, SetRow[]>();

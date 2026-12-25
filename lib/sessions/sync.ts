@@ -144,7 +144,7 @@ async function createSession(
     status: to,
     started_at: startedAt,
     ended_at: status && isClosed(to) ? endedAt(startedAt, status.at, now) : null,
-    notes: '',
+    notes: start.notes ?? '',
     survey_pre: {},
     survey_post: {},
   });

@@ -56,6 +56,9 @@ export async function sessionServer(page: Page) {
   const signal = { on: true };
 
   function create(id: string, start?: SessionUpload['start']): SessionDetail {
+    // Como el de verdad: si la petición de empezar llega después que la subida, no la borra.
+    const there = sessions.get(id);
+    if (there) return there;
     const session: SessionDetail = {
       id,
       client_id: id,

@@ -26,8 +26,8 @@ h1,p{margin:0}a{color:inherit;font-weight:600;text-decoration:none;padding:.875r
 </style></head><body><h1>Sin señal</h1><p>Esta pantalla necesita internet. Tus entrenos siguen en tu teléfono.</p>
 <a href="/entreno">Ir a Entreno</a><a href="">Reintentar</a></body></html>`;
 const SHELL = ['/manifest.webmanifest', '/icons/icon.svg'];
-/** Lo que hace falta para entrenar sin señal. */
-const GYM = ['/hoy', '/entreno', '/entreno/sesion', '/entreno/tecnica'];
+/** Lo que hace falta para entrenar y competir sin señal. */
+const GYM = ['/hoy', '/entreno', '/entreno/sesion', '/entreno/tecnica', '/entreno/competencia'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
