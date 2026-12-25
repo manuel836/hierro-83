@@ -25,9 +25,9 @@ retroalimentación subió la velocidad de la barra 8.4 % y, a la larga, la fuerz
 
 | Prueba | Resultado |
 | --- | --- |
-| Sentadilla, 20 personas y 78 repeticiones, con un disco encima del hombro | fondo 0 ± 3°, espalda +1 ± 4°, espinilla 0 ± 3°. En 11 repeticiones no se dio el fondo: ropa holgada u oscura |
+| Sentadilla, 20 personas y 78 repeticiones, con un disco encima del hombro | fondo +1 ± 3°, espalda +1 ± 4°, espinilla 0 ± 3°. En 17 repeticiones no se dio el fondo: ropa holgada u oscura |
 | Peso muerto al arrancar, 3 personas y 8 levantamientos | espalda −2 ± 2°, que se corrige |
-| Persona dibujada con ángulos conocidos (`e2e/fixtures/persona.webm`) | fondo a 3°, espalda a 5°, espinilla a 1° |
+| Persona dibujada con ángulos conocidos (`e2e/fixtures/persona.webm`) | fondo a 0°, espalda a 3°, espinilla a 2° |
 | Paralelo de competencia, 24 fotos juzgadas a mano | la ingle iguala a la rodilla con el muslo en −7° según el modelo |
 | Tiempo por cuadro aquí | 52 ms en Chromium, 99 en el motor de Safari |
 
@@ -39,7 +39,7 @@ retroalimentación subió la velocidad de la barra 8.4 % y, a la larga, la fuerz
 - **El encuadre se ancla al piso y al hombro.** El que sigue lo que se ve se encoge y pierde las
   piernas cuando el disco las tapa.
 - **Sin confianza no hay dato**: cada punto trae qué tan seguro está, y si con más de 0.4 no se
-  vio a menos de 0.17 s del punto más bajo, la medida sale vacía.
+  vio a menos de 0.17 s del punto más bajo, a los dos lados, la medida sale vacía.
 - **Entre posturas se ajusta una parábola**, no una recta ni un promedio: esos se comen el fondo,
   7° en una repetición de 1 s.
 - **Primero baja todo y luego arranca LiteRT**: carga su programa con `importScripts`, que con mala
