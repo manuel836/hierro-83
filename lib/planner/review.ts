@@ -8,7 +8,7 @@ import type { MuscleGroup } from '../exercises/muscles';
 import { LIFT_INCREMENT, LIFT_LABELS } from '../programs/catalog';
 import type { MainLift } from '../programs/types';
 import { findExercise, liftOf } from './pool';
-import type { TrendSession } from './trends';
+import { changesOf, comparable } from './trends';
 import type {
   EvidenceId,
   ExerciseTrend,
@@ -64,7 +64,6 @@ const AREA_LABELS: Record<SoreArea, string> = {
 const EPS = 1e-9;
 
 type Draft = { rank: number; suggestion: Suggestion };
-type Session = ExerciseTrend['sessions'][number];
 
 const reason = (title: string, text: string, evidence: EvidenceId[] = []) => ({
   title,
@@ -73,19 +72,6 @@ const reason = (title: string, text: string, evidence: EvidenceId[] = []) => ({
 });
 
 const fmt = (value: number) => String(Math.round(value * 100) / 100);
-
-/** Dos sesiones se comparan si ambas tienen 1RM y repeticiones parecidas. */
-const comparable = (a: Session, b: Session) =>
-  a.estimatedMax !== null &&
-  b.estimatedMax !== null &&
-  Math.abs(a.reps - b.reps) <= 2;
-
-/** Cambio relativo del 1RM entre las dos últimas sesiones; null si no se puede. */
-function lastChange(trend: ExerciseTrend): number | null {
-  const [a, b] = trend.sessions.slice(-2);
-  if (!b || !comparable(a, b)) return null;
-  return b.estimatedMax! / a.estimatedMax! - 1;
-}
 
 /** Sin moverse más de 1 % en las tres últimas; null si faltan datos. */
 function stalled(trend: ExerciseTrend): boolean | null {
@@ -102,27 +88,24 @@ function stalled(trend: ExerciseTrend): boolean | null {
  * Sin los datos de lo previsto no se da por cumplido nada.
  */
 function lastTwo(trend: ExerciseTrend | undefined, after: number | undefined) {
-  const all = (trend?.sessions ?? []) as Array<Session & Partial<TrendSession>>;
-  const sessions = all
-    .filter((s) => after === undefined || (s.week ?? -Infinity) > after)
-    .slice(-2);
+  const sessions = (trend?.sessions ?? []).filter((s) => after === undefined || s.week > after).slice(-2);
   if (sessions.length < 2) return null;
   const [a, b] = sessions;
   const known = a.rirGap !== null && b.rirGap !== null;
   const unfinished = (s: (typeof sessions)[number]) =>
-    s.completedSets < s.plannedSets || s.repsShort === true;
+    s.completedSets < s.plannedSets || s.repsShort;
   return {
     high: known ? Math.min(a.rirGap!, b.rirGap!) : null,
     low: known ? Math.max(a.rirGap!, b.rirGap!) : null,
     met: sessions.every(
       (s) =>
         s.completedSets >= s.plannedSets &&
-        s.repsShort === false &&
-        s.lighter === false,
+        !s.repsShort &&
+        !s.lighter,
     ),
     missed: sessions.every(unfinished),
-    lighter: sessions.every((s) => s.lighter === true),
-    kgShort: Math.min(...sessions.map((s) => s.kgShort ?? Infinity)),
+    lighter: sessions.every((s) => s.lighter),
+    kgShort: Math.min(...sessions.map((s) => s.kgShort)),
   };
 }
 
@@ -151,11 +134,8 @@ function deloadSignals({ answers, data, slower = [] }: ReviewInput) {
   if (new Set(answers.stillSore).size >= 2) {
     found.push(`${new Set(answers.stillSore).size} músculos siguen adoloridos`);
   }
-  const drops = data.trends.filter((t) => {
-    const change = lastChange(t);
-    return change !== null && change <= -0.02 + EPS;
-  }).length;
-  if (drops >= 2) found.push(`bajó tu 1RM estimado en ${drops} ejercicios`);
+  const { down } = changesOf(data.trends, data.week);
+  if (down >= 2) found.push(`bajó tu 1RM estimado en ${down} ejercicios`);
   if (slower.length > 0) {
     const lifts = slower.map((lift) => LIFT_LABELS[lift].toLowerCase()).join(' y ');
     found.push(`en tus videos la barra subió más lento en ${lifts}`);
@@ -565,11 +545,15 @@ export function reviewWeek(input: ReviewInput): Suggestion[] {
 
   if (drafts.length === 0) {
     const enough = data.trends.some((t) => t.sessions.length >= 2);
-    const up = data.trends.filter((t) => (lastChange(t) ?? 0) > 0.01).length;
+    const { up, down } = changesOf(data.trends, data.week);
     const good = [`Hiciste ${data.doneDays} de ${data.plannedDays} días.`];
     if (!enough) good.push('Aún faltan sesiones para ajustar cargas.');
     else if (up) good.push(`Subió tu 1RM estimado en ${up} de tus ejercicios.`);
-    else if (signals.score < 2) {
+    else if (down && signals.score < 2) {
+      good.push(
+        `Bajó tu 1RM estimado en ${down === 1 ? '1 ejercicio' : `${down} ejercicios`}. Una semana así es normal: si se repite o te notas cansado, toca descargar.`,
+      );
+    } else if (signals.score < 2) {
       good.push('Con tus registros no hace falta cambiar nada.');
     }
     if (signals.score >= 2) {

@@ -7,7 +7,7 @@ import { count, num } from '../format';
 import { addDays } from '../stats/calendar';
 import { activityOf, blend, formulaMaintenance, KCAL_PER_KG, measureMaintenance, MIN_DAYS } from './energy';
 import { bmiOf, caloriesFor, KCAL_FLOOR, safePace, shiftTargets, weeklyChange } from './plan';
-import { OBSTACLE_TIPS } from './reasons';
+import { obstacleTip } from './reasons';
 import type {
   Allergen,
   Diet,
@@ -488,13 +488,16 @@ function habitsOf(data: NutriReviewData, f: Facts): NutriSuggestion[] {
   const stopCounting = current.signs.some((s) => s === 'binge' || s === 'anxiety');
   const obstacle = current.obstacle === 'none' ? null : current.obstacle;
   const simplify = current.adherence === 'little';
+  const quiet = stopCounting || answers.tracking === 'portions';
 
   if (simplify) {
     const main = obstacle ?? answers.obstacles[0];
-    const tip = main
-      ? `${OBSTACLE_TIPS[main].title}. ${OBSTACLE_TIPS[main].text}`
-      : 'Elige dos o tres comidas fáciles y repítelas esta semana.';
-    const reason = why('Hazlo más fácil', tip, main ? OBSTACLE_TIPS[main].evidence : []);
+    const tip = main && obstacleTip(main, quiet);
+    const reason = why(
+      'Hazlo más fácil',
+      tip ? `${tip.title}. ${tip.text}` : 'Elige dos o tres comidas fáciles y repítelas esta semana.',
+      tip?.evidence ?? [],
+    );
     list.push(
       answers.tracking === 'macros' && !stopCounting
         ? {
@@ -530,7 +533,7 @@ function habitsOf(data: NutriReviewData, f: Facts): NutriSuggestion[] {
     for (const tip of [proteinTip(data), dataTip(data, f)]) if (tip) list.push(tip);
   }
   if (obstacle && !simplify) {
-    const { title, text, evidence } = OBSTACLE_TIPS[obstacle];
+    const { title, text, evidence } = obstacleTip(obstacle, quiet);
     list.push({ id: 'obstacle', kind: 'tip', title, reason: why(title, text, evidence) });
   }
   return list;

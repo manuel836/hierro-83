@@ -41,7 +41,7 @@ export default function RevisionPage() {
   const show = useCallback((next: WeekReview) => {
     setReview(next);
     // Lo que ya contó al terminar sus entrenos sale marcado, una sola vez.
-    setForm((now) => (now.pain ? now : { ...now, pain: next.reported }));
+    if (next.reported.length > 0) setForm((now) => (now.pain ? now : { ...now, pain: next.reported }));
   }, []);
 
   const load = useCallback(async () => {

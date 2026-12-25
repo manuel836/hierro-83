@@ -2,7 +2,8 @@
 import { count, num } from '../format';
 import { loggedDays } from '../nutriplan/review';
 import type { NutriWeekAnswers, NutriWeekData } from '../nutriplan/types';
-import type { TrendSession, WeekTrend } from '../planner/trends';
+import { changesOf } from '../planner/trends';
+import type { ExerciseTrend } from '../planner/types';
 import { LIFT_LABELS } from '../programs/catalog';
 import type { MainLift } from '../programs/types';
 import { addDays } from '../stats/calendar';
@@ -15,34 +16,8 @@ import type { FactLine, WeekFacts } from './types';
 const LIFTS = Object.keys(LIFT_SLUGS) as Lift[];
 const mean = (list: number[]) => list.reduce((sum, value) => sum + value, 0) / list.length;
 
-/**
- * Cuánto cambió el máximo estimado de un ejercicio: lo mejor de esa semana contra lo mejor de
- * la última anterior en que lo entrenó. Con repeticiones muy distintas no se comparan.
- */
-function changeOf({ sessions }: WeekTrend, week: number): number | null {
-  const best = (list: TrendSession[]) =>
-    list
-      .filter((s) => s.estimatedMax !== null)
-      .reduce<TrendSession | null>((a, b) => (a && a.estimatedMax! >= b.estimatedMax! ? a : b), null);
-  const past = sessions.filter((s) => s.week < week);
-  const now = best(sessions.filter((s) => s.week >= week));
-  const before = best(past.filter((s) => s.week === past.at(-1)!.week));
-  if (!now || !before || Math.abs(now.reps - before.reps) > 2) return null;
-  return now.estimatedMax! / before.estimatedMax! - 1;
-}
-
-/** Ejercicios que subieron o bajaron de verdad esa semana. */
-export function changesOf(trends: WeekTrend[], week: number) {
-  const changes = trends.map((t) => changeOf(t, week)).filter((change) => change !== null);
-  return {
-    up: changes.filter((change) => change >= 0.01).length,
-    down: changes.filter((change) => change <= -0.02).length,
-    known: changes.length,
-  };
-}
-
 /** Cómo va su fuerza según sus series; null si no alcanzan para saberlo. */
-export function strengthOf(trends: WeekTrend[], week: number): NutriWeekAnswers['strength'] | null {
+export function strengthOf(trends: ExerciseTrend[], week: number): NutriWeekAnswers['strength'] | null {
   const { up, down, known } = changesOf(trends, week);
   if (known < 2) return null;
   if (down >= 2 && down > up) return 'down';
@@ -97,6 +72,8 @@ export function foodOf(data: NutriWeekData): Pick<WeekFacts, 'food' | 'weight'> 
 }
 
 const list = new Intl.ListFormat('es');
+/** La cifra nunca se separa de su unidad al final del renglón. */
+const unit = (value: number, decimals: number, name: string) => `${num(value, decimals)}\u00a0${name}`;
 const named = (lifts: Lift[]) => list.format(lifts.map((lift) => LIFT_LABELS[LIFT_SLUGS[lift]].toLowerCase()));
 
 /** Los datos en palabras. `silent`: sin calorías ni gramos. */
@@ -121,7 +98,7 @@ export function factLines({ training, food, weight, videos }: WeekFacts, silent:
         food.days === 0
           ? 'Sin días de comida anotados.'
           : `${count(food.days, 'día anotado', 'días anotados')}${
-              silent ? '' : `: ${num(food.kcal, 0)} kcal y ${num(food.proteinG, 0)} g de proteína en promedio`
+              silent ? '' : `: ${unit(food.kcal, 0, 'kcal')} y ${unit(food.proteinG, 0, 'g')} de proteína en promedio`
             }.`,
     });
   }
@@ -137,7 +114,7 @@ export function factLines({ training, food, weight, videos }: WeekFacts, silent:
             ? `${total}.`
             : changeKg === 0
               ? `${total}: tu promedio casi no cambió.`
-              : `${total}: tu promedio ${changeKg < 0 ? 'bajó' : 'subió'} ${num(Math.abs(changeKg), 1)} kg.`,
+              : `${total}: tu promedio ${changeKg < 0 ? 'bajó' : 'subió'} ${unit(Math.abs(changeKg), 1, 'kg')}.`,
     });
   }
   if (videos) {

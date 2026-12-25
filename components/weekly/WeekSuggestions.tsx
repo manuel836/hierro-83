@@ -1,12 +1,12 @@
 'use client';
 
-import { Dumbbell, Utensils } from 'lucide-react';
+import { Dumbbell, Moon, Utensils } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { count } from '../../lib/format';
 import { NUTRI_EVIDENCE } from '../../lib/nutriplan/evidence';
 import { EVIDENCE } from '../../lib/planner/evidence';
-import { isDecidable } from '../../lib/weekly/join';
+import { isDecidable, SLEEP } from '../../lib/weekly/join';
 import type { Area, WeekReview, WeekSuggestion } from '../../lib/weekly/types';
 import ReasonList from '../planner/ReasonList';
 
@@ -57,13 +57,13 @@ export default function WeekSuggestions({ review, onDecide, busy }: WeekSuggesti
           {paused
             ? 'Por tu salud, tu plan ya no recorta comida.'
             : decidable
-              ? 'Marca las que quieras. Nada cambia sin que lo apliques.'
+              ? 'Van marcadas: quita las que no quieras. Nada cambia sin que lo apliques.'
               : 'Esta semana no hay cambios que aplicar.'}
         </p>
       </div>
       {review.suggestions.map((one) => {
         const { area, suggestion: s } = one;
-        const { label, Icon, studies } = AREAS[area];
+        const { label, Icon, studies } = s.id === SLEEP ? { ...AREAS[area], label: 'Sueño', Icon: Moon } : AREAS[area];
         const key = keyOf(one);
         const on = isApplied(one) || chosen.includes(key);
         return (

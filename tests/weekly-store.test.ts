@@ -41,7 +41,7 @@ describe('preguntar', () => {
     expect(view.ask).toEqual(['energy', 'sleep', 'motivation', 'sore', 'pain', 'time', 'adherence', 'hunger', 'obstacle', 'scale', 'signs']);
     expect(view.facts.map((f) => f.text)).toEqual([
       'Hiciste 2 de 2 entrenos. Tu fuerza subió en 2 ejercicios.',
-      expect.stringMatching(/^7 días anotados: 2,\d+ kcal/),
+      expect.stringMatching(/^7 días anotados: 2,\d+\skcal/),
       '13 pesajes en 2 semanas: tu promedio casi no cambió.',
     ]);
   });

@@ -24,9 +24,7 @@ import type {
   WeeklyData,
 } from '../lib/planner/types';
 
-type Session = ExerciseTrend['sessions'][number];
-
-const session = (over: Partial<TrendSession> = {}): Session => ({
+const session = (over: Partial<TrendSession> = {}): TrendSession => ({
   estimatedMax: 100,
   reps: 8,
   rirGap: 0,
@@ -35,13 +33,16 @@ const session = (over: Partial<TrendSession> = {}): Session => ({
   week: 1,
   repsShort: false,
   lighter: false,
+  // Con menos peso del previsto siempre faltan kilos (summarize, en trends.ts).
+  kgShort: over.lighter ? 10 : 0,
   ...over,
-} as TrendSession);
+});
 
+/** Una sesión por semana; la última, en la que se revisa. */
 const trend = (slug: string, ...sessions: Partial<TrendSession>[]): ExerciseTrend => ({
   slug,
   name: slug,
-  sessions: sessions.map(session),
+  sessions: sessions.map((s, i) => session({ week: 4 - sessions.length + i, ...s })),
 });
 
 const exercise = (slug: string, over: Partial<NextExercise> = {}): NextExercise => ({
@@ -333,6 +334,29 @@ describe('carga en hipertrofia', () => {
       data: data({ trends: [trend('press', { rirGap: null }, { rirGap: 3 })] }),
     });
     expect(ids(result)).toEqual(['keep']);
+  });
+});
+
+describe('la fuerza, semana contra semana', () => {
+  const press = (...sessions: [week: number, max: number][]) =>
+    trend('press', ...sessions.map(([week, estimatedMax]) => ({ week, estimatedMax })));
+
+  test('un día ligero en la misma semana no es una caída', () => {
+    const twice = press([2, 100], [2, 90], [3, 100], [3, 90]);
+    const worn = { answers: answers({ recovery: 'poor' }) };
+    expect(ids(review({ ...worn, data: data({ trends: [twice, { ...twice, slug: 'remo' }] }) }))).not.toContain('deload');
+    const fell = press([2, 100], [2, 90], [3, 96], [3, 90]);
+    expect(ids(review({ ...worn, data: data({ trends: [fell, { ...fell, slug: 'remo' }] }) }))).toContain('deload');
+  });
+
+  test('si bajó y no hay nada que cambiar, lo dice en vez de callarlo', () => {
+    const fell = press([2, 100], [3, 95]);
+    const [keep] = review({ data: data({ trends: [fell] }) });
+    expect(keep).toMatchObject({ id: 'keep' });
+    expect(keep.reason.text).toMatch(/Bajó tu 1RM estimado en 1 ejercicio\. Una semana así es normal/);
+    const both = review({ data: data({ trends: [fell, { ...fell, slug: 'remo' }] }) })[0];
+    expect(both.reason.text).toMatch(/en 2 ejercicios\./);
+    expect(review({ data: data({ trends: [press([2, 100], [3, 100])] }) })[0].reason.text).toMatch(/no hace falta cambiar nada/);
   });
 });
 

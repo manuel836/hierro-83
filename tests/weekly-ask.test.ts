@@ -41,15 +41,15 @@ describe('las preguntas', () => {
     expect(hadTrouble({})).toBe(false);
   });
 
-  test('faltan las que no contestó; músculos y molestias pueden quedar vacías', () => {
+  test('faltan las que no contestó, también si algo le dolió: callarlo no es decir que no', () => {
     const ask = questionsFor({ training: true, nutrition: { weighs: true }, strength: null });
     expect(missing(ask, {})).toEqual([
-      'energy', 'sleep', 'motivation', 'strength', 'time', 'adherence', 'hunger', 'scale', 'signs',
+      'energy', 'sleep', 'motivation', 'strength', 'sore', 'pain', 'time', 'adherence', 'hunger', 'scale', 'signs',
     ]);
     expect(missing(ask, { ...all, obstacle: undefined })).toEqual(['obstacle']);
     expect(missing(ask, { ...all, adherence: 'most', hunger: 'ok', obstacle: undefined })).toEqual([]);
     // «No» y «nada» también son respuestas.
-    expect(missing(ask, { ...all, timeOk: false, waterShift: false, signs: [] })).toEqual([]);
+    expect(missing(ask, { ...all, timeOk: false, waterShift: false, signs: [], pain: [], stillSore: [] })).toEqual([]);
   });
 });
 

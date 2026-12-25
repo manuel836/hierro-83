@@ -124,6 +124,20 @@ describe('lo que se estorba', () => {
     }
   });
 
+  test('durmiendo mal y con hambre no se come menos ni se suman series', () => {
+    const answers = { energy: 'good' as const, sleep: 'poor' as const, hunger: 'high' as const };
+    const out = join([train.sets, train.more, train.max], [eat.cut], { answers });
+    expect(ids(out.training)).toEqual(['keep:sleep', 'max:squat']);
+    expect(out.training[0].reason.text).toMatch(/Sumar series de espalda e isquiotibiales puede esperar\.$/);
+    expect(out.nutrition[0]).toMatchObject({ id: 'keep:hold', reason: { title: 'Primero, dormir', evidence: ['wang-2018'] } });
+    // Comer más sí, y quien tiene que dar el peso sigue con su plan.
+    expect(join([train.keep], [eat.raise], { answers }).nutrition).toEqual([eat.raise]);
+    expect(join([train.keep], [eat.cut], { answers, knowsMeet: true }).nutrition).toEqual([eat.cut]);
+    // En semana ligera el motivo es ese.
+    const light = join([train.keep], [eat.cut], { answers, coming: { light: true, taper: false } });
+    expect(light.nutrition[0].reason.title).toBe('Es semana de recuperarte');
+  });
+
   test('durmiendo mal y con cansancio o hambre, primero el sueño', () => {
     const asleep = (answers: JoinInput['answers'], training: Suggestion[] = [train.keep]) =>
       ids(join(training, [eat.keep], { answers }).training);
@@ -177,16 +191,20 @@ describe('en miles de semanas inventadas', () => {
     .map(([move, rest]) => [...(move ? [move] : []), ...rest])
     // Con algo que consultar, el motor nunca propone comer menos.
     .filter((list) => !(list.includes(eat.consult) && list.some((s) => s === eat.cut || s === eat.resume)));
+  const raising = (s: Suggestion) =>
+    (s.kind === 'max' && s.toKg > s.fromKg) || (s.kind === 'load' && s.percent > 0) || (s.kind === 'sets' && s.delta > 0);
+  const routine = fc
+    .shuffledSubarray<Suggestion>(Object.values(train), { minLength: 1, maxLength: 9 })
+    // Tampoco junta una descarga con una subida (tests/propiedades.test.ts).
+    .map((list) => (list.includes(train.deload) ? list.filter((s) => !raising(s)) : list));
   const week = fc.record({
-    training: fc.option(fc.shuffledSubarray<Suggestion>(Object.values(train), { minLength: 1, maxLength: 9 })),
+    training: fc.option(routine),
     food: fc.option(food.filter((list) => list.length > 0)),
     answers: fc.record({ energy: level, sleep: level, hunger: fc.constantFrom('low' as const, 'ok' as const, 'high' as const) }),
     coming: fc.record({ light: fc.boolean(), taper: fc.boolean() }),
     knowsMeet: fc.boolean(),
     deficit: fc.boolean(),
   });
-  const raising = (s: Suggestion) =>
-    (s.kind === 'max' && s.toKg > s.fromKg) || (s.kind === 'load' && s.percent > 0) || (s.kind === 'sets' && s.delta > 0);
 
   test('ninguna contradicción y nada de salud se pierde', async () => {
     await fc.assert(
@@ -207,7 +225,9 @@ describe('en miles de semanas inventadas', () => {
 
         if (out.nutrition.some((s) => s.kind === 'consult')) expect(out.training.filter(raising)).toEqual([]);
         if (light || (over.coming.taper && !over.knowsMeet)) expect(less).toBe(false);
-        if (less || wanted?.includes(eat.protein)) {
+        const sleepless = over.answers.sleep === 'poor' && (over.answers.energy === 'poor' || over.answers.hunger === 'high');
+        if (sleepless && !over.knowsMeet && training) expect(less).toBe(false);
+        if (less || wanted?.includes(eat.protein) || sleepless) {
           expect(out.training.filter((s) => s.kind === 'sets' && s.delta > 0)).toEqual([]);
         }
 

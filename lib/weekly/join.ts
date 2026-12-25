@@ -44,6 +44,8 @@ const feeds = (s: NutriSuggestion) =>
   s.kind === 'pace' || s.kind === 'break' || (s.kind === 'calories' && s.toKcal > s.fromKcal);
 
 const HOLD = 'keep:hold';
+/** No es de entreno ni de comida: la pantalla le pone su etiqueta. */
+export const SLEEP = 'keep:sleep';
 const holdTraining = (
   title: string,
   why: string,
@@ -51,25 +53,39 @@ const holdTraining = (
   evidence: Suggestion['reason']['evidence'] = [],
 ): Suggestion => ({ id: HOLD, kind: 'keep', title, reason: { title: why, text, evidence } });
 
-/** Lo que esperaba comer menos, con su motivo. */
-function holdFood(was: NutriSuggestion, light: boolean): NutriSuggestion {
+/** Por qué comer menos puede esperar una semana. */
+type Wait = 'light' | 'peak' | 'sleep';
+const WAITS: Record<Wait, { title: string; why: string; evidence: NutriSuggestion['reason']['evidence'] }> = {
+  light: {
+    title: 'Es semana de recuperarte',
+    why: 'pero esta semana bajas la carga para recuperarte. Lo vemos en la siguiente.',
+    evidence: ['reds-2023'],
+  },
+  peak: {
+    title: 'Vienen tus pesos más altos',
+    why: 'pero estás por llegar a tus pesos más altos: llega con energía. Lo vemos después.',
+    evidence: ['reds-2023'],
+  },
+  sleep: {
+    title: 'Primero, dormir',
+    why: 'pero dormiste mal y se nota: a dieta y sin dormir se pierde menos grasa. Lo vemos en la siguiente.',
+    evidence: ['wang-2018'],
+  },
+};
+
+/** Lo que iba a comer menos y espera, con su motivo. */
+function holdFood(was: NutriSuggestion, wait: Wait): NutriSuggestion {
   const back = was.kind === 'resume';
-  const wanted = back ? 'Tocaba volver a tu dieta' : 'Tus datos pedían comer un poco menos';
+  const { title, why, evidence } = WAITS[wait];
   return {
     id: HOLD,
     kind: 'keep',
     title: back ? 'Sigue en tu descanso' : 'Come igual por ahora',
-    reason: light
-      ? {
-          title: 'Es semana de recuperarte',
-          text: `${wanted}, pero esta semana bajas la carga para recuperarte. Lo vemos en la siguiente.`,
-          evidence: ['reds-2023'],
-        }
-      : {
-          title: 'Vienen tus pesos más altos',
-          text: `${wanted}, pero estás por llegar a tus pesos más altos: llega con energía. Lo vemos después.`,
-          evidence: ['reds-2023'],
-        },
+    reason: {
+      title,
+      text: `${back ? 'Tocaba volver a tu dieta' : 'Tus datos pedían comer un poco menos'}, ${why}`,
+      evidence,
+    },
   };
 }
 
@@ -86,6 +102,8 @@ export function joinReviews({ answers, training, nutrition, coming }: JoinInput)
   let ours = training ?? [];
   let food = nutrition?.suggestions ?? [];
   const deload = ours.some((s) => s.kind === 'deload');
+  /** Durmió mal y trae cansancio o hambre. */
+  const sleepless = answers.sleep === 'poor' && (answers.energy === 'poor' || answers.hunger === 'high');
 
   // 1. Con algo que consultar, no se sube nada. El texto no dice qué: esto se guarda.
   if (food.some((s) => s.kind === 'consult') && ours.some(raises)) {
@@ -100,12 +118,19 @@ export function joinReviews({ answers, training, nutrition, coming }: JoinInput)
   }
 
   if (nutrition) {
-    // 2. Comer menos espera a que se recupere, o a que pasen sus pesos más altos.
-    const light = deload || coming.light;
-    const cut = food.find((s) => cuts(s, nutrition.fromKcal));
-    if (cut && (light || (coming.taper && !nutrition.knowsMeet))) {
-      food = food.map((s) => (s === cut ? holdFood(s, light) : s));
-    }
+    // 2. Comer menos espera a que se recupere, a que pasen sus pesos más altos o a que duerma.
+    // Si su plan ya cuenta con la competencia tiene que dar el peso: solo espera la descarga.
+    const wait: Wait | null =
+      deload || coming.light
+        ? 'light'
+        : nutrition.knowsMeet
+          ? null
+          : coming.taper
+            ? 'peak'
+            : sleepless
+              ? 'sleep'
+              : null;
+    if (wait) food = food.map((s) => (cuts(s, nutrition.fromKcal) ? holdFood(s, wait) : s));
 
     // 3. Más series piden comida: ni la semana que baja, ni con la proteína corta.
     const more = ours.filter(addsSets);
@@ -138,18 +163,20 @@ export function joinReviews({ answers, training, nutrition, coming }: JoinInput)
     }
   }
 
-  // 5. Durmiendo mal, lo demás rinde poco. Con descarga ya se dijo.
-  const worn = answers.energy === 'poor' || answers.hunger === 'high';
-  if (training && answers.sleep === 'poor' && worn && !deload) {
+  // 5. Sin dormir, sumar rinde poco. Con descarga ya se dijo.
+  if (training && sleepless && !deload) {
+    const more = ours.filter(addsSets);
     ours = [
-      ...ours,
+      ...ours.filter((s) => !addsSets(s)),
       {
-        id: 'keep:sleep',
+        id: SLEEP,
         kind: 'keep',
         title: 'Duerme un poco más',
         reason: {
           title: 'Dormiste mal y se nota',
-          text: 'Dormir poco baja el rendimiento. Esta semana acuéstate media hora antes: es lo que más te puede ayudar.',
+          text: `Dormir poco baja el rendimiento. Esta semana acuéstate media hora antes: es lo que más te puede ayudar.${
+            more.length > 0 ? ` Sumar series de ${groupsOf(more)} puede esperar.` : ''
+          }`,
           evidence: ['craven-2022'],
         },
       },
@@ -183,7 +210,7 @@ function rankOf({ area, suggestion: s }: WeekSuggestion, consult: boolean): numb
   if (area === 'training') {
     if (s.kind === 'consult') return 0;
     if (s.kind === 'swap' || s.id.startsWith('keep:pain:')) return 1;
-    if (s.kind === 'deload') return 2;
+    if (s.kind === 'deload' || s.id === SLEEP) return 2;
     if (s.kind === 'keep') return s.id === 'keep' ? 6 : 5;
     return raises(s) ? 4 : 3;
   }

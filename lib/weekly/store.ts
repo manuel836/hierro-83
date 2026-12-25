@@ -24,6 +24,7 @@ import {
   saveReview,
   type OpenReview,
 } from '../planner/store';
+import { changesOf } from '../planner/trends';
 import { activeOf, listRows, type ProgramInfo } from '../programs/store';
 import { seenOf } from '../reviews';
 import { ApiError } from '../sessions/store';
@@ -33,7 +34,7 @@ import { listTechnique } from '../technique/store';
 import type { WeekDecideInput, WeekSubmitInput } from '../validation/weekly';
 import { missing, questionsFor, toNutrition, toTraining } from './ask';
 import { isOpen, joinStatus, nutritionState } from './due';
-import { changesOf, factLines, foodOf, strengthOf, videosOf } from './facts';
+import { factLines, foodOf, strengthOf, videosOf } from './facts';
 import { joinReviews, orderOf } from './join';
 import type { Half, ReviewStatus, WeekBrief, WeekReview } from './types';
 

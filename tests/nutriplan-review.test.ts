@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { applyNutriSuggestions } from '../lib/nutriplan/apply';
 import { toAnswers } from '../lib/nutriplan/draft';
 import { caloriesFor, KCAL_FLOOR, targetsFor, weeklyChange } from '../lib/nutriplan/plan';
+import { planTips } from '../lib/nutriplan/reasons';
 import { reviewNutrition, type NutriReviewData } from '../lib/nutriplan/review';
 import type {
   NutriAnswers,
@@ -303,6 +304,33 @@ describe('reglas', () => {
     for (const s of reviewNutrition(week({ rate: 0, current: { signs: ['anxiety'] } }))) {
       expect(text(s)).not.toMatch(/kcal/);
     }
+  });
+
+  test.each(['hunger', 'cravings', 'weekends', 'time', 'eating-out', 'protein', 'money'] as const)(
+    'sin números, el consejo para «%s» no habla de calorías ni pide anotar',
+    (obstacle) => {
+      const quiet: Setup[] = [
+        { answers: { tracking: 'portions' }, current: { obstacle } },
+        { answers: { tracking: 'portions' }, current: { obstacle, adherence: 'little' } },
+        { current: { obstacle, signs: ['binge'] } },
+        { current: { obstacle, adherence: 'little', signs: ['anxiety'] } },
+      ];
+      for (const setup of quiet) {
+        const all = reviewNutrition(week({ ...setup, rate: -0.4, eats: 0 })).map(text).join(' ');
+        expect(all).not.toMatch(/kcal|calor|registra|diario/i);
+      }
+    },
+  );
+
+  test('el plan por porciones tampoco las menciona en sus consejos', () => {
+    const tips = planTips(
+      person({
+        tracking: 'portions', obstacles: ['hunger', 'cravings', 'weekends', 'eating-out'], eatingOut: 'often', alcohol: 'many',
+        sugaryDrinks: 'many',
+      }),
+    );
+    expect(tips.map((t) => t.text).join(' ')).not.toMatch(/kcal|calor|registra/i);
+    expect(planTips(person({ alcohol: 'many' })).map((t) => t.text).join(' ')).toMatch(/suma calorías/);
   });
 
   test('8 semanas con hambre alta dos veces: descanso', () => {

@@ -28,11 +28,13 @@ export function questionsFor({ training, nutrition, strength }: AskContext): Que
 export const hadTrouble = ({ adherence, hunger }: Partial<WeekAnswers>): boolean =>
   (adherence !== undefined && adherence !== 'most') || hunger === 'high';
 
-const FIELD: Partial<Record<QuestionId, keyof WeekAnswers>> = {
+const FIELD: Record<QuestionId, keyof WeekAnswers> = {
   energy: 'energy',
   sleep: 'sleep',
   motivation: 'motivation',
   strength: 'strength',
+  sore: 'stillSore',
+  pain: 'pain',
   time: 'timeOk',
   adherence: 'adherence',
   hunger: 'hunger',
@@ -41,13 +43,11 @@ const FIELD: Partial<Record<QuestionId, keyof WeekAnswers>> = {
   signs: 'signs',
 };
 
-/** Las que faltan. Músculos adoloridos y molestias pueden quedar vacías: no hubo. */
+/** Las que faltan. Que nada le dolió también se dice: una lista vacía es «no». */
 export const missing = (ask: QuestionId[], answers: Partial<WeekAnswers>): QuestionId[] =>
-  ask.filter((id) => {
-    const field = FIELD[id];
-    if (!field || (id === 'obstacle' && !hadTrouble(answers))) return false;
-    return answers[field] === undefined;
-  });
+  ask.filter(
+    (id) => answers[FIELD[id]] === undefined && (id !== 'obstacle' || hadTrouble(answers)),
+  );
 
 export const toTraining = (a: WeekAnswers): WeeklyAnswers => ({
   recovery: a.energy,

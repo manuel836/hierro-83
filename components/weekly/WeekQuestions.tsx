@@ -70,7 +70,8 @@ const GROUPS: MuscleGroup[] = [
 const PARTS: { title: string; ids: QuestionId[] }[] = [
   { title: 'Cómo te sentiste', ids: ['energy', 'sleep', 'motivation'] },
   { title: 'Tu entreno', ids: ['strength', 'sore', 'pain', 'time'] },
-  { title: 'Tu comida', ids: ['adherence', 'hunger', 'obstacle', 'scale', 'signs'] },
+  { title: 'Tu comida', ids: ['adherence', 'hunger', 'obstacle', 'scale'] },
+  { title: 'Tu salud', ids: ['signs'] },
 ];
 
 const ICONS: Record<FactLine['id'], LucideIcon> = {
@@ -142,28 +143,39 @@ export default function WeekQuestions({ review, form, onChange, onSend, busy }: 
       />
     ),
     sore: (
-      <Question
+      <Which
         id="sore"
         title="¿Algún músculo seguía adolorido al volver a entrenarlo?"
-        help="Agujetas, no dolor en una articulación. Si ninguno, sigue."
-      >
-        <div className="flex flex-wrap gap-2">
-          {GROUPS.map((group) => {
-            const now = form.stillSore ?? [];
-            const on = now.includes(group);
-            return (
-              <Chip
-                key={group}
-                label={group}
-                on={on}
-                onClick={() => set({ stillSore: on ? now.filter((g) => g !== group) : [...now, group] })}
-              />
-            );
-          })}
-        </div>
-      </Question>
+        help="El músculo, no una articulación."
+        options={GROUPS.map((group) => ({ value: group, label: group }))}
+        chosen={form.stillSore}
+        onChange={(stillSore) => set({ stillSore })}
+      />
     ),
-    pain: <Pain pain={form.pain ?? []} onChange={(pain) => set({ pain })} />,
+    pain: (
+      <Which
+        id="pain"
+        title="¿Alguna molestia en una articulación?"
+        options={AREA_OPTIONS}
+        chosen={form.pain?.map((p) => p.area)}
+        onChange={(areas) =>
+          set({
+            pain: areas?.map((area) => form.pain?.find((p) => p.area === area) ?? { area, level: 3 }),
+          })
+        }
+      >
+        {form.pain?.map(({ area, level }) => (
+          <PainLevel
+            key={area}
+            area={area}
+            level={level}
+            onChange={(next) =>
+              set({ pain: form.pain!.map((p) => (p.area === area ? { area, level: next } : p)) })
+            }
+          />
+        ))}
+      </Which>
+    ),
     time: (
       <Choices
         id="time"
@@ -176,7 +188,7 @@ export default function WeekQuestions({ review, form, onChange, onSend, busy }: 
     adherence: (
       <Choices
         id="adherence"
-        title="¿Qué tanto seguiste el plan?"
+        title="¿Qué tanto seguiste tu plan de comida?"
         options={ADHERENCE}
         value={form.adherence}
         onSelect={(adherence) => set({ adherence })}
@@ -300,88 +312,122 @@ function Question({
   );
 }
 
+interface SegmentsProps<T extends string> {
+  options: Option<T>[];
+  value: T | undefined;
+  onSelect: (value: T) => void;
+}
+
 /** Una sola opción; con muchas, en dos columnas. */
+function Segments<T extends string>({ options, value, onSelect }: SegmentsProps<T>) {
+  return (
+    <div className={`grid gap-2 ${options.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+      {options.map((option) => {
+        const on = value === option.value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onSelect(option.value)}
+            className={`min-h-12 rounded-md border px-2 py-1 text-sm font-semibold ${
+              on ? 'border-accent bg-accent-soft text-accent' : 'border-border bg-surface text-text'
+            }`}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function Choices<T extends string>({
   options,
   value,
   onSelect,
   ...question
-}: {
-  id: QuestionId;
-  title: string;
-  help?: string;
-  options: Option<T>[];
-  value: T | undefined;
-  onSelect: (value: T) => void;
-}) {
+}: SegmentsProps<T> & { id: QuestionId; title: string; help?: string }) {
   return (
     <Question {...question}>
-      <div className={`grid gap-2 ${options.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
-        {options.map((option) => {
-          const on = value === option.value;
-          return (
-            <button
-              key={option.value}
-              type="button"
-              aria-pressed={on}
-              onClick={() => onSelect(option.value)}
-              className={`min-h-12 rounded-md border px-2 py-1 text-sm font-semibold ${
-                on ? 'border-accent bg-accent-soft text-accent' : 'border-border bg-surface text-text'
-              }`}
-            >
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
+      <Segments options={options} value={value} onSelect={onSelect} />
     </Question>
   );
 }
 
-function Pain({
-  pain,
+/** «No» contesta de un toque; con «Sí» aparecen las opciones y hay que marcar al menos una. */
+function Which<T extends string>({
+  options,
+  chosen,
+  onChange,
+  children,
+  ...question
+}: {
+  id: QuestionId;
+  title: string;
+  help?: string;
+  options: { value: T; label: string }[];
+  /** Vacío es «no»; undefined, sin contestar. */
+  chosen: T[] | undefined;
+  onChange: (chosen: T[] | undefined) => void;
+  children?: React.ReactNode;
+}) {
+  const [yes, setYes] = useState((chosen?.length ?? 0) > 0);
+  const now = chosen ?? [];
+  function toggle(value: T) {
+    const next = now.includes(value) ? now.filter((one) => one !== value) : [...now, value];
+    // Sin nada marcado la pregunta vuelve a quedar sin contestar.
+    onChange(next.length === 0 ? undefined : next);
+  }
+  return (
+    <Question {...question}>
+      <Segments
+        options={YES_NO}
+        value={yes ? 'yes' : chosen ? 'no' : undefined}
+        onSelect={(value) => {
+          setYes(value === 'yes');
+          onChange(value === 'no' ? [] : now.length > 0 ? now : undefined);
+        }}
+      />
+      {yes && (
+        <div className="flex flex-wrap gap-2">
+          {options.map(({ value, label }) => (
+            <Chip key={value} label={label} on={now.includes(value)} onClick={() => toggle(value)} />
+          ))}
+        </div>
+      )}
+      {children}
+    </Question>
+  );
+}
+
+function PainLevel({
+  area,
+  level,
   onChange,
 }: {
-  pain: WeeklyAnswers['pain'];
-  onChange: (pain: WeeklyAnswers['pain']) => void;
+  area: SoreArea;
+  level: number;
+  onChange: (level: number) => void;
 }) {
-  const setLevel = (area: SoreArea, level: number | null) =>
-    onChange(
-      level === null
-        ? pain.filter((p) => p.area !== area)
-        : pain.some((p) => p.area === area)
-          ? pain.map((p) => (p.area === area ? { area, level } : p))
-          : [...pain, { area, level }],
-    );
+  const label = AREA_OPTIONS.find((a) => a.value === area)!.label;
   return (
-    <Question id="pain" title="¿Alguna molestia en una articulación?" help="Si no, sigue.">
-      <div className="flex flex-wrap gap-2">
-        {AREA_OPTIONS.map(({ value, label }) => {
-          const on = pain.some((p) => p.area === value);
-          return <Chip key={value} label={label} on={on} onClick={() => setLevel(value, on ? null : 3)} />;
-        })}
-      </div>
-      {pain.map(({ area, level }) => {
-        const label = AREA_OPTIONS.find((a) => a.value === area)!.label;
-        return (
-          <label key={area} className="flex flex-col gap-2 rounded-md bg-surface-muted p-3">
-            <span className="flex justify-between text-sm font-semibold text-text">
-              {label}
-              <span className="numeric text-base">{level} de 10</span>
-            </span>
-            <input
-              type="range"
-              min={1}
-              max={10}
-              value={level}
-              aria-label={`Intensidad de la molestia en ${label.toLowerCase()}`}
-              onChange={(e) => setLevel(area, Number(e.target.value))}
-              className="h-11 w-full accent-[var(--color-accent)]"
-            />
-          </label>
-        );
-      })}
-    </Question>
+    <label className="flex flex-col gap-2 rounded-md bg-surface-muted p-3">
+      <span className="flex justify-between text-sm font-semibold text-text">
+        {label}
+        <span className="numeric text-base">{level} de 10</span>
+      </span>
+      <input
+        type="range"
+        min={1}
+        max={10}
+        value={level}
+        aria-label={`Intensidad de la molestia en ${label.toLowerCase()}`}
+        aria-valuetext={`${level} de 10`}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="h-11 w-full accent-[var(--color-accent)]"
+      />
+    </label>
   );
 }
 

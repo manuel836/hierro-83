@@ -231,6 +231,14 @@ export interface ExerciseTrend {
     rirGap: number | null;
     completedSets: number;
     plannedSets: number;
+    /** Semana del programa. */
+    week: number;
+    /** Alguna serie con menos repeticiones que las previstas. */
+    repsShort: boolean;
+    /** Alguna serie con menos peso que el previsto. */
+    lighter: boolean;
+    /** Kilos que faltaron en la serie que más lejos quedó de su peso. */
+    kgShort: number;
   }>;
 }
 

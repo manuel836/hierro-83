@@ -1,16 +1,17 @@
 /** Lo que ya dicen sus datos de la semana: fuerza, comida, peso y videos. */
 import { describe, expect, test } from 'vitest';
 import type { NutriWeekData } from '../lib/nutriplan/types';
-import type { WeekTrend } from '../lib/planner/trends';
+import { changesOf } from '../lib/planner/trends';
+import type { ExerciseTrend } from '../lib/planner/types';
 import { addDays } from '../lib/stats/calendar';
 import type { LoggedRep, LoggedSet } from '../lib/technique/log';
-import { changesOf, factLines, foodOf, strengthOf, videosOf } from '../lib/weekly/facts';
+import { factLines, foodOf, strengthOf, videosOf } from '../lib/weekly/facts';
 import type { WeekFacts } from '../lib/weekly/types';
 
 const TODAY = '2026-12-25';
 
 /** Un ejercicio y su máximo estimado en cada sesión: semana, kilos y repeticiones. */
-const trend = (...sessions: [week: number, max: number | null, reps?: number][]): WeekTrend => ({
+const trend = (...sessions: [week: number, max: number | null, reps?: number][]): ExerciseTrend => ({
   slug: JSON.stringify(sessions),
   name: 'X',
   sessions: sessions.map(([week, estimatedMax, reps = 5]) => ({
@@ -118,8 +119,8 @@ describe('en palabras', () => {
   test('una línea por dato', () => {
     expect(factLines(facts, false)).toEqual([
       { id: 'training', text: 'Hiciste 3 de 4 entrenos. Tu fuerza subió en 2 ejercicios y bajó en 1 ejercicio.' },
-      { id: 'food', text: '5 días anotados: 2,204 kcal y 151 g de proteína en promedio.' },
-      { id: 'weight', text: '6 pesajes en 2 semanas: tu promedio bajó 0.4 kg.' },
+      { id: 'food', text: '5 días anotados: 2,204\u00a0kcal y 151\u00a0g de proteína en promedio.' },
+      { id: 'weight', text: '6 pesajes en 2 semanas: tu promedio bajó 0.4\u00a0kg.' },
       { id: 'videos', text: 'En tus videos, la barra subió más lento en sentadilla y peso muerto y más rápido en press de banca.' },
     ]);
     expect(said({})).toEqual([]);
