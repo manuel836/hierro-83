@@ -23,7 +23,8 @@ calorías contra los gramos. Los productos importados a veces solo traen la porc
 
 **Leer la etiqueta.** Un botón junto a «Escanear código de barras» y dentro del formulario. La foto se achica en el teléfono,
 sin su ubicación. El modelo **copia** la tabla a renglones; la app decide qué columna es de 100 g, qué renglón es cada cosa y
-si cuadra. Llena el formulario con la foto arriba, para comparar, y marca lo que no cuadra. Nada se guarda sin revisarlo.
+si cuadra. Llena el formulario con la foto junto a los números, para comparar, y marca lo que no cuadra. Nada se guarda sin
+revisarlo.
 
 **Corregir.** Desde la porción de un alimento propio. **El tamaño base no cambia nunca**: el diario y las comidas guardadas
 cuentan en porciones de ese tamaño. Si escribe los valores por 30 g y el alimento está por 100, se convierten.
@@ -51,6 +52,25 @@ El uso de la IA se cuenta con las comidas escritas (30 al día), así que no hac
 - Que corregir cambie los gramos de lo ya registrado.
 - Que un alimento borrado siga saliendo en recientes, favoritos o en la comida escrita.
 - Con el plan por porciones no debe verse ni una caloría de más.
+
+## Lo que ninguna cuenta puede notar
+
+Que el modelo escriba «por 100 g» y copie entera la otra columna, o que cambie de lugar dos encabezados sin decir cuánto pesa
+la porción: los números cuadran entre sí. Por eso la foto queda junto a ellos. En lo demás la regla es **acertar o avisar**:
+se prueba con miles de tablas a las que les falta o les sobra un encabezado, una celda o una columna.
+
+## Lo que halló la revisión
+
+Catorce puntos, corregidos todos menos uno. Los que más importaban:
+
+- Con un encabezado de más («Nutrimento | Por 100 g | Por porción») tomaba los valores de la porción como si fueran de 100 g,
+  sin avisar. Ahora cada renglón se empareja con sus columnas, y si no se sabe cuál es cuál, se marca.
+- Contaba como tamaño de la porción la leche que se le agrega, el envase completo, lo ya preparado o una sola galleta.
+- «Sal 1.250 g» eran 1,250 gramos: no se podía guardar, y no decía por qué.
+- Escanear un código a medias tiraba lo escrito, y al guardar se cerraba lo que hubiera abierto. Ahora el formulario ocupa el
+  panel, se bloquea mientras guarda y tiene su propio lugar para el código.
+
+Queda: un alimento que se creó por 1 o 2 g pierde decimales al corregirlo, porque la base guarda centésimas.
 
 ## Cómo se mide
 
