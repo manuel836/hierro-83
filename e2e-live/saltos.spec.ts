@@ -171,7 +171,7 @@ test('con plan de alimentación tampoco brincan sus pantallas', async ({ browser
   const state = await page.context().storageState();
   const moving = await Promise.all([
     measure(browser, state, ['/nutricion', '/nutricion/menu', '/hoy']),
-    measure(browser, state, ['/nutricion/plan', '/nutricion/revision', '/nutricion/super']),
+    measure(browser, state, ['/nutricion/plan', '/nutricion/revision', '/nutricion/super', '/nutricion/cocina']),
   ]);
   expect(moving.flat()).toEqual([]);
 });

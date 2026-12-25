@@ -387,6 +387,22 @@ aquí para no reabrirlas sin motivo.
   antes y después: «Guardar serie» no se mueve bajo el dedo.
 - **Sin migración**: los videos ya se guardaban, y lo elegido vive en el teléfono lo que dura el entreno.
 
+## Cocina de la semana (25 dic 2026)
+
+- **Sin tabla**: sale del menú que el teléfono ya calcula. Al empezar se guarda una copia: si el menú cambia el
+  miércoles, lo que ya está cocido no.
+- **La regla más estricta cuando las guías no coinciden**: tres días en el refri; el arroz, solo el mismo día; y lo demás
+  congelado. Ya descongelado cuenta igual, desde la noche anterior.
+- **El menú de los días ya cocinados no cambia porque ese día entrene**: seguiría pidiendo platillos que no se cocieron.
+  La semana suma lo mismo, porque el objetivo normal es el promedio.
+- **La papa se cuece a media semana y se agrega al servir**: nunca va en un recipiente congelado.
+- **Un recipiente por comida solo si lleva carne o, en comida y cena, dos cosas cocidas**. Uno para cada desayuno de
+  frijoles llenaba el refri: eso va junto, sin pasar de un kilo, para que se enfríe rápido.
+- **Sin alarmas**: desde la web, el iPhone no las suena con la pantalla apagada. Al marcar cada cosa se dice a qué hora
+  sale.
+- **«Cocina menos cosas» solo propone**: cambia lo que sale una vez por algo que ya se va a cocer, si el día cuadra.
+- **Los tiempos suponen una persona, cuatro hornillas y dos charolas**: se dicen como aproximados.
+
 ## Aprendizajes
 
 - **Verificación antes de completar, siempre.** Ningún "hecho"

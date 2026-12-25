@@ -3,7 +3,7 @@
  * para usarlo sin señal. Puro: el almacenamiento se recibe de fuera.
  */
 import { count, num } from '../format';
-import { buildDayMenu } from '../nutriplan/menu';
+import { buildDayMenu, type MenuContext } from '../nutriplan/menu';
 import { loadDay, type DayStorage } from '../nutriplan/menu-day';
 import type { NutriPlanView } from '../nutriplan/store';
 import type { DayMenu } from '../nutriplan/types';
@@ -56,18 +56,22 @@ export interface LastResult {
   offers: Record<string, Published>;
 }
 
-export function weekMenus(plan: WeekPlan, start: string, storage: DayStorage | null): DayMenu[] {
+/** Los siete días desde esa fecha, con lo que la persona cambió en su teléfono. */
+export function weekContexts(plan: WeekPlan, start: string, storage: DayStorage | null): MenuContext[] {
   return Array.from({ length: 7 }, (_, i) => {
     const date = addDays(start, i);
     const { dishes, foods, dayType } = loadDay(storage, date);
-    return buildDayMenu({
+    return {
       answers: plan.answers,
       target: plan.targets[dayType ?? 'default'] ?? plan.targets.default,
       date,
       overrides: { dishes, foods },
-    });
+    };
   });
 }
+
+export const weekMenus = (plan: WeekPlan, start: string, storage: DayStorage | null): DayMenu[] =>
+  weekContexts(plan, start, storage).map(buildDayMenu);
 
 function read(storage: DayStorage | null, key: string): Record<string, unknown> {
   try {

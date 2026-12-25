@@ -46,6 +46,7 @@ import { todayFor, todayText } from '../../lib/sessions/today-load';
 import { count } from '../../lib/format';
 import { techniqueLift } from '../../lib/technique/lift';
 import { analysisHref, analyzeHref } from '../../lib/technique/link';
+import { useAwake } from '../useAwake';
 import { useTodayLoad } from './useTodayLoad';
 import { useWorkout } from './useWorkout';
 
@@ -202,29 +203,7 @@ export default function SessionScreen({ sessionId }: { sessionId: string | null 
 
   const open = session?.status === 'active' || session?.status === 'paused';
 
-  // La pantalla no se apaga durante el entreno, si el teléfono lo permite.
-  useEffect(() => {
-    if (!open || !('wakeLock' in navigator)) return;
-    let lock: WakeLockSentinel | null = null;
-    let done = false;
-    const request = async () => {
-      if (document.visibilityState !== 'visible') return;
-      try {
-        const next = await navigator.wakeLock.request('screen');
-        if (done) await next.release();
-        else lock = next;
-      } catch {
-        // Batería baja o permiso denegado: se entrena igual.
-      }
-    };
-    void request();
-    document.addEventListener('visibilitychange', request);
-    return () => {
-      done = true;
-      document.removeEventListener('visibilitychange', request);
-      void lock?.release().catch(() => {});
-    };
-  }, [open]);
+  useAwake(open);
 
   const groups = useMemo(() => {
     const list: SessionExerciseRow[] =

@@ -6,6 +6,7 @@ import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import FoodSwapSheet from '../../../../components/nutriplan/FoodSwapSheet';
 import MenuMealCard from '../../../../components/nutriplan/MenuMealCard';
 import { num } from '../../../../lib/format';
+import { isCooked, loadKitchen } from '../../../../lib/kitchen/phone';
 import { buildDayMenu, dishOptions, foodOptions } from '../../../../lib/nutriplan/menu';
 import {
   addSwap,
@@ -81,6 +82,7 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
   const marks = useRef<Promise<unknown>>(Promise.resolve());
   const latest = useRef(date);
   const wasToday = useRef(true);
+  const [kitchen] = useState(() => loadKitchen(storage(), today()));
   const known = useRef<NutriPlanView | null>(null);
   latest.current = date;
 
@@ -160,7 +162,9 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
         (m) => plan.targets[key][m] !== plan.targets.default[m],
       ),
     );
-  const dayType = differs ? (state.dayType ?? data!.suggested) : 'default';
+  // Con la comida ya hecha, el menú no cambia porque ese día entrene: es la que se coció.
+  const cooked = isCooked(kitchen, date);
+  const dayType = differs ? (state.dayType ?? (cooked ? 'default' : data!.suggested)) : 'default';
   const target = plan?.targets[dayType];
   const context = useMemo(
     () =>
@@ -446,6 +450,9 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
                   {label}
                 </button>
               ))}
+              {cooked && !state.dayType && (
+                <p className="col-span-3 text-sm text-muted">Es el menú de lo que ya cocinaste.</p>
+              )}
             </div>
           )}
 
@@ -494,12 +501,20 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
             </div>
           )}
 
-          <Link
-            href="/nutricion/super"
-            className="flex h-11 w-fit items-center text-sm font-semibold text-accent"
-          >
-            Lista del súper
-          </Link>
+          <div className="flex flex-wrap gap-x-6">
+            <Link
+              href="/nutricion/super"
+              className="flex h-11 w-fit items-center text-sm font-semibold text-accent"
+            >
+              Lista del súper
+            </Link>
+            <Link
+              href="/nutricion/cocina"
+              className="flex h-11 w-fit items-center text-sm font-semibold text-accent"
+            >
+              Cocina de la semana
+            </Link>
+          </div>
 
           <p className="text-sm text-muted">
             Valores de referencia del USDA.

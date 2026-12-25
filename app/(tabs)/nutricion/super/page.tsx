@@ -2,7 +2,7 @@
 
 import { ArrowLeft, Camera, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { use, useCallback, useEffect, useMemo, useState } from 'react';
 import TicketReader from '../../../../components/ai/TicketReader';
 import BasketSummary, { type SummaryNote } from '../../../../components/market/BasketSummary';
 import GoodRow from '../../../../components/market/GoodRow';
@@ -41,7 +41,7 @@ import {
 } from '../../../../lib/market/week';
 import type { DayStorage } from '../../../../lib/nutriplan/menu-day';
 import type { NutriPlanView } from '../../../../lib/nutriplan/store';
-import { addDays, shortDate } from '../../../../lib/stats/calendar';
+import { addDays, dateParam, shortDate } from '../../../../lib/stats/calendar';
 
 const CARD = 'rounded-lg border border-border bg-surface p-4';
 const PRIMARY =
@@ -105,10 +105,11 @@ async function fetchList(): Promise<Loaded> {
 }
 
 /** Lista del súper de la semana: qué comprar, dónde y cuánto se paga. */
-export default function ShoppingPage() {
+export default function ShoppingPage(props: { searchParams: Promise<{ desde?: string }> }) {
+  const { desde } = use(props.searchParams);
   const now = useToday();
-  /** Día elegido con las flechas; null: hoy. */
-  const [chosen, setChosen] = useState<string | null>(null);
+  /** Día elegido con las flechas, o el que trae el enlace; null: hoy. */
+  const [chosen, setChosen] = useState(() => dateParam(desde));
   const start = chosen && chosen > now ? chosen : now;
   const [data, setData] = useState<Loaded | null>(null);
   const [last, setLast] = useState<LastResult | null>(null);
@@ -385,6 +386,10 @@ export default function ShoppingPage() {
               </ul>
             </section>
           )}
+
+          <Link href="/nutricion/cocina" className={`${SECONDARY} flex items-center justify-center`}>
+            Cocina de la semana
+          </Link>
 
           {(anyMark || cleared) && (
             <button
