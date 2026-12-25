@@ -91,7 +91,8 @@ function explain(code: string | undefined, task: AiHelp): string {
     return `Ya usaste tus ${AI_LIMITS[AI_HELPS[task]]} ${USES[task]} de hoy. Se renuevan a las ${renewal()}`;
   }
   if (code === 'ai_quota') {
-    return `Se acabó el cupo gratuito de hoy. Se renueva a las ${renewal()}`;
+    // Cloudflare dice que a medianoche UTC, y no fue así: seguía agotado 18 horas después.
+    return 'Se acabó el cupo gratuito de la IA. Se libera en menos de un día.';
   }
   if (code === 'ai_busy') return 'Está tardando más de lo normal. Inténtalo otra vez.';
   if (code === 'ai_off') return 'Esta ayuda todavía no está activada.';

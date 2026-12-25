@@ -128,8 +128,10 @@ test('foto a la etiqueta: llena los valores, se revisan junto a la foto y se gua
   await expect(page.getByAltText('Tu foto de la etiqueta')).toBeVisible();
   expect(await values(page)).toEqual(['100', '510', '6', '62', '26']);
   expect(await fits(page)).toBe(true);
-  // Se manda achicada, en JPEG.
-  expect(String(server.sent.find(({ url }) => url === '/api/ai/label')!.body.photo)).toMatch(/^data:image\/jpeg;base64,/);
+  // Se manda en JPEG: la completa y sus cuatro acercamientos.
+  const photos = server.sent.find(({ url }) => url === '/api/ai/label')!.body.photos as string[];
+  expect(photos).toHaveLength(5);
+  for (const photo of photos) expect(photo).toMatch(/^data:image\/jpeg;base64,/);
 
   // El nombre casi nunca sale en la foto: se dice que solo falta eso, y ahí queda el teclado.
   await page.getByRole('button', { name: 'Guardar alimento' }).click();
@@ -161,6 +163,21 @@ test('lo que no cuadra se marca, y al corregirlo se quita', async ({ page }) => 
   await value(page, 'Grasa (g)').fill('26');
   await expect(page.getByText('No cuadra: revísalo')).toHaveCount(0);
   await expect(page.getByText(/^(Con esos|Los) gramos/)).toHaveCount(0);
+});
+
+test('si la tabla no dice de cuánto es, se toma la porción impresa y se pide revisarla', async ({ page }) => {
+  const server = await diary(page);
+  server.answers = ['porción | 30 g\ncolumnas | 1\nEnergía | 138 kcal (579 kJ)\nProteínas | 2 g\nGrasas totales | 6 g\nHidratos de carbono | 19 g'];
+  await page.getByRole('button', { name: 'Foto a la etiqueta' }).click();
+  await take(page);
+  await expect(value(page, 'Porción (g)')).toHaveAccessibleDescription('La tabla no dice claro de cuánto son sus números: revísalo.');
+  expect(await values(page)).toEqual(['30', '138', '2', '19', '6']);
+  // Los cuatro valores no están en duda.
+  await expect(page.getByText('Compara los valores con tu foto antes de guardar.')).toBeVisible();
+  await expect(page.getByText('No cuadra: revísalo')).toHaveCount(0);
+  expect(await fits(page)).toBe(true);
+  await value(page, 'Porción (g)').fill('32');
+  await expect(value(page, 'Porción (g)')).not.toHaveAccessibleDescription(/.+/);
 });
 
 test('una foto que no sirve, el modelo ocupado y sin usos: se dice qué pasó y no se pierde nada', async ({ page }) => {
@@ -325,14 +342,18 @@ test('cerrar a media lectura: la respuesta tardía no pisa lo que se está escri
   // Una foto grande se manda achicada.
   await page.getByLabel('Tomar o elegir foto').setInputFiles('evals/tickets/walmart-largo.jpg');
   await expect(page.getByText('Leyendo la etiqueta… tarda unos segundos.')).toBeVisible();
-  const photo = String(server.sent.find(({ url }) => url === '/api/ai/label')!.body.photo);
-  const size = await page.evaluate(async (src) => {
-    const image = new Image();
-    image.src = src;
-    await image.decode();
-    return Math.max(image.naturalWidth, image.naturalHeight);
-  }, photo);
-  expect(size).toBe(1500);
+  const photos = server.sent.find(({ url }) => url === '/api/ai/label')!.body.photos as string[];
+  const sizes = await page.evaluate(
+    (all) => Promise.all(all.map(async (src) => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      return [image.naturalWidth, image.naturalHeight];
+    })),
+    photos,
+  );
+  // Es de 960 × 2372: los acercamientos se ven más grandes que la completa.
+  expect(sizes).toEqual([[486, 1200], ...Array(4).fill([486, 1200])]);
   await page.getByRole('button', { name: 'Cancelar' }).last().click();
   await expect(page.getByLabel('Usar otra foto')).toBeAttached();
   await take(page);

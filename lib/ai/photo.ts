@@ -1,7 +1,7 @@
 /**
  * Prepara una foto antes de mandarla. La de un ticket la recorta al papel y la parte en bandas,
- * porque uno largo en una sola imagen no se alcanza a leer; la de una etiqueta va entera. Volver a
- * dibujarla le quita también la ubicación y los demás datos ocultos.
+ * porque uno largo en una sola imagen no se alcanza a leer; la de una etiqueta va entera y con
+ * acercamientos. Volver a dibujarla le quita también la ubicación y los demás datos ocultos.
  */
 
 /** Ancho al que se manda cada banda; más no mejora la lectura. */
@@ -142,17 +142,32 @@ async function withImage<T>(file: File, use: (image: HTMLImageElement) => T): Pr
   }
 }
 
-/** Lado mayor al que se manda la foto de una etiqueta. */
-export const LABEL_SIDE = 1500;
+/** Lado mayor de cada imagen de una etiqueta. */
+export const LABEL_SIDE = 1200;
+const PART = 0.58;
+/**
+ * La foto completa y sus cuatro esquinas, que se enciman: el modelo ve cada imagen con el mismo detalle,
+ * sea toda la etiqueta o un pedazo. Con una sola imagen acertaba en la mitad. [x, y, ancho, alto], de 0 a 1.
+ */
+export const LABEL_PARTS: readonly [x: number, y: number, width: number, height: number][] = [
+  [0, 0, 1, 1],
+  [0, 0, PART, PART],
+  [1 - PART, 0, PART, PART],
+  [0, 1 - PART, PART, PART],
+  [1 - PART, 1 - PART, PART, PART],
+];
 
-/** La foto de una etiqueta, lista para mandar. */
-export const labelPhoto = (file: File): Promise<string> =>
+/** La foto de una etiqueta, lista para mandar: la primera es la completa. */
+export const labelPhotos = (file: File): Promise<string[]> =>
   withImage(file, (image) => {
-    const { naturalWidth: width, naturalHeight: height } = image;
-    const scale = Math.min(1, LABEL_SIDE / Math.max(width, height));
-    const { canvas, context } = canvasOf(width * scale, height * scale);
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return jpegOf(canvas);
+    const { naturalWidth, naturalHeight } = image;
+    return LABEL_PARTS.map(([x, y, w, h]) => {
+      const [width, height] = [w * naturalWidth, h * naturalHeight];
+      const scale = Math.min(1, LABEL_SIDE / Math.max(width, height));
+      const { canvas, context } = canvasOf(width * scale, height * scale);
+      context.drawImage(image, x * naturalWidth, y * naturalHeight, width, height, 0, 0, canvas.width, canvas.height);
+      return jpegOf(canvas);
+    });
   });
 
 /** Las bandas de una foto, listas para mandar. */

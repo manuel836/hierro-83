@@ -10,9 +10,9 @@ export const maxDuration = 60;
  * alimento. Cuenta en el tope de las comidas escritas: es otra forma de anotar lo mismo.
  */
 export async function POST(request: Request) {
-  return aiRoute(request, 'food', aiLabelSchema, async ({ photo }, { signal }) => {
+  return aiRoute(request, 'food', aiLabelSchema, async ({ photos }, { signal }) => {
     const reply = await chat(
-      { system: LABEL_PROMPT, user: LABEL_ASK, images: [photo], maxTokens: 900 },
+      { system: LABEL_PROMPT, user: LABEL_ASK, images: photos, maxTokens: 900 },
       { timeoutMs: 50_000, signal },
     );
     return { label: readLabel(reply.text) };
