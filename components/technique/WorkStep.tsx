@@ -1,35 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { Progress } from '../../lib/technique/types';
 import { workTitle } from '../../lib/technique/view';
+import { useAwake } from '../useAwake';
 import { SECONDARY } from './styles';
-
-/** La pantalla no se apaga mientras trabaja, si el teléfono lo permite. */
-function useAwake() {
-  useEffect(() => {
-    if (!('wakeLock' in navigator)) return;
-    let lock: WakeLockSentinel | null = null;
-    let done = false;
-    const request = async () => {
-      if (document.visibilityState !== 'visible') return;
-      try {
-        const next = await navigator.wakeLock.request('screen');
-        if (done) await next.release();
-        else lock = next;
-      } catch {
-        // Batería baja o permiso denegado: se analiza igual.
-      }
-    };
-    void request();
-    document.addEventListener('visibilitychange', request);
-    return () => {
-      done = true;
-      document.removeEventListener('visibilitychange', request);
-      void lock?.release().catch(() => {});
-    };
-  }, []);
-}
 
 export default function WorkStep({ progress, onCancel }: { progress: Progress; onCancel: () => void }) {
   useAwake();

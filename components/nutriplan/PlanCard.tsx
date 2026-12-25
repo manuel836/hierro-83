@@ -49,9 +49,12 @@ export default function PlanCard({ plan }: { plan: NutriPlanView | null }) {
           <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-muted" />
         </Link>
         {plan && (
-          <div className="grid grid-cols-2 divide-x divide-border border-t border-border">
+          <div className="grid grid-cols-3 divide-x divide-border border-t border-border">
             <Link href="/nutricion/super" className={FOOT}>
               Lista del súper
+            </Link>
+            <Link href="/nutricion/cocina" className={FOOT}>
+              Cocina de la semana
             </Link>
             <Link href="/nutricion/plan" className={FOOT}>
               Mi plan
