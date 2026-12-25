@@ -35,11 +35,10 @@ export interface LiftSet {
   rir: number | null;
   /** Esa reserva no la anotó: es la que pedía su programa. */
   assumed?: boolean;
-  /**
-   * Solo si fue casi al límite: cuántas más pudo haber hecho. Entonces la serie no solo dice lo menos
-   * que da, también lo más.
-   */
-  spare?: 0 | 1 | null;
+  /** Cuál de los que cuentan: convencional o sumo, con pausa o sin ella. */
+  exercise?: string;
+  /** Cuántas de ese ejercicio llevaba ya en la sesión. */
+  nth?: number;
 }
 
 export interface Total {
@@ -50,6 +49,8 @@ export interface Total {
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
+/** Más reserva que esta ya no se cuenta: tan lejos del fallo nadie sabe cuántas le quedan. */
+const MAX_RIR = 4;
 
 /**
  * Mejor 1RM estimado por día, en orden cronológico. Las repeticiones en reserva cuentan, sin pasar
@@ -60,7 +61,7 @@ export function liftTrend(
 ): LiftPoint[] {
   const byDate = new Map<string, number>();
   for (const s of sets) {
-    const reps = s.reps > 10 ? s.reps : Math.min(10, s.reps + Math.max(0, s.rir ?? 0));
+    const reps = s.reps > 10 ? s.reps : Math.min(10, s.reps + Math.min(MAX_RIR, Math.max(0, s.rir ?? 0)));
     const kg = estimateOneRepMax(s.weightKg, s.reps < 1 ? 0 : reps);
     if (kg === null) continue;
     byDate.set(s.date, Math.max(byDate.get(s.date) ?? 0, kg));

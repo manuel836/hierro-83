@@ -224,7 +224,7 @@ function GoalRow({
         <summary className={SUMMARY}>Ver cómo va</summary>
         <div className="flex flex-col gap-3">
           <LineChart
-            title="Tu máximo estimado"
+            title="Máximo estimado"
             points={points}
             path={start && start.date < dueOn ? { from: start, to: { date: dueOn, kg: targetKg } } : undefined}
           />

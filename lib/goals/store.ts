@@ -6,7 +6,7 @@ import { ApiError } from '../sessions/store';
 import { addDays, toLocalDate } from '../stats/calendar';
 import { listLiftSets } from '../stats/lifts';
 import type { LiftSet } from '../stats/powerlifting';
-import { bestToday, CYCLE_DAYS, viewGoal } from './progress';
+import { bestOn, CYCLE_DAYS, viewGoal } from './progress';
 import { LIFTS, type Goal, type GoalBrief, type GoalsState, type Lift } from './types';
 
 type Row = Record<string, unknown>;
@@ -67,7 +67,7 @@ export async function getGoals(db: DbClient, userId: string, now: Date = new Dat
   const latest = ((weight.data ?? []) as Row[])[0];
   const config = ((program.data ?? []) as { config?: Partial<ProgramConfig> | null }[])[0]?.config;
   const meetOn = config?.planner?.powerlifting?.meetDate ?? null;
-  const nowOf = (lift: Lift) => bestToday(of(lift), today);
+  const nowOf = (lift: Lift) => bestOn(of(lift), today);
   return {
     today,
     goals: views,

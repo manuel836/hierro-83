@@ -44,7 +44,9 @@ export default function LineChart({
   return (
     <figure className="flex flex-col gap-1">
       <figcaption className="flex flex-col">
-        <span className="text-sm text-muted">{title}</span>
+        <span className="text-sm text-muted">
+          {title} · {shortDate(last.date)}
+        </span>
         <span className="flex flex-wrap items-baseline justify-between gap-2">
           <span className="numeric text-2xl text-text">{last.kg} kg</span>
           <span className="text-sm font-semibold text-text">

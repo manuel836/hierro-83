@@ -34,9 +34,12 @@ export type GoalState =
 
 export interface GoalView extends Goal {
   state: GoalState;
-  /** En `unproven`, por qué: series lejos del límite, casi lo que tocaba, o solo si dejó la reserva pedida. */
-  doubt: 'easy' | 'near' | 'assumed' | null;
-  /** El mejor máximo estimado que ha mostrado; si va atrasada, el de estas semanas. */
+  /**
+   * En `unproven`, por qué: le falta poco y cabe en el margen de error (`near`), le falta más y ninguna
+   * serie casi al límite dice si lo da (`easy`), o ya llega a la meta y falta confirmarlo (`confirm`).
+   */
+  doubt: 'easy' | 'near' | 'confirm' | null;
+  /** Su mejor máximo estimado del último ciclo; si va abajo del camino, el de estas semanas. */
   nowKg: number | null;
   /** De dónde partió. */
   start: LiftPoint | null;

@@ -11,7 +11,7 @@ peso corporal, fija. Autorizada el 25 dic 2026.
 | Poner metas cambia lo que se hace (Epton 2017: 141 ensayos, d = 0.34), sobre todo si son difíciles | La que se propone la logró 1 de cada 3 competidores de su nivel: ni regalada ni imposible |
 | En deporte ayudaron más las metas de lo que uno hace que las del resultado (Williamson 2022: d = 1.36 contra 0.44 de una marca propia y 0.09 de ganar) | Junto a la meta se dice cuántos días entrenó ese levantamiento en el último mes |
 | Mientras más fuerte, más lento se sube (Latella 2020 y 2024). En 109 mil competidores de la IPF, subir 5 % en 4 meses lo lograron 56 de 100 del nivel más bajo y 10 de 100 del más alto | «De 100 con tu nivel, N subieron eso en ese tiempo», según su levantamiento, nivel, cuánto falta y semanas |
-| Un máximo cambia cerca de 4 % de un día a otro (Grgic 2020), y una serie lejos del fallo dice lo menos que da la persona, no lo más | «Atrasada» solo si una serie casi al límite queda más de 4 % abajo de lo que tocaba ese día. Si no hay con qué saberlo, se dice «por confirmar» |
+| Un máximo cambia cerca de 4 % de un día a otro (Grgic 2020), y una serie lejos del fallo dice lo menos que da la persona, no lo más | «Abajo del camino» solo si una serie casi al límite queda más de 4 % abajo de lo que tocaba ese día. Si no hay con qué saberlo, se dice «por confirmar» |
 
 Lo que no se sabe: nadie ha medido si avisar «vas atrasado» hace más fuerte. El camino recto entre hoy y la meta es
 criterio práctico: la fuerza sube a saltos.
@@ -28,10 +28,10 @@ estas siete:
 | Estado | Cuándo |
 | --- | --- |
 | Cumplida | Levantó ese peso, al menos una vez, después de ponerla |
-| Ya puedes intentarla | Su máximo estimado llegó, con la reserva anotada, pero no lo ha levantado |
-| A tiempo | Ya mostró lo que tocaba, o hasta 2 % abajo |
+| Ya puedes intentarla | Una serie reciente, de pocas repeticiones y con la reserva anotada, ya da para la meta |
+| A tiempo | En los últimos 4 meses ya mostró lo que tocaba, o hasta 2 % abajo |
 | Por confirmar | No lo ha mostrado, pero sus series no llegan al límite: quizá ya da más. Dice cómo saberlo |
-| Atrasada | Una serie casi al límite quedó más de 4 % abajo. Si viene subiendo, dice cuándo llegaría a ese ritmo |
+| Abajo del camino | Una serie casi al límite quedó más de 4 % abajo. Si viene subiendo, dice cuándo llegaría a ese ritmo |
 | Se acabó el plazo | Pasó la fecha sin levantarla |
 | Sin datos | Un mes sin entrenarlo, o ninguna serie de 1 a 10 repeticiones |
 
@@ -60,7 +60,8 @@ la app. Y el peso muerto sumo cuenta como peso muerto: hoy Progreso lo ignora.
 
 ## Lo que más puede fallar
 
-- Decir «atrasado» a quien va bien: descarga, series lejos del fallo, un mal día, pocas series.
+- Decir que va abajo a quien va bien: descarga, volumen después de competir, series lejos del fallo, un mal día.
+- Mandar a un máximo por un pico viejo o por una reserva adivinada.
 - Decir «cumplida» por un estimado, un calentamiento o un entreno descartado.
 - Un porcentaje inventado fuera de la tabla, o de otro nivel por no tener peso corporal.
 - Que falte la tabla nueva y se caigan Hoy, exportar o borrar la cuenta.

@@ -9,7 +9,7 @@ export const STATE_LABEL: Record<GoalState, string> = {
   ready: 'Ya puedes intentarla',
   ontrack: 'A tiempo',
   unproven: 'Por confirmar',
-  behind: 'Atrasada',
+  behind: 'Abajo del camino',
   expired: 'Vencida',
   nodata: 'Sin datos',
 };
@@ -41,19 +41,19 @@ export function goalText(goal: GoalBrief, today: string): string {
   }
   if (state === 'nodata') return 'No hay series recientes de 1 a 10 repeticiones para saber cómo vas.';
   if (state === 'ready') {
-    return `Tu máximo estimado ya es ${kilos(nowKg!)}. Inténtala cuando te toquen pesos altos, con alguien que te cuide la barra.`;
+    return `Tu mejor máximo estimado es ${kilos(nowKg!)}. Inténtala cuando te toquen pesos altos, con alguien que te cuide la barra.`;
   }
   const should = `a esta fecha tocaban ${num(expectedKg!, 1)}`;
   if (state === 'behind') {
     return `Andas en ${kilos(nowKg!)} y ${should}.${arrivesOn ? ` A tu ritmo llegarías cerca del ${longDate(arrivesOn, today)}.` : ''}`;
   }
-  if (doubt === 'assumed') {
-    return `Tu máximo estimado ya es ${kilos(nowKg!)}, si dejaste en reserva lo que pedía tu programa. Anota tu reserva en las series pesadas para confirmarlo.`;
-  }
   const shown = `Tu mejor máximo estimado es ${kilos(nowKg!)}`;
-  if (doubt === 'near') return `${shown} y ${should}: es lo que cambia un máximo de un día a otro.`;
+  if (doubt === 'confirm') {
+    return `${shown}: ya alcanza tu meta. Confírmalo antes de intentarla: cuando te toque una serie pesada de 3 repeticiones o menos, anota cuántas dejaste en reserva.`;
+  }
+  if (doubt === 'near') return `${shown} y ${should}. Vas cerca: la diferencia cabe en el margen de error de un máximo estimado.`;
   if (doubt === 'easy') {
-    return `${shown} y ${should}. Tus series recientes quedan lejos del límite, así que quizá ya das más: cuando una te salga con 0 o 1 en reserva, anótalo y lo sabrás.`;
+    return `${shown} y ${should}. Todavía no se sabe si los das: lo dirá una serie pesada, cuando te toque, de las primeras del día, de 5 repeticiones o menos y con 0 o 1 en reserva. Anótala.`;
   }
   const missing = `Te faltan ${kilos(targetKg - nowKg!)}`;
   return today === dueOn ? `${shown}. ${missing} y la fecha es hoy.` : `${shown}. ${missing} en ${timeLeft(today, dueOn)}.`;

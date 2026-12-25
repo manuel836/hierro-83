@@ -26,21 +26,6 @@ export function reserveOf(
   return { rir: Math.max(0, wanted.rir - extra), assumed: true };
 }
 
-/** Hasta aquí el máximo se estima bien (Reynolds 2006). */
-const CLOSE_REPS = 6;
-/** Después de estas ya pesa el cansancio. */
-const FRESH_SETS = 3;
-
-/**
- * Cuántas más pudo haber hecho, si fue al fallo o anotó 0 o 1 en reserva: la gente deja una más de
- * las que cree (Halperin 2022). null: quedó lejos del límite, o cansada, y no dice lo más que daba.
- */
-export function spareOf(set: { reps: number; rir: number | null; failed: boolean }, nth: number): 0 | 1 | null {
-  const rir = set.rir ?? (set.failed ? 0 : null);
-  if (rir === null || rir > 1 || nth >= FRESH_SETS || set.reps + rir > CLOSE_REPS) return null;
-  return set.failed ? 0 : 1;
-}
-
 /**
  * `dates`: los entrenos que cuentan y su día local. `only`: esos mismos, cuando son pocos, para no
  * traer todo el historial. `also`: variantes que además cuentan, por levantamiento.
@@ -59,10 +44,9 @@ export async function listLiftSets(
       .order('id'),
   );
   const liftOf = new Map(
-    exercises.map((row): [string, { lift: Lift; variant: boolean }] => {
+    exercises.map((row): [string, Lift] => {
       const slug = String(row.slug);
-      const lift = (Object.keys(LIFT_EXERCISES) as Lift[]).find((one) => LIFT_EXERCISES[one].includes(slug) || also[one] === slug)!;
-      return [String(row.id), { lift, variant: also[lift] === slug }];
+      return [String(row.id), (Object.keys(LIFT_EXERCISES) as Lift[]).find((one) => LIFT_EXERCISES[one].includes(slug) || also[one] === slug)!];
     }),
   );
   const exerciseIds = [...liftOf.keys()];
@@ -111,15 +95,14 @@ export async function listLiftSets(
         rir: row.rir == null ? null : Number(row.rir),
         failed: row.set_type === 'failure',
       };
-      const { lift, variant } = liftOf.get(String(row.exercise_id))!;
       return {
-        lift,
+        lift: liftOf.get(String(row.exercise_id))!,
         date: dates.get(String(row.session_id))!,
         weightKg: set.weightKg,
         reps: set.reps,
         ...reserveOf(set, wantedOf.get(key)?.(nth)),
-        // Con pausa se levanta menos: no dice lo más que daría sin ella.
-        spare: variant ? null : spareOf(set, nth),
+        exercise: String(row.exercise_id),
+        nth,
       };
     });
 }

@@ -334,10 +334,12 @@ aquí para no reabrirlas sin motivo.
 - **Una por levantamiento, y cambiarla empieza de nuevo**: lo que se mide es el compromiso de hoy, no el de antes. Sin
   historial de metas: nadie lo pidió.
 - **Se guarda solo la meta; cómo va se calcula cada vez** con las series. Corregir o borrar una serie corrige la meta.
-- **«Atrasada» solo con una serie casi al límite que lo demuestre.** La primera versión comparaba el estimado de las
-  últimas semanas, y se lo decía a quien cumplía su programa al pie de la letra: una serie con reserva dice lo menos que
-  da, no lo más. Lo de en medio se llama «por confirmar» y dice cómo saberlo.
-- **Un pico no caduca mientras siga entrenando**; tras un mes sin hacerlo, sí.
+- **«Abajo del camino» solo con una serie casi al límite que lo demuestre.** La primera versión comparaba el estimado de
+  las últimas semanas, y llamaba atrasado a quien cumplía su programa al pie de la letra: una serie con reserva dice lo
+  menos que da, no lo más. Lo de en medio se llama «por confirmar» y dice cómo saberlo. Tampoco se dice «atrasada»: quien
+  acaba de competir y hace volumen está abajo de su pico, y es normal.
+- **Un pico cuenta 4 meses**, mientras siga entrenando; tras un mes sin hacerlo, ya no. Y para decirle que la intente no
+  basta: hace falta una serie de estas semanas, con la reserva anotada.
 - **«Cumplida» solo si levantó ese peso.** Si solo el estimado llega, se dice que ya puede intentarla.
 - **El máximo estimado ahora suma las repeticiones en reserva**, anotadas o pedidas por el programa si las cumplió con ese
   peso o menos. Sin eso, un bloque lejos del fallo parecía perder 10 %. Cambia también Progreso: un solo número en la app.

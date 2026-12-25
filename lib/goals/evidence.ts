@@ -74,7 +74,7 @@ export const GOAL_REASONS = [
   },
   {
     title: 'Cómo sé si vas a tiempo',
-    text: 'Cuenta tu mejor máximo estimado de los últimos meses, con las repeticiones que dejaste en reserva. Una serie fácil dice lo menos que das, no lo más: «atrasada» solo sale si una casi al límite queda más de 4 % abajo de lo que tocaba, que es lo que cambia un máximo de un día a otro.',
+    text: 'Cuenta tu mejor máximo estimado de los últimos 4 meses, con las repeticiones que dejaste en reserva. Una serie fácil dice lo menos que das, no lo más: «abajo del camino» solo sale si una casi al límite queda más de 4 % abajo de lo que tocaba, que es lo que cambia un máximo de un día a otro. Y para decirte que la intentes hace falta una reciente, de 6 repeticiones o menos con tu reserva anotada.',
     evidence: ['grgic-2020', 'reynolds-2006', 'halperin-2022'],
   },
   {
