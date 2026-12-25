@@ -25,6 +25,8 @@ const MOST_UP = 0.05;
 const MOST_REPS = 10;
 /** Entre los videos ya vistos: que subir le costó de más y aun así prefirió seguir. */
 const OVERDONE = 'le-costo';
+/** Y que ya volvió a su peso: si borra una serie, otra pasa a contar como de las primeras. */
+const BACK = 'ya-volvio';
 
 export interface Reading extends Omit<TodayState, 'kind'> {
   /**
@@ -175,6 +177,7 @@ export function tuneLoad(kg: number, change: number): number {
  */
 function offerFor(session: Workout, exerciseId: string, reading: Reading, choice: Choice | null, seen: string[]): Offer | null {
   const { change } = reading;
+  if (choice?.seen.includes(BACK)) return null;
   const overdone = reading.kind === 'hard' && (choice?.change ?? 0) > 0 && !choice!.seen.includes(OVERDONE);
   if (!overdone && (!change || choice?.analysisId === reading.analysisId)) return null;
   const exercise = exerciseOf(session, exerciseId);
@@ -199,7 +202,7 @@ function offerFor(session: Workout, exerciseId: string, reading: Reading, choice
     const back = planned ? marked : [before!];
     return {
       label: back.length === 1 ? `Volver a ${num(back[0])} kg` : 'Volver a tu plan',
-      take: { ...about, change: 0, kg: before, left: choice.change > 0 ? last.weight_kg : null },
+      take: { ...about, change: 0, kg: before, seen: [...seen, BACK], left: choice.change > 0 ? last.weight_kg : null },
       leave: { ...choice, analysisId: about.analysisId, said: about.said, seen: overdone ? [...seen, OVERDONE] : seen },
       planned,
     };

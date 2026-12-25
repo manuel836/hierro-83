@@ -327,6 +327,18 @@ describe('un solo cambio al día', () => {
     expect(look(two, log, today.offer!.take).offer).toBeNull();
   });
 
+  test('ya volvió a su peso: aunque borre una serie y otra pase a ser de las primeras, no hay otro cambio', () => {
+    const plan = marks(140, 140, 140, 140);
+    const [first, second, third] = [done(1, 140), done(2, 142.5, { reps: 3 }), done(3, 140)];
+    const up = look(session([first], plan), [now(1, 0.57)]).offer!;
+    expect(up.label).toMatch(/^Subir/);
+    const back = look(session([first, second], plan), [now(1, 0.57)], up.take).offer!;
+    expect(back.label).toBe('Volver a 140 kg');
+    const log = [now(3, 0.4), now(1, 0.57)];
+    expect(look(session([first, second, third], plan), log, back.take).offer).toBeNull();
+    expect(look(session([second, third], plan), log, back.take).offer).toBeNull();
+  });
+
   test('si prefirió dejarlo igual, un video nuevo sí vuelve a preguntar', () => {
     const { leave } = look(one, [now(1, 0.4)]).offer!;
     expect(look(one, [now(1, 0.4)], leave).offer).toBeNull();
