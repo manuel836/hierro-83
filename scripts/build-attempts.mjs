@@ -13,9 +13,9 @@ const revision = process.argv[2];
 if (!/^\d{4}-\d{2}-\d{2}$/.test(revision ?? '')) throw new Error('Falta la fecha de la revisión: AAAA-MM-DD');
 
 const LIFTS = { squat: 'Squat', bench: 'Bench', deadlift: 'Deadlift' };
-/** Dónde empieza cada tramo, en % de su mejor marca anterior y en % de salto. */
-const OF_BEST = [80, 85, 88, 90, 92, 94, 96, 98, 100, 102, 104, 107, 110];
-const JUMPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+/** Dónde empieza cada tramo, en % de su mejor marca anterior y en % de salto. El último solo cierra. */
+const OF_BEST = [80, 85, 88, 90, 92, 94, 96, 98, 100, 102, 104, 107, 110, 120];
+const JUMPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15];
 /** Con menos casos no se dice nada. */
 const ENOUGH = 1000;
 const DAY = 86_400_000;
@@ -40,8 +40,8 @@ for await (const line of lines) {
   const attempts = Object.values(LIFTS).map((lift) =>
     [1, 2, 3].map((n) => Number(cells[column[`${lift}${n}Kg`]] || 0)),
   );
-  // Sin los intentos uno por uno no sirve.
-  if (attempts.some(([first]) => !first)) continue;
+  // Sin los intentos uno por uno no sirve. Quien se fue tras tres nulos en uno, en ese sí cuenta.
+  if (attempts.every(([first]) => !first)) continue;
   const name = cells[column.Name];
   if (!people.has(name)) people.set(name, []);
   people.get(name).push({ at: Date.parse(cells[column.Date]), recent: cells[column.Date] >= '2015', attempts });
@@ -59,7 +59,10 @@ const tallies = Object.keys(LIFTS).map(() => ({
   bombed: table(),
   rescued: table(),
 }));
-const slot = (edges, value) => edges.findLast((edge) => value >= edge - 1e-9) ?? null;
+const slot = (edges, value) => {
+  const i = edges.findLastIndex((edge) => value >= edge - 1e-9);
+  return i < 0 || i === edges.length - 1 ? null : edges[i];
+};
 
 for (const meets of people.values()) {
   meets.sort((a, b) => a.at - b.at);
@@ -89,16 +92,18 @@ for (const meets of people.values()) {
 }
 
 const percent = ([all, good]) => Math.round((good / all) * 100);
-const rows = (map) =>
-  [...map].filter(([, [all]]) => all >= ENOUGH).sort(([a], [b]) => a - b).map(([from, cell]) => [from, percent(cell)]);
+const rows = (edges) => (map) => [
+  ...[...map].filter(([, [all]]) => all >= ENOUGH).sort(([a], [b]) => a - b).map(([from, cell]) => [from, percent(cell)]),
+  [edges.at(-1), null],
+];
 const out = Object.fromEntries(
   Object.keys(LIFTS).map((lift, i) => {
     const { ofBest, jump, repeat, bombed, rescued } = tallies[i];
     return [
       lift,
       {
-        ofBest: ofBest.map(rows),
-        jump: jump.map(rows),
+        ofBest: ofBest.map(rows(OF_BEST)),
+        jump: jump.map(rows(JUMPS)),
         repeat: repeat.map((map) => percent(map.get(0))),
         noTotal: percent(bombed.get(0)),
         rescue: percent(rescued.get(0)),

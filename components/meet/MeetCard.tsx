@@ -17,7 +17,9 @@ function message(meet: Meet | null, date: string | null, today: string): { title
       ? { title: 'Guarda tu competencia', text: 'Tu resultado todavía no está en tu historial.' }
       : { title: 'Sigue tu competencia', text: 'Ahí está qué peso pedir y a qué hora te toca.' };
   }
-  const when = meet && !meet.saved ? (meet.date ?? date) : date;
+  // Un plan de una fecha que ya pasó no tapa la que sigue.
+  const own = meet && !meet.saved && meet.date && meet.date >= today ? meet.date : null;
+  const when = own ?? date;
   if (!when || (meet?.saved && meet.date === when)) return null;
   const days = daysBetween(today, when);
   if (days < 0 || days > NEAR_DAYS) return null;

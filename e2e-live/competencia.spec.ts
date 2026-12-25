@@ -31,14 +31,21 @@ test('sin señal, y al volver queda en el historial una sola vez', async ({ brow
     await tap(page, 'No hacer más intentos aquí');
   }
   await expect(page.getByRole('heading', { name: '342.5 kg' })).toBeVisible();
+  // Sin programa no se sabe con qué estilo jala: son dos ejercicios distintos.
+  await expect(page.getByRole('button', { name: 'Guardar en mi historial' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Sumo' }).click();
   if (!(await page.evaluate(() => navigator.onLine))) {
     await tap(page, 'Guardar en mi historial');
     await expect(page.getByText('No se pudo todavía.', { exact: false })).toBeVisible();
     await page.context().setOffline(false);
   }
-  // Hoy se lo recuerda.
+  // Hoy se lo recuerda, y salir de la cuenta avisa antes de perderlo.
   await page.goto('/hoy');
-  await page.getByRole('link', { name: 'Guarda tu competencia' }).click();
+  await expect(page.getByRole('link', { name: 'Guarda tu competencia' })).toBeVisible();
+  await page.goto('/ajustes');
+  await tap(page, 'Cerrar sesión');
+  await expect(page.getByText('El resultado de tu competencia solo está en este teléfono.', { exact: false })).toBeVisible();
+  await page.getByRole('link', { name: 'Guárdalo en tu historial' }).click();
   await tap(page, 'Guardar en mi historial');
   await expect(page.getByText('Ya está en tu historial', { exact: false })).toBeVisible();
   await uploaded(page);
@@ -47,6 +54,7 @@ test('sin señal, y al volver queda en el historial una sola vez', async ({ brow
   expect(sessions).toHaveLength(1);
   expect(sessions[0]).toMatchObject({ name: 'Competencia', totalSets: 2, volumeKg: 343, prCount: 2 });
   await page.getByRole('link', { name: 'Ver en mi historial' }).click();
+  await expect(page.getByRole('heading', { name: 'Peso muerto sumo' })).toBeVisible();
   await expect(page.getByText('Competencia. Sentadilla: 162.5 válido, 172.5 nulo. Peso muerto: 180 válido, 195 nulo. Total: 342.5 kg.')).toBeVisible();
   // Ya guardada, Hoy no insiste.
   await page.goto('/hoy');

@@ -2,8 +2,10 @@
 import * as fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
 import { lighter, oddsOfBest, planAttempts, withAttempt } from '../lib/meet/attempts';
-import { attemptAt, clockText, resync, warmupSets } from '../lib/meet/clock';
-import { ask, freshDay, mark, nextAt, stageOf, stopLift, tally, tellFeel, undo } from '../lib/meet/day';
+import { apart, attemptAt, clockText, foldLate, openerLimit, warmupSets } from '../lib/meet/clock';
+import {
+  agree, ask, freshDay, mark, nextAt, offSchedule, shift, stageOf, stopLift, tally, tellFeel, undo,
+} from '../lib/meet/day';
 import { advise } from '../lib/meet/next';
 import { LIFTS, type Clock, type Feel, type Lift, type LiftDay, type Meet, type Style, type Three } from '../lib/meet/types';
 
@@ -58,6 +60,8 @@ describe('los tres intentos', () => {
   test('los porcentajes son los de la tabla, y sin casos suficientes no dice nada', () => {
     expect([oddsOfBest('squat', 1, 162.5, 180), oddsOfBest('bench', 3, 102, 100), oddsOfBest('squat', 3, 100, 180)]).toEqual([93, 51, null]);
     expect(oddsOfBest('squat', 1, 162.5, 0)).toBeNull();
+    // La tabla llega hasta 120 %: más allá no se inventa.
+    expect([oddsOfBest('squat', 1, 214, 180), oddsOfBest('squat', 1, 217.5, 180)]).toEqual([85, null]);
   });
 });
 
@@ -68,6 +72,33 @@ describe('qué pedir después', () => {
     expect([asks('squat', [162.5, 'right']), asks('squat', [162.5, 'easy']), asks('squat', [162.5, 'hard'])]).toEqual([172.5, 175, 167.5]);
     const second = (feel: Feel) => asks('squat', [162.5, 'right'], [172.5, feel]);
     expect([second('right'), second('easy'), second('hard')]).toEqual([182.5, 185, 175]);
+  });
+
+  test('sin tocar el plan nunca propone menos, y lo que dice es lo que hace', () => {
+    for (const style of STYLES) {
+      for (let best = 25; best <= 400; best += 0.5) {
+        const plan = planAttempts(best, style);
+        for (const n of [1, 2]) {
+          const tip = (lift: Lift, feel: Feel) =>
+            advise(lift, day({ plan, attempts: done(...plan.slice(0, n).map((kg): [number, Feel] => [kg, feel])) }))!;
+          expect(tip('squat', 'right')).toMatchObject({ kg: plan[n], why: 'Va como esperabas: el salto de tu plan.' });
+          for (const lift of LIFTS) {
+            const { kg, why } = tip(lift, 'easy');
+            expect(kg).toBeGreaterThanOrEqual(plan[n]);
+            expect(why).toBe(kg > plan[n] ? 'Te sobró: sube más que en tu plan.' : 'Te sobró, y tu plan ya sube bastante: síguelo.');
+          }
+        }
+      }
+    }
+  });
+
+  test('con el plan cambiado a mano lo sigue, y si el salto es enorme lo dice', () => {
+    const after = (opener: number, feel: Feel) => advise('squat', day({ plan: [opener, 172.5, 182.5], attempts: done([opener, feel]) }))!;
+    expect(after(152.5, 'right')).toMatchObject({ kg: 172.5, why: 'Va como esperabas: el salto de tu plan.', past: 'De 100 saltos así, 85 salieron válidos.' });
+    expect(after(152.5, 'easy')).toMatchObject({ kg: 175, why: 'Te sobró: sube más que en tu plan.' });
+    for (const feel of ['right', 'easy'] as const) {
+      expect(after(130, feel)).toMatchObject({ kg: 147.5, why: 'Tu plan sube demasiado de un intento a otro: mejor menos.' });
+    }
   });
 
   test('nulo: el mismo peso, y ponen el mismo si no dice nada', () => {
@@ -109,12 +140,28 @@ describe('a qué hora', () => {
     expect([1, 2].map((n) => order({ lifters: 3, before: 0 }, 0, n))).toEqual(['10:00', '10:06']);
   });
 
-  test('las horas que faltan se corrigen con cada intento, salvo que lo anote mucho después', () => {
-    const late = resync(CLOCK, 0, 1, 10 * 60 + 17);
-    expect(late.late).toBe(12);
-    expect(clockText(attemptAt(late, 1, 1))).toBe('11:13');
-    expect(resync(late, 0, 2, 10 * 60 + 20).late).toBe(3);
-    expect(resync(CLOCK, 0, 1, 15 * 60)).toBe(CLOCK);
+  test('con cuánto abre se cambia hasta 3 minutos antes de que empiece su grupo, no su intento', () => {
+    const limit = (clock: Partial<Clock>, lift: number) => clockText(openerLimit({ ...CLOCK, ...clock }, lift));
+    expect([limit({}, 0), limit({ before: 11 }, 0), limit({}, 1)]).toEqual(['9:57', '9:57', '10:53']);
+    // Del segundo grupo, 3 antes de que acabe el primero.
+    expect(limit({ groups: 2, group: 2 }, 0)).toBe('10:33');
+    // Con cinco antes ya pasó cuando toca la última serie de calentamiento.
+    expect(attemptAt(CLOCK, 0, 1) - warmupSets('squat', 162.5).at(-1)!.before).toBeGreaterThan(openerLimit(CLOCK, 0));
+  });
+
+  test('al escribir «14» se pasa por «1»: cuántos van antes no se pierde', () => {
+    expect(order({ lifters: 1, before: 9 }, 0, 1)).toBe('10:00');
+    expect(order({ lifters: 14, before: 9 }, 0, 1)).toBe('10:09');
+    expect(order({ groups: 1, group: 3 }, 0, 1)).toBe('10:05');
+  });
+
+  test('la diferencia va por el lado corto del reloj, y si es enorme no es retraso', () => {
+    expect([apart(605, 655), apart(605, 595), apart(1430, 10), apart(10, 1430), apart(605, 1200)]).toEqual([50, -10, 20, -20, null]);
+  });
+
+  test('al volver al plan, el retraso se ve en la hora de inicio', () => {
+    expect(foldLate({ ...CLOCK, startsAt: '09:00', late: 15 })).toEqual({ ...CLOCK, startsAt: '09:15', late: 0 });
+    expect(foldLate({ ...CLOCK, startsAt: '09:00', late: -5 }).startsAt).toBe('08:55');
   });
 
   test('el calentamiento sube sin repetir pesos y termina 7 minutos antes', () => {
@@ -176,6 +223,30 @@ describe('el día', () => {
     expect(act(end, good(), stopLift, felt('easy'), wants(300))).toBe(end);
   });
 
+  test('si anota a otra hora pregunta, y las horas solo se mueven si dice que sí', () => {
+    const bench = (meet: Meet) => clockText(nextAt(meet, 'bench'));
+    const tardy = act(meetOf(), good(10, 30));
+    expect(offSchedule(tardy)).toEqual({ minutes: 25, noted: 630, due: 605 });
+    expect(bench(tardy)).toBe('11:01');
+    const yes = agree(tardy);
+    expect([bench(yes), offSchedule(yes)]).toEqual(['11:26', null]);
+    // Lo anotó después: nada se mueve, y no vuelve a preguntar.
+    const no = shift(tardy, 0);
+    expect([bench(no), offSchedule(no), agree(no)]).toEqual(['11:01', null, no]);
+    // Corregir ese intento regresa sus horas, no las que movió a mano.
+    expect(undo(yes).clock).toEqual(CLOCK);
+    expect(undo(shift(yes, 5)).clock.late).toBe(5);
+    expect(shift(meetOf(), -5).clock.late).toBe(-5);
+  });
+
+  test('pregunta con 50 minutos de retraso o con el tercero anotado tarde, no por un ratito ni al ensayar', () => {
+    const minutes = (meet: Meet) => offSchedule(meet)?.minutes;
+    expect([[10, 55], [9, 55], [10, 9], [20, 0]].map(([h, m]) => minutes(act(meetOf(), good(h, m))))).toEqual([50, -10, undefined, undefined]);
+    const third = act(meetOf(), good(), felt('right'), wants(172.5), good(10, 17), felt('right'), wants(182.5), good(10, 55));
+    expect([minutes(third), clockText(nextAt(third, 'bench'))]).toEqual([26, '11:01']);
+    expect(minutes(meetOf())).toBeUndefined();
+  });
+
   test('todo se puede corregir, paso por paso, hasta el principio', async () => {
     const step = fc.record({ good: fc.boolean(), feel: fc.nat(2), extra: fc.nat(4), stop: fc.integer({ min: 0, max: 9 }) });
     await fc.assert(
@@ -186,7 +257,9 @@ describe('el día', () => {
           if (next !== trail.at(-1)) trail.push(next);
         };
         for (const { good: ok, feel, extra, stop } of steps) {
-          go(mark(trail.at(-1)!, ok, at(10, 5)));
+          const marked = mark(trail.at(-1)!, ok, at(10, 5));
+          // A veces dice que sí van a esa hora: es parte del mismo paso.
+          go(marked !== trail.at(-1) && extra % 2 ? agree(marked) : marked);
           if (stop === 0) go(stopLift(trail.at(-1)!));
           go(tellFeel(trail.at(-1)!, ok ? (['easy', 'right', 'hard'] as const)[feel] : 'strength'));
           const stage = stageOf(trail.at(-1)!);
@@ -197,12 +270,12 @@ describe('el día', () => {
           // Lo que propone es legal y no es una locura.
           expect(tip.kg % 2.5).toBe(0);
           expect(tip.kg).toBeGreaterThanOrEqual(last.kg + (last.good ? 2.5 : 0));
-          expect(tip.kg).toBeLessThanOrEqual(last.kg * 1.1);
+          expect(tip.kg).toBeLessThanOrEqual(Math.max(last.kg * 1.15, last.kg + 5));
           go(ask(trail.at(-1)!, tip.kg + extra * 2.5));
         }
         for (const lift of LIFTS) expect(trail.at(-1)!.lifts[lift]!.attempts.length).toBeLessThanOrEqual(3);
         // De regreso: cada «corregir» deja lo anotado como estaba.
-        const noted = ({ lifts }: Meet) => JSON.stringify(lifts);
+        const noted = ({ lifts, clock }: Meet) => JSON.stringify([lifts, clock]);
         for (let i = trail.length - 2; i >= 0; i -= 1) {
           expect(noted(undo(trail[i + 1]))).toBe(noted(trail[i]));
         }

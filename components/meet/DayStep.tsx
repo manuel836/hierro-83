@@ -1,12 +1,14 @@
 'use client';
 
-import { Check, X } from 'lucide-react';
+import { Check, ChevronDown, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { num } from '../../lib/format';
+import { count, num } from '../../lib/format';
 import { LIGHTEST_KG, lighter, planAttempts, withAttempt } from '../../lib/meet/attempts';
-import { attemptAt, clockText, EASY_MIN, warmupSets, type WarmSet } from '../../lib/meet/clock';
 import {
-  ask, contested, isOver, mark, nextAt, stageOf, stopLift, tally, tellFeel, undo, type Stage,
+  apart, attemptAt, clockText, EASY_MIN, minutesOf, openerLimit, warmupSets, type WarmSet,
+} from '../../lib/meet/clock';
+import {
+  agree, ask, contested, isOver, mark, nextAt, offSchedule, shift, stageOf, stopLift, tally, tellFeel, undo, type Stage,
 } from '../../lib/meet/day';
 import { MEET_EVIDENCE, WARM_REASONS } from '../../lib/meet/evidence';
 import { advise } from '../../lib/meet/next';
@@ -35,13 +37,19 @@ const MINUTE_S = 60;
 const CARD = 'flex flex-col gap-4 rounded-lg bg-accent-soft p-5';
 const LINK = 'flex min-h-12 items-center justify-center px-3 text-sm font-semibold text-accent';
 
-/** Segundos que quedan para pedir el siguiente, contados desde que lo anotó. */
-function useMinute(at: string): number {
+/** La hora del teléfono, al día cada tantos milisegundos. */
+function useNow(everyMs: number): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 500);
+    const id = setInterval(() => setNow(Date.now()), everyMs);
     return () => clearInterval(id);
-  }, []);
+  }, [everyMs]);
+  return now;
+}
+
+/** Lo más que queda para pedir el siguiente, en segundos: el de los jueces empezó antes, con las luces. */
+function useMinute(at: string): number {
+  const now = useNow(500);
   return Math.max(0, Math.min(MINUTE_S, Math.ceil(MINUTE_S - (now - Date.parse(at)) / 1000)));
 }
 
@@ -97,8 +105,6 @@ function Going({ meet, stage, onChange, onTap, onPlan }: DayStepProps & { stage:
     // Con llaves: en Chrome nuevo devuelve una promesa, y React la tomaría por la limpieza.
     window.scrollTo(0, 0);
   }, [lift, stage.name, stage.number, warming]);
-  const shift = (minutes: number) =>
-    onChange({ ...meet, clock: { ...meet.clock, late: meet.clock.late + minutes } });
 
   return (
     <>
@@ -178,12 +184,19 @@ function Going({ meet, stage, onChange, onTap, onPlan }: DayStepProps & { stage:
         </section>
       )}
       {!warming && stage.name === 'lift' && stage.number === 1 && (
-        <Opener meet={meet} lift={lift} day={day} onChange={onChange} onTap={onTap} />
+        <div className="flex flex-col rounded-lg border border-border bg-surface px-4">
+          <Opener meet={meet} lift={lift} day={day} onChange={onChange} onTap={onTap} />
+          <button type="button" onClick={() => onTap(rewarm(meet, lift, 0))} className={`${LINK} border-t border-border`}>
+            Ver el calentamiento otra vez
+          </button>
+        </div>
       )}
+      {!warming && stage.name === 'lift' && <OffSchedule meet={meet} onTap={onTap} />}
 
       {noTotal.length > 0 && (
         <p role="status" className="text-base text-text">
-          Con tres nulos ya no hay total. Pregunta a los jueces si puedes seguir para tus otras marcas.
+          Sin uno válido en {noTotal.map((one) => LIFT_NAME[one].toLowerCase()).join(' y ')} ya no hay total. Pregunta a
+          los jueces si puedes seguir para tus otras marcas.
         </p>
       )}
 
@@ -204,7 +217,7 @@ function Going({ meet, stage, onChange, onTap, onPlan }: DayStepProps & { stage:
             <button
               key={minutes}
               type="button"
-              onClick={() => shift(minutes)}
+              onClick={() => onChange(shift(meet, minutes))}
               className="h-12 shrink-0 rounded-md bg-surface-muted px-3 text-sm font-semibold text-text"
             >
               {minutes < 0 ? '−5 min' : '+5 min'}
@@ -233,6 +246,37 @@ function Going({ meet, stage, onChange, onTap, onPlan }: DayStepProps & { stage:
   );
 }
 
+const rewarm = (meet: Meet, lift: Lift, done: number): Meet => ({
+  ...meet,
+  lifts: { ...meet.lifts, [lift]: { ...meet.lifts[lift]!, warm: done } },
+});
+
+/** La hora en que anotó no cuadra: solo la persona sabe si van tarde o si lo apuntó después. */
+function OffSchedule({ meet, onTap }: { meet: Meet; onTap: (meet: Meet) => void }) {
+  const off = offSchedule(meet);
+  if (!off) return null;
+  return (
+    <section className="flex flex-col gap-3 rounded-lg border border-accent bg-surface p-4">
+      <div>
+        <h2 className="text-lg font-bold text-text">
+          ¿Van {count(Math.abs(off.minutes), 'minuto', 'minutos')} {off.minutes > 0 ? 'tarde' : 'antes'}?
+        </h2>
+        <p className="text-base text-muted">
+          Anotaste tu último intento a las {clockText(off.noted)}, y tocaba cerca de las {clockText(off.due)}.
+        </p>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <button type="button" onClick={() => onTap(agree(meet))} className={`${PRIMARY} px-2`}>
+          Sí, corrige
+        </button>
+        <button type="button" onClick={() => onTap(shift(meet, 0))} className={`${SECONDARY} px-2`}>
+          No, déjalas
+        </button>
+      </div>
+    </section>
+  );
+}
+
 /** Qué pedir, con el minuto corriendo. */
 function AskFor({ meet, lift, day, onTap }: { meet: Meet; lift: Lift; day: LiftDay; onTap: (meet: Meet) => void }) {
   const last = day.attempts.at(-1)!;
@@ -243,23 +287,20 @@ function AskFor({ meet, lift, day, onTap }: { meet: Meet; lift: Lift; day: LiftD
   return (
     <>
       <div>
-        <p className="text-sm font-semibold text-accent">
-          {NTH[number - 1]} intento de {LIFT_NAME[lift].toLowerCase()}
-        </p>
-        <h2 className="text-2xl font-bold text-text">Pide este peso</h2>
+        <h2 className="text-xl font-bold text-text">Pide tu {NTH[number - 1].toLowerCase()} intento</h2>
+        <p className="text-base text-text">{advice.why}</p>
       </div>
       <Stepper kg={kg} leastKg={advice.leastKg} what={`${NTH[number - 1]} intento`} big onChange={setKg} />
       <p role="timer" className={`numeric min-h-12 text-center text-base font-semibold ${left ? 'text-text' : 'text-danger'}`}>
         {left
-          ? `Te quedan ${left === MINUTE_S ? '1:00' : `0:${String(left).padStart(2, '0')}`} para pedirlo`
+          ? `Te quedan menos de ${left === MINUTE_S ? '1:00' : `0:${String(left).padStart(2, '0')}`} para pedirlo`
           : `Se acabó el minuto: si no lo pediste, te ponen ${num(advice.defaultKg)} kg`}
       </p>
       <button type="button" onClick={() => onTap(ask(meet, kg))} className={PRIMARY}>
         Ya lo pedí
       </button>
       <div className="text-base text-text">
-        <p>{advice.why}</p>
-        {last.feel === 'technique' && <p className="mt-2">{FAULTS[lift]}</p>}
+        {last.feel === 'technique' && <p>{FAULTS[lift]}</p>}
         {advice.past && <p className="mt-2 text-sm text-muted">{advice.past} Son datos de la IPF desde 2015.</p>}
         {lift === 'deadlift' && number === 3 && (
           <p className="mt-2 text-sm text-muted">Este lo puedes cambiar hasta dos veces, mientras no te llamen.</p>
@@ -290,7 +331,14 @@ function Warmup({
 }) {
   const order = contested(meet).indexOf(lift);
   const first = attemptAt(meet.clock, order, 1);
-  const warm = (done: number): Meet => ({ ...meet, lifts: { ...meet.lifts, [lift]: { ...day, warm: done } } });
+  // El límite para cambiar la apertura va entre las series, a su hora.
+  const limit = first - openerLimit(meet.clock, order);
+  const until = sets.findIndex(({ before }) => before < limit);
+  const opener = (
+    <li key="opener" className="border-t border-border first:border-t-0">
+      <Opener meet={meet} lift={lift} day={day} onChange={onChange} onTap={onTap} timed />
+    </li>
+  );
   return (
     <section className="flex flex-col gap-3">
       <div>
@@ -300,6 +348,7 @@ function Warmup({
           <b className="numeric text-text">{clockText(first)}</b>
         </p>
       </div>
+      <OffSchedule meet={meet} onTap={onTap} />
       <ol className="flex flex-col rounded-lg border border-border bg-surface px-4">
         {order === 0 && (
           <li className="flex min-h-12 items-center gap-3 py-2 text-base text-text">
@@ -310,13 +359,14 @@ function Warmup({
         {sets.map(({ kg, reps, before }, i) => {
           const done = i < day.warm;
           const last = i === sets.length - 1;
-          return (
+          return [
+            i === until && opener,
             <li key={kg} className="border-t border-border first:border-t-0">
               <button
                 type="button"
                 aria-pressed={done}
                 // Con la última cambia la pantalla: un segundo toque no debe caer en «Válido».
-                onClick={() => (last ? onTap : onChange)(warm(done ? i : i + 1))}
+                onClick={() => (last ? onTap : onChange)(rewarm(meet, lift, done ? i : i + 1))}
                 className="flex min-h-12 w-full items-center gap-3 py-2 text-left text-base text-text"
               >
                 <span className="numeric w-12 shrink-0 text-sm text-muted">{clockText(first - before)}</span>
@@ -332,11 +382,12 @@ function Warmup({
                   {done && <Check className="h-4 w-4" strokeWidth={3} />}
                 </span>
               </button>
-            </li>
-          );
+            </li>,
+          ];
         })}
+        {until < 0 && opener}
       </ol>
-      <button type="button" onClick={() => onTap(warm(sets.length))} className={PRIMARY}>
+      <button type="button" onClick={() => onTap(rewarm(meet, lift, sets.length))} className={PRIMARY}>
         Ya calenté
       </button>
       <ReasonList reasons={WARM_REASONS} studies={MEET_EVIDENCE} />
@@ -344,44 +395,72 @@ function Warmup({
   );
 }
 
-/** Todavía puede cambiar con cuánto abre. */
+/**
+ * Cambiar con cuánto abre: una vez, y hasta 3 minutos antes de que empiece su grupo. Con varios
+ * antes, eso es a la mitad del calentamiento; después ya no se ofrece, solo se anota.
+ */
 function Opener({
   meet,
   lift,
   day,
+  timed = false,
   onChange,
   onTap,
 }: {
   meet: Meet;
   lift: Lift;
   day: LiftDay;
+  /** En la lista del calentamiento, con su hora al frente. */
+  timed?: boolean;
   onChange: (meet: Meet) => void;
   onTap: (meet: Meet) => void;
 }) {
-  const put = (change: Partial<LiftDay>): Meet => ({ ...meet, lifts: { ...meet.lifts, [lift]: { ...day, ...change } } });
+  const [open, setOpen] = useState(false);
+  const now = useNow(5000);
+  const limit = openerLimit(meet.clock, contested(meet).indexOf(lift));
+  const past = (apart(limit, minutesOf(new Date(now))) ?? 0) > 0;
+  const put = (plan: LiftDay['plan']): Meet => ({ ...meet, lifts: { ...meet.lifts, [lift]: { ...day, plan } } });
   const down = lighter(day.plan);
   // Una sola vez: si ya abre más ligero, lo que falte se ajusta a mano.
-  const heavy = down[0] < day.plan[0] && day.plan[0] >= planAttempts(day.bestKg, meet.style)[0];
+  const heavy = !past && down[0] < day.plan[0] && day.plan[0] >= planAttempts(day.bestKg, meet.style)[0];
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-base font-bold text-text">¿Cambias con cuánto abres?</h2>
-      <Stepper
-        kg={day.plan[0]}
-        leastKg={LIGHTEST_KG}
-        what={`Primer intento de ${LIFT_NAME[lift].toLowerCase()}`}
-        onChange={(kg) => onChange(put({ plan: withAttempt(day.plan, 0, kg) }))}
-      />
-      {heavy && (
-        <button type="button" onClick={() => onTap(put({ plan: down }))} className={SECONDARY}>
-          El calentamiento salió pesado: abrir con {num(down[0])} kg
-        </button>
-      )}
-      <p className="text-sm text-muted">
-        Se puede cambiar una vez, hasta 3 minutos antes de que empiece la primera ronda.
-      </p>
-      <button type="button" onClick={() => onTap(put({ warm: 0 }))} className={LINK}>
-        Ver el calentamiento otra vez
+    <>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="flex min-h-12 w-full items-center gap-3 py-2 text-left text-base font-semibold text-accent"
+      >
+        {timed && <span className="numeric w-12 shrink-0 text-sm font-medium text-muted">{clockText(limit)}</span>}
+        <span className="min-w-0 flex-1">
+          {past
+            ? 'Ya pasó la hora de cambiar tu apertura'
+            : timed
+              ? 'Hasta aquí puedes cambiar tu apertura'
+              : `Cambia tu apertura antes de las ${clockText(limit)}`}
+        </span>
+        <ChevronDown aria-hidden="true" className={`h-5 w-5 shrink-0 ${open ? 'rotate-180' : ''}`} />
       </button>
-    </section>
+      {open && (
+        <div className="flex flex-col gap-3 pb-4">
+          <p className="text-sm text-muted">
+            {past
+              ? `El límite fue cerca de las ${clockText(limit)}. Cámbialo aquí solo si los jueces te lo aceptaron.`
+              : 'Se puede cambiar una sola vez, con los jueces.'}
+          </p>
+          {heavy && (
+            <button type="button" onClick={() => onTap(put(down))} className={`${SECONDARY} py-2`}>
+              El calentamiento va pesado: abrir con {num(down[0])} kg
+            </button>
+          )}
+          <Stepper
+            kg={day.plan[0]}
+            leastKg={LIGHTEST_KG}
+            what={`Primer intento de ${LIFT_NAME[lift].toLowerCase()}`}
+            onChange={(kg) => onChange(put(withAttempt(day.plan, 0, kg)))}
+          />
+        </div>
+      )}
+    </>
   );
 }

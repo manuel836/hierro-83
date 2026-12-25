@@ -21,7 +21,8 @@ const SPARE: Record<Lift, [number, number]> = {
 };
 /** Si salió al límite. */
 const TIGHT: [number, number] = [0.03, 0];
-const MOST = 0.1;
+/** Casi nadie sube más de un intento a otro: no hay con qué saber si sale. Con pesos ligeros, dos escalones. */
+const mostFrom = (kg: number) => Math.max(kg + 2 * STEP_KG, below(kg * 1.15));
 
 /** El salto que tenía pensado desde ese peso. Tras un nulo puede seguir en su primer escalón. */
 function plannedJump(kg: number, plan: Three): number {
@@ -50,9 +51,9 @@ export function advise(lift: Lift, day: LiftDay): Advice | null {
       leastKg,
       defaultKg: leastKg,
       why: some
-        ? 'No se puede bajar. Ya tienes uno válido: decide si te compensa repetir o guardar fuerza.'
+        ? 'Ya tienes uno válido: repite solo si te compensa.'
         : last.feel === 'technique'
-          ? 'Tienes la fuerza: mismo peso, y esta vez cuida lo que te marcaron.'
+          ? 'Tienes la fuerza: repite y cuida lo que te marcaron.'
           : 'No se puede bajar, y primero hay que asegurar uno válido.',
       past:
         next === 2
@@ -64,25 +65,28 @@ export function advise(lift: Lift, day: LiftDay): Advice | null {
   }
 
   const planned = Math.max(leastKg, nearest(last.kg * plannedJump(last.kg, day.plan)));
-  const most = Math.max(leastKg, below(last.kg * (1 + MOST)));
-  const kg =
+  const wanted =
     last.feel === 'easy'
       ? Math.max(planned + STEP_KG, nearest(last.kg * (1 + SPARE[lift][at])))
       : last.feel === 'hard'
         ? Math.min(planned, Math.max(leastKg, nearest(last.kg * (1 + TIGHT[at]))))
         : planned;
-  const asked = Math.min(most, kg);
-  const odds = oddsOfJump(lift, next, last.kg, asked);
+  const kg = Math.min(wanted, mostFrom(last.kg));
+  const odds = oddsOfJump(lift, next, last.kg, kg);
   return {
-    kg: asked,
+    kg,
     leastKg,
     defaultKg: leastKg,
     why:
-      last.feel === 'easy'
-        ? 'Te sobró: sube más que en tu plan.'
-        : last.feel === 'hard'
-          ? 'Salió al límite: sube poco.'
-          : 'Va como esperabas: sigue tu plan.',
+      last.feel === 'hard'
+        ? 'Salió al límite: sube poco.'
+        : kg < planned
+          ? 'Tu plan sube demasiado de un intento a otro: mejor menos.'
+          : last.feel === 'right'
+            ? 'Va como esperabas: el salto de tu plan.'
+            : kg > planned
+              ? 'Te sobró: sube más que en tu plan.'
+              : 'Te sobró, y tu plan ya sube bastante: síguelo.',
     past: odds === null ? null : `De 100 saltos así, ${odds} salieron válidos.`,
   };
 }

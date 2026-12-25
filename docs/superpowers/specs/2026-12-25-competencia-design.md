@@ -5,8 +5,8 @@ y ahí termina». Autorizada el 25 dic 2026.
 
 ## Qué se encontró, y qué se decidió con eso
 
-Fuentes: reglamento técnico de la IPF 2026; OpenPowerlifting (dominio público, revisión del 18 dic 2026), 491 mil
-participaciones de tres levantamientos sin equipo desde 2015, y 240 mil de ellas con una competencia de la misma
+Fuentes: reglamento técnico de la IPF 2026; OpenPowerlifting (dominio público, revisión del 18 dic 2026), 494 mil
+participaciones de tres levantamientos sin equipo desde 2015, y 241 mil de ellas con una competencia de la misma
 persona 2 a 12 meses antes; PubMed.
 
 | Hallazgo | Decisión |
@@ -15,8 +15,8 @@ persona 2 a 12 meses antes; PubMed.
 | Quien acierta los tres abre en 90 % y hace el segundo en 96 % del tercero (mediana) | Normal: 91, 96.5 y 101 % |
 | El tercero sale casi igual con 98 % que con 107 % de la marca: quien sube más es porque ese día viene mejor | El tercero no se decide antes: se propone al sentir el segundo |
 | Al subir, lo que más sale son saltos de 5 a 9 % al segundo y 3 a 8 % al tercero; en banca, hasta 5 %. Darragh 2026, con otra parte de los mismos datos, dice lo mismo en kilos | Topes del salto según cómo salió |
-| Tras fallar el primero, repetir sale 73 %; entre 9 y 13 % se queda sin total | Repetir, y decirlo |
-| Tras fallar el segundo, repetir en el tercero sale 54 % en sentadilla, 36 % en banca y 35 % en peso muerto | Repetir, diciendo cuánto sale: ya hay total y decide la persona |
+| Tras fallar el primero, repetir sale 72 %; entre 11 y 14 % acaba con tres nulos | Repetir, y decirlo |
+| Tras fallar el segundo, repetir en el tercero sale 53 % en sentadilla, 36 % en banca y 35 % en peso muerto | Repetir, diciendo cuánto sale: ya hay total y decide la persona |
 | Reglas: no se puede bajar; mínimo 2.5 kg más tras uno válido; un minuto para pedirlo, o ponen 2.5 kg más (el mismo, si fue nulo) | La app nunca propone algo que el juez no acepte, y cuenta el minuto |
 | Calentar 15 min suave antes subió el máximo 3 %; 15 min moderado lo bajó 4 % (Barroso 2013, ensayo en prensa) | Empieza con 15 min suaves. Las series y sus minutos son criterio práctico, y se dice |
 
@@ -32,12 +32,13 @@ Una pantalla, `/entreno/competencia`, que abre sin señal. Todo vive en el telé
 2. **Horario.** A qué hora empieza la sentadilla, cuántos levantadores y grupos hay, y cuántos van antes. Salen la
    hora de cada intento y la de cada serie de calentamiento, con 1 minuto por intento y el descanso del reglamento
    entre levantamientos (20 min con un grupo, 10 con más).
-3. **El día.** Calentamiento con hora. Si el último salió pesado, baja la apertura antes de que empiece su grupo.
-   Tras cada intento: válido o nulo, cómo salió, y «Pide 172.5 kg» con el minuto corriendo. Las horas se corrigen
-   solas con cada intento, o a mano si van atrasados.
+3. **El día.** Calentamiento con hora, y entre las series, a la suya, el límite para cambiar la apertura (3 minutos
+   antes de que empiece su grupo). Tras cada intento: válido o nulo, cómo salió, y qué pedir con el minuto corriendo.
+   Si anota uno 5 minutos o más fuera de hora, pregunta si van así; las horas nunca se mueven solas.
 4. **Al final.** Total y mejores marcas. Se guardan en su historial como un entreno llamado «Competencia»: cada
    intento válido es una serie de una repetición, así que las marcas personales se actualizan solas; los nulos
-   quedan en las notas.
+   quedan en las notas. No cuentan como «la vez anterior», porque son máximos. Si no se sabe si jala convencional o
+   sumo, pregunta: son dos ejercicios.
 
 Se llega desde Entreno y, si faltan 14 días o menos, desde Hoy.
 
@@ -50,7 +51,7 @@ Se llega desde Entreno y, si faltan 14 días o menos, desde Hoy.
 | Válido, al límite | 3 % al segundo; 2.5 kg al tercero |
 | Nulo | El mismo peso. No se puede bajar |
 
-Nunca más de 10 %, siempre múltiplos de 2.5 kg.
+Nunca más de 15 % (o 5 kg, con pesos ligeros), siempre múltiplos de 2.5 kg.
 
 ## Dónde vive
 

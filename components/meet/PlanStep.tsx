@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { count, num } from '../../lib/format';
 import { LIGHTEST_KG, oddsOfBest, planAttempts, withAttempt } from '../../lib/meet/attempts';
-import { attemptAt, clockText, EASY_MIN, warmupSets } from '../../lib/meet/clock';
+import { attemptAt, clockText, EASY_MIN, fit, warmupSets } from '../../lib/meet/clock';
 import { contested, freshDay } from '../../lib/meet/day';
 import { MEET_EVIDENCE, PLAN_REASONS } from '../../lib/meet/evidence';
 import { LIFT_NAME, LIFTS, type Clock, type Lift, type Meet, type Style } from '../../lib/meet/types';
@@ -33,6 +33,7 @@ export default function PlanStep({
   estimated,
   onChange,
   onStart,
+  onReset,
 }: {
   meet: Meet;
   today: string;
@@ -40,19 +41,22 @@ export default function PlanStep({
   estimated: boolean;
   onChange: (meet: Meet) => void;
   onStart: () => void;
+  /** Solo si ya cambió algo. */
+  onReset?: () => void;
 }) {
-  const [texts, setTexts] = useState(() =>
-    Object.fromEntries(LIFTS.map((lift) => [lift, String(meet.lifts[lift]?.bestKg ?? '')])),
-  );
+  /** Lo que ha escrito; lo demás sale del plan, que puede llegar después (su programa). */
+  const [texts, setTexts] = useState<Partial<Record<Lift, string>>>({});
+  const textOf = (lift: Lift) => texts[lift] ?? String(meet.lifts[lift]?.bestKg ?? '');
   const [picked, setPicked] = useState<{ lift: Lift; at: 0 | 1 | 2 } | null>(null);
   const lifts = contested(meet);
-  const bad = LIFTS.filter((lift) => texts[lift].trim() !== '' && readKg(texts[lift]) === null);
+  const bad = LIFTS.filter((lift) => textOf(lift).trim() !== '' && readKg(textOf(lift)) === null);
+  const clock = fit(meet.clock);
   const chosen = picked && meet.lifts[picked.lift] ? { ...picked, day: meet.lifts[picked.lift]! } : null;
 
   function writeBest(lift: Lift, text: string) {
     setTexts((now) => ({ ...now, [lift]: text }));
     const kg = readKg(text);
-    if (kg === null && text.trim() !== '') return;
+    if ((kg === null && text.trim() !== '') || kg === (meet.lifts[lift]?.bestKg ?? null)) return;
     const { [lift]: _, ...others } = meet.lifts;
     onChange({ ...meet, lifts: kg === null ? others : { ...others, [lift]: freshDay(kg, meet.style) } });
   }
@@ -91,7 +95,7 @@ export default function PlanStep({
               <input
                 inputMode="decimal"
                 enterKeyHint="done"
-                value={texts[lift]}
+                value={textOf(lift)}
                 aria-invalid={bad.includes(lift)}
                 onChange={(event) => writeBest(lift, event.target.value)}
                 onKeyDown={closeKeyboard}
@@ -185,16 +189,16 @@ export default function PlanStep({
               Empieza a las
               <input
                 type="time"
-                value={meet.clock.startsAt}
+                value={clock.startsAt}
                 onChange={(event) => event.target.value && writeClock({ startsAt: event.target.value })}
                 className={FIELD}
               />
             </label>
-            <Count label="Levantadores en tu grupo" value={meet.clock.lifters} least={1} most={40} onChange={(lifters) => writeClock({ lifters, before: Math.min(meet.clock.before, lifters - 1) })} />
-            <Count label="Pasan antes de ti" value={meet.clock.before} least={0} most={meet.clock.lifters - 1} onChange={(before) => writeClock({ before })} />
-            <Count label="Grupos en total" value={meet.clock.groups} least={1} most={12} onChange={(groups) => writeClock({ groups, group: Math.min(meet.clock.group, groups) })} />
-            {meet.clock.groups > 1 && (
-              <Count label="Tu grupo es el" value={meet.clock.group} least={1} most={meet.clock.groups} onChange={(group) => writeClock({ group })} />
+            <Count label="Levantadores en tu grupo" value={clock.lifters} least={1} most={40} onChange={(lifters) => writeClock({ lifters })} />
+            <Count label="Pasan antes de ti" value={clock.before} least={0} most={clock.lifters - 1} onChange={(before) => writeClock({ before })} />
+            <Count label="Grupos en total" value={clock.groups} least={1} most={12} onChange={(groups) => writeClock({ groups })} />
+            {clock.groups > 1 && (
+              <Count label="Tu grupo es el" value={clock.group} least={1} most={clock.groups} onChange={(group) => writeClock({ group })} />
             )}
           </div>
           <div className="rounded-lg border border-border bg-surface pb-1">
@@ -210,7 +214,7 @@ export default function PlanStep({
               </thead>
               <tbody>
                 {lifts.map((lift, order) => {
-                  const first = attemptAt(meet.clock, order, 1);
+                  const first = attemptAt(clock, order, 1);
                   const warm = warmupSets(lift, meet.lifts[lift]!.plan[0])[0]?.before ?? 0;
                   return (
                     <tr key={lift}>
@@ -226,8 +230,8 @@ export default function PlanStep({
             </table>
           </div>
           <p className="text-sm text-muted">
-            Es un cálculo de 1 minuto por intento. Los datos de tu grupo salen después del pesaje, y ese día las horas se
-            corrigen solas.
+            Es un cálculo de 1 minuto por intento. Los datos de tu grupo salen después del pesaje. Ese día, si anotas un
+            intento a otra hora, la app te pregunta si van tarde.
           </p>
         </section>
       )}
@@ -235,6 +239,17 @@ export default function PlanStep({
       <button type="button" onClick={onStart} disabled={!lifts.length || bad.length > 0} className={PRIMARY}>
         Empezar la competencia
       </button>
+      {onReset && (
+        <button
+          type="button"
+          onClick={() => {
+            if (window.confirm('¿Borrar lo que cambiaste en este plan?')) onReset();
+          }}
+          className="flex min-h-12 items-center justify-center px-3 text-sm font-semibold text-muted"
+        >
+          Borrar este plan y empezar otro
+        </button>
+      )}
     </>
   );
 }
@@ -252,24 +267,35 @@ function Count({
   most: number;
   onChange: (value: number) => void;
 }) {
-  const [text, setText] = useState(String(value));
-  const typed = Number(text);
-  const good = text.trim() !== '' && Number.isInteger(typed) && typed >= least && typed <= most;
+  /** Lo que está escribiendo; fuera del campo se ve siempre lo que se usa. */
+  const [draft, setDraft] = useState<string | null>(null);
+  const before = useRef(value);
+  const read = (text: string): number | null => {
+    const typed = Number(text);
+    return text.trim() !== '' && Number.isInteger(typed) && typed >= least && typed <= most ? typed : null;
+  };
+  const bad = draft !== null && read(draft) === null;
   return (
     <label className={`${LABEL} justify-end`}>
       {label}
       <input
         inputMode="numeric"
         enterKeyHint="done"
-        // Mientras escribe se respeta lo escrito; si otro campo lo movió, vale el valor.
-        value={good && typed !== value ? String(value) : text}
-        aria-invalid={!good}
-        onChange={(event) => {
-          setText(event.target.value);
-          const next = Number(event.target.value);
-          if (event.target.value.trim() !== '' && Number.isInteger(next) && next >= least && next <= most) onChange(next);
+        value={draft ?? String(value)}
+        aria-invalid={bad}
+        onFocus={() => {
+          before.current = value;
         }}
-        onBlur={() => setText(String(value))}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          const next = read(event.target.value);
+          if (next !== null) onChange(next);
+        }}
+        onBlur={() => {
+          // Lo dejó vacío o mal: regresa lo que había.
+          if (bad) onChange(before.current);
+          setDraft(null);
+        }}
         onKeyDown={closeKeyboard}
         className={`${FIELD} numeric`}
       />

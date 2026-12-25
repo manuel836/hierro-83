@@ -36,30 +36,48 @@ export function warmupSets(lift: Lift, openerKg: number): WarmSet[] {
 /** Con menos de seis, el reglamento agrega hasta tres minutos por ronda. */
 const roundMin = (lifters: number) => (lifters >= 6 ? lifters : Math.min(6, lifters + 3));
 
-/** `order`: qué levantamiento es del día, desde 0. `number`: 1, 2 o 3. */
+/** Mientras se escribe «14» se pasa por «1»: lo que no cabe se ajusta al usarlo, y al terminar sigue ahí. */
+export const fit = (clock: Clock): Clock => ({
+  ...clock,
+  before: Math.min(clock.before, clock.lifters - 1),
+  group: Math.min(clock.group, clock.groups),
+});
+
+function startOf({ startsAt, late }: Clock): number {
+  const [hours, minutes] = startsAt.split(':').map(Number);
+  return hours * 60 + minutes + late;
+}
+
+/** Cuándo empieza la primera ronda de su grupo. `order`: qué levantamiento es del día, desde 0. */
+function roundAt(clock: Clock, order: number): number {
+  const { lifters, groups, group } = fit(clock);
+  const three = 3 * roundMin(lifters);
+  return startOf(clock) + order * (groups * three + (groups > 1 ? 10 : 20)) + (group - 1) * three;
+}
+
+/** `number`: 1, 2 o 3. */
 export function attemptAt(clock: Clock, order: number, number: number): number {
-  const [hours, minutes] = clock.startsAt.split(':').map(Number);
-  const round = roundMin(clock.lifters);
-  const rest = clock.groups > 1 ? 10 : 20;
-  return (
-    hours * 60 +
-    minutes +
-    clock.late +
-    order * (clock.groups * 3 * round + rest) +
-    (clock.group - 1) * 3 * round +
-    (number - 1) * round +
-    clock.before
-  );
+  return roundAt(clock, order) + (number - 1) * roundMin(clock.lifters) + fit(clock).before;
 }
 
-/** Más diferencia que esto no es retraso: lo está anotando después. */
-const BELIEVABLE_MIN = 45;
+/** Hasta cuándo se puede cambiar con cuánto abre. Casi siempre cae antes de terminar de calentar. */
+export const openerLimit = (clock: Clock, order: number): number => roundAt(clock, order) - 3;
 
-/** Las horas que faltan se corrigen con la de este intento. */
-export function resync(clock: Clock, order: number, number: number, nowMin: number): Clock {
-  const off = nowMin - attemptAt(clock, order, number);
-  return Math.abs(off) > BELIEVABLE_MIN ? clock : { ...clock, late: clock.late + off };
+/** Más diferencia que esto no es retraso: está ensayando, o lo anota mucho después. */
+const BELIEVABLE_MIN = 180;
+
+/** Minutos de una hora a otra, por el lado corto del reloj; null si no tienen que ver. */
+export function apart(from: number, to: number): number | null {
+  const off = ((((to - from + 720) % 1440) + 1440) % 1440) - 720;
+  return Math.abs(off) > BELIEVABLE_MIN ? null : off;
 }
+
+/** El retraso, ya sumado a la hora de inicio: así se ve en el plan y ahí se corrige. */
+export const foldLate = (clock: Clock): Clock => ({
+  ...clock,
+  startsAt: clockText(startOf(clock)).padStart(5, '0'),
+  late: 0,
+});
 
 /** 605 → «10:05». */
 export function clockText(minutes: number): string {

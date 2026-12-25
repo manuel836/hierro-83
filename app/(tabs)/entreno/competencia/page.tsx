@@ -9,6 +9,7 @@ import PlanStep from '../../../../components/meet/PlanStep';
 import { useMeet } from '../../../../components/meet/useMeet';
 import { useToday } from '../../../../components/useToday';
 import { useWithCopy } from '../../../../components/useWithCopy';
+import { foldLate } from '../../../../lib/meet/clock';
 import { stageOf } from '../../../../lib/meet/day';
 import { firstMeet } from '../../../../lib/meet/phone';
 import { LIFTS } from '../../../../lib/meet/types';
@@ -33,6 +34,11 @@ export default function CompetenciaPage() {
   const waiting = meet === undefined || !suggested || (meet === null && status === 'loading');
   const shown = meet ?? suggested;
   const step = !shown?.started ? 'plan' : stageOf(shown).name === 'end' ? 'end' : 'day';
+
+  function startOver() {
+    setRound((n) => n + 1);
+    tap(null);
+  }
 
   const heading = useRef<HTMLHeadingElement>(null);
   const focused = useRef(step);
@@ -81,23 +87,22 @@ export default function CompetenciaPage() {
           }
           onChange={change}
           onStart={() => tap({ ...shown, started: true })}
+          onReset={meet ? startOver : undefined}
         />
       ) : step === 'day' ? (
         <DayStep
           meet={shown}
           onChange={change}
           onTap={tap}
-          onPlan={() => tap({ ...shown, started: false })}
+          onPlan={() => tap({ ...shown, started: false, clock: foldLate(shown.clock) })}
         />
       ) : (
         <EndStep
           meet={shown}
           pull={program?.config?.planner?.powerlifting?.deadliftStyle ?? null}
           onChange={change}
-          onTap={(next) => {
-            if (!next) setRound((n) => n + 1);
-            tap(next);
-          }}
+          onTap={tap}
+          onReset={startOver}
         />
       )}
       <p className="text-sm text-muted">

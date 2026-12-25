@@ -294,6 +294,16 @@ export class Workbook extends PhoneBox {
     this.put(session.id!, fromScratch(clean(session)));
   }
 
+  /** Guardado en el teléfono: si no sube ahora, sube después aunque se cierre la app. */
+  keeps(id: string): boolean {
+    return this.get(id) !== null && !this.onlyInMemory(BOOK);
+  }
+
+  /** Lo suelta sin subirlo: se lo queda quien lo empezó. */
+  drop(id: string): void {
+    this.put(id, null);
+  }
+
   /** Anota en el acto y luego sube. */
   edit(base: SessionDetail, change: Edit): Promise<Outcome> {
     const id = base.id!;

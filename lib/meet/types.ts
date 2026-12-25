@@ -1,4 +1,5 @@
 import type { Lift } from '../stats/powerlifting';
+import type { PullStyle } from '../technique/types';
 
 export type { Lift };
 /** En el orden en que se compite. */
@@ -22,6 +23,10 @@ export interface Attempt {
   feel: Feel | null;
   /** ISO. */
   at: string;
+  /** Ya dijo si las horas van así, o las corrigió a mano. */
+  timed?: boolean;
+  /** Minutos que se movió el horario porque lo dijo. */
+  moved?: number;
 }
 
 export interface LiftDay {
@@ -60,7 +65,9 @@ export interface Meet {
   /** El que falta no lo compite. */
   lifts: Partial<Record<Lift, LiftDay>>;
   clock: Clock;
+  /** Cómo hizo el peso muerto, si su programa no lo dice. */
+  pull?: PullStyle;
   started: boolean;
-  /** Ya está en el historial. */
+  /** Ya es del historial: subió, o la libreta lo tiene guardado para subirlo. */
   saved: boolean;
 }

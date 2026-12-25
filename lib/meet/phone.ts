@@ -3,7 +3,7 @@ import type { ActiveProgram } from '../programs/store';
 import { findProgram } from '../programs/catalog';
 import { LIFT_SLUGS } from '../stats/powerlifting';
 import { nearest } from './attempts';
-import { freshDay } from './day';
+import { freshDay, tally } from './day';
 import { LIFTS, type Meet } from './types';
 
 const KEY = 'h83-competencia';
@@ -25,6 +25,12 @@ export function keepMeet(meet: Meet | null): boolean {
   } catch {
     return false;
   }
+}
+
+/** Un resultado con marcas que todavía no pasa al historial: al salir de la cuenta se perdería. */
+export function hasUnsavedResult(): boolean {
+  const meet = readMeet();
+  return Boolean(meet?.started && !meet.saved && Object.keys(tally(meet).best).length);
 }
 
 /** Con la fecha y los máximos de su programa, si tiene. */

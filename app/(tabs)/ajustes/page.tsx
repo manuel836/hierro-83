@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, Download, LogOut, Upload, UserRound } from 'lucide-react';
 import AiSetting from '../../../components/ai/AiSetting';
@@ -7,6 +8,7 @@ import RestAlertSettings from '../../../components/rest/RestAlertSettings';
 import ThemePicker from '../../../components/ThemePicker';
 import { db, localSyncQueue } from '../../../lib/db/dexie';
 import { forgetPerson } from '../../../lib/device';
+import { hasUnsavedResult } from '../../../lib/meet/phone';
 import { syncNowViaApi } from '../../../lib/sync/queue';
 import { getWorkbook } from '../../../lib/sessions/workbook';
 import { getShelf } from '../../../lib/technique/shelf';
@@ -87,6 +89,7 @@ export default function AjustesPage() {
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
   const [unsynced, setUnsynced] = useState(0);
+  const [unsavedMeet, setUnsavedMeet] = useState(false);
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
@@ -233,8 +236,10 @@ export default function AjustesPage() {
         if (getWorkbook().waiting() > 0) await getWorkbook().push();
         const pending =
           (await localSyncQueue.onlyLocalCount()) + getShelf().waiting() + getWorkbook().waiting();
+        const meet = hasUnsavedResult();
         setUnsynced(pending);
-        if (pending > 0) {
+        setUnsavedMeet(meet);
+        if (pending > 0 || meet) {
           setSigningOut(false);
           return;
         }
@@ -463,12 +468,23 @@ export default function AjustesPage() {
               {signingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
             </span>
           </button>
-          {unsynced > 0 && (
+          {(unsynced > 0 || unsavedMeet) && (
             <div role="alert" className="flex flex-col gap-2 pb-4">
-              <p className="text-sm text-text">
-                {unsynced === 1 ? 'Hay 1 cambio sin subir.' : `Hay ${unsynced} cambios sin subir.`}{' '}
-                Conéctate y vuelve a intentarlo para no perderlos.
-              </p>
+              {unsynced > 0 && (
+                <p className="text-sm text-text">
+                  {unsynced === 1 ? 'Hay 1 cambio sin subir.' : `Hay ${unsynced} cambios sin subir.`}{' '}
+                  Conéctate y vuelve a intentarlo para no perderlos.
+                </p>
+              )}
+              {unsavedMeet && (
+                <p className="text-sm text-text">
+                  El resultado de tu competencia solo está en este teléfono.{' '}
+                  <Link href="/entreno/competencia" className="font-semibold text-accent underline">
+                    Guárdalo en tu historial
+                  </Link>{' '}
+                  antes de salir.
+                </p>
+              )}
               <button
                 type="button"
                 disabled={signingOut}

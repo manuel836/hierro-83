@@ -443,6 +443,25 @@ describe('vez anterior', () => {
     expect(detail.previous[SQUAT].map((s) => [s.weightKg, s.reps])).toEqual([[60, 10]]);
   });
 
+  test('los intentos de una competencia no son la vez anterior: son máximos', async () => {
+    const fake = setup();
+    const work = await start(fake, TEMPLATE);
+    await save(fake, work.id!, 140, 5);
+    await finishSession(fake.client, USER, work.id!, {});
+    const meet = await start(fake);
+    await save(fake, meet.id!, 182.5, 1);
+    await finishSession(fake.client, USER, meet.id!, {});
+    fake.tables.workout_sessions[0].started_at = '2026-01-01T00:00:00Z';
+    Object.assign(fake.tables.workout_sessions[1], {
+      started_at: '2026-01-08T00:00:00Z',
+      notes: 'Competencia. Sentadilla: 182.5 válido. Total: 182.5 kg.',
+    });
+    const next = await start(fake);
+    await addSessionExercise(fake.client, USER, next.id!, SQUAT);
+    const detail = await getSession(fake.client, USER, next.id!);
+    expect(detail.previous[SQUAT].map((s) => [s.weightKg, s.reps])).toEqual([[140, 5]]);
+  });
+
   test('las series de un ejercicio fuera de la lista no se ocultan', async () => {
     const fake = setup();
     const session = await start(fake);

@@ -5,10 +5,8 @@ import type { SessionDetail, SetRow } from '../sessions/store';
 import type { PullStyle } from '../technique/types';
 import { techniqueLift } from '../technique/lift';
 import { contested, tally } from './day';
+import { MEET_NOTE } from './note';
 import { LIFT_NAME, type Lift, type Meet } from './types';
-
-/** Así empiezan sus notas, y de ahí toma su nombre el historial (lib/history/store.ts). */
-export const MEET_NOTE = 'Competencia';
 
 export type MeetExercises = Partial<Record<Lift, { id: string; name: string }>>;
 
@@ -35,7 +33,7 @@ export function meetNotes(meet: Meet): string {
     return `${LIFT_NAME[lift]}: ${attempts.map(({ kg, good }) => `${num(kg)} ${good ? 'válido' : 'nulo'}`).join(', ')}.`;
   });
   const { totalKg } = tally(meet);
-  return [`${MEET_NOTE}.`, ...lines, totalKg === null ? 'Sin total.' : `Total: ${num(totalKg)} kg.`].join(' ');
+  return [MEET_NOTE, ...lines, totalKg === null ? 'Sin total.' : `Total: ${num(totalKg)} kg.`].join(' ');
 }
 
 /** null: no hubo ningún intento válido, o falta saber qué ejercicio es alguno. */

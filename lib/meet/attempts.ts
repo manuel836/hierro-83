@@ -46,10 +46,10 @@ export function lighter(plan: Three): Three {
   return rising([first, second, third]);
 }
 
-type Row = number[];
+type Row = (number | null)[];
 /** El porcentaje del tramo en que cae; null si ahí hubo muy pocos. */
 function lookUp(rows: Row[], value: number): number | null {
-  return rows.findLast(([from]) => value >= from - 1e-9)?.[1] ?? null;
+  return rows.findLast(([from]) => value >= from! - 1e-9)?.[1] ?? null;
 }
 
 /** % de intentos válidos con ese peso, contra la mejor marca anterior de cada quien. */

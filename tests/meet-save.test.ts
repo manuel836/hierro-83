@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { DbClient } from '../lib/db/client';
 import { freshDay } from '../lib/meet/day';
-import { firstMeet, keepMeet, readMeet } from '../lib/meet/phone';
+import { firstMeet, hasUnsavedResult, keepMeet, readMeet } from '../lib/meet/phone';
 import { meetExercises, meetNotes, toSession } from '../lib/meet/save';
 import type { Attempt, Meet } from '../lib/meet/types';
 import type { ActiveProgram } from '../lib/programs/store';
@@ -88,6 +88,29 @@ describe('como entreno', () => {
   });
 });
 
+test('la libreta dice si lo tiene guardado, y lo suelta si no subió ni cupo', () => {
+  const box = new Map<string, string>();
+  let full = false;
+  const storage = {
+    getItem: (key: string) => box.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      if (full) throw new DOMException('lleno', 'QuotaExceededError');
+      box.set(key, value);
+    },
+  };
+  const book = new Workbook(storage, vi.fn());
+  expect(book.keeps(MEET)).toBe(false);
+  book.begin(toSession(meet, exercises)!);
+  expect(book.keeps(MEET)).toBe(true);
+  book.drop(MEET);
+  expect([book.keeps(MEET), book.waiting()]).toEqual([false, 0]);
+  full = true;
+  book.begin(toSession(meet, exercises)!);
+  expect([book.keeps(MEET), book.waiting() > 0]).toEqual([false, true]);
+  book.drop(MEET);
+  expect(book.waiting()).toBe(0);
+});
+
 describe('en el teléfono', () => {
   let box: Map<string, string>;
   let full: boolean;
@@ -114,6 +137,17 @@ describe('en el teléfono', () => {
     expect(readMeet()).toBeNull();
     full = true;
     expect(keepMeet(meet)).toBe(false);
+  });
+
+  test('un resultado con marcas que no pasó al historial se avisa antes de salir de la cuenta', () => {
+    const { bench } = meet.lifts;
+    const kept = (value: Meet | null) => {
+      keepMeet(value);
+      return hasUnsavedResult();
+    };
+    expect([null, meet, { ...meet, saved: true }, { ...meet, started: false }, { ...meet, lifts: { bench } }].map(kept)).toEqual([
+      false, true, false, false, false,
+    ]);
   });
 
   test('empieza con la fecha y los máximos de su programa', () => {

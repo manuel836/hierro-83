@@ -4,7 +4,7 @@
  */
 import type { DbClient } from '../db/client';
 import { exerciseImageUrl } from '../exercises/images';
-import { MEET_NOTE } from '../meet/save';
+import { isMeetNote } from '../meet/note';
 import { ApiError } from '../sessions/store';
 import { shiftMonth, toLocalDate, weekStreak, addDays } from '../stats/calendar';
 
@@ -181,7 +181,7 @@ function totals(session: Row, sets: Row[], names: Map<string, string>) {
       names.get(String(session.template_id ?? session.program_day_id)) ??
       (session.program_day_id
         ? 'Entreno del programa'
-        : String(session.notes ?? '').startsWith(MEET_NOTE)
+        : isMeetNote(session.notes)
           ? 'Competencia'
           : 'Entreno libre'),
     date: toLocalDate(startedAt),
