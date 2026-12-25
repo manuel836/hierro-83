@@ -37,10 +37,11 @@ De dónde sale cada número de `lib/goals/`. Revisado el 25 dic 2026. «Práctic
   contando esa reserva, porque con 5 se estima mejor que con 10 o 20 (Reynolds et al. 2006, doi 10.1519/R-15304.1, C); y
   entre las 3 primeras de ese ejercicio. Se le da una repetición más de las que anotó: la gente deja 0.95 más de las que
   cree (Halperin et al. 2022, doi 10.1007/s40279-021-01559-x, A). Se compara con lo que tocaba el último día que se midió.
-- **Y quedar más de 4 % abajo**: un máximo varía 4.2 % de un día a otro (mediana de 32 estudios; Grgic et al. 2020, doi
-  10.1186/s40798-020-00260-z, A). Basta otra serie de las 3 semanas anteriores que sí llegue para no decirlo.
-- **Manda la última vez que se midió**: lo de más de 3 semanas antes ya no cuenta, ni para decir que va a tiempo ni para que
-  la intente. Si no, un pico viejo taparía una medición más nueva. Las 3 semanas son prácticas: un ciclo corto, como 5/3/1.
+- **Y quedar más de 6 % abajo**: los 2 de margen del camino y los 4 que cambia un máximo de un día a otro (4.2 %, mediana de
+  32 estudios; Grgic et al. 2020, doi 10.1186/s40798-020-00260-z, A).
+- **Una marca se cae cuando lo más nuevo la desmiente**: dos mediciones posteriores que dicen menos, o una sola si la marca ya
+  tiene más de 3 semanas. Si no, un pico viejo taparía una caída; y con una sola, un mal día borraría un buen mes. Vale
+  también para lo de antes de poner la meta: de ahí sale el punto de partida. Práctico.
 - **Solo mide el ejercicio de donde sale el camino**, y después de poner la meta: el sumo de quien jala convencional, o la
   banca con pausa, dan menos sin que haya perdido nada; y nadie va tarde el día que la pone. Práctico.
 - **«Por confirmar»** es lo de en medio: no ha mostrado lo que tocaba, pero tampoco que no pueda.

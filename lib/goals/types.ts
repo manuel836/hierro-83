@@ -39,7 +39,7 @@ export interface GoalView extends Goal {
    * serie casi al límite dice si lo da (`easy`), o ya llega a la meta y falta confirmarlo (`confirm`).
    */
   doubt: 'easy' | 'near' | 'confirm' | null;
-  /** Su mejor máximo estimado del último ciclo; si después se midió, desde tres semanas antes de eso. */
+  /** Su mejor máximo estimado del último ciclo que nada más nuevo desmiente. */
   nowKg: number | null;
   /** De dónde partió. */
   start: LiftPoint | null;

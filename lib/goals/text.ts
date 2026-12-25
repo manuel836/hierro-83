@@ -51,7 +51,7 @@ export function goalText(goal: GoalBrief, today: string): string {
   if (doubt === 'confirm') {
     return `${shown}: ya alcanza tu meta. Confírmalo antes de intentarla: cuando te toque una serie pesada de 3 repeticiones o menos, anota cuántas dejaste en reserva.`;
   }
-  if (doubt === 'near') return `${shown} y ${should}. Vas cerca: la diferencia cabe en el margen de error de un máximo estimado.`;
+  if (doubt === 'near') return `${shown} y ${should}. La diferencia cabe en el margen de error de un máximo estimado: otra serie pesada dirá más.`;
   if (doubt === 'easy') {
     return `${shown} y ${should}. Todavía no se sabe si los das: lo dirá una serie pesada, cuando te toque, de las primeras del día, de 5 repeticiones o menos y con 0 o 1 en reserva. Anótala.`;
   }

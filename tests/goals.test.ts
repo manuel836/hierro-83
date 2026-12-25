@@ -50,8 +50,10 @@ describe('cómo va', () => {
   });
 
   test('abajo del camino solo si una serie casi al límite lo muestra, más de lo que cambia un día', () => {
-    // 155 con 1 en reserva, y otra por si acaso: a lo más 164, y tocaban 175.
-    expect(view([START, did('2027-02-10', 155, 1, { rir: 1 })])).toMatchObject({ state: 'behind', nowKg: 159.4 });
+    // 150 con 1 en reserva, y otra por si acaso: a lo más 158.8, y ese día tocaban 174.
+    expect(view([START, did('2027-02-10', 150, 1, { rir: 1 })])).toMatchObject({ state: 'behind', nowKg: 154.3 });
+    // Con 155 daba hasta 164: cabe entre los 2 de margen y los 4 que cambia un máximo de un día a otro.
+    expect(view([START, did('2027-02-10', 155, 1, { rir: 1 })]).state).toBe('unproven');
     // 170 al fallo: 3 % abajo. Eso cambia un máximo de un día a otro.
     expect(view([START, did('2027-02-10', 170, 1, HARD)])).toMatchObject({ state: 'unproven', doubt: 'near' });
     // Ni la reserva que pedía el programa, ni 8 repeticiones, ni la cuarta serie, ni 2 en reserva lo prueban.
@@ -59,11 +61,6 @@ describe('cómo va', () => {
       expect(view([START, did('2027-02-10', 150, 1, over)])).toMatchObject({ state: 'unproven', doubt: 'easy' });
     }
     expect(view([START, did('2027-02-10', 125, 8, HARD)])).toMatchObject({ state: 'unproven', doubt: 'easy' });
-    // Un mal día no cuenta si en esas tres semanas hubo uno bueno; de antes, ya no salva.
-    const bad = did('2027-02-18', 150, 1, HARD);
-    expect(view([START, bad]).state).toBe('behind');
-    expect(view([START, bad, did('2027-01-29', 172)]).state).toBe('ontrack');
-    expect(view([START, bad, did('2027-01-28', 172)])).toMatchObject({ state: 'behind', nowKg: 150 });
   });
 
   test('la serie pesada que se le pide siempre resuelve la duda', () => {
@@ -75,36 +72,59 @@ describe('cómo va', () => {
     expect(view([...sets, did('2027-02-15', 188, 1, HARD)], '2027-02-15', steep)).toMatchObject({ state: 'ontrack', nowKg: 188 });
   });
 
-  test('manda la última vez que se midió: un pico de antes ya no dice que va bien, ni que la intente', () => {
+  /** Tres repeticiones al fallo cada semana, desde ese día. */
+  const weekly = (from: number, kilos: number[]) => kilos.map((kg, i) => did(addDays(SET_ON, from + i * 7), kg, 3, HARD));
+  const light = (from: number, weeks: number) => Array.from({ length: weeks }, (_, i) => did(addDays(SET_ON, from + i * 7), 120, 5, { rir: 4 }));
+
+  test('una marca se cae cuando dos mediciones más nuevas dicen menos', () => {
     // Bajó cada semana, siempre al fallo.
-    const drop = [190, 180, 172.5, 167.5, 165, 160].map((kg, i) => did(addDays(SET_ON, 5 + i * 7), kg, 3, HARD));
-    const falling = (day: number) => view([did('2026-12-20', 195), ...drop], addDays(SET_ON, day), { targetKg: 200 });
+    const falling = (day: number) => view([did('2026-12-20', 195), ...weekly(5, [190, 180, 172.5, 167.5, 165, 160])], addDays(SET_ON, day), { targetKg: 200 });
     expect(falling(6)).toMatchObject({ state: 'ready', nowKg: 201.2 });
-    // Dos semanas después ya no se le manda, aunque aquella siga siendo su mejor marca.
-    expect(falling(20)).toMatchObject({ state: 'unproven', doubt: 'confirm' });
+    // Con una sola en contra sigue siendo su mejor marca, pero ya no se le manda a intentarla.
+    expect(falling(20)).toMatchObject({ state: 'unproven', doubt: 'confirm', nowKg: 201.2 });
     expect(falling(27)).toMatchObject({ state: 'unproven', doubt: 'near', nowKg: 190.6 });
-    for (const day of [34, 41, 46]) expect(falling(day).state, `día ${day}`).toBe('behind');
+    for (const day of [41, 46]) expect(falling(day), `día ${day}`).toMatchObject({ state: 'behind', nowKg: 177.4 });
 
-    // Pero lo que haga después de un mal día sí cuenta.
-    const low = [START, did('2027-02-01', 160, 1, HARD)];
-    expect(view(low, '2027-02-02').state).toBe('behind');
-    expect(view([...low, did('2027-02-15', 165, 3, { rir: 2 })])).toMatchObject({ state: 'ready', nowKg: 185.6 });
-    expect(view([did('2027-01-31', 165, 3, { rir: 2 }), ...low])).toMatchObject({ state: 'unproven', doubt: 'confirm', nowKg: 185.6 });
-
-    // Compitió con 200 y lo que ha medido desde entonces da menos: al hacerse viejo eso, no vuelve el pico.
-    const after = (kg: number, day: number, rir: number) => did(addDays(SET_ON, day), kg, 5, { rir });
-    const volume = [did('2026-12-27', 200), after(155, 12, 1), after(157.5, 19, 1), ...[26, 33, 40, 47, 54, 61, 68, 75, 82, 89, 96].map((day) => after(150, day, 2))];
-    const late = { targetKg: 205, dueOn: '2027-06-30' };
-    expect(view(volume, addDays(SET_ON, 60), late)).toMatchObject({ state: 'behind', nowKg: 182.9 });
-    for (const day of [61, 80, 100]) {
-      expect(view(volume, addDays(SET_ON, day), late), `día ${day}`).toMatchObject({ state: 'unproven', doubt: 'easy', nowKg: 182.9 });
+    // Una buena, dos malas seguidas y después solo ligero: nunca vuelve a estar a tiempo.
+    const dip = [did('2026-12-20', 185), ...weekly(5, [190, 165, 160]), ...light(26, 12)];
+    for (const day of [20, 40, 60, 100]) {
+      expect(['ontrack', 'ready'], `día ${day}`).not.toContain(view(dip, addDays(SET_ON, day), { targetKg: 205, dueOn: '2027-06-30' }).state);
     }
   });
 
+  test('una sola mala se perdona tres semanas, no más', () => {
+    const sets = [START, did('2027-01-29', 172), did('2027-02-05', 150, 1, HARD), ...light(40, 10)];
+    expect(view(sets, '2027-02-19')).toMatchObject({ state: 'ontrack', nowKg: 172 });
+    expect(view(sets, '2027-02-20')).toMatchObject({ state: 'behind', nowKg: 154.3 });
+    // Y cuando esa medición se hace vieja, tampoco vuelve la marca.
+    expect(view(sets, '2027-03-25')).toMatchObject({ state: 'unproven', doubt: 'easy', nowKg: 154.3 });
+  });
+
+  test('para intentarla, la última medición no puede decir que no; lo que haga después sí cuenta', () => {
+    const hurt = [START, did('2027-02-05', 170, 3, HARD), did('2027-02-08', 140, 1, HARD)];
+    expect(view(hurt.slice(0, 2), '2027-02-09').state).toBe('ready');
+    expect(view(hurt, '2027-02-09')).toMatchObject({ state: 'unproven', doubt: 'confirm', nowKg: 180 });
+    expect(view([...hurt, did('2027-02-15', 165, 3, { rir: 2 })], '2027-02-16')).toMatchObject({ state: 'ready', nowKg: 185.6 });
+  });
+
+  test('lo que bajó antes de ponerla cuenta para saber de dónde parte', () => {
+    // Del pico de hace casi un mes ya no queda: tres mediciones después, da 180.
+    const sets = [did('2026-12-07', 190, 3, HARD), ...weekly(-18, [170, 162.5, 160]), ...light(3, 14)];
+    const back = (day: number, targetKg: number) => view(sets, addDays(SET_ON, day), { targetKg, dueOn: '2027-07-01' });
+    expect(back(0, 200)).toMatchObject({ state: 'ontrack', nowKg: 180, start: { kg: 180 } });
+    for (const day of [5, 16, 60, 90]) for (const kg of [200, 205]) expect(back(day, kg).state, `día ${day}, ${kg}`).not.toBe('ready');
+    expect(back(90, 205).state).toBe('unproven');
+  });
+
   test('nunca va abajo por algo de antes de ponerla, ni de ese mismo día', () => {
-    // Compitió con 200 hace diez semanas y ahora hace volumen: da 180.
+    // Compitió con 200 hace diez semanas y ahora hace volumen: da 180, y de ahí parte.
     const sets = [did('2026-10-23', 200), did('2026-12-20', 155, 5, { rir: 1 }), did(SET_ON, 155, 5, { rir: 1 })];
-    for (const day of [0, 1, 5]) expect(view(sets, addDays(SET_ON, day), { targetKg: 210, dueOn: '2027-07-01' })).toMatchObject({ state: 'ontrack', nowKg: 200 });
+    for (const day of [0, 1, 5]) {
+      expect(view(sets, addDays(SET_ON, day), { targetKg: 210, dueOn: '2027-07-01' })).toMatchObject({ state: 'ontrack', nowKg: 180, start: { kg: 180 } });
+    }
+    // Una mala justo antes, perdonada al ponerla: cuando la buena se hace vieja, no se sabe.
+    const hurt = [did('2026-12-22', 200), did('2026-12-27', 150, 1, HARD), ...light(3, 4)];
+    expect(view(hurt, addDays(SET_ON, 12), { targetKg: 210, dueOn: '2027-07-01' })).toMatchObject({ state: 'unproven', start: { kg: 200 } });
   });
 
   test('solo el ejercicio de donde sale el camino puede decir que va abajo', () => {
@@ -115,6 +135,8 @@ describe('cómo va', () => {
     expect(view([...sets, { ...sumo, exercise: 'convencional' }]).state).toBe('behind');
     // Pero si lo levanta en sumo, vale.
     expect(view([...sets, { ...sumo, weightKg: 176 }]).state).toBe('ontrack');
+    // También si fue hace siete semanas y el convencional viene bajo.
+    expect(view([...sets, { ...sumo, exercise: 'convencional' }, { ...sumo, weightKg: 176, date: '2027-01-04' }])).toMatchObject({ state: 'ontrack', nowKg: 176 });
     // Tampoco cuando su marca en convencional ya tiene más de cuatro meses.
     const old = [did('2026-10-01', 230, 1, conventional), ...[0, 1, 2, 3, 4].map((i) => did(addDays(SET_ON, i * 7), 160, 5, { rir: 1, exercise: 'sumo' }))];
     expect(viewGoal(goal({ targetKg: 240 }), [...KEEP, ...old], '2027-01-31')).toMatchObject({ state: 'unproven', doubt: 'easy', start: { kg: 230 } });
@@ -229,6 +251,17 @@ describe('cómo va', () => {
         }
         if (seen.arrivesOn) expect(daysBetween(today, seen.arrivesOn)).toBeGreaterThan(0);
         expect(goalText(seen, today)).not.toMatch(/undefined|null|NaN|-\d/);
+        // Con las dos últimas mediciones claramente abajo, y nada mejor desde entonces, ni a tiempo ni lista.
+        const upTo = sets.filter((s) => s.date <= today);
+        for (const exercise of ['uno', 'otro']) {
+          const heavy = upTo.filter((s) => s.exercise === exercise && !s.assumed && s.rir !== null && s.rir <= 1 && s.reps + s.rir <= 6 && s.nth! < 3);
+          const days = [...new Set(heavy.map((s) => s.date))].sort().slice(-2);
+          const top = Math.max(0, ...heavy.filter((s) => days.includes(s.date)).map((s) => liftTrend([{ ...s, rir: s.rir! + 1 }])[0].kg / 0.96));
+          const rest = liftTrend(upTo.filter((s) => s.exercise !== exercise || s.date >= days[0])).map(({ kg }) => kg);
+          if (days.length === 2 && seen.expectedKg !== null && Math.max(top, 0, ...rest) < seen.expectedKg * 0.97) {
+            expect(['ontrack', 'ready']).not.toContain(seen.state);
+          }
+        }
         // Entrenar ligero después no la pone a tiempo ni la da por lista: hace falta mostrar más.
         if (seen.state === 'behind') {
           const later = Array.from({ length: 16 }, (_, i) => did(addDays(today, i * 7), 60, 5, { rir: 4 }));
@@ -239,6 +272,22 @@ describe('cómo va', () => {
         }
         // Lo que haga mañana no cambia lo de hoy.
         expect(viewGoal(goal(), [...sets, did(addDays(today, 1), 200)], today)).toMatchObject({ state: seen.state, nowKg: seen.nowKg });
+      }),
+      { numRuns: 600 },
+    );
+  });
+});
+
+describe('la serie que se le pide', () => {
+  test('casi al límite hoy, siempre dice si va bien o no', async () => {
+    const some = fc.record({
+      day: fc.integer({ min: -130, max: 99 }), weightKg: fc.integer({ min: 80, max: 179 }), reps: fc.integer({ min: 1, max: 12 }), rir: fc.constantFrom(null, 0, 1, 3),
+    });
+    await fc.assert(
+      fc.property(fc.array(some, { maxLength: 12 }), fc.integer({ min: 1, max: 99 }), fc.integer({ min: 80, max: 179 }), fc.integer({ min: 1, max: 5 }), (all, now, kg, reps) => {
+        const today = addDays(SET_ON, now);
+        const sets = all.map(({ day, weightKg, reps, rir }) => did(addDays(SET_ON, day), weightKg, reps, { rir }));
+        expect(viewGoal(goal(), [...sets, did(today, kg, reps, { rir: 1 })], today).doubt).not.toBe('easy');
       }),
       { numRuns: 600 },
     );
@@ -334,11 +383,11 @@ describe('lo que se dice', () => {
   test('cada estado, con sus números', () => {
     expect(said([START, did('2027-02-10', 172)])).toBe('Tu mejor máximo estimado es 172 kg. Te faltan 8 kg en 7 semanas.');
     expect(said([START, did('2027-04-01', 178)], DUE)).toBe('Tu mejor máximo estimado es 178 kg. Te faltan 2 kg y la fecha es hoy.');
-    expect(said([START, did('2027-02-10', 160, 1, { rir: 0 })])).toBe('Andas en 160 kg y a esta fecha tocaban 175.');
-    // Va subiendo desde 140, pero la meta pedía más.
-    const slow = [did('2026-12-20', 140), did('2027-02-10', 145, 1, { rir: 0 })];
-    expect(said(slow)).toBe('Andas en 145 kg y a esta fecha tocaban 160. A tu ritmo llegarías cerca del 5 de febrero de 2028.');
-    expect(said([START, did('2027-02-10', 171)])).toBe('Tu mejor máximo estimado es 171 kg y a esta fecha tocaban 175. Vas cerca: la diferencia cabe en el margen de error de un máximo estimado.');
+    expect(said([START, did('2027-02-10', 157.5, 1, { rir: 0 })])).toBe('Andas en 157.5 kg y a esta fecha tocaban 175.');
+    // Va subiendo desde 130, pero la meta pedía más.
+    const slow = [did('2026-12-20', 130), did('2027-02-10', 136, 1, { rir: 0 })];
+    expect(said(slow)).toBe('Andas en 136 kg y a esta fecha tocaban 155. A tu ritmo llegarías cerca del 22 de febrero de 2028.');
+    expect(said([START, did('2027-02-10', 171)])).toBe('Tu mejor máximo estimado es 171 kg y a esta fecha tocaban 175. La diferencia cabe en el margen de error de un máximo estimado: otra serie pesada dirá más.');
     expect(said([START, did('2027-02-10', 130, 5)])).toMatch(/^Tu mejor máximo estimado es 170 kg y a esta fecha tocaban 175\. Todavía no se sabe si los das: .* Anótala\.$/);
     expect(said([START, did('2027-02-10', 160, 3, { rir: 3, assumed: true })])).toMatch(/^Tu mejor máximo estimado es 185\.8 kg: ya alcanza tu meta\. Confírmalo antes de intentarla: /);
     expect(said([START, did('2027-02-10', 160, 6)])).toMatch(/^Tu mejor máximo estimado es 185\.8 kg\. Inténtala .* con alguien que te cuide la barra\.$/);

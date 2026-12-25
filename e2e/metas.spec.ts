@@ -13,8 +13,8 @@ const did = (lift: Lift, days: number, weightKg: number, reps = 1): LiftSet => (
 /** Sentadilla en 170 y subiendo; banca, bajando; peso muerto, parado y sin series al límite. */
 const SETS = [
   did('squat', 60, 165), did('squat', 45, 165), did('squat', 30, 167.5), did('squat', 9, 170), did('squat', 2, 150, 3),
-  // 112.5 al ponerla, y lo más pesado de estas semanas, al fallo, fue menos.
-  ...[70, 58, 46].map((days) => did('bench', days, 112.5)), did('bench', 20, 105), { ...did('bench', 5, 107.5), rir: 0 },
+  // 112.5 al ponerla; lo último, al fallo, dice que ya no los da.
+  ...[70, 58, 46].map((days) => did('bench', days, 112.5)), did('bench', 20, 105), { ...did('bench', 5, 102.5), rir: 0 },
   // Nada al límite: no se sabe.
   ...[60, 45, 30, 15, 3].map((days) => did('deadlift', days, 200, 1)),
 ];
@@ -26,7 +26,7 @@ async function goalServer(page: Page, goals: Goal[] = []) {
   const state = (): GoalsState => ({
     today: TODAY,
     goals: box.kept.map((goal) => viewGoal(goal, SETS.filter(({ lift }) => lift === goal.lift), TODAY)),
-    now: { squat: 170, bench: 112.5, deadlift: null },
+    now: { squat: 170, bench: 105, deadlift: null },
     bodyweightKg: 88,
     meetOn: addDays(TODAY, 120),
   });
@@ -137,11 +137,11 @@ test('cumplida, abajo del camino y por confirmar se dicen distinto, y Hoy las re
   await page.goto('/hoy');
   const today = page.getByRole('link', { name: /Tus metas/ });
   for (const said of ['Cumplida', 'Abajo del camino', 'Por confirmar']) await expect(today.getByText(said)).toBeVisible();
-  await expect(today.getByRole('img', { name: /vas en 107\.5 y tocaban 120\.8/ })).toBeVisible();
+  await expect(today.getByRole('img', { name: /vas en 105 y tocaban 120\.8/ })).toBeVisible();
   expect(await fits(page)).toBe(true);
   await today.click();
   await expect(page.getByRole('article', { name: 'Meta de sentadilla' }).getByText(/^Levantaste tus 170 kg el/)).toBeVisible();
-  await expect(page.getByRole('article', { name: 'Meta de banca' }).getByText('Andas en 107.5 kg y a esta fecha tocaban 120.8.')).toBeVisible();
+  await expect(page.getByRole('article', { name: 'Meta de banca' }).getByText('Andas en 105 kg y a esta fecha tocaban 120.8.')).toBeVisible();
   await expect(page.getByRole('article', { name: 'Meta de peso muerto' }).getByText(/Todavía no se sabe si los das: lo dirá una serie pesada/)).toBeVisible();
   // El nivel se calcula como hombre si no ha dicho otra cosa: se dice, y se cambia ahí mismo.
   await page.getByRole('article', { name: 'Meta de sentadilla' }).getByRole('button', { name: 'Poner la siguiente' }).click();

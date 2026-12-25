@@ -31,7 +31,7 @@ estas siete:
 | Ya puedes intentarla | Una serie reciente, de pocas repeticiones y con la reserva anotada, ya da para la meta |
 | A tiempo | En los últimos 4 meses ya mostró lo que tocaba, o hasta 2 % abajo |
 | Por confirmar | No lo ha mostrado, pero sus series no llegan al límite: quizá ya da más. Dice cómo saberlo |
-| Abajo del camino | Una serie casi al límite quedó más de 4 % abajo. Si viene subiendo, dice cuándo llegaría a ese ritmo |
+| Abajo del camino | Una serie casi al límite quedó más de 6 % abajo. Si viene subiendo, dice cuándo llegaría a ese ritmo |
 | Se acabó el plazo | Pasó la fecha sin levantarla |
 | Sin datos | Un mes sin entrenarlo, o ninguna serie de 1 a 10 repeticiones |
 

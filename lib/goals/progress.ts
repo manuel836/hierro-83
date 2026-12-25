@@ -1,8 +1,8 @@
 /**
  * Cómo va una meta. Puro. De dónde sale cada número: docs/evidencia-metas.md.
  *
- * Una serie lejos del fallo dice lo menos que da la persona, no lo más: con ella se puede saber que
- * va bien, pero nunca que va mal. Para eso hace falta una casi al límite.
+ * Toda serie es una marca: dice lo menos que da la persona, y con ella se puede saber que va bien,
+ * pero no que va mal. Una casi al límite además es una medición: dice lo más que daba ese día.
  */
 import { addDays, daysBetween } from '../stats/calendar';
 import { estimateOneRepMax } from '../prs/brzycki';
@@ -15,8 +15,8 @@ export const CYCLE_DAYS = 120;
 const PAUSE_DAYS = 28;
 /** Lo que vale para decirle que la intente, o que va abajo. */
 const RECENT_DAYS = 42;
-/** Lo de más de tres semanas antes de la última vez que se midió ya no cuenta: manda lo nuevo. */
-const SETTLED_DAYS = 21;
+/** Hasta aquí, una marca aguanta un mal día. */
+const FORGIVE_DAYS = 21;
 /** Cuánto abajo del camino sigue siendo «a tiempo». */
 const SLACK = 0.02;
 /** Lo que cambia un máximo de un día a otro (Grgic 2020). */
@@ -38,20 +38,6 @@ const best = (sets: readonly LiftSet[]): number | null => {
   return kilos.length ? Math.max(...kilos) : null;
 };
 
-/** Las series que dicen lo que da ese día: del último ciclo y sin un mes de pausa en medio. */
-function current(sets: readonly LiftSet[], day: string): LiftSet[] {
-  const cycle = sets.filter(({ date }) => date > addDays(day, -CYCLE_DAYS) && date <= day);
-  let since: string | null = null;
-  for (const date of [...new Set(cycle.map((set) => set.date))].sort().reverse()) {
-    if (daysBetween(date, since ?? day) > PAUSE_DAYS) break;
-    since = date;
-  }
-  return since === null ? [] : cycle.filter(({ date }) => date >= since);
-}
-
-/** Su mejor máximo estimado ese día. */
-export const bestOn = (sets: readonly LiftSet[], day: string): number | null => best(current(sets, day));
-
 /** Al fallo o con 0 o 1 en reserva anotada, de pocas repeticiones y sin cansancio. */
 const atLimit = ({ reps, rir, assumed, nth = 0 }: LiftSet) =>
   rir !== null && rir <= 1 && !assumed && nth < FRESH_SETS && reps >= 1 && reps + rir <= FEW_REPS;
@@ -59,6 +45,49 @@ const atLimit = ({ reps, rir, assumed, nth = 0 }: LiftSet) =>
 /** Lo más que pudo dar en esa serie: casi al límite, una repetición más de las que cree (Halperin 2022). */
 const most = (set: LiftSet) =>
   (atLimit(set) ? estimateOneRepMax(set.weightKg, set.reps + set.rir! + 1) : best([set])) ?? 0;
+
+/** Lo más que daba un día, con lo que cambia un máximo de un día a otro a su favor. */
+interface Measure {
+  exercise?: string;
+  date: string;
+  kg: number;
+}
+
+/** Los días que se midió, en orden. Sumo y convencional, o con pausa y sin ella, van por separado. */
+function measures(sets: readonly LiftSet[]): Measure[] {
+  const days = new Map<string, Measure>();
+  for (const set of sets.filter(atLimit)) {
+    const { exercise, date } = set;
+    const kg = Math.max(days.get(`${exercise} ${date}`)?.kg ?? 0, most(set) / (1 - SWING));
+    days.set(`${exercise} ${date}`, { exercise, date, kg });
+  }
+  return [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * Las marcas que valen ese día: del último ciclo, sin un mes de pausa en medio, y que nada más nuevo
+ * desmienta. Se caen si después se midió y daba menos: dos días, o uno solo si la marca ya no es de
+ * estas tres semanas.
+ */
+function current(sets: readonly LiftSet[], day: string): LiftSet[] {
+  const cycle = sets.filter(({ date }) => date > addDays(day, -CYCLE_DAYS) && date <= day);
+  let since: string | null = null;
+  for (const date of [...new Set(cycle.map((set) => set.date))].sort().reverse()) {
+    if (daysBetween(date, since ?? day) > PAUSE_DAYS) break;
+    since = date;
+  }
+  if (since === null) return [];
+  const alive = cycle.filter(({ date }) => date >= since);
+  const measured = measures(alive);
+  return alive.filter((set) => {
+    const kg = best([set]) ?? 0;
+    const against = measured.filter((one) => one.exercise === set.exercise && one.date > set.date && one.kg < kg);
+    return against.length < (daysBetween(set.date, day) > FORGIVE_DAYS ? 1 : 2);
+  });
+}
+
+/** Su mejor máximo estimado ese día. */
+export const bestOn = (sets: readonly LiftSet[], day: string): number | null => best(current(sets, day));
 
 /** Lo que da sin suponer nada: pocas repeticiones, y la reserva solo si la anotó y fue poca. */
 const proven = (sets: readonly LiftSet[]) =>
@@ -90,27 +119,31 @@ export function viewGoal(goal: Goal, sets: readonly LiftSet[], today: string): G
   const expectedKg = expectedOn(today);
   const gone = start ? daysBetween(start.date, today) : 0;
 
-  // Mide una serie casi al límite, hecha después de ponerla y del ejercicio de donde sale el camino: sumo
-  // y convencional, o con pausa y sin ella, no dan lo mismo.
-  const main = origin.find((set) => best([set]) === from)?.exercise;
-  const cycle = current(past, today);
-  const tight = cycle.filter((set) => atLimit(set) && set.exercise === main && set.date > setOn);
-  const measuredOn = tight.map(({ date }) => date).sort().at(-1);
-  const mine = measuredOn ? cycle.filter(({ date }) => date > addDays(measuredOn, -SETTLED_DAYS)) : cycle;
+  const mine = current(past, today);
   const nowKg = best(mine);
   const recent = addDays(today, -RECENT_DAYS);
   const lately = mine.filter(({ date }) => date > recent);
+  const measured = measures(mine);
 
   const lifted = past.filter((set) => set.date >= setOn && set.reps >= 1 && set.weightKg >= targetKg - 1e-9);
   const doneOn = lifted.length ? lifted.map(({ date }) => date).sort()[0] : null;
 
-  /** ¿Alguna pudo dar eso? Con lo que cambia un máximo de un día a otro a su favor. */
-  const could = (some: readonly LiftSet[], kg: number | null) => some.some((set) => most(set) >= (kg ?? 0) * (1 - SWING));
-  // Contra lo que tocaba el día que se midió: la de hace un mes no tenía que dar lo de hoy.
-  const below = measuredOn !== undefined && measuredOn > recent && !could(mine, expectedOn(measuredOn));
-  // Para intentarla: si la última vez que se midió no daba para tanto, solo vale lo que hizo después.
-  const short = measuredOn !== undefined && !could(tight.filter(({ date }) => date === measuredOn), targetKg);
-  const fit = proven(short ? lately.filter(({ date }) => date > measuredOn) : lately);
+  /** Con esto, ese día iba a tiempo. */
+  const enough = (day: string) => (expectedOn(day) ?? 0) * (1 - SLACK);
+  /** En estas semanas, ¿alguna serie pudo darlo? */
+  const could = (day: string) => lately.some((set) => most(set) >= enough(day) * (1 - SWING));
+  // Solo dice que va abajo el ejercicio de donde sale el camino, medido después de ponerla, y contra lo
+  // que tocaba ese día: hace un mes no tenía que dar lo de hoy.
+  const main = origin.find((set) => best([set]) === from)?.exercise;
+  const last = measured.filter(({ exercise, date }) => exercise === main && date > setOn).at(-1);
+  const below = last !== undefined && last.date > recent && !could(last.date) && (nowKg ?? 0) < enough(last.date);
+  // Para intentarla, la última vez que se midió no puede decir que no; lo que hizo después sí vale.
+  const fit = proven(
+    lately.filter((set) => {
+      const then = measured.filter(({ exercise }) => exercise === set.exercise).at(-1);
+      return !then || then.date <= set.date || then.kg >= targetKg;
+    }),
+  );
 
   const judge = (): [GoalState, GoalView['doubt']] => {
     if (doneOn !== null) return ['done', null];
@@ -119,8 +152,8 @@ export function viewGoal(goal: Goal, sets: readonly LiftSet[], today: string): G
     if (below) return ['behind', null];
     if (fit >= targetKg) return ['ready', null];
     if (nowKg >= targetKg) return ['unproven', 'confirm'];
-    if (nowKg >= expectedKg * (1 - SLACK)) return ['ontrack', null];
-    return ['unproven', could(lately, expectedKg) ? 'near' : 'easy'];
+    if (nowKg >= enough(today)) return ['ontrack', null];
+    return ['unproven', could(today) ? 'near' : 'easy'];
   };
   const [state, doubt] = judge();
 
