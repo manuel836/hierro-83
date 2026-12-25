@@ -41,6 +41,8 @@ export interface FoodLogDetail {
   clientId: string;
   foodId: string;
   foodName: string;
+  /** Gramos de una porción, aunque el alimento ya no salga al buscar. */
+  servingG: number | null;
   logDate: string;
   meal: Meal;
   servings: number;
@@ -71,12 +73,13 @@ const LOG_COLUMNS =
   'id,client_id,user_id,food_id,log_date,meal,servings,kcal,protein_g,carbs_g,fat_g,created_at,updated_at,deleted_at';
 const FOOD_COLUMNS = 'id,user_id,name,serving_g,kcal,protein_g,carbs_g,fat_g';
 
-function toDetail(row: FoodLogRow, foodName: string): FoodLogDetail {
+function toDetail(row: FoodLogRow, food?: Pick<FoodRow, 'name' | 'serving_g'>): FoodLogDetail {
   return {
     id: row.id,
     clientId: row.client_id,
     foodId: row.food_id,
-    foodName,
+    foodName: food?.name ?? 'Alimento',
+    servingG: food ? Number(food.serving_g) : null,
     logDate: row.log_date,
     meal: row.meal,
     servings: Number(row.servings),
@@ -118,9 +121,7 @@ export async function listDayLogs(
 
   const ids = [...new Set(rows.map((r) => r.food_id))];
   const foods = await getFoodsByIds(client, ids);
-  return rows.map((row) =>
-    toDetail(row, foods.get(row.food_id)?.name ?? 'Alimento'),
-  );
+  return rows.map((row) => toDetail(row, foods.get(row.food_id)));
 }
 
 export async function getFoodsByIds(
@@ -175,12 +176,12 @@ export async function logFood(
       if (saved) {
         // Ese registro se borró: no cuenta como guardado.
         if ((saved as FoodLogRow).deleted_at) throw new NutritionError(409, 'log_deleted');
-        return toDetail(saved as FoodLogRow, food.name);
+        return toDetail(saved as FoodLogRow, food);
       }
     }
     throw new Error('food_log_create_failed');
   }
-  return toDetail(data as FoodLogRow, food.name);
+  return toDetail(data as FoodLogRow, food);
 }
 
 /**
@@ -208,10 +209,8 @@ export async function patchLog(
     updated_at: new Date().toISOString(),
   };
   if (patch.meal !== undefined) update.meal = patch.meal;
-  let foodName: string | null = null;
+  const food = await getFood(client, row.food_id);
   if (patch.servings !== undefined) {
-    const food = await getFood(client, row.food_id);
-    foodName = food.name;
     const macros = scaleFoodMacros(food, patch.servings);
     update.servings = patch.servings;
     update.kcal = macros.kcal;
@@ -228,11 +227,7 @@ export async function patchLog(
     .select(LOG_COLUMNS)
     .single();
   if (error || !data) throw new NotFoundError();
-  if (foodName === null) {
-    const food = await getFood(client, row.food_id);
-    foodName = food.name;
-  }
-  return toDetail(data as FoodLogRow, foodName);
+  return toDetail(data as FoodLogRow, food);
 }
 
 /** Borrado suave y su «Deshacer»: la fila se conserva. */
@@ -404,7 +399,7 @@ export async function weekSummary(
   for (const row of rows) {
     if (row.deleted_at) continue;
     const list = days.get(row.log_date) ?? [];
-    list.push(toDetail(row, ''));
+    list.push(toDetail(row));
     days.set(row.log_date, list);
   }
   const last = [...days.keys()].sort().slice(-7);

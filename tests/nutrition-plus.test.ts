@@ -3,12 +3,13 @@ import { isComplete, lookupBarcode, toProposal } from '../lib/foods/openfoodfact
 import { gramsFor, nudgeAmount, searchFoods, servingsFor, type FoodRow } from '../lib/foods/search';
 import {
   createFood,
-  deleteFood,
   findOwnByBarcode,
   listFavoriteIds,
   listFoods,
   rankRecent,
   setFavorite,
+  setFoodHidden,
+  updateFood,
 } from '../lib/foods/store';
 import {
   copyLogs,
@@ -87,6 +88,8 @@ function fakeDb(seed: Record<string, Row[]> = {}) {
       or: () => (filters.push((r) => r.user_id === null || r.user_id === ME), q),
       eq: (k: string, v: unknown) => (filters.push((r) => r[k] === v), q),
       in: (k: string, v: unknown[]) => (filters.push((r) => v.includes(r[k])), q),
+      is: (k: string, v: null) => (filters.push((r) => (r[k] ?? null) === v), q),
+      not: (k: string, _: 'is', v: null) => (filters.push((r) => (r[k] ?? null) !== v), q),
       gte: (k: string, v: string) => (filters.push((r) => r[k] >= v), q),
       lte: (k: string, v: string) => (filters.push((r) => r[k] <= v), q),
       lt: (k: string, v: string) => (filters.push((r) => r[k] < v), q),
@@ -249,6 +252,7 @@ describe('alimentos', () => {
     const q: any = {
       select: () => q,
       or: () => q,
+      is: () => q,
       order: () => q,
       range: async (a: number, b: number) => ({ data: all.slice(a, b + 1), error: null }),
     };
@@ -268,16 +272,37 @@ describe('alimentos', () => {
     expect(fresh.source).toBe('barcode');
   });
 
-  test('borrar: ajeno o compartido 404, en uso 409', async () => {
-    const { db } = fakeDb({ food_logs: [log({ id: 'l1', food_id: MINE, deleted_at: 'x' })] });
-    await expect(deleteFood(db, ME, EGG)).rejects.toMatchObject({ status: 404 });
-    await expect(deleteFood(db, OTHER, MINE)).rejects.toMatchObject({ status: 404 });
-    await expect(deleteFood(db, ME, MINE)).rejects.toMatchObject({ status: 409, code: 'food_in_use' });
-    const inMeal = fakeDb({ saved_meal_items: [{ id: 'i', food_id: MINE }] });
-    await expect(deleteFood(inMeal.db, ME, MINE)).rejects.toMatchObject({ status: 409 });
-    const free = fakeDb();
-    await deleteFood(free.db, ME, MINE);
-    expect(free.tables.foods).toHaveLength(1);
+  test('borrar: ajeno o compartido 404; el propio no se lista, el diario lo conserva y se puede regresar', async () => {
+    const { db } = fakeDb({ food_logs: [log({ id: 'l1', food_id: MINE })] });
+    await expect(setFoodHidden(db, ME, EGG, true)).rejects.toMatchObject({ status: 404 });
+    await expect(setFoodHidden(db, OTHER, MINE, true)).rejects.toMatchObject({ status: 404 });
+    await setFoodHidden(db, ME, MINE, true);
+    const { data } = await db.from('foods').select('id').is('hidden_at', null);
+    expect(data).toEqual([expect.objectContaining({ id: EGG })]);
+    expect(await findOwnByBarcode(db, ME, '12345678')).toBeNull();
+    // Su nombre y sus gramos siguen en lo que ya registró.
+    expect((await listDayLogs(db, ME, '2026-12-10'))[0]).toMatchObject({ foodName: 'Mi salsa', servingG: 100 });
+    await setFoodHidden(db, ME, MINE, false);
+    expect(await findOwnByBarcode(db, ME, '12345678')).toMatchObject({ id: MINE });
+  });
+
+  test('el código de uno borrado queda libre, y el nuevo empieza de cero', async () => {
+    const { db, tables } = fakeDb();
+    await setFoodHidden(db, ME, MINE, true);
+    const fresh = await createFood(db, ME, {
+      name: 'Otra receta', serving_g: 30, kcal: 9, protein_g: 1, carbs_g: 1, fat_g: 0, barcode: '12345678',
+    });
+    expect(fresh).toMatchObject({ name: 'Otra receta', serving_g: 30, barcode: '12345678' });
+    // El borrado conserva su tamaño: de ahí salen los gramos del diario.
+    expect(tables.foods.find(({ id }) => id === MINE)).toMatchObject({ serving_g: 100, barcode: null });
+  });
+
+  test('corregir no cambia el tamaño base, aunque lo pidan', async () => {
+    const { db } = fakeDb();
+    const patch = foodPatchSchema.parse({ name: 'Mi salsa verde', kcal: 40, serving_g: 30 });
+    expect(await updateFood(db, ME, MINE, patch)).toMatchObject({ name: 'Mi salsa verde', kcal: 40, serving_g: 100, protein_g: 1 });
+    await expect(updateFood(db, ME, EGG, patch)).rejects.toMatchObject({ status: 404 });
+    expect(foodPatchSchema.safeParse({ serving_g: 30 }).success).toBe(false);
   });
 
   test('favoritos: repetir no duplica y se quitan', async () => {

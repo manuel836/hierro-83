@@ -1,13 +1,16 @@
 'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { ScanBarcode, Star } from 'lucide-react';
+import { Camera, ChevronDown, ScanBarcode, Star } from 'lucide-react';
+import LabelReader from './ai/LabelReader';
 import BarcodeScanner from './BarcodeScanner';
 import FoodPortion from './FoodPortion';
+import FoodForm from './foods/FoodForm';
+import { draftFromFood, draftFromProposal, newDraft, withLabel, type Draft } from '../lib/foods/draft';
 import { searchFoods, type FoodRow } from '../lib/foods/search';
 import { num } from '../lib/format';
 import type { FoodProposal } from '../lib/foods/openfoodfacts';
-import type { FoodCreateInput } from '../lib/validation/food';
+import type { FoodCreateInput, FoodPatchInput } from '../lib/validation/food';
 
 interface FoodSearchProps {
   foods: FoodRow[];
@@ -18,62 +21,22 @@ interface FoodSearchProps {
   onSelect: (food: FoodRow, servings: number) => void;
   /** Devuelve el alimento creado, o null si no se pudo. */
   onCreate?: (input: FoodCreateInput) => Promise<FoodRow | null>;
+  /** Corregir uno propio; igual, null si no se pudo. */
+  onUpdate?: (id: string, input: FoodPatchInput) => Promise<FoodRow | null>;
+  /** Borrar uno propio, o regresarlo; false si no se pudo. */
+  onHide?: (id: string, hidden: boolean) => Promise<boolean>;
   onToggleFavorite?: (foodId: string) => void;
+  /** Con el plan por porciones, la app no cuenta calorías. */
+  noNumbers?: boolean;
 }
 
 const MAX_RESULTS = 50;
 /** Con más alimentos que estos, la lista aparece al escribir. */
 const BROWSE_LIMIT = 30;
 const INPUT = 'h-12 w-full rounded-md border border-border-input bg-surface px-3 text-base text-text';
-
-interface Draft {
-  /** Id del alimento a crear: el mismo al reintentar. */
-  id: string;
-  name: string;
-  brand: string;
-  serving: string;
-  kcal: string;
-  protein: string;
-  carbs: string;
-  fat: string;
-  barcode: string | null;
-  proposal: FoodProposal | null;
-}
-
-const EMPTY_DRAFT: Omit<Draft, 'id'> = {
-  name: '',
-  brand: '',
-  serving: '100',
-  kcal: '',
-  protein: '',
-  carbs: '',
-  fat: '',
-  barcode: null,
-  proposal: null,
-};
-
-function draftFrom(proposal: FoodProposal): Draft {
-  const show = (n: number | null) => (n === null ? '' : String(n));
-  return {
-    id: crypto.randomUUID(),
-    name: proposal.name,
-    brand: proposal.brand,
-    serving: '100',
-    kcal: show(proposal.kcal),
-    protein: show(proposal.protein_g),
-    carbs: show(proposal.carbs_g),
-    fat: show(proposal.fat_g),
-    barcode: proposal.barcode,
-    proposal,
-  };
-}
-
-const NUMBER_FIELDS = [
-  ['kcal', 'Kcal'],
-  ['protein', 'Proteína (g)'],
-  ['carbs', 'Carbohidratos (g)'],
-  ['fat', 'Grasa (g)'],
-] as const;
+/** Dos botones en la misma fila: a 320 px solo caben con letra chica. */
+const HALF =
+  'flex min-h-12 min-w-0 items-center justify-center gap-1.5 rounded-md bg-surface-muted px-2 text-sm font-semibold text-text';
 
 /**
  * FoodSearch — buscador de alimentos (S15, T5).
@@ -86,17 +49,21 @@ export default function FoodSearch({
   favoriteIds = [],
   onSelect,
   onCreate,
+  onUpdate,
+  onHide,
   onToggleFavorite,
+  noNumbers = false,
 }: FoodSearchProps) {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<FoodRow | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [reading, setReading] = useState(false);
+  /** El que acaba de borrar, por si se arrepiente. */
+  const [removed, setRemoved] = useState<FoodRow | null>(null);
   const [looking, setLooking] = useState(false);
   const [notice, setNotice] = useState('');
   const [failedCode, setFailedCode] = useState('');
-  const [draftError, setDraftError] = useState('');
-  const [saving, setSaving] = useState(false);
   const closePortion = useCallback(() => setSelected(null), []);
 
   const filtered = useMemo(() => searchFoods(foods, { q: query }), [foods, query]);
@@ -108,6 +75,7 @@ export default function FoodSearch({
     });
   const favorites = pickIds(favoriteIds);
   const recent = pickIds(recentIds).filter((f) => !favoriteIds.includes(f.id!));
+  const own = foods.filter((f) => f.user_id !== null && f.id);
 
   async function lookup(code: string) {
     setScanning(false);
@@ -121,15 +89,15 @@ export default function FoodSearch({
       if (body.food) {
         setSelected(body.food);
       } else if (body.proposal) {
-        setDraft(draftFrom(body.proposal));
+        setDraft(draftFromProposal(crypto.randomUUID(), body.proposal));
         setNotice(
           res.ok
             ? 'Revisa los valores por 100 g con la etiqueta y guarda.'
             : 'Faltan datos de este producto: complétalos con la etiqueta.',
         );
       } else if (res.status === 404) {
-        setDraft({ ...EMPTY_DRAFT, id: crypto.randomUUID(), barcode: code });
-        setNotice('No encontramos ese producto. Créalo con los datos de la etiqueta.');
+        setDraft(newDraft(crypto.randomUUID(), { barcode: code }));
+        setNotice('No encontramos ese producto. Créalo con los datos de la etiqueta: puedes tomarle una foto.');
       } else {
         throw new Error('lookup_failed');
       }
@@ -140,39 +108,30 @@ export default function FoodSearch({
     }
   }
 
-  async function saveDraft() {
-    if (!draft || !onCreate) return;
-    const name = draft.name.trim();
-    const serving = Number(draft.serving);
-    const values = [draft.kcal, draft.protein, draft.carbs, draft.fat];
-    const [kcal, protein, carbs, fat] = values.map(Number);
-    if (!name || !(serving > 0) || values.some((v) => v.trim() === '' || !(Number(v) >= 0))) {
-      setDraftError('Completa el nombre, la porción y los cuatro valores.');
-      return;
-    }
-    setDraftError('');
-    setSaving(true);
-    const extra = draft.proposal;
-    const created = await onCreate({
-      id: draft.id,
-      name,
-      serving_g: serving,
-      kcal,
-      protein_g: protein,
-      carbs_g: carbs,
-      fat_g: fat,
-      ...(draft.brand.trim() && { brand: draft.brand.trim() }),
-      ...(draft.barcode && { barcode: draft.barcode }),
-      ...(extra && { portions: extra.portions, micronutrients: extra.micronutrients }),
-    });
-    setSaving(false);
-    if (!created) {
-      setDraftError('No se pudo guardar. Inténtalo otra vez.');
-      return;
-    }
+  function closeForm(next = '') {
     setDraft(null);
+    setNotice(next);
+  }
+
+  /** Uno nuevo, con lo que buscaba si no existe. */
+  const blank = () => newDraft(crypto.randomUUID(), { name: filtered.length === 0 ? query.trim() : '' });
+
+  function edit(food: FoodRow) {
+    setSelected(null);
+    setRemoved(null);
     setNotice('');
-    setSelected(created);
+    setDraft(draftFromFood(food));
+  }
+
+  async function remove(food: FoodRow): Promise<boolean> {
+    if (!(await onHide!(food.id!, true))) return false;
+    closeForm();
+    setRemoved(food);
+    return true;
+  }
+
+  async function restore(food: FoodRow) {
+    if (await onHide!(food.id!, false)) setRemoved(null);
   }
 
   function row(food: FoodRow) {
@@ -188,8 +147,8 @@ export default function FoodSearch({
           <span className="break-words text-base font-semibold text-text">{food.name}</span>
           <span className="text-sm text-muted">
             {food.brand ? `${food.brand} · ` : ''}
-            {food.serving_g} g · {food.kcal} kcal · P {food.protein_g} g · C {food.carbs_g} g · G{' '}
-            {food.fat_g} g
+            {food.serving_g} g
+            {!noNumbers && ` · ${food.kcal} kcal · P ${food.protein_g} g · C ${food.carbs_g} g · G ${food.fat_g} g`}
           </span>
         </button>
         {food.id && onToggleFavorite && (
@@ -237,14 +196,18 @@ export default function FoodSearch({
         />
       </label>
 
-      <button
-        type="button"
-        onClick={() => setScanning(true)}
-        className="flex h-12 shrink-0 items-center justify-center gap-2 rounded-md bg-surface-muted px-5 text-sm font-semibold text-text"
-      >
-        <ScanBarcode aria-hidden="true" className="h-5 w-5" />
-        Escanear código de barras
-      </button>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" aria-label="Escanear código de barras" onClick={() => setScanning(true)} className={HALF}>
+          <ScanBarcode aria-hidden="true" className="h-5 w-5 shrink-0" />
+          Escanear código
+        </button>
+        {onCreate && (
+          <button type="button" onClick={() => setReading(true)} className={HALF}>
+            <Camera aria-hidden="true" className="h-5 w-5 shrink-0" />
+            Foto a la etiqueta
+          </button>
+        )}
+      </div>
 
       {/* Siempre montada para que el lector de pantalla anuncie los cambios. */}
       <p role="status" className={looking || notice ? 'text-sm text-muted' : 'sr-only'}>
@@ -263,124 +226,73 @@ export default function FoodSearch({
         </div>
       )}
 
-      {draft && (
-        <div className="flex flex-col gap-3 border-t border-border pt-4">
-          <h3 className="text-lg font-semibold text-text">Crear alimento propio</h3>
-          {!notice && (
-            <p className="text-sm text-muted">
-              Solo lo verás tú. Se guarda con tu usuario, no en la base compartida.
-            </p>
-          )}
-          {draft.barcode && <p className="text-sm text-muted">Código: {draft.barcode}</p>}
-          {draft.proposal && (
-            <p className="text-sm text-muted">
-              Datos de{' '}
-              <a
-                href={`https://world.openfoodfacts.org/product/${draft.proposal.barcode}`}
-                target="_blank"
-                rel="noreferrer"
-                className="text-accent underline"
-              >
-                Open Food Facts
-              </a>
-              , disponibles bajo la{' '}
-              <a
-                href="https://opendatacommons.org/licenses/odbl/1-0/"
-                target="_blank"
-                rel="noreferrer"
-                className="text-accent underline"
-              >
-                Open Database License
-              </a>
-            </p>
-          )}
-          {(['name', 'brand'] as const).map((key) => (
-            <label key={key} className="flex flex-col gap-2">
-              <span className="text-sm font-semibold text-text">
-                {key === 'name' ? 'Nombre' : 'Marca (opcional)'}
-              </span>
-              <input
-                type="text"
-                value={draft[key]}
-                maxLength={key === 'name' ? 100 : 120}
-                onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
-                className={INPUT}
-              />
-            </label>
-          ))}
-          <label className="flex flex-col gap-2">
-            <span className="text-sm font-semibold text-text">Porción (g)</span>
-            <input
-              type="number"
-              inputMode="decimal"
-              value={draft.serving}
-              // Los valores de Open Food Facts son por 100 g.
-              readOnly={draft.proposal !== null}
-              onChange={(e) => setDraft({ ...draft, serving: e.target.value })}
-              className={INPUT}
-            />
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            {NUMBER_FIELDS.map(([key, label]) => (
-              <label key={key} className="flex flex-col justify-end gap-2">
-                <span className="text-sm font-semibold text-text">{label}</span>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  value={draft[key]}
-                  onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
-                  className={INPUT}
-                />
-              </label>
-            ))}
-          </div>
-          {draftError && (
-            <p role="alert" className="text-sm text-danger">
-              {draftError}
-            </p>
-          )}
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void saveDraft()}
-              className="h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent disabled:opacity-50"
-            >
-              Guardar alimento
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setDraft(null);
-                setNotice('');
-                setDraftError('');
-              }}
-              className="h-12 rounded-md bg-surface-muted px-5 text-sm font-semibold text-text"
-            >
-              Cancelar
-            </button>
-          </div>
+      {removed && (
+        <div role="status" className="flex items-center justify-between gap-3 rounded-md bg-surface-muted px-4 py-2">
+          <p className="min-w-0 break-words text-sm text-text">
+            Borraste «{removed.name}». Lo que ya registraste se queda.
+          </p>
+          <button
+            type="button"
+            onClick={() => void restore(removed)}
+            className="min-h-11 shrink-0 px-2 text-sm font-semibold text-accent"
+          >
+            Deshacer
+          </button>
         </div>
       )}
 
-      {group('Favoritos', favorites)}
-      {group('Recientes', recent)}
-
-      {query.trim() === '' && foods.length > BROWSE_LIMIT ? (
-        <p className="text-sm text-muted">
-          Escribe para buscar entre {num(foods.length)} alimentos.
-        </p>
-      ) : filtered.length === 0 ? (
-        <div className="rounded-md bg-surface-muted p-4">
-          <p className="text-base text-text">No encontrado — crear alimento propio.</p>
-        </div>
-      ) : (
-        <ul className="flex flex-col">{filtered.slice(0, MAX_RESULTS).map(row)}</ul>
+      {draft && onCreate && (
+        <FoodForm
+          key={draft.id}
+          draft={draft}
+          notice={notice}
+          noNumbers={noNumbers}
+          onChange={setDraft}
+          onCreate={onCreate}
+          onUpdate={onUpdate}
+          onRemove={onHide && remove}
+          onCancel={() => closeForm()}
+          onSaved={(food) => {
+            closeForm(draft.food ? 'Guardado. Lo que ya registraste no cambia.' : '');
+            setSelected(food);
+          }}
+        />
       )}
-      {query.trim() !== '' && filtered.length > MAX_RESULTS && (
-        <p className="text-sm text-muted">
-          Se muestran {MAX_RESULTS} de {num(filtered.length)}. Escribe para acotar.
-        </p>
+
+      {/* Con el formulario abierto, la lista solo estorba; lo que se busque sí se ve. */}
+      {(!draft || query.trim() !== '') && (
+        <>
+          {group('Favoritos', favorites)}
+          {group('Recientes', recent)}
+          {query === '' && own.length > 0 && (
+            <details className="group">
+              <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-muted">
+                Los que creaste ({num(own.length)})
+                <ChevronDown aria-hidden="true" className="h-5 w-5 shrink-0 group-open:rotate-180" />
+              </summary>
+              <ul className="flex flex-col">{own.map(row)}</ul>
+            </details>
+          )}
+
+          {query.trim() === '' && foods.length > BROWSE_LIMIT ? (
+            <p className="text-sm text-muted">
+              Escribe para buscar entre {num(foods.length)} alimentos.
+            </p>
+          ) : filtered.length === 0 ? (
+            !draft && (
+              <div className="rounded-md bg-surface-muted p-4">
+                <p className="text-base text-text">No encontrado — crear alimento propio.</p>
+              </div>
+            )
+          ) : (
+            <ul className="flex flex-col">{filtered.slice(0, MAX_RESULTS).map(row)}</ul>
+          )}
+          {query.trim() !== '' && filtered.length > MAX_RESULTS && (
+            <p className="text-sm text-muted">
+              Se muestran {MAX_RESULTS} de {num(filtered.length)}. Escribe para acotar.
+            </p>
+          )}
+        </>
       )}
 
       {onCreate && !draft && (
@@ -388,11 +300,7 @@ export default function FoodSearch({
           type="button"
           onClick={() => {
             setNotice('');
-            setDraft({
-              ...EMPTY_DRAFT,
-              id: crypto.randomUUID(),
-              name: filtered.length === 0 ? query.trim() : '',
-            });
+            setDraft(blank());
           }}
           className="h-12 shrink-0 text-sm font-semibold text-accent"
         >
@@ -403,11 +311,23 @@ export default function FoodSearch({
       {scanning && (
         <BarcodeScanner onCode={(code) => void lookup(code)} onClose={() => setScanning(false)} />
       )}
+      {reading && (
+        <LabelReader
+          onClose={() => setReading(false)}
+          onRead={(label, photo) => {
+            setReading(false);
+            setNotice('');
+            setDraft(withLabel(draft ?? blank(), label, photo));
+          }}
+        />
+      )}
       {selected && (
         <FoodPortion
           key={selected.id ?? selected.name}
           food={selected}
+          noNumbers={noNumbers}
           onClose={closePortion}
+          onEdit={selected.user_id !== null && selected.id && onUpdate ? () => edit(selected) : undefined}
           onConfirm={(servings) => {
             onSelect(selected, servings);
             setSelected(null);

@@ -11,7 +11,7 @@ const SECONDARY =
   'flex min-h-12 w-full items-center justify-center rounded-md bg-surface-muted px-5 text-sm font-semibold text-text';
 
 const PROMISES = [
-  'Lo que escribas aquí, o la foto de tu ticket, se manda a Cloudflare, la empresa que corre la IA.',
+  'Lo que escribas aquí, o la foto de tu ticket o de una etiqueta, se manda a Cloudflare, la empresa que corre la IA.',
   'No van tu nombre ni tu correo. En las dudas sí van tu meta, tu plan y tu rutina; en la comida, los alimentos que tú creaste y se parezcan a lo que escribes.',
   'Cloudflare no lo guarda ni entrena con ello, y la app tampoco lo guarda.',
   'Puede equivocarse: nada se anota sin que tú lo revises.',

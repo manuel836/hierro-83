@@ -45,8 +45,9 @@ export const foodCreateSchema = z.object({
     .optional(),
 });
 
+/** Sin `serving_g`: el diario y las comidas guardadas cuentan en porciones de ese tamaño. */
 export const foodPatchSchema = foodCreateSchema
-  .omit({ id: true, barcode: true })
+  .omit({ id: true, barcode: true, serving_g: true })
   .partial()
   .refine((value) => Object.values(value).some((v) => v !== undefined));
 

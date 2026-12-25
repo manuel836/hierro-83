@@ -417,11 +417,17 @@ describe('reglas con perfiles inventados', () => {
           if (meal.items.some((i) => i.slug === slug)) continue;
           // Un platillo que ya no se puede armar puede mover los de después.
           if (menu.meals.slice(0, index).some((m, i) => next.meals[i].dishId !== m.dishId)) break;
-          // Única excepción: si el reemplazo fue atún, después ya no puede haber otro.
+          // Única excepción, el atún va una vez al día: si el reemplazo fue atún, después ya no puede haber otro.
           const tuna = (meals: DayMenu['meals']) =>
             meals.slice(0, index).some((m) => m.items.some((i) => i.slug === 'atun-agua-lata'));
           if (after.dishId !== meal.dishId && tuna(next.meals) && !tuna(menu.meals)) {
             expect(after.items.map((i) => i.slug)).not.toContain('atun-agua-lata');
+            break;
+          }
+          // Y al revés: sin el atún que ya se había servido, un platillo que lo repetía se arma con otra cosa.
+          if (after.dishId !== meal.dishId && slug === 'atun-agua-lata' && tuna(menu.meals)) {
+            const { slots } = DISHES.find(({ id }) => id === after.dishId)!;
+            expect(slots.some((s) => s.foods.includes('atun-agua-lata')), after.dishId).toBe(true);
             break;
           }
           expect(after.dishId, meal.slot).toBe(meal.dishId);

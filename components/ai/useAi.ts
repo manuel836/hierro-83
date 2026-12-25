@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AI_LIMITS, type AiTask } from '../../lib/ai/store';
+import { AI_HELPS, AI_LIMITS, type AiHelp } from '../../lib/ai/store';
 
 interface Status {
   available: boolean;
@@ -33,8 +33,8 @@ export interface Ai {
   cancel: () => void;
 }
 
-/** El servidor corta a los 60 s; un ticket, además, tarda en subir. */
-const WAIT_MS: Record<AiTask, number> = { food: 65_000, case: 65_000, ask: 65_000, ticket: 110_000 };
+/** El servidor corta a los 60 s; las fotos, además, tardan en subir. */
+const WAIT_MS: Record<AiHelp, number> = { food: 65_000, case: 65_000, ask: 65_000, label: 80_000, ticket: 110_000 };
 const OFFLINE = 'Sin conexión. Esta ayuda necesita internet.';
 
 /** Lo que ya se sabe del permiso; dura lo que la página. */
@@ -49,8 +49,9 @@ const renewal = () =>
     .toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })
     .replace(/\.?$/, '.');
 
-const USES: Record<AiTask, string> = {
-  food: 'comidas escritas',
+const USES: Record<AiHelp, string> = {
+  food: 'comidas escritas y etiquetas',
+  label: 'comidas escritas y etiquetas',
   ticket: 'tickets',
   case: 'veces',
   ask: 'dudas',
@@ -85,9 +86,9 @@ async function gather(res: Response, onPartial?: (text: string) => void): Promis
 const stateOf = ({ available, allowed }: Status): AiState =>
   available ? (allowed ? 'ready' : 'consent') : 'off';
 
-function explain(code: string | undefined, task: AiTask): string {
+function explain(code: string | undefined, task: AiHelp): string {
   if (code === 'ai_limit') {
-    return `Ya usaste tus ${AI_LIMITS[task]} ${USES[task]} de hoy. Se renuevan a las ${renewal()}`;
+    return `Ya usaste tus ${AI_LIMITS[AI_HELPS[task]]} ${USES[task]} de hoy. Se renuevan a las ${renewal()}`;
   }
   if (code === 'ai_quota') {
     return `Se acabó el cupo gratuito de hoy. Se renueva a las ${renewal()}`;
@@ -99,7 +100,7 @@ function explain(code: string | undefined, task: AiTask): string {
 }
 
 /** Permiso, envío y errores de una ayuda con IA. */
-export function useAi(task: AiTask): Ai {
+export function useAi(task: AiHelp): Ai {
   const [state, setState] = useState<AiState>(known ? stateOf(known) : 'checking');
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState('');

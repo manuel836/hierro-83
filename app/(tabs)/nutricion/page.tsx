@@ -19,7 +19,7 @@ import type { NutriPlanView } from '../../../lib/nutriplan/store';
 import { count, macros, num } from '../../../lib/format';
 import { dayStatus, type MacroTotals } from '../../../lib/nutrition/totals';
 import type { Meal } from '../../../lib/validation/nutrition';
-import type { AppliesTo, FoodCreateInput } from '../../../lib/validation/food';
+import type { AppliesTo, FoodCreateInput, FoodPatchInput } from '../../../lib/validation/food';
 import { dateParam } from '../../../lib/stats/calendar';
 
 const MEAL_ORDER: Meal[] = [
@@ -460,6 +460,21 @@ export default function NutricionPage() {
     return food;
   }
 
+  async function handleUpdate(id: string, input: FoodPatchInput): Promise<FoodRow | null> {
+    const res = await send(`/api/foods/${id}`, 'PATCH', input);
+    if (!res) return null;
+    const { food } = (await res.json()) as { food: FoodRow };
+    await refresh();
+    return food;
+  }
+
+  async function handleHide(id: string, hidden: boolean): Promise<boolean> {
+    const res = await send(`/api/foods/${id}${hidden ? '' : '/restore'}`, hidden ? 'DELETE' : 'POST');
+    if (!res) return false;
+    await refresh();
+    return true;
+  }
+
   async function handlePatch(logId: string) {
     if (editing[logId] === undefined) return;
     const servings = Number(editing[logId]);
@@ -508,8 +523,7 @@ export default function NutricionPage() {
   }
 
   function gramsLabel(log: FoodLogDetail): string {
-    const food = foods.find((f) => f.id === log.foodId);
-    return food ? ` · ${num(gramsFor(log.servings, Number(food.serving_g)))} g` : '';
+    return log.servingG ? ` · ${num(gramsFor(log.servings, log.servingG))} g` : '';
   }
 
   const isToday = date === todayLocal();
@@ -836,6 +850,9 @@ export default function NutricionPage() {
                 void handleSelect(food, servings);
               }}
               onCreate={handleCreate}
+              onUpdate={handleUpdate}
+              onHide={handleHide}
+              noNumbers={portionsOnly || !planKnown}
               onToggleFavorite={(id) => void toggleFavorite(id)}
             />
           </div>
