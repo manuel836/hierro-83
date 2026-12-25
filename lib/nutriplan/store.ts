@@ -7,6 +7,7 @@ import type { DbClient } from '../db/client';
 import { fetchAll } from '../foods/paging';
 import { getTargets, type TargetsByDay } from '../foods/store';
 import { NutritionError } from '../nutrition/errors';
+import { menuKey } from '../nutrition/stable-id';
 import { logMany } from '../nutrition/store';
 import type { PlannerAnswers } from '../planner/types';
 import { listRows } from '../programs/store';
@@ -441,7 +442,7 @@ export async function logMenuMeal(
     if (!food) throw new NutritionError(409, 'food_missing');
     const servings = Math.round((item.grams / Number(food.serving_g)) * 100) / 100;
     return {
-      key: `${index}:${item.slug}`,
+      key: menuKey(index, item.slug),
       foodId: String(food.id),
       meal: input.meal,
       // La base no admite 0 porciones.

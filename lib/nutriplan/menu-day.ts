@@ -6,6 +6,7 @@ import type { AppliesTo } from '../validation/food';
 import type { Meal } from '../validation/nutrition';
 import { num } from '../format';
 import { addDays } from '../stats/calendar';
+import type { Ate } from './ate';
 import type {
   DayMenu,
   MenuMeal,
@@ -25,6 +26,10 @@ export interface DayState extends MenuOverrides {
   seen?: Partial<Record<SlotId, string[]>>;
   /** Lo registrado, tal como se mandó al diario. */
   logged?: Partial<Record<SlotId, MenuMeal>>;
+  /** Las que fueron otra cosa. */
+  ate?: Partial<Record<SlotId, Ate>>;
+  /** Las que ya habían pasado sin registrarse cuando lo dijo. */
+  asPlanned?: SlotId[];
   /** Id de cada envío, para que reintentar no duplique. */
   requests?: Partial<Record<SlotId, { key: string; id: string; meal: Meal }>>;
 }

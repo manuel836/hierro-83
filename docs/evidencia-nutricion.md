@@ -158,6 +158,26 @@ peso son pequeñas y al año casi desaparecen. Se elige la que se pueda sostener
 - **Porciones con la mano.** Gibson et al. 2016 (doi 10.1017/jns.2016.22, C):
   aproximado. Las equivalencias (palma, puño, pulgar) son prácticas.
 
+## Comer fuera y acomodar el día
+
+- **El cuerpo no lo compensa solo.** Deighton et al. 2019 (doi 10.1017/S0007114519000205, B; 12
+  hombres jóvenes): tras un día con 50 % más de energía, al siguiente tuvieron el mismo apetito
+  y comieron lo mismo.
+- **Cuenta el promedio.** Rosenbaum et al. 2016 (doi 10.1111/cob.12142, C; 283 personas en un
+  programa de 12 meses): variar menos de un día a otro se asoció con bajar más, pero no lo
+  predijo una vez considerado cuánto comían en promedio.
+- **Con flexibilidad.** Westenhoefer et al. 2013 (doi 10.1016/j.eatbeh.2012.10.015, C; 106
+  mujeres): el control flexible se asoció con bajar más y mantenerlo mejor; el rígido, con bajar
+  menos.
+- **Fuera se come más de lo que parece.** Roberts et al. 2018 (doi 10.1136/bmj.k4864, C; 223
+  platos de 111 restaurantes en cinco países): 94 % de los de servicio completo y 72 % de los de
+  comida rápida tenían 600 kcal o más. Block et al. 2013 (doi 10.1136/bmj.f2907, C): los adultos
+  calcularon 175 kcal menos de las 836 que llevaba su comida, y más cuanto más grande era.
+- **Práctico:** si una comida fue otra cosa, las que faltan ese día se sirven entre dos tercios y
+  una vez y media de lo que llevaban, sin que la proteína del día quede debajo de 86 % de su meta
+  si ya la alcanzaba. Lo que no quepa no se pasa a mañana. Con el plan con calma por salud no
+  cambia nada. La app solo pregunta qué se comió; nunca propone saltarse una comida.
+
 ## Suplementos
 
 - **Creatina**: Desai et al. 2024 (doi 10.1519/JSC.0000000000004862, A): 1.1 kg más de

@@ -18,6 +18,7 @@ import { chunks, fetchAll } from '../foods/paging';
 import { scaleFoodMacros, type FoodRow } from '../foods/search';
 import type { AppliesTo } from '../validation/food';
 import { NutritionError } from './errors';
+import { stableId } from './stable-id';
 import { meanOverDays, sumDayTotals, type MacroTotals } from './totals';
 import type {
   CopyInput,
@@ -246,18 +247,6 @@ export async function setLogDeleted(
     .select('id');
   if (error) throw new Error('food_log_delete_failed');
   if (!(data as unknown[] | null)?.length) throw new NotFoundError();
-}
-
-/** UUID determinista: el mismo requestId produce los mismos client_id. */
-export async function stableId(requestId: string, key: string): Promise<string> {
-  const bytes = new Uint8Array(
-    await globalThis.crypto.subtle.digest(
-      'SHA-256',
-      new TextEncoder().encode(`${requestId}:${key}`),
-    ),
-  );
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
 export interface BulkItem {

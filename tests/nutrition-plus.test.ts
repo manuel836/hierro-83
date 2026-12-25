@@ -17,10 +17,10 @@ import {
   logFood,
   patchLog,
   setLogDeleted,
-  stableId,
   suggestDayType,
   weekSummary,
 } from '../lib/nutrition/store';
+import { stableId } from '../lib/nutrition/stable-id';
 import {
   createSavedMeal,
   deleteSavedMeal,

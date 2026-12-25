@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AWAY_SLUGS } from '../nutriplan/away';
 import { LIMITS } from '../nutriplan/draft';
 import { POOL_BY_SLUG } from '../nutriplan/pool';
 import type { NutriAnswers, NutriWeekAnswers } from '../nutriplan/types';
@@ -14,6 +15,10 @@ const between = ([min, max]: readonly [number, number]) => z.number().min(min).m
 const localDate = z.iso.date();
 const slug = z.string().refine((value) => POOL_BY_SLUG.has(value), 'Alimento desconocido');
 const slugs = z.array(slug).max(120).refine(unique);
+/** Lo que se registra puede ser también algo de «Más o menos», que no sale en los menús. */
+const eatenSlug = z
+  .string()
+  .refine((value) => POOL_BY_SLUG.has(value) || AWAY_SLUGS.has(value), 'Alimento desconocido');
 const obstacle = z.enum([
   'hunger',
   'cravings',
@@ -122,7 +127,7 @@ export const nutriMealLogSchema = z.object({
   date: localDate,
   meal: mealSchema,
   items: z
-    .array(z.object({ slug, grams: z.number().min(1).max(3000) }))
+    .array(z.object({ slug: eatenSlug, grams: z.number().min(1).max(3000) }))
     .min(1)
     .max(12),
   requestId: z.uuid(),

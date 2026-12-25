@@ -7,8 +7,10 @@ import { GOOD_BY_FOOD } from '../market/goods';
 import { DISHES, type Dish, type DishSlot, type MealKind } from './dishes';
 import { slotsFor } from './plan';
 import { fits, handUnit, POOL_BY_SLUG, titleName } from './pool';
+import { clamp, distance, enoughProtein, LEAST, MOST, onTarget, PROTEIN_FLOOR, scaleFor } from './rest';
 import type {
   DayMenu,
+  Done,
   FoodRole,
   MealSlot,
   MenuItem,
@@ -28,6 +30,8 @@ export interface MenuContext {
   /** AAAA-MM-DD, semilla de la variedad. */
   date: string;
   overrides?: MenuOverrides;
+  /** Lo que ya se comió, si una comida fue otra cosa. */
+  done?: Done;
 }
 
 /** Carbohidrato del día en cetogénica; el tope es 50 g y se apunta abajo. */
@@ -346,12 +350,20 @@ interface Goal {
 /** Ración normal de verdura y de fruta, en gramos. */
 const NORMAL_GRAMS: Partial<Record<FoodRole, number>> = { vegetable: 120, fruit: 150 };
 
+/** Lo que limita a una comida que se vuelve a servir. */
+interface Limits {
+  /** Calorías de las que no baja ni pasa. */
+  kcal: [least: number, most: number];
+  /** Entre qué pasos se mueve cada alimento y a cuál tiende. */
+  items: { min: number; max: number; normal: number }[];
+}
+
 /** Cuántos pasos de cada alimento acercan más la comida a su meta. */
-function solve(picks: Pick[], goal: Goal): { steps: number[]; error: number } {
+function solve(picks: Pick[], goal: Goal, only?: Limits): { steps: number[]; error: number } {
   // Ocho tortillas son normales en una comida de 1,000 kcal, no en una de 500.
   const room = Math.min(1, Math.max(0.5, goal.kcal / BIG_MEAL_KCAL));
   const maxOil = room < 1 ? goal.maxOil : goal.maxOil + 2;
-  const items = picks.map(({ place, food, kept }) => {
+  const items = picks.map(({ place, food, kept }, i) => {
     const v = VALUES.get(food.slug)!;
     const grams = food.unit.grams * food.step;
     const min = Math.round(food.min / food.step);
@@ -365,6 +377,7 @@ function solve(picks: Pick[], goal: Goal): { steps: number[]; error: number } {
       min,
       max,
       normal: normal ? Math.min(max, Math.max(min, normal / grams)) : null,
+      ...only?.items[i],
       kcal: (v.kcal * grams) / 100,
       protein: (v.protein * grams) / 100,
       carbs: (v.carbs * grams) / 100,
@@ -399,7 +412,10 @@ function solve(picks: Pick[], goal: Goal): { steps: number[]; error: number } {
     }
     const off = (value: number, wanted: number, floor: number) =>
       ((value - wanted) / Math.max(wanted, floor)) ** 2;
+    // Pesa más que lo demás: es un tope, no una preferencia.
+    const outside = only ? Math.max(0, only.kcal[0] - kcal, kcal - only.kcal[1]) : 0;
     return (
+      4 * outside +
       shape +
       25 * off(kcal, goal.kcal, 100) +
       (protein < goal.protein ? 10 : 0.5) * off(protein, goal.protein, 10) +
@@ -695,16 +711,69 @@ function kitchenOf(ctx: MenuContext): Kitchen {
   const turn = turnOf(ctx);
   const plain = { ...ctx, answers: nothingMissing(ctx.answers), overrides: undefined };
   const basket = basketOf(plain.answers, turn.born);
-  const works = cook({ ...plain, turn, basket }).gap === null;
+  const works = cook({ ...plain, turn, basket }).menu.gap === null;
   return { ...ctx, turn, basket: works ? basket : null };
 }
 
-export const buildDayMenu = (ctx: MenuContext): DayMenu => cook(kitchenOf(ctx));
+export function buildDayMenu(ctx: MenuContext): DayMenu {
+  const kitchen = kitchenOf(ctx);
+  const day = cook(kitchen);
+  return ctx.done ? settle(kitchen, day, ctx.done) : day.menu;
+}
 
-function cook(ctx: Kitchen): DayMenu {
-  const meals: MenuMeal[] = [];
+/** Una comida servida y de dónde sale cada cantidad. */
+interface Served {
+  slot: MealSlot;
+  dish: Dish;
+  picks: Pick[];
+  steps: number[];
+  meal: MenuMeal;
+}
+
+function plate(ctx: Kitchen, slot: MealSlot, dish: Dish, picks: Pick[], steps: number[]): Served {
+  const byHand = ctx.answers.tracking === 'portions';
+  const items = picks.flatMap((pick, i) => (steps[i] > 0 ? [itemOf(pick, steps[i], byHand)] : []));
+  const meal: MenuMeal = {
+    slot: slot.id,
+    meal: slot.meal,
+    label: slot.label,
+    dishId: dish.id,
+    title: titleOf(dish, items),
+    items,
+    macros: sum(items.map((item) => item.macros)),
+  };
+  const used = (_: unknown, i: number) => steps[i] > 0;
+  return { slot, dish, picks: picks.filter(used), steps: steps.filter(used), meal };
+}
+
+/** Fibra (g) y sodio (mg) de lo servido. */
+const minerals = (meals: MenuMeal[]) => {
   let fiber = 0;
   let sodium = 0;
+  for (const item of meals.flatMap((m) => m.items)) {
+    const v = VALUES.get(item.slug)!;
+    fiber += (v.fiber * item.grams) / 100;
+    sodium += (v.sodium * item.grams) / 100;
+  }
+  return { fiber, sodium };
+};
+
+/** El día completo; `totals` puede no salir de `meals` si una comida fue otra cosa. */
+function dayOf(ctx: Kitchen, meals: MenuMeal[], totals: NutritionTarget): DayMenu {
+  const { fiber, sodium } = minerals(meals);
+  const kcal = Math.round(ctx.target.kcal - totals.kcal);
+  const proteinG = Math.round(ctx.target.proteinG - totals.proteinG);
+  return {
+    meals,
+    totals,
+    fiberG: round1(fiber),
+    sodiumMg: Math.round(sodium),
+    gap: onTarget(totals, ctx.target) ? null : { proteinG, kcal },
+  };
+}
+
+function cook(ctx: Kitchen): { menu: DayMenu; served: Served[] } {
+  const served: Served[] = [];
   // Lo que el día debería llevar hasta esta comida.
   const due = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
   let carbShare = 0;
@@ -724,7 +793,9 @@ function cook(ctx: Kitchen): DayMenu {
     const own = pickFoods(ctx, slot.id, dish, avoid);
 
     // La comida compensa lo que faltó o sobró antes, sin deformarse.
-    const eaten = sum(meals.map((m) => m.macros));
+    const before = served.map((s) => s.meal);
+    const eaten = sum(before.map((m) => m.macros));
+    const { fiber, sodium } = minerals(before);
     const carry = (wanted: number, share: number) =>
       Math.min(share * 1.5, Math.max(share * 0.6, wanted));
     const limit = limits(ctx, carbShare, (index + 1) / choices.length);
@@ -745,40 +816,109 @@ function cook(ctx: Kitchen): DayMenu {
     const base = solveMeal(ctx, slot.id, dish, own, goal);
     const picks = swapFoods(ctx, base.picks, ctx.overrides?.foods?.[slot.id] ?? {});
     const steps = picks.some((p, i) => p !== base.picks[i]) ? solve(picks, goal).steps : base.steps;
-
-    const byHand = ctx.answers.tracking === 'portions';
-    const items = picks.flatMap((pick, i) =>
-      steps[i] > 0 ? [itemOf(pick, steps[i], byHand)] : [],
-    );
-    for (const item of items) {
-      const v = VALUES.get(item.slug)!;
-      fiber += (v.fiber * item.grams) / 100;
-      sodium += (v.sodium * item.grams) / 100;
-    }
-    meals.push({
-      slot: slot.id,
-      meal: slot.meal,
-      label: slot.label,
-      dishId: dish.id,
-      title: titleOf(dish, items),
-      items,
-      macros: sum(items.map((item) => item.macros)),
-    });
+    served.push(plate(ctx, slot, dish, picks, steps));
   }
 
-  const totals = sum(meals.map((m) => m.macros));
-  const kcal = Math.round(ctx.target.kcal - totals.kcal);
-  const proteinG = Math.round(ctx.target.proteinG - totals.proteinG);
-  const onTarget =
-    Math.abs(ctx.target.kcal - totals.kcal) <= ctx.target.kcal * 0.07 &&
-    totals.proteinG >= ctx.target.proteinG * 0.9;
+  const meals = served.map((s) => s.meal);
+  return { menu: dayOf(ctx, meals, sum(meals.map((m) => m.macros))), served };
+}
+
+/**
+ * El día cuando una comida fue otra cosa: las que faltan son las mismas, servidas
+ * en otra cantidad. Así no hay nada que comprar ni se pierde lo ya cocinado.
+ */
+function settle(ctx: Kitchen, { menu, served }: ReturnType<typeof cook>, { ate, logged, asPlanned = [] }: Done): DayMenu {
+  const last = served.findLastIndex(({ slot }) => ate[slot.id]);
+  if (last < 0) return menu;
+  const waiting = served.filter(({ slot }, i) => i > last && !logged[slot.id] && !asPlanned.includes(slot.id));
+  const past = served.filter((s) => !waiting.includes(s));
+  const eaten = sum(past.map(({ slot, meal }) => ate[slot.id] ?? logged[slot.id] ?? meal.macros));
+  const totalOf = (list: Served[]) => sum([eaten, ...list.map((s) => s.meal.macros)]);
+  const far = (list: Served[]) => distance(totalOf(list), ctx.target);
+  const enough = (list: Served[]) => enoughProtein(totalOf(list), ctx.target);
+  const still = ctx.answers.gentle || onTarget(totalOf(waiting), ctx.target);
+  // Se prueba soltando la proteína, sin tocarla y con más: que recortar no la deje corta.
+  // Si moverlas no acerca el día a su meta, o le quita proteína, se quedan como estaban.
+  const floor = Math.min(totalOf(waiting).proteinG * 0.95, ctx.target.proteinG * PROTEIN_FLOOR);
+  const tries = (still ? [] : [LEAST, 1, 1.2])
+    .map((leastProtein) => serveAgain(ctx, waiting, eaten, leastProtein))
+    .filter((list) => far(list) < far(waiting) && totalOf(list).proteinG >= floor);
+  const again = tries.find(enough) ?? tries.sort((a, b) => far(a) - far(b))[0] ?? waiting;
+  const meals = served.map((s) => (again[waiting.indexOf(s)] ?? s).meal);
   return {
-    meals,
-    totals,
-    fiberG: round1(fiber),
-    sodiumMg: Math.round(sodium),
-    gap: onTarget ? null : { proteinG, kcal },
+    ...dayOf(ctx, meals, totalOf(again)),
+    rest: waiting.map(({ slot, meal }, i) => ({
+      slot: slot.id,
+      before: meal.macros,
+      changed: again[i].meal !== meal,
+    })),
   };
+}
+
+/** De qué depende cada alimento al servir más o menos; la verdura se queda igual. */
+const DRIVES: Record<FoodRole, keyof NutritionTarget | null> = {
+  protein: 'proteinG',
+  carb: 'carbsG',
+  fruit: 'carbsG',
+  fat: 'fatG',
+  extra: null,
+  vegetable: null,
+};
+
+/** Todas cambian en la misma proporción; lo que una no alcance a mover, lo toma la que sigue. */
+function serveAgain(ctx: Kitchen, waiting: Served[], eaten: NutritionTarget, leastProtein: number): Served[] {
+  const { target } = ctx;
+  const scale = scaleFor(
+    {
+      kcal: target.kcal - eaten.kcal,
+      proteinG: target.proteinG - eaten.proteinG,
+      carbsG: target.carbsG - eaten.carbsG,
+      fatG: target.fatG - eaten.fatG,
+    },
+    sum(waiting.map((s) => s.meal.macros)),
+    leastProtein,
+  );
+  let kcal = 0;
+  let protein = 0;
+  return waiting.map((served) => {
+    const { slot, dish, picks, steps, meal } = served;
+    const m = meal.macros;
+    const own = limits(ctx, slot.carbs, 1 / ctx.answers.meals);
+    const { fiber, sodium } = minerals([meal]);
+    kcal += m.kcal * scale.kcal;
+    protein += m.proteinG * scale.proteinG;
+    const goal: Goal = {
+      kcal: clamp(kcal, m.kcal * LEAST, m.kcal * MOST),
+      protein: clamp(protein, m.proteinG * Math.min(1, scale.proteinG), m.proteinG * MOST),
+      carbs: m.carbsG * scale.carbsG,
+      fat: m.fatG * scale.fatG,
+      // Lo que el menú ya permitía no estorba ahora.
+      maxCarbs: Math.max(own.maxCarbs, m.carbsG),
+      maxSodium: Math.max(own.maxSodium, sodium),
+      maxFiber: Math.max(own.maxFiber, fiber),
+      maxOil: own.maxOil,
+    };
+    // Cada alimento solo se mueve hacia donde va lo que aporta: menos es menos de todo.
+    const items = picks.map(({ place, food }, i) => {
+      const drive = DRIVES[place.role];
+      const by = drive ? scale[drive] : 1;
+      const [min, max] = [Math.round(food.min / food.step), Math.round(food.max / food.step)];
+      return {
+        min: by < 1 ? min : steps[i],
+        max: by > 1 ? Math.max(max, steps[i]) : steps[i],
+        normal: clamp(steps[i] * by, min, Math.max(max, steps[i])),
+      };
+    });
+    const only: Limits = { kcal: [m.kcal * LEAST, m.kcal * MOST], items };
+    const next = plate(ctx, slot, dish, picks, solve(picks, goal, only).steps);
+    const same = Math.abs(next.meal.macros.kcal - m.kcal) < m.kcal * 0.05
+      && Math.abs(next.meal.macros.proteinG - m.proteinG) < m.proteinG * 0.1;
+    // Por un pellizco no vale la pena cambiarla.
+    const chosen = same ? served : next;
+    kcal -= chosen.meal.macros.kcal;
+    protein -= chosen.meal.macros.proteinG;
+    return chosen;
+  });
 }
 
 /** Otros platillos para esa comida, el actual fuera; los mejores primero. */
@@ -788,7 +928,7 @@ export function dishOptions(
   limit = 6,
 ): { id: string; title: string }[] {
   const kitchen = kitchenOf(ctx);
-  const current = cook(kitchen).meals.find((m) => m.slot === slot);
+  const current = buildDayMenu(ctx).meals.find((m) => m.slot === slot);
   const choice = choose(kitchen).find((c) => c.slot.id === slot);
   if (!current || !choice) return [];
   const goal = { ...choice.part, ...limits(ctx, choice.slot.carbs, 1 / ctx.answers.meals) };
@@ -816,7 +956,7 @@ export function dishOptions(
 /** Con qué cambiar un alimento en esa comida (mismo lugar del platillo). */
 export function foodOptions(ctx: MenuContext, slot: SlotId, slug: string): PoolFood[] {
   const kitchen = kitchenOf(ctx);
-  const meal = cook(kitchen).meals.find((m) => m.slot === slot);
+  const meal = cook(kitchen).menu.meals.find((m) => m.slot === slot);
   const dish = DISHES.find((d) => d.id === meal?.dishId);
   const role = meal?.items.find((i) => i.slug === slug)?.role;
   const place = dish?.slots.find((s) => s.role === role && s.foods.includes(slug));

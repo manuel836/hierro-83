@@ -4,6 +4,7 @@ import * as fc from 'fast-check';
 import foodsUsda from '../data/foods-usda.json';
 import { DISHES, type MealKind } from '../lib/nutriplan/dishes';
 import { fromAnswers, readNumber, stepsFor, toAnswers, type Draft } from '../lib/nutriplan/draft';
+import { REST_REASONS } from '../lib/nutriplan/ate';
 import { NUTRI_EVIDENCE } from '../lib/nutriplan/evidence';
 import { METHODS } from '../lib/nutriplan/methods';
 import { buildNutriPlan, macrosFor, startError } from '../lib/nutriplan/plan';
@@ -76,6 +77,7 @@ describe('evidencia, alimentos y platillos', () => {
       items.forEach((item) => item.evidence.forEach((id) => used.add(id)));
     add(Object.values(METHODS));
     add([...SAFETY_ITEMS]);
+    add(REST_REASONS);
     add(Object.values(START_ERRORS));
     await forAll((_a, plan) => add([...plan.reasons, ...plan.tips, ...plan.supplements]));
     for (const a of await fc.sample(profile, { numRuns: 300 })) {
