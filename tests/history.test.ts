@@ -121,6 +121,18 @@ describe('historial', () => {
     expect(nov.sessions.map((s) => [s.id, s.name])).toEqual([['s-nov', 'Entreno libre']]);
   });
 
+  test('una competencia se llama así por cómo empiezan sus notas', async () => {
+    const { db } = fakeDb({
+      ...seed(),
+      workout_sessions: [
+        session('meet', '2026-11-07T16:00:00Z', { notes: 'Competencia. Sentadilla: 180 válido. Total: 180 kg.' }),
+        session('libre', '2026-11-06T16:00:00Z', { notes: 'Pensando en la Competencia' }),
+      ],
+    });
+    const { sessions } = await listHistory(db, ME, '2026-11');
+    expect(sessions.map(({ name }) => name)).toEqual(['Competencia', 'Entreno libre']);
+  });
+
   test('sin mes usa el actual; la racha mira todo el historial', async () => {
     const { db } = fakeDb(seed());
     const result = await listHistory(db, ME, undefined, new Date('2026-11-04T12:00:00Z'));

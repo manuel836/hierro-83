@@ -154,6 +154,7 @@ export function toUpload(w: PhoneWorkout): SessionUpload {
           programDayId: session.program_day_id ?? null,
           startedAt: session.started_at,
           exercises: session.exercises.map(exercisePlan),
+          ...(session.notes && { notes: session.notes }),
         }
       : null,
     sets: session.sets

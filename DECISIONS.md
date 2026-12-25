@@ -329,6 +329,19 @@ aquí para no reabrirlas sin motivo.
 - **La clave de los avisos se deriva de un secreto que ya existe** (HKDF de `AWS_SECRET_ACCESS_KEY`). Si
   ese secreto cambia, hay que volver a activar el aviso.
 
+## Día de competencia (25 dic 2026)
+
+- **Los números salen de lo que pasó, no de la costumbre**: 491 mil participaciones de OpenPowerlifting. En el
+  repositorio solo van porcentajes (`data/intentos.json`), sin nombres.
+- **El tercer intento se propone al sentir el segundo**: salió igual de seguido con 98 que con 107 % de la marca
+  anterior; quien sube más es porque ese día viene mejor.
+- **Tras un nulo siempre se propone repetir**, y se dice cuántos lo sacaron: el reglamento no deja bajar.
+- **Todo en el teléfono y sin migración**: en el lugar no suele haber señal. Al terminar se guarda como un entreno
+  más, así las marcas se actualizan solas; los nulos van en sus notas porque una serie no puede tener 0 repeticiones.
+- **Se guarda con un botón, no solo**: la pantalla también sirve para ensayar en casa.
+- **Un paso por pantalla y medio segundo sin aceptar otro toque**: hay un minuto para pedir, con las manos
+  temblando. Todo se puede corregir.
+
 ## Peso del día (25 dic 2026)
 
 - **Lo normal es seguir el plan.** La evidencia no dice que ajustar a diario dé más fuerza, y en gente fuerte

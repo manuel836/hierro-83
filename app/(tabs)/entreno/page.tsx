@@ -10,6 +10,7 @@ import {
   Plus,
   ScanLine,
   Sparkles,
+  Trophy,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
@@ -204,15 +205,24 @@ export default function EntrenoPage() {
         ))}
       </nav>
 
-      <button
-        type="button"
-        onClick={() => void start({})}
-        disabled={starting}
-        className="flex h-14 items-center justify-center gap-2 rounded-md bg-surface-muted px-5 text-base font-semibold text-text disabled:opacity-50"
-      >
-        <Play aria-hidden="true" className="h-5 w-5" />
-        Entreno libre
-      </button>
+      <div className="grid grid-cols-2 gap-1.5">
+        <button
+          type="button"
+          onClick={() => void start({})}
+          disabled={starting}
+          className="flex h-14 min-w-0 items-center justify-center gap-2 rounded-md bg-surface-muted px-2 text-base font-semibold text-text disabled:opacity-50"
+        >
+          <Play aria-hidden="true" className="h-5 w-5 shrink-0" />
+          Entreno libre
+        </button>
+        <Link
+          href="/entreno/competencia"
+          className="flex h-14 min-w-0 items-center justify-center gap-2 rounded-md bg-surface-muted px-2 text-base font-semibold text-text"
+        >
+          <Trophy aria-hidden="true" className="h-5 w-5 shrink-0" />
+          Competencia
+        </Link>
+      </div>
 
       <AskLink from="entreno" />
 

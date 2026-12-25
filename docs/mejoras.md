@@ -6,8 +6,8 @@ espera la autorización de la persona para empezar la siguiente.
 | # | Mejora | Qué falta hoy | Estado |
 | --- | --- | --- | --- |
 | 1 | Modo gimnasio: avisar al acabar el descanso y entrenar sin señal | El iPhone no vibra desde la web, y sin señal no se puede empezar, abrir ni terminar | Publicada; falta probarla en el iPhone. [Diseño](superpowers/specs/2026-12-25-modo-gimnasio-design.md) |
-| 2 | Peso del día según la velocidad de la barra | Las velocidades de los videos se guardan, pero no cambian lo que se sugiere | Lista; pide dos días grabados. [Diseño](superpowers/specs/2026-12-25-peso-del-dia-design.md) |
-| 3 | Día de competencia: tres intentos, calentamiento por hora y qué hacer si falla uno | La rutina prepara para la fecha y ahí termina | Espera |
+| 2 | Peso del día según la velocidad de la barra | Las velocidades de los videos se guardan, pero no cambian lo que se sugiere | Publicada; pide dos días grabados. [Diseño](superpowers/specs/2026-12-25-peso-del-dia-design.md) |
+| 3 | Día de competencia: tres intentos, calentamiento por hora y qué hacer si falla uno | La rutina prepara para la fecha y ahí termina | Lista. [Diseño](superpowers/specs/2026-12-25-competencia-design.md) |
 | 4 | Metas con fecha por levantamiento | Solo hay meta de peso corporal, y es fija | Espera |
 | 5 | Cocina del domingo: cuánto cocinar, en qué orden y cuántos recipientes | Hay menú y lista del súper, sin pasos | Espera |
 | 6 | Foto a la etiqueta nutrimental; corregir y borrar alimentos propios | Se escribe a mano; corregir y borrar solo existe en la API | Espera |

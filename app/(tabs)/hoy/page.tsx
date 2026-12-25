@@ -16,6 +16,7 @@ import { NutriReviewBanner } from '../../../components/nutriplan/PlanCard';
 import ReviewBanner from '../../../components/planner/ReviewBanner';
 import ProgressRing from '../../../components/ProgressRing';
 import { count, num } from '../../../lib/format';
+import MeetCard from '../../../components/meet/MeetCard';
 import CopyNote from '../../../components/session/CopyNote';
 import { useOpenWorkout } from '../../../components/session/useOpenWorkout';
 import { useToday } from '../../../components/useToday';
@@ -259,6 +260,8 @@ export default function HoyPage() {
           </p>
         )}
       </section>
+
+      <MeetCard date={program?.config?.planner?.powerlifting?.meetDate ?? null} today={outdated ? localDate : today.date} />
 
       {!outdated && (
         <>

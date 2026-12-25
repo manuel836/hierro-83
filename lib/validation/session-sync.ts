@@ -48,6 +48,7 @@ export const sessionUploadSchema = z.object({
       programDayId: z.uuid().nullable(),
       startedAt: stamp,
       exercises: z.array(exercise).max(40),
+      notes: z.string().max(600).optional(),
     })
     .nullable()
     .default(null),
