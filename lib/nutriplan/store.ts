@@ -18,7 +18,6 @@ import { seenOf } from '../reviews';
 import { applyNutriSuggestions } from './apply';
 import { measureMaintenance } from './energy';
 import { buildNutriPlan, startError, startState } from './plan';
-import { reviewNutrition } from './review';
 import type {
   IntakeDay,
   LiftingExperience,
@@ -33,23 +32,6 @@ import type {
 
 type Row = Record<string, unknown>;
 
-export interface NutriReviewState {
-  /**
-   * none: aún no toca; questions: falta responder; suggestions: falta
-   * decidir; done: ya se decidió la semana en curso.
-   */
-  status: 'none' | 'questions' | 'suggestions' | 'done';
-  week: number | null;
-  suggestions: NutriSuggestion[];
-  accepted: string[];
-  /** Huella de las sugerencias: decidir exige devolverla. */
-  seen: string;
-}
-
-export type NutriReviewSummary = Pick<NutriReviewState, 'status' | 'week'>;
-/** Lo que Hoy necesita del plan: si toca revisión y si se muestran números. */
-export type NutriToday = NutriReviewSummary & { tracking: NutriAnswers['tracking'] };
-
 export interface NutriPlanView {
   id: string;
   startedOn: string;
@@ -57,7 +39,6 @@ export interface NutriPlanView {
   answers: NutriAnswers;
   state: PlanState;
   targets: TargetsByDay;
-  review: NutriReviewSummary;
 }
 
 /** Lo que el cuestionario puede traer contestado. */
@@ -214,23 +195,6 @@ async function reviewRows(client: DbClient, planId: string) {
   }));
 }
 
-type ReviewRow = Awaited<ReturnType<typeof reviewRows>>[number];
-
-/** Semanas completas desde el inicio; null antes de la primera. */
-function weekOf(plan: PlanRow, today: string): number | null {
-  const days = (Date.parse(today) - Date.parse(plan.startedOn)) / 86_400_000;
-  const week = Math.floor(days / 7);
-  return plan.status === 'active' && week >= 1 ? week : null;
-}
-
-const NOTHING: NutriReviewState = {
-  status: 'none',
-  week: null,
-  suggestions: [],
-  accepted: [],
-  seen: '',
-};
-
 /** Lo que se guarda no dice cuál fue la señal: ni el texto ni que era obligatorio. */
 const forRecord = (suggestions: NutriSuggestion[], signs: NutriWeekAnswers['signs']) =>
   suggestions.map((s): NutriSuggestion => {
@@ -255,10 +219,10 @@ interface Accepted {
   final: boolean;
 }
 
-/** Aplica lo aceptado, todo o nada. false: otra petición la decidió antes. */
-async function applyAccepted(client: DbClient, a: Accepted): Promise<boolean> {
+/** Aplica lo aceptado, todo o nada. Si otra petición la decidió antes, vale lo que quedó. */
+async function applyAccepted(client: DbClient, a: Accepted): Promise<void> {
   const next = applyNutriSuggestions(a.data, a.suggestions, a.fresh);
-  const { data: applied, error } = await client.rpc('apply_nutrition_review', {
+  const { error } = await client.rpc('apply_nutrition_review', {
     p_review: a.review,
     p_was: a.plan.updatedAt,
     p_accepted: a.accepted,
@@ -270,55 +234,15 @@ async function applyAccepted(client: DbClient, a: Accepted): Promise<boolean> {
   });
   if (error?.code === 'PT409') throw new NutritionError(409, 'plan_changed');
   if (error) throw new NutritionError(500, 'server_error');
-  return applied !== false;
-}
-
-function stateOf(week: number | null, reviews: ReviewRow[]): NutriReviewState {
-  if (week === null) return NOTHING;
-  const saved = reviews.find((r) => r.week === week);
-  return {
-    status: !saved ? 'questions' : saved.decided ? 'done' : 'suggestions',
-    week,
-    suggestions: saved?.suggestions ?? [],
-    accepted: saved?.accepted ?? [],
-    seen: seenOf(saved?.suggestions ?? []),
-  };
-}
-
-async function summaryOf(
-  client: DbClient,
-  plan: PlanRow,
-  today: string,
-): Promise<NutriReviewSummary> {
-  const week = weekOf(plan, today);
-  const { status } = stateOf(week, week === null ? [] : await reviewRows(client, plan.id));
-  return { status, week };
 }
 
 async function viewOf(
   client: DbClient,
   userId: string,
   plan: PlanRow,
-  today: string,
 ): Promise<NutriPlanView> {
-  const [targets, review] = await Promise.all([
-    getTargets(client, userId),
-    summaryOf(client, plan, today),
-  ]);
   const { id, startedOn, updatedAt, answers, state } = plan;
-  return { id, startedOn, updatedAt, answers, state, targets, review };
-}
-
-/** Para la pantalla Hoy: null si no hay plan activo. */
-export async function getNutriReviewSummary(
-  client: DbClient,
-  userId: string,
-  now: Date = new Date(),
-): Promise<NutriToday | null> {
-  const plan = await latestPlan(client, userId);
-  if (plan?.status !== 'active') return null;
-  const review = await summaryOf(client, plan, toLocalDate(now));
-  return { ...review, tracking: plan.answers.tracking };
+  return { id, startedOn, updatedAt, answers, state, targets: await getTargets(client, userId) };
 }
 
 export async function getNutriPlan(
@@ -336,7 +260,7 @@ export async function getNutriPlan(
   ]);
   const meetDate = routine?.powerlifting?.meetDate ?? null;
   return {
-    plan: latest?.status === 'active' ? await viewOf(client, userId, latest, today) : null,
+    plan: latest?.status === 'active' ? await viewOf(client, userId, latest) : null,
     start: {
       weightKg,
       measured,
@@ -387,7 +311,7 @@ export async function createNutriPlan(
     }
     throw new NutritionError(500, 'server_error');
   }
-  return viewOf(client, userId, await loadPlan(client, userId, id), today);
+  return viewOf(client, userId, await loadPlan(client, userId, id));
 }
 
 /** Deja el plan: se guarda como archivado y las metas se quedan como están. */
@@ -410,7 +334,6 @@ export async function markNutriFood(
   client: DbClient,
   userId: string,
   input: NutriMarkInput,
-  now: Date = new Date(),
 ): Promise<NutriPlanView> {
   const { data, error } = await client.rpc('mark_nutrition_food', {
     p_plan: input.planId,
@@ -421,7 +344,7 @@ export async function markNutriFood(
   if (error) throw new NutritionError(500, 'server_error');
   if (data === false) throw new NutritionError(404, 'plan_not_found');
   const plan = await loadPlan(client, userId, input.planId);
-  return viewOf(client, userId, plan, toLocalDate(now));
+  return viewOf(client, userId, plan);
 }
 
 /** Registra en el diario una comida del menú, con la biblioteca compartida. */
@@ -452,12 +375,21 @@ export async function logMenuMeal(
   return logMany(client, userId, input.date, items, input.requestId);
 }
 
-async function weekData(
+/** El plan de comida activo y sus revisiones; null sin uno. */
+export async function openNutriReview(client: DbClient, userId: string) {
+  const plan = await latestPlan(client, userId);
+  if (plan?.status !== 'active') return null;
+  return { plan, reviews: await reviewRows(client, plan.id) };
+}
+
+export type OpenNutriReview = NonNullable<Awaited<ReturnType<typeof openNutriReview>>>;
+
+/** Lo que hace falta para revisar esa semana. */
+export async function nutriWeekData(
   client: DbClient,
   userId: string,
-  plan: PlanRow,
+  { plan, reviews }: OpenNutriReview,
   week: number,
-  reviews: ReviewRow[],
   today: string,
 ): Promise<NutriWeekData> {
   const from = addDays(today, -35);
@@ -480,41 +412,22 @@ async function weekData(
   };
 }
 
-async function loadReview(client: DbClient, userId: string, planId: string, today: string) {
-  const plan = await loadPlan(client, userId, planId);
-  const reviews = await reviewRows(client, plan.id);
-  return { plan, reviews, week: weekOf(plan, today) };
-}
-
-export async function getNutriReview(
+/**
+ * Guarda respuestas y sugerencias; responder otra vez antes de decidir las sustituye.
+ * Lo que es por salud no espera al botón: se aplica aquí y se devuelve en `accepted`.
+ */
+export async function saveNutriReview(
   client: DbClient,
   userId: string,
-  planId: string,
-  now: Date = new Date(),
-): Promise<NutriReviewState> {
-  const { week, reviews } = await loadReview(client, userId, planId, toLocalDate(now));
-  return stateOf(week, reviews);
-}
-
-export async function submitNutriReview(
-  client: DbClient,
-  userId: string,
-  planId: string,
-  input: { week: number; answers: NutriWeekAnswers },
-  now: Date = new Date(),
-): Promise<NutriReviewState> {
-  const today = toLocalDate(now);
-  const { plan, reviews, week } = await loadReview(client, userId, planId, today);
-  if (week !== input.week) throw new NutritionError(409, 'review_not_due');
+  { plan, reviews }: OpenNutriReview,
+  data: NutriWeekData,
+  { answers, suggestions }: { answers: NutriWeekAnswers; suggestions: NutriSuggestion[] },
+): Promise<{ accepted: string[]; seen: string }> {
+  const { week } = data;
   const saved = reviews.find((r) => r.week === week);
-  if (saved?.decided) return stateOf(week, reviews);
-
-  const data = await weekData(client, userId, plan, week, reviews, today);
-  const suggestions = reviewNutrition({ ...data, current: input.answers });
-  // Responder otra vez antes de decidir sustituye las sugerencias. Las señales
-  // de salud se usan para calcular y no se guardan.
-  const record = forRecord(suggestions, input.answers.signs);
-  const row = { answers: { ...input.answers, signs: [] }, suggestions: record, accepted: [] };
+  // Las señales de salud se usan para calcular y no se guardan.
+  const record = forRecord(suggestions, answers.signs);
+  const row = { answers: { ...answers, signs: [] }, suggestions: record, accepted: [] };
   const { data: rows, error } = saved
     ? await client
         .from('nutrition_reviews')
@@ -524,14 +437,13 @@ export async function submitNutriReview(
         .select('id')
     : await client
         .from('nutrition_reviews')
-        .insert({ user_id: userId, plan_id: planId, week, ...row })
+        .insert({ user_id: userId, plan_id: plan.id, week, ...row })
         .select('id');
   if (error && error.code !== '23505') throw new NutritionError(500, 'server_error');
   const review = (rows as Row[] | null)?.[0]?.id;
   // Otra pantalla contestó al mismo tiempo, o ya la decidió.
   if (error || !review) throw new NutritionError(409, 'review_changed');
 
-  // Lo que es por salud no espera al botón: se aplica al contestar.
   const urgent = suggestions.filter((s) => 'required' in s && s.required).map((s) => s.id);
   if (urgent.length > 0) {
     await applyAccepted(client, {
@@ -544,32 +456,27 @@ export async function submitNutriReview(
       final: false,
     });
   }
-  return { status: 'suggestions', week, suggestions, accepted: urgent, seen: seenOf(record) };
+  return { accepted: urgent, seen: seenOf(record) };
 }
 
+/** Aplica lo aceptado, todo o nada. Ya decidida, no hace nada: reintentar es seguro. */
 export async function decideNutriReview(
   client: DbClient,
-  userId: string,
-  planId: string,
-  input: { week: number; accepted: string[]; seen: string },
-  now: Date = new Date(),
-): Promise<NutriReviewState> {
-  const today = toLocalDate(now);
-  const { plan, reviews, week } = await loadReview(client, userId, planId, today);
-  const saved = reviews.find((r) => r.week === input.week);
-  if (!saved) throw new NutritionError(404, 'review_not_found');
-  // Una pestaña vieja no aplica en la semana 3 lo que era para la 2.
-  if (week !== input.week) throw new NutritionError(409, 'review_not_due');
-  if (saved.decided) return stateOf(week, reviews);
+  { plan, reviews }: OpenNutriReview,
+  data: NutriWeekData,
+  input: { accepted: string[]; seen: string },
+): Promise<void> {
+  const saved = reviews.find((r) => r.week === data.week);
+  if (!saved) throw new NutritionError(409, 'review_changed');
+  if (saved.decided) return;
   // Se contestó otra vez en otra pantalla: lo que se acepta ya no es lo que se vio.
   if (input.seen !== seenOf(saved.suggestions)) throw new NutritionError(409, 'review_changed');
 
-  const data = await weekData(client, userId, plan, week, reviews, today);
   // Lo que se aplicó al contestar se queda, y no se vuelve a aplicar.
   const accepted = saved.suggestions
     .filter((s) => saved.accepted.includes(s.id) || input.accepted.includes(s.id))
     .map((s) => s.id);
-  const applied = await applyAccepted(client, {
+  await applyAccepted(client, {
     review: saved.id,
     plan,
     data,
@@ -578,7 +485,4 @@ export async function decideNutriReview(
     fresh: accepted.filter((id) => !saved.accepted.includes(id)),
     final: true,
   });
-  // Otra petición decidió antes: se muestra lo que quedó, no lo de esta.
-  if (!applied) return getNutriReview(client, userId, planId, now);
-  return { status: 'done', week, suggestions: saved.suggestions, accepted, seen: input.seen };
 }

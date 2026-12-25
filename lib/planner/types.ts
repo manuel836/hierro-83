@@ -107,6 +107,9 @@ export interface PlannerAnswers {
 
 /** De dónde sale una decisión. */
 export type EvidenceId =
+  | 'saw-2016'
+  | 'craven-2022'
+  | 'dejong-2025'
   | 'pelland-2026'
   | 'remmert-2026'
   | 'acsm-2026'
@@ -205,7 +208,8 @@ export interface SessionFeedback {
 export interface WeeklyAnswers {
   recovery: Recovery;
   sleep: Recovery;
-  stress: 'low' | 'medium' | 'high';
+  /** Ya no se pregunta: ninguna regla la usaba. Queda en revisiones viejas. */
+  stress?: 'low' | 'medium' | 'high';
   motivation: 'low' | 'medium' | 'high';
   /** Músculos que llegaron todavía adoloridos a su siguiente sesión. */
   stillSore: MuscleGroup[];

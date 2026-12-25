@@ -119,24 +119,11 @@ export const plannerCreateSchema = z.object({
 export const weeklyAnswersSchema = z.object({
   recovery,
   sleep: recovery,
-  stress: level3,
   motivation: level3,
   stillSore: z.array(group).max(MUSCLE_GROUPS.length),
   pain: z.array(pain).max(6),
   timeOk: z.boolean(),
 }) satisfies z.ZodType<WeeklyAnswers>;
-
-export const reviewSubmitSchema = z.object({
-  week: z.number().int().min(1).max(52),
-  answers: weeklyAnswersSchema,
-});
-
-export const reviewDecideSchema = z.object({
-  week: z.number().int().min(1).max(52),
-  accepted: z.array(z.string().min(1).max(120)).max(12),
-  /** La huella que llegó con las sugerencias; una versión vieja de la app no la manda. */
-  seen: z.string().max(5000).optional(),
-});
 
 export const sessionFeedbackSchema = z.object({
   feedback: z.object({

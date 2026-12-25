@@ -56,7 +56,6 @@ const exercise = (slug: string, over: Partial<NextExercise> = {}): NextExercise 
 const answers = (over: Partial<WeeklyAnswers> = {}): WeeklyAnswers => ({
   recovery: 'good',
   sleep: 'good',
-  stress: 'low',
   motivation: 'high',
   stillSore: [],
   pain: [],
@@ -334,6 +333,40 @@ describe('carga en hipertrofia', () => {
       data: data({ trends: [trend('press', { rirGap: null }, { rirGap: 3 })] }),
     });
     expect(ids(result)).toEqual(['keep']);
+  });
+});
+
+describe('la barra más lenta en sus videos', () => {
+  test('cuenta como una señal de cansancio, y se dice cuál', () => {
+    const one = { answers: answers({ recovery: 'poor' }) };
+    expect(ids(review(one))).not.toContain('deload');
+    const [deload] = review({ ...one, slower: ['squat', 'deadlift'] });
+    expect(deload.kind).toBe('deload');
+    expect(deload.reason.text).toMatch(/en tus videos la barra subió más lento en sentadilla y peso muerto/);
+    // Dos levantamientos lentos siguen siendo una sola señal.
+    expect(ids(review({ slower: ['squat', 'deadlift'] }))).not.toContain('deload');
+  });
+
+  test('ese levantamiento no sube, aunque su RIR diga que le sobró; los demás sí', () => {
+    const easy = [{ rirGap: 1.5 }, { rirGap: 1.5 }];
+    const both = {
+      goal: 'powerlifting' as const,
+      nextWeek: [exercise('squat', { lift: 'squat' }), exercise('bench-press', { lift: 'bench-press' })],
+      trainingMax: { squat: 140, 'bench-press': 100 },
+      data: data({ trends: [trend('squat', ...easy), trend('bench-press', ...easy)] }),
+    };
+    expect(ids(review(both))).toEqual(expect.arrayContaining(['max:squat', 'max:bench-press']));
+    expect(ids(review({ ...both, slower: ['squat'] }))).not.toContain('max:squat');
+    expect(ids(review({ ...both, slower: ['squat'] }))).toContain('max:bench-press');
+    const load = {
+      nextWeek: [exercise('squat', { lift: 'squat' })],
+      data: data({ trends: [trend('squat', { rirGap: 3 }, { rirGap: 3 })] }),
+    };
+    expect(ids(review(load))).toContain('load:squat');
+    expect(ids(review({ ...load, slower: ['squat'] }))).not.toContain('load:squat');
+    // Bajar sí se puede.
+    const missed = { ...load, data: data({ trends: [trend('squat', { rirGap: -2 }, { rirGap: -2 })] }) };
+    expect(review({ ...missed, slower: ['squat'] })[0]).toMatchObject({ id: 'load:squat', percent: expect.any(Number) });
   });
 });
 

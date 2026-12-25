@@ -46,6 +46,8 @@ export interface ReviewInput {
   previousDays?: { done: number; planned: number };
   /** Slug o levantamiento → semana en que se aceptó su último ajuste. */
   lastAdjusted?: Record<string, number>;
+  /** Levantamientos cuya barra subió más lento de lo normal en los videos de la semana. */
+  slower?: MainLift[];
 }
 
 export const MAX_SUGGESTIONS = 6;
@@ -125,7 +127,14 @@ function lastTwo(trend: ExerciseTrend | undefined, after: number | undefined) {
 }
 
 /** Puesta a punto: las dos últimas semanas antes de competir. */
-function isTaper({ goal, data, plan, today }: ReviewInput): boolean {
+export function isTaper({
+  goal,
+  data,
+  plan,
+  today,
+}: Pick<ReviewInput, 'goal' | 'plan' | 'today'> & {
+  data: Pick<WeeklyData, 'week' | 'weeksTotal'>;
+}): boolean {
   if (goal !== 'powerlifting') return false;
   if (data.week >= data.weeksTotal - 2) return true;
   const meet = plan.powerlifting?.meetDate;
@@ -134,7 +143,7 @@ function isTaper({ goal, data, plan, today }: ReviewInput): boolean {
   return days >= 0 && days <= 14;
 }
 
-function deloadSignals({ answers, data }: ReviewInput) {
+function deloadSignals({ answers, data, slower = [] }: ReviewInput) {
   const found: string[] = [];
   if (answers.recovery === 'poor') found.push('te recuperas mal');
   if (answers.sleep === 'poor') found.push('duermes mal');
@@ -147,6 +156,10 @@ function deloadSignals({ answers, data }: ReviewInput) {
     return change !== null && change <= -0.02 + EPS;
   }).length;
   if (drops >= 2) found.push(`bajó tu 1RM estimado en ${drops} ejercicios`);
+  if (slower.length > 0) {
+    const lifts = slower.map((lift) => LIFT_LABELS[lift].toLowerCase()).join(' y ');
+    found.push(`en tus videos la barra subió más lento en ${lifts}`);
+  }
   let score = found.length;
   if (data.weeksSinceDeload >= 6) {
     score += 0.5;
@@ -293,6 +306,7 @@ export function reviewWeek(input: ReviewInput): Suggestion[] {
     });
   }
   const canRaise = !deload && !taper;
+  const slow = new Set(input.slower);
 
   // Máximos en powerlifting
   const adjusted = input.lastAdjusted ?? {};
@@ -359,7 +373,8 @@ export function reviewWeek(input: ReviewInput): Suggestion[] {
       // Separar las subidas 2 semanas deja el acumulado de 4 en 5 %.
       const soon =
         adjusted[lift] !== undefined && data.week - adjusted[lift] < 2;
-      if (!canRaise || soon || own.some(risky) || !met) continue;
+      // El video manda: si la barra subió más lento, la reserva que anotó engaña.
+      if (!canRaise || soon || own.some(risky) || !met || slow.has(lift)) continue;
       if (high === null || high < 1.5 - EPS) continue;
       const step =
         Math.floor(
@@ -404,7 +419,8 @@ export function reviewWeek(input: ReviewInput): Suggestion[] {
         });
         continue;
       }
-      if (!down && !(up && met && !deload && !risky(exercise))) continue;
+      const lift = exercise.lift ?? liftOf(exercise.slug);
+      if (!down && !(up && met && !deload && !risky(exercise) && !(lift && slow.has(lift)))) continue;
       const percent = down ? -5 : high! >= 2.5 ? 5 : 2.5;
       add(down ? 3 : 5, {
         id: `load:${exercise.slug}`,

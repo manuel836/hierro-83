@@ -178,6 +178,12 @@ function catalogEntries(): CatalogEntry[] {
   }));
 }
 
+/** El propio va primero; el que asigna un coach no lo tapa. */
+export function activeOf(programs: ProgramInfo[]): ProgramInfo | null {
+  const running = programs.filter((p) => p.status === 'active');
+  return running.find((p) => p.slug) ?? running[0] ?? null;
+}
+
 export async function listPrograms(
   client: DbClient,
   userId: string,
@@ -187,9 +193,7 @@ export async function listPrograms(
   past: ProgramInfo[];
 }> {
   const rows = await listRows(client, userId);
-  // El propio va primero; el que asigna un coach no lo tapa.
-  const running = rows.filter((p) => p.status === 'active');
-  const current = running.find((p) => p.slug) ?? running[0];
+  const current = activeOf(rows);
   let active: ActiveProgram | null = null;
   if (current) {
     const days = await listDays(client, userId, current.id);

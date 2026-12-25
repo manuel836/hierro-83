@@ -60,6 +60,8 @@ function summarize(sets: TrendSet[]): TrendSession {
   };
 }
 
+export type WeekTrend = Omit<ExerciseTrend, 'sessions'> & { sessions: TrendSession[] };
+
 /**
  * Calentamientos y dropsets no cuentan; a 0 kg la serie cuenta, pero sin
  * 1RM. Las sesiones de descarga quedan fuera enteras.
@@ -67,7 +69,7 @@ function summarize(sets: TrendSet[]): TrendSession {
 export function buildTrends(input: {
   exercises: { slug: string; name: string }[];
   sets: TrendSet[];
-}): ExerciseTrend[] {
+}): WeekTrend[] {
   const work = input.sets.filter(
     (s) => !s.isWarmup && s.setType !== 'drop' && s.reps > 0,
   );

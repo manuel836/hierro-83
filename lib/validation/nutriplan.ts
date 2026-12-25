@@ -143,19 +143,6 @@ export const nutriWeekAnswersSchema = z.strictObject({
   signs: z.array(z.enum(['dizzy', 'binge', 'anxiety', 'no-period'])).refine(unique),
 }) satisfies z.ZodType<NutriWeekAnswers>;
 
-const week = z.number().int().min(1).max(520);
-
-export const nutriReviewSubmitSchema = z.object({ week, answers: nutriWeekAnswersSchema });
-
-export const nutriReviewDecideSchema = z.object({
-  week,
-  accepted: z.array(z.string().min(1).max(120)).max(12),
-  /** La huella que llegó con las sugerencias. */
-  seen: z.string().max(5000),
-});
-
-export const nutriPlanIdSchema = z.object({ id: z.uuid() });
-
 export type NutriCreateInput = z.infer<typeof nutriCreateSchema>;
 export type NutriMarkInput = z.infer<typeof nutriMarkSchema>;
 export type NutriMealLogInput = z.infer<typeof nutriMealLogSchema>;

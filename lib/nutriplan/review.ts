@@ -11,6 +11,7 @@ import { OBSTACLE_TIPS } from './reasons';
 import type {
   Allergen,
   Diet,
+  IntakeDay,
   NutriEvidenceId,
   NutriSuggestion,
   NutriWeekAnswers,
@@ -286,7 +287,7 @@ function raiseRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
   const to = moveBy(data, Math.min(MAX_STEP, gap));
   if (to === null || to - f.from_kcal < 50 || to > state.maintenance + 5) return null;
   const cause = weak
-    ? `Marcaste que bajó tu fuerza${current.energy === 'poor' ? ' y que andas con poca energía' : ' dos semanas seguidas'}.`
+    ? `Bajó tu fuerza${current.energy === 'poor' ? ' y que andas con poca energía' : ' dos semanas seguidas'}.`
     : `Estás bajando ${kilos(f.rate!)} por semana y lo previsto eran ${kilos(f.expected)}.`;
   return calories(
     data,
@@ -422,12 +423,16 @@ const PROTEIN_FOODS: { slug: string; text: string; diet: Diet; allergens: Allerg
 ];
 const DIETS: Diet[] = ['vegan', 'vegetarian', 'pescatarian', 'omnivore'];
 
-function proteinTip(data: NutriReviewData): NutriSuggestion | null {
-  const { answers, targets, today } = data;
-  const goal = targets.default.proteinG;
-  const days = data.intake.filter(
+/** Los días de la última semana anotados completos: uno muy bajo está a medias. Hoy no cuenta. */
+export const loggedDays = ({ intake, targets, today }: NutriWeekData): IntakeDay[] =>
+  intake.filter(
     (d) => d.date >= addDays(today, -7) && d.date < today && d.kcal >= 0.6 * targets.default.kcal,
   );
+
+function proteinTip(data: NutriReviewData): NutriSuggestion | null {
+  const { answers, targets } = data;
+  const goal = targets.default.proteinG;
+  const days = loggedDays(data);
   if (days.length < 4) return null;
   const average = mean(days.map((d) => d.proteinG));
   if (average >= 0.85 * goal) return null;

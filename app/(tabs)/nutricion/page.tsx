@@ -15,12 +15,14 @@ import Sheet from '../../../components/Sheet';
 import { gramsFor, type FoodRow } from '../../../lib/foods/search';
 import type { NutritionTarget, TargetsByDay } from '../../../lib/foods/store';
 import type { FoodLogDetail, WeekSummary } from '../../../lib/nutrition/store';
+import { isPortions, rememberPortions } from '../../../lib/nutriplan/portions';
 import type { NutriPlanView } from '../../../lib/nutriplan/store';
 import { count, macros, num } from '../../../lib/format';
 import { dayStatus, type MacroTotals } from '../../../lib/nutrition/totals';
 import type { Meal } from '../../../lib/validation/nutrition';
 import type { AppliesTo, FoodCreateInput, FoodPatchInput } from '../../../lib/validation/food';
 import { dateParam } from '../../../lib/stats/calendar';
+import type { WeekBrief } from '../../../lib/weekly/types';
 
 const MEAL_ORDER: Meal[] = [
   'desayuno',
@@ -142,24 +144,6 @@ function WeeklySummary({ date, version }: { date: string; version: number }) {
   );
 }
 
-const PORTIONS_KEY = 'h83-porciones';
-/** Si la última vez su plan iba por porciones: para saberlo aunque hoy no cargue. */
-function isPortions(): boolean {
-  try {
-    return localStorage.getItem(PORTIONS_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-function rememberPortions(on: boolean) {
-  try {
-    if (on) localStorage.setItem(PORTIONS_KEY, '1');
-    else localStorage.removeItem(PORTIONS_KEY);
-  } catch {
-    // Modo privado: se pregunta cada vez.
-  }
-}
-
 /**
  * Página de nutrición — diario por comida (S14, T6; F02).
  * MacroBar con totales frente al objetivo del tipo de día y diario
@@ -190,6 +174,7 @@ export default function NutricionPage() {
   const [recentIds, setRecentIds] = useState<string[]>([]);
   /** Plan de alimentación a la medida; null si no hay. */
   const [plan, setPlan] = useState<NutriPlanView | null>(null);
+  const [review, setReview] = useState<WeekBrief | null>(null);
   /** Ya se supo si hay plan: antes de eso no se sabe si quiere ver números. */
   const [planKnown, setPlanKnown] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -225,7 +210,7 @@ export default function NutricionPage() {
     if (!silent) setLoading(true);
     setError(false);
     try {
-      const [dayRes, foodsRes, targetRes, planBody] = await Promise.all([
+      const [dayRes, foodsRes, targetRes, planBody, reviewBody] = await Promise.all([
         fetch(`/api/nutrition/${day}`),
         fetch('/api/foods'),
         fetch('/api/nutrition/targets'),
@@ -234,6 +219,9 @@ export default function NutricionPage() {
           .then(async (res) =>
             res.ok ? ((await res.json()) as { plan: NutriPlanView | null }) : null,
           )
+          .catch(() => null),
+        fetch('/api/review?brief')
+          .then(async (res) => (res.ok ? ((await res.json()) as { review: WeekBrief }) : null))
           .catch(() => null),
       ]);
       if (!dayRes.ok || !foodsRes.ok || !targetRes.ok) {
@@ -260,6 +248,7 @@ export default function NutricionPage() {
       setFoods(foodsBody.foods ?? []);
       setFavorites(foodsBody.favoriteIds ?? []);
       setRecentIds(foodsBody.recentIds ?? []);
+      setReview(reviewBody?.review ?? null);
       // Si esta vez no llegó, se conserva el que había.
       if (planBody) {
         knownPlan.current = true;
@@ -645,7 +634,7 @@ export default function NutricionPage() {
             Escribe lo que comiste
           </button>
 
-          <PlanCard plan={plan} />
+          <PlanCard plan={plan} review={review} />
           <AskLink from="comida" />
 
           {portionsOnly ? (

@@ -1,4 +1,4 @@
-/** Plan de alimentación: validación, store contra una base falsa y el aviso de Hoy. */
+/** Plan de alimentación: validación y store contra una base falsa. */
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { applyNutriSuggestions } from '../lib/nutriplan/apply';
 import { toAnswers } from '../lib/nutriplan/draft';
@@ -7,16 +7,16 @@ import {
   createNutriPlan,
   decideNutriReview,
   getNutriPlan,
-  getNutriReview,
   logMenuMeal,
   markNutriFood,
+  nutriWeekData,
+  openNutriReview,
+  saveNutriReview,
   stopNutriPlan,
-  submitNutriReview,
 } from '../lib/nutriplan/store';
 import { registeredIds } from '../lib/nutriplan/ate';
 import type { MenuMeal, NutriSuggestion, NutriWeekAnswers } from '../lib/nutriplan/types';
 import { seenOf } from '../lib/reviews';
-import { getToday } from '../lib/today/store';
 import {
   nutriAnswersSchema,
   nutriCreateSchema,
@@ -127,7 +127,6 @@ describe('crear y leer', () => {
     });
     const plan = await createNutriPlan(client, USER, input, NOW);
     expect(plan.id).toBe(PLAN);
-    expect(plan.review).toEqual({ status: 'none', week: null });
     const [name, args] = rpc.mock.calls[0];
     expect(name).toBe('create_nutrition_plan');
     expect(args).toMatchObject({ p_id: PLAN, p_user: USER, p_replace: false });
@@ -282,31 +281,31 @@ describe('revisión semanal', () => {
       log('2026-12-24', 300),
     ],
   });
-
-  test('toca desde los 7 días', async () => {
-    const early = db({ nutrition_plans: [planRow({ started_on: '2026-12-18' })] });
-    expect(await getNutriReview(early.client, USER, PLAN, NOW)).toMatchObject({ status: 'none' });
-    const due = db({ nutrition_plans: [planRow({ started_on: '2026-12-17' })] });
-    expect(await getNutriReview(due.client, USER, PLAN, NOW)).toMatchObject({
-      status: 'questions',
-      week: 1,
-    });
-  });
+  type Client = Parameters<typeof getNutriPlan>[0];
+  const read = async (client: Client) => {
+    const open = (await openNutriReview(client, USER))!;
+    return { open, data: await nutriWeekData(client, USER, open, 1, '2026-12-24') };
+  };
+  /** Contesta y guarda lo que propone el motor. */
+  async function submit(client: Client, current: NutriWeekAnswers) {
+    const { open, data } = await read(client);
+    const suggestions = reviewNutrition({ ...data, current });
+    return { suggestions, ...(await saveNutriReview(client, USER, open, data, { answers: current, suggestions })) };
+  }
+  async function decide(client: Client, accepted: string[], seen: string) {
+    const { open, data } = await read(client);
+    await decideNutriReview(client, open, data, { accepted, seen });
+  }
 
   test('responder guarda sugerencias y pasa los días registrados sin lo borrado', async () => {
     const { client, tables } = db(seed());
-    const state = await submitNutriReview(client, USER, PLAN, { week: 1, answers: week }, NOW);
-    expect(state).toMatchObject({ status: 'suggestions', suggestions: [suggestion] });
+    await submit(client, week);
     expect(vi.mocked(reviewNutrition).mock.calls[0][0].intake).toEqual([
       { date: '2026-12-23', kcal: 1200, proteinG: 20 },
     ]);
-    expect(vi.mocked(reviewNutrition).mock.calls[0][0]).toMatchObject({ current: week });
+    expect(tables.nutrition_reviews).toMatchObject([{ plan_id: PLAN, week: 1, suggestions: [suggestion] }]);
+    await submit(client, week);
     expect(tables.nutrition_reviews).toHaveLength(1);
-    await submitNutriReview(client, USER, PLAN, { week: 1, answers: week }, NOW);
-    expect(tables.nutrition_reviews).toHaveLength(1);
-    await expect(
-      submitNutriReview(client, USER, PLAN, { week: 2, answers: week }, NOW),
-    ).rejects.toMatchObject({ status: 409, code: 'review_not_due' });
   });
 
   test('las señales de salud sirven para calcular y no se guardan', async () => {
@@ -318,17 +317,14 @@ describe('revisión semanal', () => {
       reason: { title: 'Tu salud va primero', text: 'Con mareos, consulta a tu médico.', evidence: [] },
     };
     vi.mocked(reviewNutrition).mockReturnValue([consult, suggestion]);
-    const input = { week: 1, answers: { ...week, signs: ['dizzy' as const] } };
-    const state = await submitNutriReview(client, USER, PLAN, input, NOW);
+    const state = await submit(client, { ...week, signs: ['dizzy'] });
     expect(vi.mocked(reviewNutrition).mock.calls[0][0].current.signs).toEqual(['dizzy']);
-    // En pantalla sí se explica; en la base queda sin nombrar.
-    expect(state.suggestions[0].reason.text).toMatch(/mareos/);
     expect(JSON.stringify(tables.nutrition_reviews)).not.toMatch(/dizzy|mareo/);
     expect(tables.nutrition_reviews[0].answers).toEqual(week);
-    const reloaded = await getNutriReview(client, USER, PLAN, NOW);
-    expect(reloaded.suggestions[0].reason.text).toMatch(/conviene consultar/);
+    const [saved] = (await openNutriReview(client, USER))!.reviews;
+    expect(saved.suggestions[0].reason.text).toMatch(/conviene consultar/);
     // La huella no depende del texto: se puede decidir sin recargar.
-    expect(reloaded.seen).toBe(state.seen);
+    expect(seenOf(saved.suggestions)).toBe(state.seen);
   });
 
   test('dos primeras respuestas a la vez: 409, no error del servidor', async () => {
@@ -340,9 +336,7 @@ describe('revisión semanal', () => {
             insert: () => ({ select: async () => ({ data: null, error: { code: '23505' } }) }),
           })
         : from(table)) as typeof client.from;
-    await expect(
-      submitNutriReview(client, USER, PLAN, { week: 1, answers: week }, NOW),
-    ).rejects.toMatchObject({ status: 409, code: 'review_changed' });
+    await expect(submit(client, week)).rejects.toMatchObject({ status: 409, code: 'review_changed' });
   });
 
   const SEEN = seenOf([suggestion]);
@@ -360,10 +354,7 @@ describe('revisión semanal', () => {
     const { client, rpc } = db({ ...seed(), nutrition_reviews: [saved] });
     const next = { answers, state: planRow().state, targets: {} };
     vi.mocked(applyNutriSuggestions).mockReturnValue(next as never);
-    const state = await decideNutriReview(
-      client, USER, PLAN, { week: 1, accepted: ['keep', 'inventada'], seen: SEEN }, NOW,
-    );
-    expect(state).toMatchObject({ status: 'done', accepted: ['keep'] });
+    await decide(client, ['keep', 'inventada'], SEEN);
     expect(rpc).toHaveBeenCalledWith('apply_nutrition_review', {
       p_review: 'r1',
       p_was: '2026-12-16T12:00:00.123456+00:00',
@@ -383,10 +374,10 @@ describe('revisión semanal', () => {
       ...seed(),
       nutrition_reviews: [{ ...saved, suggestions: [calories(2300)] }],
     });
-    const seen = seenOf([calories(2400)]);
-    await expect(
-      decideNutriReview(client, USER, PLAN, { week: 1, accepted: ['calories'], seen }, NOW),
-    ).rejects.toMatchObject({ status: 409, code: 'review_changed' });
+    await expect(decide(client, ['calories'], seenOf([calories(2400)]))).rejects.toMatchObject({
+      status: 409,
+      code: 'review_changed',
+    });
     expect(rpc).not.toHaveBeenCalled();
   });
 
@@ -397,9 +388,8 @@ describe('revisión semanal', () => {
     const { client, rpc, tables } = db(seed());
     vi.mocked(reviewNutrition).mockReturnValue([stop, suggestion]);
     vi.mocked(applyNutriSuggestions).mockReturnValue({ answers, state: {}, targets: { a: 1 } } as never);
-    const input = { week: 1, answers: { ...week, signs: ['no-period' as const] } };
-    const state = await submitNutriReview(client, USER, PLAN, input, NOW);
-    expect(state).toMatchObject({ status: 'suggestions', accepted: ['stop'] });
+    const state = await submit(client, { ...week, signs: ['no-period'] });
+    expect(state.accepted).toEqual(['stop']);
     expect(vi.mocked(applyNutriSuggestions).mock.calls[0][2]).toEqual(['stop']);
     expect(rpc.mock.calls[0][1]).toMatchObject({
       p_accepted: ['stop'],
@@ -410,11 +400,7 @@ describe('revisión semanal', () => {
 
     // Al decidir lo demás, la pausa se queda y no se aplica dos veces.
     tables.nutrition_reviews[0].accepted = ['stop'];
-    const done = { week: 1, accepted: [], seen: state.seen };
-    expect(await decideNutriReview(client, USER, PLAN, done, NOW)).toMatchObject({
-      status: 'done',
-      accepted: ['stop'],
-    });
+    await decide(client, [], state.seen);
     expect(vi.mocked(applyNutriSuggestions).mock.calls[1][2]).toEqual([]);
     expect(rpc.mock.calls[1][1]).toMatchObject({ p_accepted: ['stop'], p_targets: null, p_final: true });
   });
@@ -426,17 +412,16 @@ describe('revisión semanal', () => {
       tables.nutrition_reviews[0].decided_at = 'ahora';
       return [suggestion];
     });
-    await expect(
-      submitNutriReview(client, USER, PLAN, { week: 1, answers: { ...week, hunger: 'high' } }, NOW),
-    ).rejects.toMatchObject({ status: 409, code: 'review_changed' });
+    await expect(submit(client, { ...week, hunger: 'high' })).rejects.toMatchObject({
+      status: 409,
+      code: 'review_changed',
+    });
     expect(tables.nutrition_reviews[0].answers).toEqual(week);
   });
 
   test('ya decidida no se repite, y si el plan cambió es 409', async () => {
     const done = db({ ...seed(), nutrition_reviews: [{ ...saved, decided_at: 'ayer' }] });
-    expect(
-      await decideNutriReview(done.client, USER, PLAN, { week: 1, accepted: [], seen: SEEN }, NOW),
-    ).toMatchObject({ status: 'done' });
+    await decide(done.client, [], SEEN);
     expect(done.rpc).not.toHaveBeenCalled();
 
     const changed = db(
@@ -444,9 +429,7 @@ describe('revisión semanal', () => {
       { data: null, error: { code: 'PT409' } },
     );
     vi.mocked(applyNutriSuggestions).mockReturnValue({} as never);
-    await expect(
-      decideNutriReview(changed.client, USER, PLAN, { week: 1, accepted: [], seen: SEEN }, NOW),
-    ).rejects.toMatchObject({ status: 409, code: 'plan_changed' });
+    await expect(decide(changed.client, [], SEEN)).rejects.toMatchObject({ status: 409, code: 'plan_changed' });
   });
 });
 
@@ -459,30 +442,5 @@ describe('dejar el plan', () => {
     expect((await getNutriPlan(mine.client, USER, NOW)).plan).toBeNull();
     expect((await getNutriPlan(mine.client, USER, NOW)).start.last).toEqual(answers);
     await expect(stopNutriPlan(db().client, USER, PLAN)).rejects.toMatchObject({ status: 404 });
-  });
-});
-
-describe('Hoy', () => {
-  test('avisa la revisión pendiente', async () => {
-    const { client } = db({ nutrition_plans: [planRow()] });
-    expect((await getToday(client, USER, NOW)).nutritionReview).toEqual({
-      status: 'questions',
-      week: 1,
-      // Hoy esconde las calorías a quien va sin números.
-      tracking: answers.tracking,
-    });
-  });
-
-  test('sin plan, o sin la tabla, es null y Hoy carga igual', async () => {
-    expect((await getToday(db().client, USER, NOW)).nutritionReview).toBeNull();
-    const { client } = db();
-    const from = client.from.bind(client);
-    client.from = ((table: string) => {
-      if (table === 'nutrition_plans') throw new Error('relation does not exist');
-      return from(table);
-    }) as typeof client.from;
-    const today = await getToday(client, USER, NOW);
-    expect(today.nutritionReview).toBeNull();
-    expect(today.date).toBe('2026-12-24');
   });
 });
