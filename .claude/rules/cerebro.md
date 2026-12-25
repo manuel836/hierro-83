@@ -51,7 +51,7 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App
 ## Trampas: síntoma, causa y solución
 
 - La credencial de archivos abre los de todos: todo permiso pasa por `userStorage` (`lib/storage/s3.ts`), que solo firma rutas `<userId>/...`.
-- El Data API de Neon no ve tablas nuevas hasta pulsar «Refresh schema cache» en la consola. Toda tabla nueva nace con todos los permisos para `authenticated`: `revoke all` antes de los `grant`.
+- El Data API de Neon no ve tablas nuevas hasta pulsar «Refresh schema cache» en la consola, o con `update_data_api` del conector, sin cambiar nada. Toda tabla nueva nace con todos los permisos para `authenticated`: `revoke all` antes de los `grant`.
 - En una función `SECURITY DEFINER`, no uses `auth.uid()` ni `auth.jwt()`: en una conexión nueva a Neon cargan su extensión y borran los claims (falla solo la primera llamada; en local no se ve). Lee antes `request.jwt.claims`, como 0004. Con el rol `authenticated` tampoco se puede llamar por su nombre («permission denied for schema auth»); dentro de una regla RLS sí funciona.
 - Desde la nube, el puerto 5432 está cerrado: para llegar a Neon usa su conector o `@neondatabase/serverless` por WebSocket.
 - Neon guarda cifrados los códigos de acceso: para probar la app contra Neon real hace falta que entre el usuario. `NEXT_PUBLIC_APP_URL` se fija al compilar.
@@ -73,7 +73,7 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App
 
 ## Pendientes
 
-- Neon: proyecto `hierro-83` en `aws-us-east-1`, plan gratuito. Migraciones 0001 a 0011 y bibliotecas cargadas (2026-12-25); la 0012 espera permiso. Fusionar publica al momento: aplica cada migración ANTES de marcar listo el pull request, con permiso de la persona; si falta una tabla, exportar y borrar la cuenta fallan. Para ensayar en la base real sin dejar rastro, termina la transacción con `raise exception` y lee el resultado en el mensaje. El registro con contraseña está desactivado a propósito: la app solo usa código. La vista previa de Vercel usa la misma base que producción.
+- Neon: proyecto `hierro-83` en `aws-us-east-1`, plan gratuito. Migraciones 0001 a 0012 y bibliotecas cargadas (2026-12-25). Fusionar publica al momento: aplica cada migración ANTES de marcar listo el pull request, con permiso de la persona; si falta una tabla, exportar y borrar la cuenta fallan. Para ensayar en la base real sin dejar rastro, termina la transacción con `raise exception` y lee el resultado en el mensaje. El registro con contraseña está desactivado a propósito: la app solo usa código. La vista previa de Vercel usa la misma base que producción.
 - Borrar en Vercel las variables `NEXT_PUBLIC_SUPABASE_*`, que ya nada lee. La API no limita peticiones, aunque `replica/architecture.md` lo pide.
 - Si la sesión caduca y entra otra cuenta en el mismo teléfono, las series sin subir de la primera se subirían a la segunda. Eso ya solo pasa con la cola de Dexie, que se puede quitar entera cuando nadie traiga una versión anterior. Sin conexión se guardan el entreno y los análisis por video; comida y peso no.
 - Mejoras elegidas y su orden: `docs/mejoras.md`. Una a la vez, y solo con la autorización de la persona. Fuera de esa lista faltan cardio y la pantalla de check-ins.
