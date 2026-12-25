@@ -292,6 +292,9 @@ aquí para no reabrirlas sin motivo.
 - **Lo que el servidor rechaza se dice**, no se da por guardado. `toLogged` recorta o vacía lo que
   no puede ser, con los mismos límites que valida la API (`LIMITS`): una medida disparatada no tira
   el análisis completo.
+- **En peso muerto, «corta» se mide contra la más larga que otra repetición confirme**: el piso y el
+  bloqueo fijan el recorrido, así que una sola disparada es error de la medida, y hacía ver cortas a
+  todas las demás. En sentadilla y banca sí se puede acortar en todas, y ahí se compara con la mejor.
 - **Se compara con otros días, no con otras series del mismo día**: ahí la diferencia es cansancio.
   En banca y peso muerto también debe parecerse el recorrido, para no mezclar sumo con convencional.
 - **Un cambio se dice solo si pasa del error de medir** (0.07 m/s, 8° de fondo), siempre contra una

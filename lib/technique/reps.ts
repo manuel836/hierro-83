@@ -322,23 +322,40 @@ export function analyze(path: Spot[], cmPerPx: number, lift: Lift, lostAt: numbe
 /** Repeticiones que sí se terminaron. */
 export const completed = (a: Analysis) => a.reps.filter((rep) => !rep.failed).length;
 
+/** Lo que puede variar el recorrido sin decir nada: en los cortos, el 5 % es menos que el error. */
+const slack = (cm: number) => Math.max(SHORT_CM, cm * 0.05);
+
+/**
+ * Contra cuál se comparan las demás. En peso muerto el recorrido lo fijan el piso y el bloqueo: una
+ * más larga que ninguna otra confirma es error de la medida, y contra ella todas saldrían cortas.
+ */
+function longest(lift: Lift, ranges: number[]): number {
+  const down = [...ranges].sort((x, y) => y - x);
+  const confirmed = (cm: number, i: number) => down[i + 1] >= cm - slack(cm);
+  return (lift === 'deadlift' ? down.find(confirmed) : undefined) ?? down[0] ?? 0;
+}
+
 /** La serie de un vistazo: la mejor, las que se quedaron cortas y cuánto se frenó la última. */
 export function overview(a: Analysis): {
   bestCm: number;
   fastest: number;
   short: number[];
+  /** Más largas de lo que puede ser: su medida falló. */
+  long: number[];
   lossPct: number | null;
 } {
   // Una medida dudosa o un intento fallido no sirven de referencia ni se juzgan.
   const sure = a.reps.filter((rep) => !rep.doubt && !rep.failed);
   const usable = sure.length ? sure : a.reps;
-  const bestCm = Math.max(0, ...usable.map((rep) => rep.rangeCm));
-  // En recorridos cortos, el 5 % es menos que el error de la medida.
-  const enough = bestCm - Math.max(SHORT_CM, bestCm * 0.05);
+  const bestCm = longest(a.lift, usable.map((rep) => rep.rangeCm));
+  const enough = bestCm - slack(bestCm);
   const fastest = Math.max(0, ...usable.map((rep) => rep.speed));
-  const short = a.reps.flatMap((rep, i) => (sure.includes(rep) && rep.rangeCm < enough ? [i] : []));
+  const which = (test: (rep: Rep) => boolean) =>
+    a.reps.flatMap((rep, i) => (sure.includes(rep) && test(rep) ? [i] : []));
+  const short = which((rep) => rep.rangeCm < enough);
+  const long = which((rep) => rep.rangeCm > bestCm);
   // La última que sí subió; si su medida es dudosa, no se compara.
   const last = a.reps.filter((rep) => !rep.failed).at(-1);
   const lossPct = sure.length > 1 && last && !last.doubt && fastest > 0 ? (1 - last.speed / fastest) * 100 : null;
-  return { bestCm, fastest, short, lossPct };
+  return { bestCm, fastest, short, long, lossPct };
 }

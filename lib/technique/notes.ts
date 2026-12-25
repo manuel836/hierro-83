@@ -28,16 +28,26 @@ function capital(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-function rangeNote(a: Analysis, bestCm: number, short: number[]): Note {
+function longNote(long: number[]): Note {
+  const [grew, measure] =
+    long.length === 1
+      ? ['salió más larga', 'su medida puede']
+      : ['salieron más largas', 'sus medidas pueden'];
+  return { tone: 'info', text: `${capital(list(long))} ${grew} que las demás: ${measure} fallar.` };
+}
+
+function rangeNote(a: Analysis, bestCm: number, short: number[], long: number[]): Note {
   if (!short.length) {
     // «Completas» sería prometer de más: se comparan con la mejor, y esa pudo quedarse alta.
-    const who = a.reps.some((rep) => rep.doubt || rep.failed) ? 'demás' : a.reps.length;
+    const apart = long.length > 0 || a.reps.some((rep) => rep.doubt || rep.failed);
+    const who = apart ? 'demás' : a.reps.length;
     return { tone: 'good', text: `Recorrido parejo en las ${who}.` };
   }
   if (short.length === 1) {
     // Hacia abajo: una corta nunca debe leerse como «95 %».
     const pct = Math.floor((a.reps[short[0]].rangeCm / bestCm) * 100);
-    const text = `${capital(list(short))} se quedó corta: ${num(pct)} % de tu mejor repetición.`;
+    const best = long.length ? 'las demás' : 'tu mejor repetición';
+    const text = `${capital(list(short))} se quedó corta: ${num(pct)} % de ${best}.`;
     return { tone: 'warn', text };
   }
   if (short.length === 2) return { tone: 'warn', text: `${capital(list(short))} se quedaron cortas.` };
@@ -79,10 +89,11 @@ function pauseNote(a: Analysis): Note | null {
 }
 
 export function notes(a: Analysis): Note[] {
-  const { bestCm, short, lossPct } = overview(a);
+  const { bestCm, short, long, lossPct } = overview(a);
   const out = troubleNotes(a);
   const judged = a.reps.filter((rep) => !rep.doubt && !rep.failed);
-  if (judged.length > 1) out.push(rangeNote(a, bestCm, short));
+  if (long.length) out.push(longNote(long));
+  if (judged.length > 1) out.push(rangeNote(a, bestCm, short, long));
   const gaveOut = a.missed || a.reps.some((rep) => rep.failed);
   if (lossPct !== null) out.push(speedNote(lossPct, gaveOut ? 'La última completa' : 'La última'));
   const last = a.reps.at(-1);
