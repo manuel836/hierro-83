@@ -292,12 +292,42 @@ aquí para no reabrirlas sin motivo.
 - **Lo que el servidor rechaza se dice**, no se da por guardado. `toLogged` recorta o vacía lo que
   no puede ser, con los mismos límites que valida la API (`LIMITS`): una medida disparatada no tira
   el análisis completo.
+- **En peso muerto, «corta» se mide contra la más larga que otra repetición confirme**: el piso y el
+  bloqueo fijan el recorrido, así que una sola disparada es error de la medida, y hacía ver cortas a
+  todas las demás. En sentadilla y banca sí se puede acortar en todas, y ahí se compara con la mejor.
 - **Se compara con otros días, no con otras series del mismo día**: ahí la diferencia es cansancio.
   En banca y peso muerto también debe parecerse el recorrido, para no mezclar sumo con convencional.
 - **Un cambio se dice solo si pasa del error de medir** (0.07 m/s, 8° de fondo), siempre contra una
   fecha concreta, y nunca si el peso cambió en el sentido que lo explica.
 - **El día sale del archivo y se corrige a mano**: el iPhone a veces pone la fecha en que copió el
   video y no la de la grabación.
+
+## Modo gimnasio (25 dic 2026)
+
+- **El teléfono primero, y un solo camino**: guardar una serie nunca espera a la red. Antes había dos
+  caminos por acción, con y sin conexión, y con señal mala cada serie tardaba lo que tardara el
+  servidor.
+- **Se sube lo que falta, no una lista de pasos.** El servidor iguala el entreno con lo que recibe:
+  repetir la petición no duplica, aunque la respuesta se haya perdido.
+- **El número del entreno lo pone el teléfono** (`id = client_id`), para que exista antes de llegar.
+- **`localStorage` y no IndexedDB** para el entreno en curso: iOS desconecta IndexedDB al bloquear el
+  teléfono, justo entre series.
+- **Si hay otro entreno abierto en la cuenta, el del teléfono espera y sube al terminarlo.** Nunca se
+  pisa ni se tira uno de los dos.
+- **Añadir o cambiar ejercicios pide señal**: hace falta la biblioteca.
+- **Quedarse sin respuesta es peor que quedarse sin red**: con rayitas de señal y un servidor que no
+  contesta, el navegador espera sin fin. Quien se cansa de esperar lo anota (`lib/offline/signal.ts`, y
+  `public/sw.js` por su lado) y por 30 s nadie más espera lo mismo.
+- **Una versión nueva entra completa o no entra**: el HTML nuevo sin su JavaScript dejaba la app sin abrir
+  justo donde no hay señal.
+- **Lo terminado aquí se recuerda en el teléfono** aunque ya esté arriba: la copia de Hoy puede ser de
+  antes, y volvía a ofrecer el mismo día.
+- **El aviso con el teléfono bloqueado sale del servidor.** iOS no deja programar notificaciones a una
+  app web, y un audio de fondo detendría la música. La suscripción viaja con cada aviso: no se guarda en
+  la base.
+- **Con la app a la vista solo suena el tono**: el aviso se cancela 3 s antes, para no avisar dos veces.
+- **La clave de los avisos se deriva de un secreto que ya existe** (HKDF de `AWS_SECRET_ACCESS_KEY`). Si
+  ese secreto cambia, hay que volver a activar el aviso.
 
 ## Aprendizajes
 

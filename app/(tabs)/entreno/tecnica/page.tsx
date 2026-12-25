@@ -11,6 +11,7 @@ import { useAthlete } from '../../../../components/technique/useAthlete';
 import { useShelf } from '../../../../components/technique/useShelf';
 import { asTechniqueError, useTechnique } from '../../../../components/technique/useTechnique';
 import WorkStep from '../../../../components/technique/WorkStep';
+import { sessionHref } from '../../../../lib/sessions/link';
 import { toLocalDate } from '../../../../lib/stats/calendar';
 import { TechniqueClient, TechniqueError } from '../../../../lib/technique/client';
 import { readSetLink, type SetLink } from '../../../../lib/technique/link';
@@ -213,7 +214,7 @@ export default function TecnicaPage() {
   }
 
   function back() {
-    if (step === 'pick') router.push(link ? `/entreno/${link.sessionId}` : '/entreno');
+    if (step === 'pick') router.push(link ? sessionHref(link.sessionId) : '/entreno');
     else if (step === 'work') cancel();
     else go(PREVIOUS[step]);
   }
@@ -303,7 +304,7 @@ export default function TecnicaPage() {
           removed={result.removed}
           log={shelf.sets}
           saving={shelf.state}
-          backTo={link && `/entreno/${link.sessionId}`}
+          backTo={link && sessionHref(link.sessionId)}
           onSave={saveAgain}
           onRemove={() => takeAway(result.logged)}
           onRemark={() => go('disc')}

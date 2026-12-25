@@ -665,17 +665,17 @@ describe('SyncBadgeLive (T8)', () => {
   });
 });
 
-describe('página de sesión guarda offline en fallo de red (T8)', () => {
+describe('la pantalla del entreno guarda primero en el teléfono (T8)', () => {
   const src = () =>
     fs.readFileSync(
-      path.join(ROOT, 'app', '(tabs)', 'entreno', '[id]', 'page.tsx'),
+      path.join(ROOT, 'components', 'session', 'SessionScreen.tsx'),
       'utf8',
     );
 
-  test('en catch guarda con saveSetOffline y avisa que se sincronizará', () => {
-    expect(src()).toContain('saveSetOffline');
+  test('anota en la libreta y avisa que se sincronizará', () => {
+    expect(src()).toContain('edit({ set })');
     // El aviso va bajo el botón, en la fila de la serie, para no moverlo.
-    expect(src()).toContain('pending: !last.id');
+    expect(src()).toContain('pending: waiting.has(last.client_id)');
     const row = fs.readFileSync(
       path.join(ROOT, 'components', 'SetRow.tsx'),
       'utf8',

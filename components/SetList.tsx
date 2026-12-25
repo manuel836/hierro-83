@@ -20,7 +20,9 @@ interface SetListProps {
   exerciseName: string;
   /** false: solo lectura (entreno descartado). */
   editable: boolean;
-  onUpdate: (set: StoreSetRow, patch: SetPatch) => Promise<boolean>;
+  /** client_id de las que esperan señal. */
+  waiting?: ReadonlySet<string>;
+  onUpdate: (set: StoreSetRow, patch: SetPatch) => boolean;
   onDelete: (set: StoreSetRow) => void;
   /** Análisis por video de la serie; null: no lleva enlace. */
   technique?: (set: StoreSetRow) => { href: string; done: boolean } | null;
@@ -55,6 +57,7 @@ export default function SetList({
   sets,
   exerciseName,
   editable,
+  waiting,
   onUpdate,
   onDelete,
   technique,
@@ -73,8 +76,8 @@ export default function SetList({
     setKind(kindOf(set));
   }
 
-  async function save(set: StoreSetRow) {
-    const ok = await onUpdate(set, {
+  function save(set: StoreSetRow) {
+    const ok = onUpdate(set, {
       weightKg: Number(weightKg),
       reps: Number(reps),
       rir: rir === '' ? null : Number(rir),
@@ -155,7 +158,7 @@ export default function SetList({
                 </button>
                 <button
                   type="button"
-                  onClick={() => void save(s)}
+                  onClick={() => save(s)}
                   disabled={weightKg === '' || reps === ''}
                   className="h-12 flex-1 rounded-md bg-accent text-sm font-semibold text-on-accent disabled:opacity-50"
                 >
@@ -195,7 +198,7 @@ export default function SetList({
                 PR
               </span>
             )}
-            {!s.id && <span className={badgeClass}>Por sincronizar</span>}
+            {waiting?.has(s.client_id) && <span className={badgeClass}>Por sincronizar</span>}
           </>
         );
         const video = s.is_warmup ? null : technique?.(s);
@@ -204,7 +207,7 @@ export default function SetList({
 
         return (
           <li key={s.client_id} className={video ? 'flex items-center gap-1' : undefined}>
-            {editable && s.id ? (
+            {editable ? (
               <button
                 type="button"
                 onClick={() => startEdit(s)}

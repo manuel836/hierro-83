@@ -199,6 +199,17 @@ describe('overview', () => {
     expect(summary.bestCm).toBeCloseTo(60, 0);
   });
 
+  test('en peso muerto se compara contra la más larga que otra confirme', () => {
+    const of = (lift: 'deadlift' | 'squat', ...cm: number[]) => {
+      const { bestCm, short, long } = overview({ ...squat(squats(cm)), lift });
+      return [Math.round(bestCm), short, long];
+    };
+    expect(of('deadlift', 68, 55, 60, 60, 59)).toEqual([60, [1], [0]]);
+    expect(of('squat', 68, 55, 60, 60, 59)).toEqual([68, [1, 2, 3, 4], []]);
+    // Si ninguna se parece a otra, no hay con qué dudar de la más larga.
+    expect(of('deadlift', 60, 50, 40)).toEqual([60, [1, 2], []]);
+  });
+
   test('compara la última con la más rápida', () => {
     const slow = squat([[1, 100], [1, 40], [1, 100], [1, 40], [2, 100], [1, 100]]);
     const summary = overview(slow);
@@ -208,7 +219,9 @@ describe('overview', () => {
 
   test('con una sola no hay pérdida, y sin ninguna todo es cero', () => {
     expect(overview(squat(squats([60]))).lossPct).toBeNull();
-    expect(overview(squat([[4, 100]]))).toEqual({ bestCm: 0, fastest: 0, short: [], lossPct: null });
+    expect(overview(squat([[4, 100]]))).toEqual({
+      bestCm: 0, fastest: 0, short: [], long: [], lossPct: null,
+    });
   });
 });
 

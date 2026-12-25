@@ -9,7 +9,9 @@ import { useRouter } from 'next/navigation';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { dayLabel } from '../../../../components/TrainingCalendar';
 import type { HistoryDetail, HistorySet } from '../../../../lib/history/store';
+import { sessionHref } from '../../../../lib/sessions/link';
 import { loadText } from '../../../../lib/sessions/load';
+import { startWorkout } from '../../../../lib/sessions/start';
 import { analysisHref } from '../../../../lib/technique/link';
 
 const SIDE_LABELS = { both: '', left: 'izquierda', right: 'derecha' };
@@ -63,21 +65,12 @@ export default function HistorialDetallePage(props: { params: Promise<{ id: stri
     setStartError(false);
     setActiveSessionId(null);
     try {
-      const res = await fetch('/api/sessions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ templateId, clientId: crypto.randomUUID() }),
-      });
-      const body = (await res.json().catch(() => ({}))) as {
-        session?: { id?: string };
-        sessionId?: string;
-      };
-      if (res.ok && body.session?.id) {
-        router.push(`/entreno/${body.session.id}`);
+      const { sessionId, alreadyOpen } = await startWorkout({ templateId });
+      if (!alreadyOpen) {
+        router.push(sessionHref(sessionId));
         return;
       }
-      if (res.status === 409 && body.sessionId) setActiveSessionId(body.sessionId);
-      else setStartError(true);
+      setActiveSessionId(sessionId);
     } catch {
       setStartError(true);
     }
@@ -161,7 +154,7 @@ export default function HistorialDetallePage(props: { params: Promise<{ id: stri
               <p className="text-base text-text">Ya tienes una sesión en curso.</p>
               <button
                 type="button"
-                onClick={() => router.push(`/entreno/${activeSessionId}`)}
+                onClick={() => router.push(sessionHref(activeSessionId))}
                 className="mt-3 h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent"
               >
                 Continuar sesión

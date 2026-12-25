@@ -6,7 +6,7 @@
  */
 import pg from 'pg';
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { newAccount, nutritionPlan } from './cuenta';
+import { newAccount, nutritionPlan, openedSession } from './cuenta';
 
 const LONG = {
   person: 'María José de la Cruz y Fernández-Wiśniewska',
@@ -241,13 +241,13 @@ test('con datos larguísimos nada se sale ni se corta', async ({ browser }) => {
     .filter({ hasText: LONG.routine })
     .getByRole('button', { name: 'Empezar' })
     .click();
-  await expect(page).toHaveURL(/\/entreno\/[0-9a-f-]{36}$/);
+  const going = `/entreno/sesion#${await openedSession(page)}`;
 
   expect(
     await review(browser, page, 'dificil', [
       ...PAGES,
-      new URL(page.url()).pathname,
-      [new URL(page.url()).pathname, 'Calculadoras'],
+      going,
+      [going, 'Calculadoras'],
       ['/nutricion', 'Añadir comida'],
       ['/nutricion', 'Escribe lo que comiste'],
       ['/nutricion', 'Objetivo: Normal'],
@@ -286,7 +286,7 @@ test('en un iPhone, «Guardar serie» se ve sin deslizar, no se mueve y no dupli
   });
   await page.goto('/entreno');
   await page.getByRole('button', { name: 'Empezar' }).first().click();
-  await expect(page).toHaveURL(/\/entreno\/[0-9a-f-]{36}$/);
+  await openedSession(page);
 
   const save = page.getByRole('button', { name: /^(Guardar serie|Guardando…|Serie guardada)$/ }).first();
   const tabs = page.getByRole('navigation').last();

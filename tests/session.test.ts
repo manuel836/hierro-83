@@ -800,9 +800,16 @@ describe('RestTimer (S10)', () => {
 describe('página de sesión (S10)', () => {
   const src = () =>
     fs.readFileSync(
-      path.join(ROOT, 'app', '(tabs)', 'entreno', '[id]', 'page.tsx'),
+      path.join(ROOT, 'components', 'session', 'SessionScreen.tsx'),
       'utf8',
     );
+
+  test('se abre igual en su dirección de siempre y en la del entreno en curso', () => {
+    for (const route of ['[id]', 'sesion']) {
+      const page = path.join(ROOT, 'app', '(tabs)', 'entreno', route, 'page.tsx');
+      expect(fs.readFileSync(page, 'utf8')).toContain('<SessionScreen');
+    }
+  });
 
   test('carga la sesión, muestra SetRow y RestTimer, pausar y terminar', () => {
     expect(src()).toContain('SetRow');
@@ -824,9 +831,10 @@ describe('elegir plantilla existente (mínimo T3 para F01)', () => {
     );
 
   test('el botón Empezar de la plantilla crea la sesión y navega a ella', () => {
-    expect(src()).toContain('/api/sessions');
-    expect(src()).toContain('/entreno/');
-    expect(src()).toContain('Empezar');
+    // Con o sin señal: lib/sessions/start.ts, probado en session-start.test.ts.
+    expect(src()).toContain('startWorkout(choice)');
+    expect(src()).toContain('router.push(sessionHref(sessionId))');
+    expect(src()).toContain('start({ templateId: id })');
   });
 });
 

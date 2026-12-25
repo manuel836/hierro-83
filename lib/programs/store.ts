@@ -217,7 +217,7 @@ export async function getProgram(
 }
 
 /** Ids de la biblioteca compartida por slug. */
-async function libraryIds(
+export async function libraryIds(
   client: DbClient,
   slugs: string[],
 ): Promise<Map<string, string>> {
@@ -474,6 +474,8 @@ export async function startProgramDay(
   const { data, error } = await client
     .from('workout_sessions')
     .insert({
+      // El teléfono pone el número: así existe antes de llegar aquí.
+      id: clientId,
       client_id: clientId,
       user_id: userId,
       program_day_id: dayId,

@@ -89,10 +89,11 @@ pantalla, y un día sin registros no se cuenta como cero.
 **Cada serie cuenta, también sin cobertura.**
 
 El mecanismo que lo sostiene es offline-first real, no un modo
-offline de adorno: IndexedDB (Dexie) es el store local primero y
-Neon es la copia de respaldo que se sincroniza en cola al
-reconectar. Una serie perdida en el gimnasio es el fallo que mata
-la app, y por eso es el riesgo nº 1, no un detalle.
+offline de adorno: el entreno vive primero en el teléfono y Neon es
+la copia de respaldo que se pone al día al reconectar. Sin señal se
+empieza, se registra, se corrige y se termina. Una serie perdida en
+el gimnasio es el fallo que mata la app, y por eso es el riesgo
+nº 1, no un detalle.
 
 Lo que este producto no pretende ser: no es Tracked ni compite con
 su red (+100,000 atletas, 1,085 valoraciones, 4.9/5, según su propia

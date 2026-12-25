@@ -24,9 +24,12 @@ Nombre, paleta, textos y datos semilla son propios.
 - **Next.js 16** (App Router), **React 19** + **TypeScript** + **Tailwind CSS**
 - **Neon**: Postgres con RLS en todas las tablas, acceso con código por
   correo, Data API (PostgREST) y archivos privados compatibles con S3
-- **Dexie (IndexedDB)** — offline-first: el store local es primero y
-  Neon es la copia que se sincroniza en cola al reconectar
+- **Primero el teléfono**: el entreno se guarda ahí al instante y se sube
+  después. Sin señal se puede abrir la app, empezar, registrar, corregir y
+  terminar (`lib/sessions/workbook.ts`)
 - **PWA** instalable, con service worker y manifest
+- **Avisos** con el teléfono bloqueado al acabar el descanso: Web Push,
+  programados con Vercel Queues (gratis en todos los planes, en beta)
 - Tests: **Vitest** (unitarios) + **Playwright** (E2E)
 
 ## Probar en tu equipo (gratis, sin cuenta)
@@ -109,7 +112,7 @@ npm run contrast   # contraste AA de la paleta
 
 ## Reglas que no se negocian
 
-- Una serie guardada offline no se pierde al reconectar.
+- Un entreno hecho sin señal no se pierde ni se duplica al reconectar.
 - Un PR es un hecho de la base de datos, no de la pantalla.
 - Un día sin registros no se cuenta como cero en las medias.
 - La app no es consejo médico: el plan de nutrición es educativo.
@@ -131,5 +134,5 @@ v1 cerrada el 14 dic 2026 (paridad ponderada 58.4% frente a Tracked,
 must 81.6%; Vitest 337/337, Playwright 6/6, contraste 9/9 AA).
 Después (24 dic 2026): biblioteca ilustrada, rutinas propias, historial,
 estadísticas, programas de fuerza y nutrición ampliada.
-Pendientes: cardio, página Hoy, UI de check-ins, empezar sesión offline y
-hábitos con sync.
+Pendientes: cardio, UI de check-ins y hábitos con sync. Las mejoras elegidas
+y su orden, en `docs/mejoras.md`.

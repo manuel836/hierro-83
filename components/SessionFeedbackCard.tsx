@@ -66,18 +66,17 @@ function Choices<T extends string | number | boolean>({
 
 /** Tres preguntas opcionales al terminar un entreno. */
 export default function SessionFeedbackCard({
-  sessionId,
+  onSave,
 }: {
-  sessionId: string;
+  /** Se guarda en el teléfono y se sube solo: no falla. */
+  onSave: (feedback: SessionFeedback) => void;
 }) {
   const [effort, setEffort] = useState<SessionFeedback['effort'] | null>(null);
   const [energy, setEnergy] = useState<SessionFeedback['energy'] | null>(null);
   const [hurts, setHurts] = useState<boolean | null>(null);
   const [area, setArea] = useState<SoreArea | null>(null);
   const [level, setLevel] = useState<number | null>(null);
-  const [state, setState] = useState<
-    'editing' | 'saving' | 'saved' | 'error' | 'skipped'
-  >('editing');
+  const [state, setState] = useState<'editing' | 'saved' | 'skipped'>('editing');
 
   const pain =
     hurts && area && level !== null ? { area, level } : null;
@@ -86,21 +85,6 @@ export default function SessionFeedbackCard({
       ? { effort, energy, pain }
       : null;
   const hint = feedback && sessionFeedbackHint(feedback);
-
-  async function save() {
-    if (!feedback) return;
-    setState('saving');
-    try {
-      const res = await fetch(`/api/sessions/${sessionId}/feedback`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ feedback }),
-      });
-      setState(res.ok ? 'saved' : 'error');
-    } catch {
-      setState('error');
-    }
-  }
 
   if (state === 'skipped') return null;
   const card =
@@ -163,24 +147,17 @@ export default function SessionFeedbackCard({
           />
         </>
       )}
-      {state === 'error' && (
-        <p role="alert" className="text-sm text-danger">
-          No se pudieron guardar tus respuestas. Siguen aquí: inténtalo de
-          nuevo.
-          {hint && pain && pain.level >= 7 ? ` ${hint}` : ''}
-        </p>
-      )}
       <button
         type="button"
-        onClick={() => void save()}
-        disabled={!feedback || state === 'saving'}
+        onClick={() => {
+          if (!feedback) return;
+          onSave(feedback);
+          setState('saved');
+        }}
+        disabled={!feedback}
         className="h-14 rounded-md bg-accent text-base font-semibold text-on-accent disabled:opacity-50"
       >
-        {state === 'saving'
-          ? 'Guardando…'
-          : state === 'error'
-            ? 'Reintentar'
-            : 'Guardar respuestas'}
+        Guardar respuestas
       </button>
       <button
         type="button"

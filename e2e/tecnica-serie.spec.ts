@@ -1,6 +1,7 @@
 /**
  * De la serie del entreno al análisis por video, con la API simulada.
  */
+import type { SessionUpload } from '../lib/sessions/contract';
 import { test, expect, type Page } from '@playwright/test';
 
 test.use({ serviceWorkers: 'block' });
@@ -41,36 +42,30 @@ const set = (client_id: string, exercise_id: string, extra: object = {}) => ({
   ...extra,
 });
 
+const session = (sets: object[]) => ({
+  id: SESSION_ID,
+  client_id: SESSION_ID,
+  user_id: 'u',
+  started_at: '2026-10-01T18:00:00.000Z',
+  status: 'active',
+  sets,
+  template: { name: 'Día A' },
+  exercises: [exercise(SQUAT_ID, SQUAT, 0), exercise(OHP_ID, OHP, 1)],
+  previous: {},
+  lastSets: {},
+});
+
 async function mock(page: Page, sets: object[], analyses: object[]) {
   await page.route('**/api/technique', (route) => route.fulfill({ json: { sets: analyses } }));
   await page.route(`**/api/sessions/${SESSION_ID}`, (route) =>
-    route.fulfill({
-      json: {
-        session: {
-          id: SESSION_ID,
-          client_id: '55555555-5555-4555-8555-555555555555',
-          user_id: 'u',
-          started_at: new Date().toISOString(),
-          status: 'active',
-          sets,
-          template: {
-            name: 'Día A',
-            exercises: [exercise(SQUAT_ID, SQUAT, 0), exercise(OHP_ID, OHP, 1)],
-          },
-          lastSets: {},
-        },
-      },
-    }),
+    route.fulfill({ json: { session: session(sets) } }),
   );
-  await page.route(`**/api/sessions/${SESSION_ID}/sets`, async (route) => {
-    const body = route.request().postDataJSON();
-    const saved = set(body.clientId, body.exerciseId, {
-      id: SET_ID,
-      weight_kg: body.weightKg,
-      reps: body.reps,
-    });
-    sets.push(saved);
-    await route.fulfill({ status: 201, json: { set: saved, deduped: false } });
+  await page.route(`**/api/sessions/${SESSION_ID}/sync`, (route) => {
+    const body = route.request().postDataJSON() as SessionUpload;
+    for (const one of body.sets) {
+      sets.push(set(one.clientId, one.exerciseId, { weight_kg: one.weightKg, reps: one.reps }));
+    }
+    return route.fulfill({ json: { session: session(sets) } });
   });
 }
 
@@ -86,6 +81,7 @@ test('una serie guardada de sentadilla lleva a analizarla', async ({ page }) => 
   await page.getByLabel(`Peso en kg, serie 1 de ${SQUAT}`, { exact: true }).fill('102.5');
   await page.getByLabel(`Repeticiones, serie 1 de ${SQUAT}`, { exact: true }).fill('5');
   await page.getByRole('button', { name: 'Guardar serie' }).first().click();
+  await expect.poll(() => sets.length).toBe(1);
 
   const link = page.getByRole('link', { name: `Analizar la técnica: serie 1 de ${SQUAT}` });
   await expect(link).toBeVisible();
@@ -123,13 +119,29 @@ test('sin enlace: otro ejercicio, calentamiento o sin peso', async ({ page }) =>
 test('ya analizada: lleva a sus medidas, también sin sincronizar', async ({ page }) => {
   await mock(
     page,
-    [set(SET_ID, SQUAT_ID, { id: undefined })],
+    [],
     [{ clientId: ANALYSIS_ID, setClientId: SET_ID, lift: 'squat', kg: 100, day: '2026-10-01', reps: [], thigh: null }],
+  );
+  // Guardada en el teléfono, y el servidor no contesta.
+  await page.route('**/sync', (route) => route.fulfill({ status: 503, json: {} }));
+  await page.addInitScript(
+    ([id, workout]) => localStorage.setItem('h83-entrenos', JSON.stringify({ [id]: workout })),
+    [
+      SESSION_ID,
+      {
+        session: session([set(SET_ID, SQUAT_ID, { id: undefined })]),
+        start: false,
+        changed: { [SET_ID]: '2026-10-01T18:05:00.000Z' },
+        removed: {},
+        status: null,
+        feedback: null,
+      },
+    ] as const,
   );
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto(`/entreno/${SESSION_ID}`);
 
-  await expect(page.getByText('Por sincronizar')).toBeVisible();
+  await expect(page.getByText('Por sincronizar', { exact: true })).toBeVisible();
   const link = page.getByRole('link', { name: `Ver la técnica: serie 1 de ${SQUAT}` });
   await expect(link).toBeVisible();
   expect(await fits(page)).toBe(true);

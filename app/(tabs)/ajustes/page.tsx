@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, Download, LogOut, Upload, UserRound } from 'lucide-react';
 import AiSetting from '../../../components/ai/AiSetting';
+import RestAlertSettings from '../../../components/rest/RestAlertSettings';
 import ThemePicker from '../../../components/ThemePicker';
 import { db, localSyncQueue } from '../../../lib/db/dexie';
 import { forgetPerson } from '../../../lib/device';
 import { syncNowViaApi } from '../../../lib/sync/queue';
+import { getWorkbook } from '../../../lib/sessions/workbook';
 import { getShelf } from '../../../lib/technique/shelf';
 import { count, num } from '../../../lib/format';
 
@@ -228,7 +230,9 @@ export default function AjustesPage() {
           await syncNowViaApi().catch(() => {});
         }
         if (getShelf().waiting() > 0) await getShelf().push();
-        const pending = (await localSyncQueue.onlyLocalCount()) + getShelf().waiting();
+        if (getWorkbook().waiting() > 0) await getWorkbook().push();
+        const pending =
+          (await localSyncQueue.onlyLocalCount()) + getShelf().waiting() + getWorkbook().waiting();
         setUnsynced(pending);
         if (pending > 0) {
           setSigningOut(false);
@@ -324,6 +328,13 @@ export default function AjustesPage() {
             </div>
           </details>
         )}
+      </section>
+
+      <section aria-label="Descanso entre series" className={GROUP}>
+        <h2 className="py-3 text-lg font-bold text-text">Descanso entre series</h2>
+        <div className="py-2">
+          <RestAlertSettings />
+        </div>
       </section>
 
       <ThemePicker />

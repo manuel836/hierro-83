@@ -12,13 +12,17 @@ import {
   Sparkles,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import AskLink from '../../../components/ai/AskLink';
 import ProgramCard from '../../../components/ProgramCard';
 import TemplateCard from '../../../components/TemplateCard';
-import { requestDayStart } from '../../../lib/programs/client';
+import CopyNote from '../../../components/session/CopyNote';
+import { useWithCopy } from '../../../components/useWithCopy';
 import type { ActiveProgram } from '../../../lib/programs/store';
+import { sessionHref } from '../../../lib/sessions/link';
+import { refreshReady } from '../../../lib/sessions/ready-copy';
+import { startWorkout, StartError, type Choice } from '../../../lib/sessions/start';
 import type { TemplateDetail } from '../../../lib/templates/types';
 import { rememberProgram } from '../../../lib/theme';
 
@@ -32,6 +36,8 @@ const SHORTCUTS = [
 const PRIMARY =
   'flex h-14 items-center justify-center gap-2 rounded-md bg-accent px-5 text-base font-semibold text-on-accent disabled:opacity-50';
 
+const NO_TEMPLATES: TemplateDetail[] = [];
+
 // Estable: un ref nuevo en cada render volvería a desplazar la pantalla.
 function reveal(el: HTMLElement | null) {
   el?.scrollIntoView({ block: 'nearest' });
@@ -42,61 +48,34 @@ function reveal(el: HTMLElement | null) {
  * Lista las plantillas propias desde GET /api/templates, con
  * filtro por carpeta. Estados: loading, error con reintento,
  * empty ("Sin plantillas") y filled. Duplicar y borrar llaman
- * a la API y recargan la lista. Empezar (T3) crea la sesión
- * con POST /api/sessions y navega a la sesión en curso; si ya
- * hay una en curso (409), ofrece continuarla. «Entreno libre»
- * empieza una sesión sin plantilla.
+ * a la API y recargan la lista. Empezar funciona también sin señal
+ * (lib/sessions/start.ts); si ya hay una sesión en curso, ofrece
+ * continuarla. «Entreno libre» empieza una sesión sin plantilla.
  */
 export default function EntrenoPage() {
   const router = useRouter();
-  const [templates, setTemplates] = useState<TemplateDetail[]>([]);
-  const [folders, setFolders] = useState<string[]>([]);
+  const { body, copy, status, load, retry } = useWithCopy<{
+    templates?: TemplateDetail[];
+    folders?: string[];
+  }>('/api/templates');
+  const templates = body?.templates ?? NO_TEMPLATES;
+  const folders = body?.folders ?? [];
+  const programs = useWithCopy<{ active?: ActiveProgram | null }>('/api/programs');
+  const program = programs.body?.active ?? null;
   const [folder, setFolder] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
-  // undefined mientras se consulta.
-  const [program, setProgram] = useState<ActiveProgram | null | undefined>(undefined);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(false);
-    try {
-      const res = await fetch('/api/templates');
-      if (!res.ok) throw new Error('templates_load_failed');
-      const body = (await res.json()) as {
-        templates: TemplateDetail[];
-        folders: string[];
-      };
-      setTemplates(body.templates ?? []);
-      setFolders(body.folders ?? []);
-    } catch {
-      setError(true);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
+  // Aquí se llega después de crear o cambiar una rutina: que la del teléfono sea la misma.
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (body && !copy) void refreshReady(true);
+  }, [body, copy]);
 
-  // Sin programa o si falla la consulta, se ofrece armar una rutina.
+  const active = Boolean(program);
   useEffect(() => {
-    void (async () => {
-      try {
-        const res = await fetch('/api/programs');
-        if (!res.ok) throw new Error('programs_load_failed');
-        const body = (await res.json()) as { active?: ActiveProgram | null };
-        setProgram(body.active ?? null);
-        rememberProgram(Boolean(body.active));
-      } catch {
-        setProgram(null);
-      }
-    })();
-  }, []);
+    if (programs.body) rememberProgram(active);
+  }, [programs.body, active]);
 
   // Si la carpeta elegida se quedó sin rutinas, se muestran todas.
   const selected = folders.includes(folder) ? folder : '';
@@ -117,59 +96,35 @@ export default function EntrenoPage() {
     }
   }
 
-  async function handleStart(templateId?: string) {
+  async function start(choice: Choice) {
     setActiveSessionId(null);
     setActionError(null);
     setStarting(true);
     try {
-      const res = await fetch('/api/sessions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          templateId,
-          clientId: crypto.randomUUID(),
-        }),
-      });
-      const body = (await res.json().catch(() => ({}))) as {
-        session?: { id?: string };
-        sessionId?: string;
-      };
-      if (res.ok && body.session?.id) {
-        router.push(`/entreno/${body.session.id}`);
+      const { sessionId, alreadyOpen } = await startWorkout(choice);
+      if (!alreadyOpen) {
+        router.push(sessionHref(sessionId));
         return;
       }
-      if (res.status === 409 && body.sessionId) {
-        setActiveSessionId(body.sessionId);
-      } else {
-        throw new Error('session_start_failed');
-      }
-    } catch {
-      setActionError('No se pudo empezar el entreno. Inténtalo de nuevo.');
+      setActiveSessionId(sessionId);
+    } catch (error) {
+      setActionError(
+        error instanceof StartError
+          ? error.message
+          : 'No se pudo empezar el entreno. Inténtalo de nuevo.',
+      );
     }
     setStarting(false);
   }
 
-  async function handleStartProgram() {
+  function handleStartProgram() {
     const day = program?.nextDay;
     if (!program || !day) return;
     if (day.status === 'in_progress' && day.sessionId) {
-      router.push(`/entreno/${day.sessionId}`);
+      router.push(sessionHref(day.sessionId));
       return;
     }
-    setActiveSessionId(null);
-    setActionError(null);
-    setStarting(true);
-    try {
-      const { sessionId, alreadyOpen } = await requestDayStart(program.id, day.id);
-      if (!alreadyOpen) {
-        router.push(`/entreno/${sessionId}`);
-        return;
-      }
-      setActiveSessionId(sessionId);
-    } catch {
-      setActionError('No se pudo empezar el entreno. Inténtalo de nuevo.');
-    }
-    setStarting(false);
+    void start({ programId: program.id, dayId: day.id });
   }
 
   const chip = (active: boolean) =>
@@ -180,6 +135,7 @@ export default function EntrenoPage() {
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
       <h1 className="text-3xl font-extrabold text-text">Entreno</h1>
+      {copy && <CopyNote />}
 
       {actionError && (
         <p
@@ -200,7 +156,7 @@ export default function EntrenoPage() {
           <p className="text-base text-text">Ya tienes una sesión en curso.</p>
           <button
             type="button"
-            onClick={() => router.push(`/entreno/${activeSessionId}`)}
+            onClick={() => router.push(sessionHref(activeSessionId))}
             className={`mt-3 w-full ${PRIMARY}`}
           >
             Continuar sesión
@@ -208,7 +164,7 @@ export default function EntrenoPage() {
         </div>
       )}
 
-      {program === undefined ? (
+      {programs.status === 'loading' ? (
         <div role="status">
           <span className="sr-only">Cargando…</span>
           <div className="h-[6.75rem] animate-pulse rounded-lg bg-surface-muted [[data-program]_&]:h-[15.25rem]" />
@@ -217,7 +173,7 @@ export default function EntrenoPage() {
         <ProgramCard
           program={program}
           busy={starting}
-          onStart={() => void handleStartProgram()}
+          onStart={handleStartProgram}
         />
       ) : (
         <Link
@@ -250,7 +206,7 @@ export default function EntrenoPage() {
 
       <button
         type="button"
-        onClick={() => void handleStart()}
+        onClick={() => void start({})}
         disabled={starting}
         className="flex h-14 items-center justify-center gap-2 rounded-md bg-surface-muted px-5 text-base font-semibold text-text disabled:opacity-50"
       >
@@ -272,7 +228,7 @@ export default function EntrenoPage() {
         </Link>
       </div>
 
-      {loading && folders.length === 0 && (
+      {status === 'loading' && (
         <div aria-hidden="true" className="-mt-2 flex h-[3.25rem] gap-2 p-1">
           <div className="w-24 animate-pulse rounded-full bg-surface-muted" />
           <div className="w-28 animate-pulse rounded-full bg-surface-muted" />
@@ -299,18 +255,18 @@ export default function EntrenoPage() {
         </div>
       )}
 
-      {loading ? (
+      {status === 'loading' ? (
         <div role="status" className="flex flex-col gap-3">
           <span className="sr-only">Cargando rutinas…</span>
           <div className="h-36 animate-pulse rounded-lg bg-surface-muted" />
           <div className="h-36 animate-pulse rounded-lg bg-surface-muted" />
         </div>
-      ) : error ? (
+      ) : !body ? (
         <div role="alert" className="rounded-lg border border-border bg-surface p-4">
           <p className="text-base text-text">No se pudieron cargar tus rutinas.</p>
           <button
             type="button"
-            onClick={() => void load()}
+            onClick={() => void retry()}
             className="mt-3 h-12 rounded-md bg-surface-muted px-5 text-sm font-semibold text-text"
           >
             Reintentar
@@ -335,7 +291,7 @@ export default function EntrenoPage() {
             <TemplateCard
               key={template.id}
               template={template}
-              onStart={(id) => void handleStart(id)}
+              onStart={(id) => void start({ templateId: id })}
               onDuplicate={(id) =>
                 void changeTemplate(
                   `/api/templates/${id}/duplicate`,
