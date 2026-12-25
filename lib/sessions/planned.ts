@@ -1,6 +1,7 @@
 /**
  * Lo que la pantalla del entreno propone y cuenta. Puro, sin red.
  */
+import { num } from '../format';
 import type { PlannedSet } from '../programs/types';
 import { suggestNext, type SuggestInput } from './suggest';
 import { tuneLoad, type Choice } from './today-load';
@@ -17,12 +18,12 @@ export interface Prefill {
 }
 
 type Done = {
+  client_id?: string;
   weight_kg: number;
   reps: number;
   is_warmup: boolean;
   set_type?: 'normal' | 'drop' | 'failure';
   side: 'both' | 'left' | 'right';
-  created_at?: string;
 };
 
 export interface PrefillInput {
@@ -37,12 +38,15 @@ export interface PrefillInput {
   name?: string;
   bodyweight: boolean;
   /** El cambio de peso que aceptó hoy (today-load.ts). */
-  adjust?: Pick<Choice, 'change' | 'at'> | null;
+  adjust?: Pick<Choice, 'change' | 'kg' | 'done'> | null;
 }
 
-/** «5 % menos: hoy vienes más lento.» */
-const adjusted = (change: number) =>
-  `${Math.abs(change * 100)} % ${change < 0 ? 'menos: hoy vienes más lento' : 'más: hoy vienes más fuerte'}.`;
+/** Cabe en dos renglones a 320 px: si no, movería el botón. `amrap`: las repeticiones de una serie «+». */
+function movedReason(from: number, to: number, amrap: number | null): string {
+  const kilos = `${num(Math.abs(to - from))} kg ${to < from ? 'menos' : 'más'}`;
+  if (amrap !== null) return `${kilos}. Haz ${amrap} o más.`;
+  return `${kilos}: vienes ${to < from ? 'lento' : 'fuerte'}.`;
+}
 
 function chooseWeight(reps: number, rir: number | null): string {
   return rir != null
@@ -65,12 +69,13 @@ export function prefillSet({
   const work = today.filter((s) => !s.is_warmup);
   const next = planned[work.length];
   const rir = next?.rir ?? target.rir ?? null;
-  const change = adjust?.change ?? 0;
-  const tuned = (kg: number) => tuneLoad(kg, change);
 
   if (next && next.weightKg != null) {
-    const kg = tuned(next.weightKg);
-    if (kg !== next.weightKg) return { weightKg: kg, reps: next.reps, rir, reason: adjusted(change), adjusted: true };
+    const kg = tuneLoad(next.weightKg, adjust?.change ?? 0);
+    if (kg !== next.weightKg) {
+      const reason = movedReason(next.weightKg, kg, next.amrap ? next.reps : null);
+      return { weightKg: kg, reps: next.reps, rir, reason, adjusted: true };
+    }
     return {
       weightKg: next.weightKg,
       reps: next.reps,
@@ -101,20 +106,20 @@ export function prefillSet({
     // peor serie nunca lo completaría y el peso no subiría jamás.
     const before = planned[work.length - 1];
     const same = next && before?.reps === next.reps && before.repsMax === next.repsMax;
-    // La que ya se hizo con el cambio no se vuelve a cambiar.
-    const earlier = Date.parse(last.created_at ?? '') <= Date.parse(adjust?.at ?? '');
-    const kg = earlier ? tuned(last.weight_kg) : last.weight_kg;
+    // El cambio entra en la primera que haga después de aceptarlo; las demás siguen a esa.
+    const chosen = adjust?.done.includes(last.client_id ?? '') ? adjust.kg : null;
+    const moved = chosen !== null && chosen !== last.weight_kg;
     return {
-      weightKg: kg,
+      weightKg: chosen ?? last.weight_kg,
       reps: next
         ? same
           ? Math.max(next.reps, last.reps)
           : next.reps
         : last.reps,
       rir,
-      ...(kg === last.weight_kg
-        ? { reason: 'Como tu serie anterior de hoy.' }
-        : { reason: adjusted(change), adjusted: true }),
+      ...(moved && adjust?.change
+        ? { reason: movedReason(last.weight_kg, chosen, null), adjusted: true }
+        : { reason: moved ? 'De vuelta a tu peso.' : 'Como tu serie anterior de hoy.' }),
     };
   }
 

@@ -49,6 +49,33 @@ describe('contra lo normal en ella', () => {
   });
 });
 
+describe('un video malo no decide', () => {
+  test('con dos días tiene que pasar de los dos', () => {
+    // Uno lento o uno rápido por error, y hoy igual que el bueno.
+    expect(howToday(today(140, 0.5), [set(4, 140, 0.5), set(8, 140, 0.35)])).toEqual({ kind: 'usual', diff: 0, days: 2 });
+    expect(howToday(today(140, 0.5), [set(4, 140, 0.5), set(8, 140, 0.7)])).toMatchObject({ kind: 'usual', diff: 0 });
+    // Entre los dos tampoco dice nada; pasado el más cercano, sí.
+    expect(howToday(today(140, 0.42), [set(4, 140, 0.5), set(8, 140, 0.35)])).toMatchObject({ kind: 'usual', diff: 0 });
+    expect(howToday(today(140, 0.4), [set(4, 140, 0.5), set(8, 140, 0.47)])).toMatchObject({ kind: 'slower', diff: -0.07 });
+    expect(howToday(today(140, 0.57), [set(4, 140, 0.5), set(8, 140, 0.45)])).toMatchObject({ kind: 'faster', diff: 0.07 });
+  });
+
+  test('una repetición corta o dudosa no cuenta, por rápida que sea', () => {
+    for (const mark of ['short', 'doubt'] as const) {
+      const now = today(140, 0.5, { reps: [rep(0.5), rep(0.48), rep(0.65, { mark, cm: 42 }), rep(0.44)] });
+      expect(howToday(now, usual)).toMatchObject({ kind: 'usual', diff: 0 });
+    }
+  });
+
+  test('sin las dos primeras bien medidas, la mejor ya trae cansancio: ese video no sirve', () => {
+    const late = [0.5, 0.48, 0.42, 0.4].map((up, i) => rep(up, { mark: i < 2 ? 'doubt' : null }));
+    expect(howToday(today(140, 0.5, { reps: late }), usual)).toMatchObject({ kind: 'unmeasured' });
+    expect(howToday(today(140, 0.5), [4, 8].map((ago) => set(ago, 140, 0.5, { reps: late })))).toMatchObject({ kind: 'few' });
+    const second = today(140, 0.5, { reps: [rep(0.5, { mark: 'doubt' }), rep(0.49), rep(0.47)] });
+    expect(howToday(second, usual)).toMatchObject({ kind: 'usual', diff: -0.01 });
+  });
+});
+
 describe('con otro peso', () => {
   test('más pesado se sube más lento: se descuenta', () => {
     // 5 × 147 da unos 165 de máximo; 7 kg son 4.2 %, que valen 0.06 m/s.
@@ -84,8 +111,33 @@ describe('cuándo calla', () => {
   test('en peso muerto, con otro recorrido es otra variante', () => {
     const pull = (ago: number, cm: number) =>
       set(ago, 160, 0.4, { lift: 'deadlift', reps: [rep(0.4, { cm }), rep(0.38, { cm })] });
-    expect(howToday(pull(0, 50), [pull(4, 38), pull(8, 38)])).toMatchObject({ kind: 'few' });
+    expect(howToday(pull(0, 50), [pull(4, 38), pull(8, 38)])).toEqual({ kind: 'different', diff: null, days: 0 });
     expect(howToday(pull(0, 50), [pull(4, 48), pull(8, 52)])).toMatchObject({ kind: 'usual', days: 2 });
+  });
+
+  test('quedarse corto en sentadilla no es venir más fuerte', () => {
+    const squat = (ago: number, up: number, over: Partial<LoggedRep>) =>
+      set(ago, 140, up, { reps: [rep(up, over), rep(up - 0.02, over)] });
+    const deep = [squat(4, 0.5, { depth: 5 }), squat(8, 0.5, { depth: 5 })];
+    expect(howToday(squat(0, 0.58, { cm: 45 }), deep)).toMatchObject({ kind: 'different' });
+    expect(howToday(squat(0, 0.58, { depth: -4 }), deep)).toMatchObject({ kind: 'different' });
+    expect(howToday(squat(0, 0.58, { depth: 1 }), deep)).toMatchObject({ kind: 'faster' });
+    // Con un solo día parecido, faltan días: no es que se mueva distinto.
+    expect(howToday(squat(0, 0.58, { cm: 45 }), deep.slice(1))).toEqual({ kind: 'few', diff: null, days: 0 });
+  });
+
+  test('con pausa y sin pausa no se comparan', () => {
+    const press = (ago: number, pause: number) =>
+      set(ago, 100, 0.4, { lift: 'bench', reps: [rep(0.4, { cm: 35, pause }), rep(0.38, { cm: 35, pause })] });
+    expect(howToday(press(0, 0.1), [press(4, 0.8), press(8, 1)])).toMatchObject({ kind: 'different' });
+    expect(howToday(press(0, 0.6), [press(4, 0.35), press(8, 1)])).toMatchObject({ kind: 'usual', days: 2 });
+    expect(howToday(press(0, 0.2), [press(4, 0.35), press(8, 0)])).toMatchObject({ kind: 'usual', days: 2 });
+  });
+
+  test('si se sabe que su máximo es otro, una serie ligera se reconoce aunque no haya grabado más', () => {
+    const light = [set(4, 100, 0.9), set(8, 100, 0.9)];
+    expect(howToday(today(100, 0.8), light).kind).toBe('slower');
+    expect(howToday(today(100, 0.8), light, 200)).toEqual({ kind: 'light', diff: null, days: 0 });
   });
 
   test('una serie ligera no dice cómo viene', () => {
@@ -102,8 +154,8 @@ describe('reglas con casos inventados', () => {
   );
   const order = ['slower', 'usual', 'faster', 'doubtful'];
 
-  test('subir más rápido nunca lo hace ver más lento', () => {
-    fc.assert(
+  test('subir más rápido nunca lo hace ver más lento', async () => {
+    await fc.assert(
       fc.property(past, speeds, speeds, (days, a, b) => {
         const log = days.map(({ ago, kg, up }) => set(ago, kg, up));
         const [slow, fast] = [Math.min(a, b), Math.max(a, b)].map((up) => howToday(today(140, up), log));
@@ -114,8 +166,8 @@ describe('reglas con casos inventados', () => {
     );
   });
 
-  test('el orden de los videos no importa, y nunca opina con menos de dos días', () => {
-    fc.assert(
+  test('el orden de los videos no importa, y nunca opina con menos de dos días', async () => {
+    await fc.assert(
       fc.property(past, speeds, (days, up) => {
         const log = days.map((one) => set(one.ago, one.kg, one.up));
         const now = today(140, up);

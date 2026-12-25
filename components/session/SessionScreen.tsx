@@ -42,7 +42,7 @@ import { setProblem } from '../../lib/sessions/check';
 import { allowsNoLoad, loadText } from '../../lib/sessions/load';
 import { rememberSets } from '../../lib/sessions/ready-copy';
 import { minutesBetween, summarizeSession } from '../../lib/sessions/summary';
-import { offerText, readingText, readToday } from '../../lib/sessions/today-load';
+import { todayFor, todayText } from '../../lib/sessions/today-load';
 import { count } from '../../lib/format';
 import { techniqueLift } from '../../lib/technique/lift';
 import { analysisHref, analyzeHref } from '../../lib/technique/link';
@@ -268,19 +268,21 @@ export default function SessionScreen({ sessionId }: { sessionId: string | null 
       equipment: exercise.equipment ?? [],
       name: exercise.exercise_name,
       bodyweight: allowsNoLoad(exercise.equipment),
-      adjust: choices[exercise.exercise_id] ?? null,
+      adjust: todayOf(exercise.exercise_id).choice,
     });
   }
 
+  const todayOf = (id: string) => todayFor(session!, id, analyses, choices[id]);
+
   /** El cambio de peso que se le ofrece por cómo viene hoy, o cómo deshacer el que tomó. */
-  function offerFor(exercise: SessionExerciseRow, adjusted: boolean) {
-    const id = exercise.exercise_id;
+  function offerFor(id: string, adjusted: boolean) {
+    const today = todayOf(id);
+    const { offer } = today;
+    if (offer) {
+      return { text: `${todayText(today)?.title}.`, label: offer.label, onTake: () => choose(id, offer.take) };
+    }
     if (adjusted) return { label: 'Deshacer', onTake: () => choose(id, null) };
-    const reading = readToday(session!, id, analyses);
-    if (!reading || choices[id]?.analysisId === reading.analysisId) return null;
-    const label = offerText(session!, id, reading, choices[id]);
-    if (!label) return null;
-    return { text: `${readingText(reading).title}.`, label, onTake: () => choose(id, reading) };
+    return today.choice ? {} : null;
   }
 
   /** undefined: ese ejercicio no se analiza en video. */
@@ -814,7 +816,7 @@ export default function SessionScreen({ sessionId }: { sessionId: string | null 
                 side={side}
                 lastSet={lastSetOf(id, side)}
                 prefill={prefill}
-                offer={offerFor(exercise, prefill.adjusted === true)}
+                offer={offerFor(id, prefill.adjusted === true)}
                 step={weightStep(exercise.equipment ?? [])}
                 bodyweight={allowsNoLoad(exercise.equipment)}
                 disabled={saving || locked}

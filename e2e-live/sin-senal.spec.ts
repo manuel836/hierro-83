@@ -165,6 +165,8 @@ test('un día del programa empezado sin señal queda hecho, aunque hubiera otro 
   await expect
     .poll(async () => (await (await api.get('/api/programs')).json()).active.doneDays)
     .toBe(1);
+  // El día queda hecho un instante antes que sus series.
+  await uploaded(page);
   const { session } = (await (await api.get(`/api/sessions/${id}`)).json()) as { session: SessionDetail };
   expect(session).toMatchObject({ status: 'completed', program_day_id: active.nextDay.id });
   expect(session.sets).toHaveLength(1);

@@ -264,8 +264,8 @@ describe('pasarlo al cuestionario', () => {
       { requiredKeys: [] },
     );
 
-  test('comida: lo entendido siempre es válido', () => {
-    fc.assert(
+  test('comida: lo entendido siempre es válido', async () => {
+    await fc.assert(
       fc.property(anyAnswers('comida'), (answers) => {
         const items = understand('comida', sure('comida', answers), { ageText: 30, heightText: 170, weightText: 80 });
         const draft = applyCase<Nutri.Draft>({}, items);
@@ -276,8 +276,8 @@ describe('pasarlo al cuestionario', () => {
     );
   });
 
-  test('entreno: lo entendido siempre es válido', () => {
-    fc.assert(
+  test('entreno: lo entendido siempre es válido', async () => {
+    await fc.assert(
       fc.property(anyAnswers('entreno'), (answers) => {
         const items = understand('entreno', sure('entreno', answers), { squat: 100, 'bench-press': 80, deadlift: 120, age: 30 });
         const draft = applyCase<Plan.Draft>({}, items);

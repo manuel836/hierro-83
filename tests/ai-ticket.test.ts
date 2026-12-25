@@ -82,9 +82,9 @@ describe('renglones', () => {
     expect(saved.success).toBe(true);
   });
 
-  test('con cualquier texto no lanza y todo queda dentro de los límites', () => {
+  test('con cualquier texto no lanza y todo queda dentro de los límites', async () => {
     const piece = fc.oneof(fc.string({ maxLength: 20 }), fc.constantFrom('12/1L', '1.2 KG @ 3.00/KG', '2 X 9.90', '-', '18PZ', '59.00'));
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(fc.tuple(fc.nat(120), piece, piece, piece), { maxLength: 12 }), (rows) => {
         const { lines } = readTicket(rows.map((row) => row.join(' | ')).join('\n'), TODAY);
         for (const { price, grams } of lines) {

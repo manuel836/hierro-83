@@ -32,6 +32,9 @@ async function fetcher(request: unknown): Promise<Response> {
   if (name.startsWith('/_next/')) {
     if (network === 'html-only') throw new TypeError('se cortó');
     if (network === 'part-missing' && name.endsWith('comun.js')) return new Response('', { status: 404 });
+    // Una parte puede cargar otra al usarse, y esa volver a nombrarla.
+    if (name.endsWith('comun.js')) return new Response('new Worker("static/video.js")');
+    if (name.endsWith('video.js')) return new Response('importa("static/comun.js")');
     return new Response(`parte de ${name}`);
   }
   if (network === 'broken') return new Response('error', { status: 503 });
@@ -131,6 +134,12 @@ describe('sin señal', () => {
       expect(await whole(name)).toBe('v1');
     }
     expect((await open('/')).headers.get('location')).toBe(`${ORIGIN}/hoy`);
+  });
+
+  test('también lo que una parte carga después, como el programa que analiza el video', async () => {
+    await keepScreens();
+    network = 'off';
+    expect(await (await request('/_next/static/video.js')!).text()).toContain('importa');
   });
 
   test('una que nunca se abrió lo dice y deja regresar, y no se guarda', async () => {

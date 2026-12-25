@@ -48,9 +48,9 @@ export interface SetRowProps {
   prefill: Prefill;
   /**
    * Un cambio que se puede tomar o deshacer. Va en el renglón de «Sugerido» y con alto fijo:
-   * contestar no mueve el botón de guardar.
+   * contestar no mueve el botón de guardar. Sin `label` ya contestó, y solo conserva su lugar.
    */
-  offer?: { text?: string; label: string; onTake: () => void } | null;
+  offer?: { text?: string; label?: string; onTake?: () => void } | null;
   /** Salto de los botones de peso, en kg. */
   step: number;
   /** El PR es un hecho de la base; aquí solo se muestra. */
@@ -310,7 +310,7 @@ export default function SetRow({
               </>
             )}
           </p>
-          {offer && (
+          {offer?.label && (
             <button
               type="button"
               onClick={offer.onTake}

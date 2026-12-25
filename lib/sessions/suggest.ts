@@ -30,6 +30,9 @@ export interface Suggestion {
   reason: string;
 }
 
+/** Lo más que baja el peso del día (today-load.ts). */
+const EASED = 0.07;
+
 /** Escalones para subir, del habitual al más chico. */
 function increments(equipment: string[], name: string, weightKg: number): number[] {
   // Las mancuernas ligeras van de kilo en kilo.
@@ -59,6 +62,11 @@ export function suggestNext({
   const work = straight.filter((s) => s.weightKg === weightKg);
   const fewest = Math.min(...work.map((s) => s.reps));
   const targetRir = target.rir ?? null;
+  // Después bajó un poco sin ganar repeticiones: no sostuvo ese peso, como en un mal día. Una serie
+  // de respaldo no es eso, porque baja más o lleva más repeticiones.
+  const eased = straight
+    .slice(straight.findIndex((s) => s.weightKg === weightKg))
+    .some((s) => s.weightKg < weightKg && s.weightKg >= weightKg * (1 - EASED) && s.reps <= fewest);
   /** Reps que daba para más: las hechas y las que dejó en reserva. */
   const possible =
     fewest +
@@ -117,6 +125,13 @@ export function suggestNext({
         weightKg,
         reps: repMax,
         reason: 'Repite hasta que te sobren más reps.',
+      };
+    }
+    if (eased) {
+      return {
+        weightKg,
+        reps: repMax,
+        reason: 'Antes de subir, haz todas tus series con este peso.',
       };
     }
     // Un escalón de más del 10 % (de 5 a 7.5 kg hay un 50) solo se sube si con

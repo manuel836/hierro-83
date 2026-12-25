@@ -1,6 +1,6 @@
 /**
  * El peso del día en el entreno, con la API y los videos simulados: se ofrece, se acepta con un
- * toque, no se aplica dos veces y no mueve el botón de guardar.
+ * toque, no se aplica dos veces, se corrige con el video y no mueve el botón de guardar.
  */
 import { test, expect, type Page } from '@playwright/test';
 import type { LoggedSet } from '../lib/technique/log';
@@ -49,7 +49,7 @@ test('viene más lento: baja con un toque, una sola vez, y se puede deshacer', a
   expect(box.height).toBeGreaterThanOrEqual(44);
   await offer.click();
   await expect(field(page, 'Peso en kg', 2)).toHaveValue('132.5');
-  await expect(page.getByText('5 % menos: hoy vienes más lento.')).toBeVisible();
+  await expect(page.getByText('7.5 kg menos: vienes lento.')).toBeVisible();
   // Un segundo toque sin querer cae en «Deshacer», que está ahí mismo: no cuenta.
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(field(page, 'Peso en kg', 2)).toHaveValue('132.5');
@@ -71,6 +71,40 @@ test('viene más lento: baja con un toque, una sola vez, y se puede deshacer', a
   await expect(page.getByRole('button', { name: /^(Bajar a|Deshacer)/ })).toHaveCount(0);
 });
 
+test('si la siguiente sale lenta ofrece volver, y al corregir el video se quita lo aceptado', async ({ page }) => {
+  const { videos, saved, setId } = await firstSet(page);
+  videos.unshift(film(3, 0, 0.6, setId));
+  await page.reload();
+  await page.getByRole('button', { name: 'Subir a 142.5 kg' }).click();
+  await expect(field(page, 'Peso en kg', 2)).toHaveValue('142.5');
+  // El mismo video, medido otra vez, ya no lo pide.
+  videos[0] = film(3, 0, 0.5, setId);
+  await page.reload();
+  await expect(field(page, 'Peso en kg', 2)).toHaveValue('140');
+  await expect(page.getByRole('button', { name: /^(Subir a|Deshacer)/ })).toHaveCount(0);
+
+  videos[0] = film(3, 0, 0.6, setId);
+  await page.reload();
+  await expect(field(page, 'Peso en kg', 2)).toHaveValue('142.5');
+  await save(page).click();
+  await expect.poll(() => saved().length).toBe(2);
+  videos.unshift({ ...film(4, 0, 0.35, saved()[1].client_id), kg: 142.5 });
+  await page.reload();
+  await expect(page.getByText('Esta salió más lenta.')).toBeVisible();
+  await expect(field(page, 'Peso en kg', 3)).toHaveValue('142.5');
+  const before = await top(page);
+  const back = page.getByRole('button', { name: 'Volver a 140 kg' });
+  const box = (await back.boundingBox())!;
+  // Con doble toque: el segundo no debe caer en «Guardar serie».
+  await back.dblclick();
+  await expect(field(page, 'Peso en kg', 3)).toHaveValue('140');
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 1);
+  expect(saved().length).toBe(2);
+  await expect(page.getByText('De vuelta a tu peso.')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await top(page)).toBe(before);
+});
+
 test('viene como siempre o ya contestó que no: no se ofrece nada', async ({ page }) => {
   const { videos, setId } = await firstSet(page);
   videos.unshift(film(3, 0, 0.5, setId));
@@ -88,7 +122,10 @@ test('viene como siempre o ya contestó que no: no se ofrece nada', async ({ pag
     ([id, exercise, analysisId]) =>
       localStorage.setItem(
         'h83-hoy',
-        JSON.stringify({ sessionId: id, choices: { [exercise]: { analysisId, change: 0, at: new Date().toISOString() } } }),
+        JSON.stringify({
+          sessionId: id,
+          choices: { [exercise]: { analysisId, said: 'faster 140', change: 0, kg: null, done: [], seen: [analysisId] } },
+        }),
       ),
     [sessionId, EXERCISES[0].exercise_id, videos[0].clientId],
   );

@@ -114,16 +114,18 @@ Se dan como mucho tres, en este orden. No cuentan las repeticiones dudosas ni la
   doi 10.1123/ijspp.2019-0999, C; 24 hombres). En otro ensayo, el grupo que no ajustó a diario ganó más
   (Jiménez-Reyes et al. 2021, doi 10.7717/peerj.10942, B; 24 hombres).
 - El máximo casi no cambia de un día a otro: de −5.6 a +4.8 % (Banyard et al. 2017, doi
-  10.1519/JSC.0000000000001657, C; 17 hombres). Por eso nunca se propone más de 5 %.
+  10.1519/JSC.0000000000001657, C; 17 hombres). Por eso se propone cerca de 5 %, y una sola vez al día.
 - El ajuste de los ensayos: 5 % cuando la velocidad salía 0.06 m/s de la esperada. Es el protocolo de Orange
   et al. 2020 (doi 10.1123/ijspp.2019-0058, B; 27 jugadores), como lo describen los textos abiertos doi
   10.3389/fphys.2022.992655 y doi 10.7717/peerj.14049.
-- **Regla:** la mejor repetición de la primera o segunda serie, contra la mediana de sus últimos 5 días
+- **Regla:** la mejor repetición de la primera o segunda serie, contra lo normal en sus últimos 5 días
   grabados en 8 semanas, con un peso a 10 % o menos y llevados al de hoy (0.014 m/s por cada 1 % del
-  máximo, de Martínez-Cava). Con 0.07 m/s menos, «Baja 5 %»; con 0.07 más, «Sube 2.5 %». Una sola vez al día.
-- **Práctico:** los dos días grabados como mínimo, subir la mitad de lo que se baja, no opinar con menos de
-  60 % del máximo ni desde la tercera serie, y no creer 0.14 m/s más en un solo día.
-- Es sugerencia: lo normal es seguir el plan, y el programa no cambia.
+  máximo, de Martínez-Cava). Con 0.07 m/s menos, «Baja 5 %»; con 0.07 más, «Sube 2.5 %».
+- **Práctico:** dos días grabados como mínimo, y con dos tiene que pasar de los dos; subir la mitad de lo que
+  se baja; comparar solo con el mismo recorrido, profundidad y pausa; no opinar con menos de 60 % del máximo
+  ni desde la tercera serie; no proponer subir si la serie le costó más de lo que pide su plan, ni creer 0.14
+  m/s más en un solo día.
+- Es sugerencia: lo normal es seguir el plan. Su programa sí cuenta el peso que haga.
 
 ## Para qué sirve ver esto
 

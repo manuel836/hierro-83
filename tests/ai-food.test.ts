@@ -73,8 +73,8 @@ describe('cantidades', () => {
     expect(amountOf(powder, 2, 'taza')).toMatchObject({ grams: 60, guessed: true });
   });
 
-  test('los gramos siempre salen de la porción elegida', () => {
-    fc.assert(
+  test('los gramos siempre salen de la porción elegida', async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom(...library),
         fc.option(fc.double({ min: 0.1, max: 40, noNaN: true }), { nil: null }),
@@ -110,8 +110,8 @@ describe('renglones del modelo', () => {
     expect(readFoodLines('999 | 1 | pieza | algo', 10)[0].index).toBeNull();
   });
 
-  test('con cualquier texto devuelve pocos renglones y nunca lanza', () => {
-    fc.assert(
+  test('con cualquier texto devuelve pocos renglones y nunca lanza', async () => {
+    await fc.assert(
       fc.property(fc.string({ unit: 'binary', maxLength: 400 }), (text) => {
         const items = readFoodLines(text, 5);
         expect(items.length).toBeLessThanOrEqual(25);

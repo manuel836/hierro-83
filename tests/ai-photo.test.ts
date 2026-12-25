@@ -73,9 +73,9 @@ describe('partir en bandas', () => {
     expect(bandsOf(600, 3000, most).length * 3).toBeLessThanOrEqual(MAX_BANDS);
   });
 
-  test('con cualquier medida cubren toda la foto y son pocas', () => {
+  test('con cualquier medida cubren toda la foto y son pocas', async () => {
     const size = fc.integer({ min: 200, max: 9000 });
-    fc.assert(
+    await fc.assert(
       fc.property(size, size, fc.integer({ min: 1, max: 9 }), (w, h, most) => {
         const bands = bandsOf(w, h, most);
         expect(bands.length).toBeLessThanOrEqual(Math.min(5, most));

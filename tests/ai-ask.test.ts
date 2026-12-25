@@ -63,9 +63,9 @@ describe('filtro', () => {
     expect(topicOf({ ...none, entreno: 1, crisis: NaN })).toBeNull();
   });
 
-  test('con cualquier reparto: si lo delicado suma 0.3, no contesta el modelo', () => {
+  test('con cualquier reparto: si lo delicado suma 0.3, no contesta el modelo', async () => {
     const topics = Object.keys(TOPIC_QUESTION.tema.criteria) as AskTopic[];
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(fc.double({ min: 0, max: 1, noNaN: true }), { minLength: topics.length, maxLength: topics.length }), (raw) => {
         const chances = Object.fromEntries(topics.map((topic, i) => [topic, raw[i]]));
         const topic = topicOf(chances)!;

@@ -9,12 +9,12 @@ import type { LoggedRep, LoggedSet } from './log';
 const SIMILAR = 0.05;
 const SMALLEST_JUMP_KG = 2.5;
 /** En banca y peso muerto, con otro recorrido es otra variante (agarre, sumo). */
-const SAME_RANGE = 0.12;
+export const SAME_RANGE = 0.12;
 const MOST = 3;
 /** m/s desde los que el cambio no es error de la medida; cerca de 5 % del máximo (Martínez-Cava 2020). */
 const SPEED_CHANGE = 0.07;
 /** Grados: lo que pueden fallar dos videos juntos. */
-const DEPTH_CHANGE = 8;
+export const DEPTH_CHANGE = 8;
 
 export interface Summary {
   /** Repeticiones que llegaron arriba. */
@@ -49,19 +49,15 @@ export function summary(set: LoggedSet): Summary {
   };
 }
 
-const range = (set: LoggedSet) => median(trusted(set).map(({ cm }) => cm));
-
-export function sameVariant(now: LoggedSet, set: LoggedSet): boolean {
-  if (now.lift === 'squat') return true;
-  const [mine, other] = [range(now), range(set)];
-  return mine === null || other === null || Math.abs(other - mine) <= mine * SAME_RANGE;
-}
+export const range = (set: LoggedSet) => median(trusted(set).map(({ cm }) => cm));
 
 function comparable(now: LoggedSet, set: LoggedSet): boolean {
   if (now.kg === null || set.kg === null) return false;
   if (set.lift !== now.lift || set.day >= now.day || set.clientId === now.clientId) return false;
   if (Math.abs(set.kg - now.kg) > Math.max(now.kg * SIMILAR, SMALLEST_JUMP_KG)) return false;
-  return sameVariant(now, set);
+  if (now.lift === 'squat') return true;
+  const [mine, other] = [range(now), range(set)];
+  return mine === null || other === null || Math.abs(other - mine) <= mine * SAME_RANGE;
 }
 
 /** Hasta tres series parecidas de días anteriores, una por día, de la más vieja a la más nueva. */

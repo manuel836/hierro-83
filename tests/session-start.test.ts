@@ -285,13 +285,13 @@ describe('lo guardado para empezar', () => {
   });
 });
 
-test('una serie se acepta aquí exactamente cuando el servidor la aceptaría', () => {
+test('una serie se acepta aquí exactamente cuando el servidor la aceptaría', async () => {
   const number = fc.oneof(
     fc.integer({ min: -5, max: 1010 }),
     fc.double({ min: -5, max: 1010, noNaN: true }),
     fc.constantFrom(0, 1000, 1000.5, NaN, Infinity),
   );
-  fc.assert(
+  await fc.assert(
     fc.property(number, number, fc.option(fc.oneof(fc.integer({ min: -2, max: 12 }), fc.constant(2.5))), fc.boolean(), (weightKg, reps, rir, bodyweight) => {
       const accepted = setCreateSchema.safeParse({
         exerciseId: SQUAT, clientId: ID, setIndex: 0, weightKg, reps, rir, bodyweight,

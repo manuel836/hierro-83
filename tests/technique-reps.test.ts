@@ -165,8 +165,8 @@ describe('analyze', () => {
     expect(numbers.every(Number.isFinite)).toBe(true);
   });
 
-  test('cuenta exacta con cualquier número, recorrido y ritmo', () => {
-    fc.assert(
+  test('cuenta exacta con cualquier número, recorrido y ritmo', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 12 }),
         fc.double({ min: 20, max: 80, noNaN: true }),

@@ -25,6 +25,11 @@ async function filmSet(page: Page, n: number) {
   await page.getByLabel(`Repeticiones, serie ${n} de ${LIFT}`, { exact: true }).fill('3');
   await page.getByRole('button', { name: 'Guardar serie' }).first().click();
   await page.getByRole('link', { name: `Analizar la técnica: serie ${n} de ${LIFT}` }).click();
+  await analyze(page);
+  await expect(page.getByRole('heading', { name: 'Cómo vienes hoy' })).toBeVisible({ timeout: 40_000 });
+}
+
+async function analyze(page: Page) {
   await page.setInputFiles('input[type="file"]', PERSON);
   await page.getByRole('button', { name: 'Siguiente' }).click();
   await expect(page.getByText('Toca el centro del disco.')).toBeVisible();
@@ -36,7 +41,15 @@ async function filmSet(page: Page, n: number) {
   });
   await expect(page.getByText('Haz que el anillo rodee el disco.')).toBeVisible();
   await page.getByRole('button', { name: 'Analizar', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Cómo vienes hoy' })).toBeVisible({ timeout: 40_000 });
+}
+
+/** false: es la versión de desarrollo, que no guarda nada para cuando no hay señal. */
+async function readyForNoSignal(page: Page) {
+  if (!(await page.evaluate(async () => Boolean(await navigator.serviceWorker.getRegistration())))) return false;
+  await expect
+    .poll(() => page.evaluate(async () => Boolean(await caches.match('/entreno/tecnica'))), { timeout: 20_000 })
+    .toBe(true);
+  return true;
 }
 
 test('del video a la siguiente serie, con y sin señal', async ({ browser }) => {
@@ -64,16 +77,10 @@ test('del video a la siguiente serie, con y sin señal', async ({ browser }) => 
   await page.getByRole('button', { name: 'Bajar a 132.5 kg y seguir' }).click();
   expect(await openedSession(page)).toBe(id);
   await expect(weight(page, 2)).toHaveValue('132.5');
-  await expect(page.getByText('5 % menos: hoy vienes más lento.')).toBeVisible();
+  await expect(page.getByText('7.5 kg menos: vienes lento.')).toBeVisible();
 
   // En el gimnasio no hay señal: grabar y analizar la siguiente funciona igual, y no baja otra vez.
-  const compiled = await page.evaluate(async () => Boolean(await navigator.serviceWorker.getRegistration()));
-  if (compiled) {
-    await expect
-      .poll(() => page.evaluate(async () => Boolean(await caches.match('/entreno/tecnica'))), { timeout: 20_000 })
-      .toBe(true);
-    await page.context().setOffline(true);
-  }
+  if (await readyForNoSignal(page)) await page.context().setOffline(true);
   await filmSet(page, 2);
   await expect(page.getByText('Ya cambiaste el peso de lo que falta. Con un ajuste al día basta.')).toBeVisible();
   await expect(page.getByRole('button', { name: /^(Bajar|Subir)/ })).toHaveCount(0);
@@ -86,4 +93,15 @@ test('del video a la siguiente serie, con y sin señal', async ({ browser }) => 
   await expect
     .poll(async () => (await (await api.get('/api/technique')).json()).sets.length, { timeout: 30_000 })
     .toBe(4);
+});
+
+test('sin señal también la primera vez: basta con haber abierto la app', async ({ browser }) => {
+  const { page } = await newAccount(browser, { viewport: { width: 390, height: 844 } });
+  await page.goto('/hoy');
+  test.skip(!(await readyForNoSignal(page)), 'solo con la versión compilada');
+  await page.context().setOffline(true);
+  await page.goto('/entreno/tecnica');
+  await analyze(page);
+  await expect(page.getByRole('heading', { name: 'Tu serie' })).toBeVisible({ timeout: 40_000 });
+  await expect(page.locator('main video')).toBeVisible();
 });

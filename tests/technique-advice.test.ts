@@ -484,8 +484,8 @@ describe('con cualquier medida', () => {
     { nil: null },
   );
 
-  test('los textos salen limpios y las citas existen', () => {
-    fc.assert(
+  test('los textos salen limpios y las citas existen', async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom<Lift>('squat', 'bench', 'deadlift'),
         reps,

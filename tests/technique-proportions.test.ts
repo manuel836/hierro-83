@@ -61,8 +61,8 @@ describe('peso muerto', () => {
   });
 });
 
-test('en cualquier cuerpo posible da un ángulo posible, y más muslo es más inclinación', () => {
-  fc.assert(
+test('en cualquier cuerpo posible da un ángulo posible, y más muslo es más inclinación', async () => {
+  await fc.assert(
     fc.property(
       fc.double({ min: 0.5, max: 1.05, noNaN: true }),
       fc.double({ min: 12, max: 45, noNaN: true }),

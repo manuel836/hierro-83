@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { keepChoices, readChoices, type Choices } from '../../lib/sessions/today-load';
+import { keepChoices, readChoices, type Choice, type Choices } from '../../lib/sessions/today-load';
 
 /** Un segundo toque sin querer deshacía lo que se acababa de elegir. */
 const SETTLE_MS = 700;
@@ -14,11 +14,11 @@ export function useTodayLoad(sessionId: string | null | undefined) {
 
   /** null: deshacer. */
   const choose = useCallback(
-    (exerciseId: string, choice: { analysisId: string; change: number } | null) => {
+    (exerciseId: string, choice: Choice | null) => {
       if (!sessionId || Date.now() - touched.current < SETTLE_MS) return;
       touched.current = Date.now();
       const { [exerciseId]: _, ...others } = readChoices(sessionId);
-      const next = choice ? { ...others, [exerciseId]: { ...choice, at: new Date().toISOString() } } : others;
+      const next = choice ? { ...others, [exerciseId]: choice } : others;
       keepChoices(sessionId, next);
       setChoices(next);
     },
