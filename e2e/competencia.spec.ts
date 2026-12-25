@@ -5,6 +5,11 @@ test.use({ serviceWorkers: 'block', viewport: { width: 320, height: 640 }, timez
 
 const day = (ahead: number) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(Date.now() + ahead * 86_400_000);
+/** La hora del teléfono, el día de la competencia. */
+const clockAt = (time: string) => new Date(`${day(0)}T${time}:00-06:00`);
+// Siempre temprano: a media mañana de verdad, la pantalla ya no deja cambiar la apertura.
+test.beforeEach(({ page }) => page.clock.install({ time: clockAt('07:30') }));
+
 const PROGRAM = {
   id: 'p', slug: null, name: 'Mi rutina', weeks: 8, status: 'active', startedOn: day(-50), totalDays: 24, doneDays: 20, nextDay: null,
   config: {
@@ -133,11 +138,8 @@ test('sin programa: pide las marcas, y lo que deja vacío no lo compite', async 
   await expect(page.getByLabel('Banca', { exact: true })).toHaveValue('');
 });
 
-/** La hora del teléfono, el día de la competencia. */
-const clockAt = (time: string) => new Date(`${day(0)}T${time}:00-06:00`);
-
 test('van tarde: pregunta antes de mover las horas, y corregir las regresa', async ({ page }) => {
-  await page.clock.install({ time: clockAt('09:40') });
+  await page.clock.setSystemTime(clockAt('09:40'));
   await open(page);
   await page.getByLabel('Empieza a las').fill('10:00');
   await page.getByLabel('Pasan antes de ti').fill('5');
