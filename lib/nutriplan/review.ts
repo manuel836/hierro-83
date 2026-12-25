@@ -75,6 +75,13 @@ function trendOf(data: NutriWeekData, from: string): number | null {
   return (points.reduce((sum, p) => sum + (p.x - meanX) * (p.y - meanY), 0) / spread) * 7;
 }
 
+/** Semanas que llevaba a dieta ese día, sin contar un descanso en curso. */
+function dietedOn({ answers, state }: NutriWeekData, day: string): number {
+  const losing = answers.goal === 'lose' || answers.goal === 'recomp';
+  const weeks = Math.floor(Math.max(0, daysBetween(state.dietSince, day)) / 7);
+  return answers.dietedWeeks + (losing && !state.break ? weeks : 0);
+}
+
 /** Lo que se calcula una vez y usan las reglas. */
 function factsOf(data: NutriReviewData) {
   const { today, startedOn, answers, state, targets } = data;
@@ -116,9 +123,7 @@ function factsOf(data: NutriReviewData) {
     measured,
     rate: measured?.weeklyChangeKg ?? trendOf(data, from),
     from_kcal: targets.default.kcal,
-    dieted:
-      answers.dietedWeeks +
-      (losing && !state.break ? Math.floor(daysBetween(state.dietSince, today) / 7) : 0),
+    dieted: dietedOn(data, today),
   };
 }
 type Facts = ReturnType<typeof factsOf>;
@@ -306,8 +311,13 @@ function breakRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
   const { current, previous, state } = data;
   if (!f.losing) return null;
   const twice = current.hunger === 'high' && previous?.hunger === 'high';
+  // A las 12 semanas y luego cada 4, si se cumplieron desde la revisión anterior: pueden pasar
+  // hasta trece días entre dos.
+  const turn = (weeks: number) => Math.floor((weeks - BREAK_WEEKS) / 4);
   const due =
-    f.dieted >= BREAK_WEEKS && (f.dieted - BREAK_WEEKS) % 4 === 0 && current.hunger !== 'low';
+    f.dieted >= BREAK_WEEKS &&
+    turn(f.dieted) > turn(dietedOn(data, data.lastOn ?? data.startedOn)) &&
+    current.hunger !== 'low';
   if (!due && !(f.dieted >= 8 && twice)) return null;
   const to = round10(state.maintenance);
   if (to <= f.from_kcal) return null;

@@ -480,21 +480,31 @@ export const daysOf = ({ days }: OpenReview, week: number) => ({
   planned: days.filter((d) => d.week === week).length,
 });
 
-/** Cómo viene la semana que sigue a la última que se cerró; null si ya acabó su rutina. */
-export function comingWeek({ program, plan, days, reviews, saved, week: closed, today }: OpenReview) {
-  if (days.every((d) => d.status === 'done')) return null;
+/** El programa ya trae ligera esa semana. */
+const isReduced = (days: ProgramDayView[], week: number) =>
+  setCount(days, week) < Math.max(0, ...days.map((d) => setCount(days, d.week))) * 0.75;
+
+/** Lo que trae la semana que sigue a la última que cerró. Si la acabó o dejó de entrenar, nada. */
+export function comingWeek({ program, plan, days, done, reviews, saved, week: closed, today }: OpenReview) {
   const week = closed ?? 0;
-  const busiest = Math.max(0, ...days.map((d) => setCount(days, d.week)));
+  const going =
+    days.some((d) => d.week > week && d.status !== 'done') &&
+    done.some((s) => s.date > addDays(today, -7));
   return {
-    /** El programa ya la trae ligera. */
-    reduced: setCount(days, week + 1) < busiest * 0.75,
-    /** Aceptó descargar en ella. */
-    deload: deloadWeeks(reviews).includes(week + 1),
+    light: going && (isReduced(days, week + 1) || deloadWeeks(reviews).includes(week + 1)),
     /** Aceptó sumar series en ella. */
-    more: (saved?.suggestions ?? []).some(
-      (s) => s.kind === 'sets' && s.delta > 0 && saved!.accepted.includes(s.id),
-    ),
-    taper: isTaper({ goal: plan.goal, plan, today, data: { week, weeksTotal: program.weeks } }),
+    more:
+      going &&
+      (saved?.suggestions ?? []).some(
+        (s) => s.kind === 'sets' && s.delta > 0 && saved!.accepted.includes(s.id),
+      ),
+    // La fecha de su competencia cuenta aunque esta semana descanse.
+    taper: isTaper({
+      goal: plan.goal,
+      plan,
+      today,
+      data: { week: going ? week : -Infinity, weeksTotal: program.weeks },
+    }),
   };
 }
 
@@ -530,7 +540,7 @@ export function proposeReview(
     nextWeek: nextExercises(days, week + 1, plan),
     trainingMax: config.trainingMax,
     roundTo: config.roundTo,
-    nextWeekReduced: comingWeek(open)?.reduced,
+    nextWeekReduced: isReduced(days, week + 1),
     today,
     lastAdjusted: lastAdjusted(reviews),
     slower,

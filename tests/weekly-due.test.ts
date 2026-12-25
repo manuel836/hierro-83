@@ -8,8 +8,10 @@ import {
 
 const START = '2026-11-02';
 const day = (n: number) => addDays(START, n);
-const decided = (week: number, n: number): FoodReview => ({ week, decided: true, on: day(n) });
-const answered = (week: number, n: number): FoodReview => ({ week, decided: false, on: day(n) });
+const decided = (week: number, n: number): FoodReview => ({ week, decided: true, answered: true, on: day(n) });
+const answered = (week: number, n: number): FoodReview => ({ ...decided(week, n), decided: false });
+/** Falló a medias al guardarla. */
+const half = (week: number, n: number): FoodReview => ({ ...answered(week, n), answered: false });
 /** Estado al día `n`, con una rutina que entrenó hace `ago` días. */
 const at = (n: number, { due = false, ago = 1, reviews = [] as FoodReview[] } = {}) =>
   nutritionState(START, reviews, { due, lastDay: day(n - ago) }, day(n));
@@ -54,6 +56,14 @@ describe('la de comida', () => {
     expect(at(14, { reviews: [answered(1, 8)] })).toMatchObject({ status: 'suggestions', week: 1 });
     // Con otro número: la que quedó sin decidir no se reescribe.
     expect(at(15, { reviews: [answered(1, 8)] })).toMatchObject({ status: 'questions', week: 2 });
+  });
+
+  test('la que falló a medias se pregunta de nuevo con su mismo número, ese día o después', () => {
+    for (const n of [35, 36, 47]) {
+      expect(at(n, { due: true, reviews: [decided(4, 28), half(5, 35)] })).toMatchObject({ status: 'questions', week: 5 });
+    }
+    // Una vieja que ya quedó atrás no regresa.
+    expect(at(42, { due: true, reviews: [half(4, 28), decided(5, 35)] })).toMatchObject({ week: 6 });
   });
 
   test('cada una lleva un número mayor, aunque salgan antes de la semana completa', () => {

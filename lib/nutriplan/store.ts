@@ -186,16 +186,25 @@ async function reviewRows(client: DbClient, planId: string) {
     .eq('plan_id', planId)
     .order('week');
   if (error) throw new NutritionError(500, 'server_error');
-  return ((data ?? []) as Row[]).map((row) => ({
-    id: String(row.id),
-    week: Number(row.week),
-    answers: row.answers as NutriWeekAnswers,
-    suggestions: (row.suggestions as NutriSuggestion[]) ?? [],
-    accepted: (row.accepted as string[]) ?? [],
-    decided: row.decided_at != null,
-    /** Fecha local en que se decidió o, sin decidir, en que se contestó. */
-    on: toLocalDate(String(row.decided_at ?? row.created_at)),
-  }));
+  return ((data ?? []) as Row[]).map((row) => {
+    const answers = row.answers as NutriWeekAnswers;
+    const suggestions = (row.suggestions as NutriSuggestion[]) ?? [];
+    const decided = row.decided_at != null;
+    return {
+      id: String(row.id),
+      week: Number(row.week),
+      answers,
+      suggestions,
+      accepted: (row.accepted as string[]) ?? [],
+      decided,
+      /** Sin sugerencias, algo falló a medias: se vuelve a preguntar. */
+      answered: decided || suggestions.length > 0,
+      /** Fecha local en que se decidió o, sin decidir, en que se contestó. */
+      on: decided
+        ? toLocalDate(String(row.decided_at))
+        : (answers.on ?? toLocalDate(String(row.created_at))),
+    };
+  });
 }
 
 /** Lo que se guarda no dice cuál fue la señal: ni el texto ni que era obligatorio. */
@@ -402,6 +411,7 @@ export async function nutriWeekData(
     listIntake(client, userId, from, addDays(today, -1)),
     listWeightPoints(client, userId, { from, to: today }),
   ]);
+  const before = reviews.filter((r) => r.week < week).at(-1);
   return {
     week,
     today,
@@ -412,14 +422,10 @@ export async function nutriWeekData(
     intake,
     weights,
     // «Dos semanas seguidas» pide que la anterior sea reciente.
-    previous:
-      reviews.filter((r) => r.week < week && r.on >= addDays(today, -14)).at(-1)?.answers ?? null,
+    previous: before && before.on >= addDays(today, -14) ? before.answers : null,
+    lastOn: before?.on ?? null,
   };
 }
-
-/** Contestada del todo: sin sugerencias, algo falló a medias y se vuelve a preguntar. */
-export const isAnswered = (r: OpenNutriReview['reviews'][number]): boolean =>
-  r.decided || r.suggestions.length > 0;
 
 /**
  * Guarda respuestas y sugerencias; responder otra vez antes de decidir las sustituye.
@@ -471,7 +477,7 @@ export async function saveNutriReview(
     });
     const { data: written, error: failed } = await client
       .from('nutrition_reviews')
-      .update({ suggestions: record })
+      .update({ ...row, suggestions: record, accepted: urgent })
       .eq('id', String(review))
       .is('decided_at', null)
       .select('id');

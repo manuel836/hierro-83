@@ -47,6 +47,8 @@ interface Setup {
   age?: number;
   /** Días desde el último cambio de calorías. */
   since?: number;
+  /** Hace cuántos días fue la revisión anterior; por omisión, una semana. */
+  lastAgo?: number;
   /** Kilos por semana que marca la báscula. */
   rate?: number;
   /** Peso de hoy. */
@@ -93,6 +95,7 @@ function week(setup: Setup = {}): NutriReviewData {
     })),
     current: { ...calm, ...setup.current },
     previous: setup.previous ? { ...calm, ...setup.previous } : null,
+    lastOn: age > (setup.lastAgo ?? 7) ? addDays(TODAY, -(setup.lastAgo ?? 7)) : null,
   };
 }
 
@@ -262,6 +265,19 @@ describe('reglas', () => {
     expect(two).toMatchObject({ kind: 'break', weeks: 2 });
     const notHungry = week({ age: 56, since: 50, answers: { dietedWeeks: 12 }, current: { hunger: 'low' } });
     expect(changes(reviewNutrition(notHungry))).toEqual([]);
+  });
+
+  test('el descanso no se salta si pasaron más de siete días entre dos revisiones', () => {
+    const breaks = (age: number, lastAgo: number, over: Setup = {}) =>
+      reviewNutrition(week({ age, lastAgo, since: 10, ...over })).some((s) => s.kind === 'break');
+    // La anterior fue el día 82, en la semana 11; esta, el 91, ya en la 13.
+    expect(breaks(91, 9)).toBe(true);
+    // Si la anterior ya fue en la 12, no insiste hasta la 16.
+    expect(breaks(91, 7)).toBe(false);
+    expect(breaks(117, 11)).toBe(true);
+    // En la primera cuenta lo que ya traía: con 12 al empezar, espera a la 16.
+    expect(breaks(7, 7, { answers: { dietedWeeks: 12 } })).toBe(false);
+    expect(breaks(12, 12, { answers: { dietedWeeks: 12 } })).toBe(false);
   });
 
   test('si rechaza el descanso no insiste cada semana, y tras descansar la cuenta empieza de nuevo', () => {
@@ -648,6 +664,7 @@ function simulate(seed: number, tracking: NutriAnswers['tracking']) {
       weights: weights.filter((w) => w.logDate >= since),
       current: { ...calm, hunger: 'low' },
       previous: null,
+      lastOn: day > 6 ? addDays(today, -7) : null,
     };
     const list = reviewNutrition(data);
     changed += changes(list).length;

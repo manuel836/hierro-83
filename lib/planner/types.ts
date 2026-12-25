@@ -218,6 +218,8 @@ export interface WeeklyAnswers {
   timeOk: boolean;
   /** La misma en la rutina y la comida cuando se contestaron juntas (lib/weekly/store.ts). */
   pair?: string;
+  /** Fecha local en que contestó: al contestar de nuevo, la de la fila no cambia. */
+  on?: string;
 }
 
 /** Lo que la app ya sabe por las series registradas. */

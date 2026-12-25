@@ -20,6 +20,8 @@ export interface TrainingPace {
 export interface FoodReview {
   week: number;
   decided: boolean;
+  /** false: algo falló al guardarla; se vuelve a preguntar con su mismo número. */
+  answered: boolean;
   /** Fecha local en que se decidió o, sin decidir, en que se contestó. */
   on: string;
 }
@@ -42,7 +44,7 @@ export function nutritionState(
   training: TrainingPace | null,
   today: string,
 ): NutritionState {
-  const latest = reviews.at(-1);
+  const latest = reviews.filter((r) => r.answered).at(-1);
   if (latest && !latest.decided && daysBetween(latest.on, today) < EVERY_DAYS) {
     return { status: 'suggestions', week: latest.week, next: addDays(latest.on, EVERY_DAYS) };
   }
@@ -57,7 +59,9 @@ export function nutritionState(
   if (training && !training.due && moving && since < EVERY_DAYS + WAIT_DAYS) {
     return { status: 'none', week: null, next: addDays(from, EVERY_DAYS + WAIT_DAYS) };
   }
-  const week = Math.max(Math.floor(daysBetween(startedOn, today) / 7), (latest?.week ?? 0) + 1);
+  const half = reviews.find((r) => !r.answered && r.week > (latest?.week ?? 0));
+  const week =
+    half?.week ?? Math.max(Math.floor(daysBetween(startedOn, today) / 7), (latest?.week ?? 0) + 1);
   return { status: 'questions', week, next };
 }
 

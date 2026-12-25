@@ -8,7 +8,6 @@ import { NutritionError } from '../nutrition/errors';
 import { reviewNutrition } from '../nutriplan/review';
 import {
   decideNutriReview,
-  isAnswered,
   nutriWeekData,
   openNutriReview,
   saveNutriReview,
@@ -59,7 +58,7 @@ function halvesOf(today: string, training: OpenReview | null, food: OpenNutriRev
     lastDay: training.done.map((s) => s.date).sort().at(-1) ?? null,
   };
   const state =
-    food && nutritionState(food.plan.startedOn, food.reviews.filter(isAnswered), pace || null, today);
+    food && nutritionState(food.plan.startedOn, food.reviews, pace || null, today);
   const nutrition = food &&
     state && { ...food, ...state, saved: food.reviews.find((r) => r.week === state.week) };
   const pair = training?.saved?.answers.pair;
@@ -150,7 +149,7 @@ function viewOf(halves: Halves): WeekReview {
 
 /** Lo que dejó la última revisión de comida: al entreno le toca respetarlo hasta la siguiente. */
 function latelyOf({ nutrition, today }: Halves): JoinInput['lately'] {
-  const last = nutrition?.reviews.filter(isAnswered).at(-1);
+  const last = nutrition?.reviews.filter((r) => r.answered).at(-1);
   const ago = last ? daysBetween(last.on, today) : Infinity;
   return {
     consult: ago < EVERY_DAYS + WAIT_DAYS && last!.suggestions.some((s) => s.kind === 'consult'),
@@ -184,18 +183,12 @@ async function gather(client: DbClient, userId: string, halves: Halves) {
     training && week !== null
       ? videosOf(log, trained.map((s) => s.date).sort()[0], training.config.trainingMax)
       : null;
-  const coming = training && comingWeek(training);
-
   return {
     trends,
     food,
     strength,
     slower: (videos?.slower ?? []).map((lift) => LIFT_SLUGS[lift]),
-    coming: {
-      light: !!coming && (coming.reduced || coming.deload),
-      more: !!coming?.more,
-      taper: !!coming?.taper,
-    },
+    coming: training ? comingWeek(training) : { light: false, more: false, taper: false },
     lately: food ? { consult: false, less: false } : latelyOf(halves),
     ask: questionsFor({
       training: week !== null,
@@ -285,18 +278,18 @@ export async function submitWeek(
     lately: known.lately,
   });
   // Solo se deciden juntas las que salieron juntas: si una no se guarda, se vuelve a preguntar.
-  const pair = crypto.randomUUID();
+  const mark = { pair: crypto.randomUUID(), on: halves.today };
 
   const [, kept] = await both(
     training &&
       saveReview(client, userId, training, {
-        answers: { ...forTraining, pair },
+        answers: { ...forTraining, ...mark },
         suggestions: joined.training,
       }),
     nutrition &&
       food &&
       saveNutriReview(client, userId, nutrition, food, {
-        answers: { ...forFood, pair },
+        answers: { ...forFood, ...mark },
         suggestions: joined.nutrition,
       }),
   );
