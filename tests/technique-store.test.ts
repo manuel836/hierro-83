@@ -188,7 +188,7 @@ describe('validación', () => {
   });
 });
 
-test('todo lo que sale de un análisis se acepta, aunque el modelo se haya confundido', () => {
+test('todo lo que sale de un análisis se acepta, aunque el modelo se haya confundido', async () => {
   const any = (min: number, max: number) => fc.double({ min, max, noNaN: true });
   const maybe = (min: number, max: number) => fc.option(any(min, max), { nil: null });
   const reps = fc.array(
@@ -206,7 +206,7 @@ test('todo lo que sale de un análisis se acepta, aunque el modelo se haya confu
     }),
     { minLength: 1, maxLength: 70 },
   );
-  fc.assert(
+  await fc.assert(
     fc.property(fc.constantFrom<Lift>('squat', 'bench', 'deadlift'), reps, maybe(0, 9), (lift, list, seen) => {
       const analysis = { lift, reps: list.map(({ rep }) => rep) } as unknown as Analysis;
       const body = { build: { seen }, reps: list.map((one) => one.body) } as unknown as Body;

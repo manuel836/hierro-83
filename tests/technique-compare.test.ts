@@ -188,7 +188,7 @@ describe('qué cambió', () => {
     expect(tip.text).toContain('el 3 dic 2026');
   });
 
-  test('con cualquier medida, textos limpios y como mucho dos', () => {
+  test('con cualquier medida, textos limpios y como mucho dos', async () => {
     const maybe = (min: number, max: number) => fc.option(fc.double({ min, max, noNaN: true }), { nil: null });
     const reps = fc.array(
       fc.record({
@@ -200,7 +200,7 @@ describe('qué cambió', () => {
       { minLength: 1, maxLength: 6 },
     );
     const past = fc.array(fc.tuple(fc.integer({ min: 1, max: 28 }), maybe(20, 300), reps), { maxLength: 6 });
-    fc.assert(
+    await fc.assert(
       fc.property(maybe(20, 300), reps, past, (kg, own, log) => {
         const one = set('2026-12-24', { kg }, own);
         const found = similarSets(one, log.map(([d, weight, r]) => set(`2026-11-${String(d).padStart(2, '0')}`, { kg: weight }, r)));

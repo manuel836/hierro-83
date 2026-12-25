@@ -27,7 +27,7 @@ h1,p{margin:0}a{color:inherit;font-weight:600;text-decoration:none;padding:.875r
 <a href="/entreno">Ir a Entreno</a><a href="">Reintentar</a></body></html>`;
 const SHELL = ['/manifest.webmanifest', '/icons/icon.svg'];
 /** Lo que hace falta para entrenar sin señal. */
-const GYM = ['/hoy', '/entreno', '/entreno/sesion'];
+const GYM = ['/hoy', '/entreno', '/entreno/sesion', '/entreno/tecnica'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -98,20 +98,37 @@ async function inTime(live, instead) {
 const noSignal = () =>
   new Response(NO_SIGNAL, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 
-/** Guarda una pantalla del entreno, primero sus partes: sin ellas no abre. */
+/** Guarda una parte y dice cuáles carga ella después. */
+async function keepPart(cache, part) {
+  let file = await cache.match(part);
+  if (!file) {
+    file = await fetch(part);
+    if (file.status >= 500) throw new Error(`http_${file.status}`);
+    // Una que no existe tampoco le llega a nadie: no debe dejar a todos en la versión vieja.
+    if (!file.ok) return [];
+    await cache.put(part, file.clone());
+  }
+  if (!part.endsWith('.js')) return [];
+  const named = (await file.text()).matchAll(/["'`](static\/[^"'`\\]+\.js)["'`]/g);
+  return [...named].map(([, name]) => `/_next/${name}`);
+}
+
+/**
+ * Guarda una pantalla del entreno, primero sus partes: sin ellas no abre. También las que se cargan
+ * al usarla, que su código solo nombra: el video se analiza en un programa aparte.
+ */
 async function keep(url, response) {
   const cache = await caches.open(CACHE);
   const html = await response.clone().text();
-  const parts = new Set(html.match(/\/_next\/static\/[^"'\\ )<>]+/g));
-  await Promise.all(
-    [...parts].map(async (part) => {
-      if (await cache.match(part)) return;
-      const file = await fetch(part);
-      if (file.status >= 500) throw new Error(`http_${file.status}`);
-      // Una que no existe tampoco le llega a nadie: no debe dejar a todos en la versión vieja.
-      if (file.ok) await cache.put(part, file);
-    }),
-  );
+  // Igual a la guardada: ya entró con todas sus partes, y revisarlas haría esperar.
+  if ((await (await cache.match(url))?.text()) === html) return;
+  const known = new Set(html.match(/\/_next\/static\/[^"'\\ )<>]+/g));
+  let turn = [...known];
+  while (turn.length) {
+    const named = await Promise.all(turn.map((part) => keepPart(cache, part)));
+    turn = [...new Set(named.flat())].filter((part) => !known.has(part));
+    turn.forEach((part) => known.add(part));
+  }
   await cache.put(url, response);
 }
 
@@ -173,7 +190,10 @@ self.addEventListener('message', (event) => {
 
 async function asset(request) {
   const cached = await caches.match(request);
-  return cached ?? store(request, await fetch(request));
+  if (!cached) return store(request, await fetch(request));
+  // El programa que analiza el video lee sus datos de su propia dirección, después del «#». La copia
+  // trae la dirección con que se guardó, que no los tiene; una respuesta nueva toma la de ahora.
+  return request.destination === 'worker' ? new Response(cached.body, cached) : cached;
 }
 
 /** Archivos grandes: se guardan aparte para no esperar a tenerlos completos. */

@@ -42,9 +42,11 @@ import { setProblem } from '../../lib/sessions/check';
 import { allowsNoLoad, loadText } from '../../lib/sessions/load';
 import { rememberSets } from '../../lib/sessions/ready-copy';
 import { minutesBetween, summarizeSession } from '../../lib/sessions/summary';
+import { todayFor, todayText } from '../../lib/sessions/today-load';
 import { count } from '../../lib/format';
 import { techniqueLift } from '../../lib/technique/lift';
 import { analysisHref, analyzeHref } from '../../lib/technique/link';
+import { useTodayLoad } from './useTodayLoad';
 import { useWorkout } from './useWorkout';
 
 type Side = 'both' | 'left' | 'right';
@@ -172,6 +174,7 @@ export default function SessionScreen({ sessionId }: { sessionId: string | null 
   const router = useRouter();
   const { sets: analyses, save: saveAnalysis } = useShelf();
   const { session, state, waiting, loading, edit, reload } = useWorkout(sessionId);
+  const { choices, choose, left } = useTodayLoad(sessionId);
 
   const [result, setResult] = useState<StoreSessionSummary | null>(null);
   const [timer, setTimer] = useState<{ at: number; rest: number | null } | null>(
@@ -265,7 +268,24 @@ export default function SessionScreen({ sessionId }: { sessionId: string | null 
       equipment: exercise.equipment ?? [],
       name: exercise.exercise_name,
       bodyweight: allowsNoLoad(exercise.equipment),
+      adjust: todayOf(exercise.exercise_id).choice,
+      left: left[exercise.exercise_id],
     });
+  }
+
+  const todayOf = (id: string) => todayFor(session!, id, analyses, choices[id]);
+
+  /** El cambio de peso que se le ofrece por cómo viene hoy, o cómo deshacer el que tomó. */
+  function offerFor(id: string, adjusted: boolean) {
+    const today = todayOf(id);
+    const { offer } = today;
+    if (offer) {
+      return { text: `${todayText(today)?.title}.`, label: offer.label, onTake: () => choose(id, offer.take) };
+    }
+    const clear = () => choose(id, null);
+    if (today.dropped) return { text: 'Quité el cambio de peso.', label: 'Entendido', onTake: clear, keepsWeight: true };
+    if (adjusted) return { label: 'Deshacer', onTake: clear };
+    return today.choice ? {} : null;
   }
 
   /** undefined: ese ejercicio no se analiza en video. */
@@ -282,6 +302,19 @@ export default function SessionScreen({ sessionId }: { sessionId: string | null 
         done: false,
       };
     };
+  }
+
+  /** A quien ya analiza ese levantamiento se le recuerda, mientras todavía sirva. */
+  function worthFilming({ exercise_id, exercise_name, planned_sets }: SessionExerciseRow): boolean {
+    const lift = techniqueLift(exercise_name ?? '')?.lift;
+    const work = setsOf(exercise_id).filter((set) => !set.is_warmup);
+    return (
+      open &&
+      work.length <= 2 &&
+      analyses.some((one) => one.lift === lift) &&
+      !work.some((set) => analyses.some((one) => one.setClientId === set.client_id)) &&
+      !planned_sets?.some((set) => set.deload)
+    );
   }
 
   function handleSaveSet(exercise: SessionExerciseRow, value: SetValue, startRest: boolean): boolean {
@@ -768,6 +801,7 @@ export default function SessionScreen({ sessionId }: { sessionId: string | null 
           rows.map((side) => {
             const work = setsOf(id, side).filter((s) => !s.is_warmup);
             const last = work[work.length - 1];
+            const prefill = prefillFor(exercise, side);
             return (
               <SetRow
                 key={side}
@@ -784,7 +818,8 @@ export default function SessionScreen({ sessionId }: { sessionId: string | null 
                 exerciseName={name}
                 side={side}
                 lastSet={lastSetOf(id, side)}
-                prefill={prefillFor(exercise, side)}
+                prefill={prefill}
+                offer={offerFor(id, prefill.adjusted === true)}
                 step={weightStep(exercise.equipment ?? [])}
                 bodyweight={allowsNoLoad(exercise.equipment)}
                 disabled={saving || locked}
@@ -813,6 +848,11 @@ export default function SessionScreen({ sessionId }: { sessionId: string | null 
         {previous.length > 0 && (
           <p className="text-sm text-muted">
             Anterior: {previousText(previous)}
+          </p>
+        )}
+        {worthFilming(exercise) && (
+          <p className="text-sm text-muted">
+            Graba tu primera o segunda serie y analízala: te digo cómo vienes hoy.
           </p>
         )}
         {open && (

@@ -471,6 +471,18 @@ describe('suggestNext', () => {
     expect(next([{ weightKg: 100, reps: 10, rir: 1 }])).toEqual([100, 10]);
   });
 
+  test('si dejó ese peso por uno menor al venir lento, todavía no sube', () => {
+    const after = (left: number | null, ...previous: ReturnType<typeof sets>) =>
+      suggestNext({ previous, target, equipment: ['barra'], name: 'Press', left })?.weightKg;
+    const badDay = [...sets(100, 10), ...sets(95, 10, 10)];
+    expect(after(100, ...badDay)).toBe(100);
+    // Quien baja por su cuenta (respaldo, pirámide, cansancio) sigue como siempre.
+    expect(after(null, ...badDay)).toBe(102.5);
+    // Lo recordado de otra vez no estorba: ya las hizo todas, o ya va en otro peso.
+    expect(after(100, ...sets(100, 10, 10, 10))).toBe(102.5);
+    expect(after(97.5, ...badDay)).toBe(102.5);
+  });
+
   test('dentro del rango: una rep más', () => {
     expect(next(sets(100, 8, 7))).toEqual([100, 8]);
   });

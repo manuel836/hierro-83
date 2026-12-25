@@ -22,6 +22,8 @@ export interface SuggestInput {
   name?: string;
   /** El peso es lastre: también se levanta el cuerpo, que aquí no se conoce. */
   bodyweight?: boolean;
+  /** El peso que dejó por uno menor porque venía lento (today-load.ts): hacerlo una vez no es para subir. */
+  left?: number | null;
 }
 
 export interface Suggestion {
@@ -50,6 +52,7 @@ export function suggestNext({
   equipment,
   name = '',
   bodyweight = false,
+  left = null,
 }: SuggestInput): Suggestion | null {
   const { repMin, repMax } = target;
   if (repMin == null || repMax == null) return null;
@@ -59,6 +62,8 @@ export function suggestNext({
   const work = straight.filter((s) => s.weightKg === weightKg);
   const fewest = Math.min(...work.map((s) => s.reps));
   const targetRir = target.rir ?? null;
+  const after = straight.slice(straight.findIndex((s) => s.weightKg === weightKg));
+  const eased = weightKg === left && after.some((s) => s.weightKg < weightKg);
   /** Reps que daba para más: las hechas y las que dejó en reserva. */
   const possible =
     fewest +
@@ -117,6 +122,13 @@ export function suggestNext({
         weightKg,
         reps: repMax,
         reason: 'Repite hasta que te sobren más reps.',
+      };
+    }
+    if (eased) {
+      return {
+        weightKg,
+        reps: repMax,
+        reason: 'Antes de subir, haz todas tus series con este peso.',
       };
     }
     // Un escalón de más del 10 % (de 5 a 7.5 kg hay un 50) solo se sube si con

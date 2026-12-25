@@ -9,12 +9,12 @@ import type { LoggedRep, LoggedSet } from './log';
 const SIMILAR = 0.05;
 const SMALLEST_JUMP_KG = 2.5;
 /** En banca y peso muerto, con otro recorrido es otra variante (agarre, sumo). */
-const SAME_RANGE = 0.12;
+export const SAME_RANGE = 0.12;
 const MOST = 3;
 /** m/s desde los que el cambio no es error de la medida; cerca de 5 % del máximo (Martínez-Cava 2020). */
 const SPEED_CHANGE = 0.07;
 /** Grados: lo que pueden fallar dos videos juntos. */
-const DEPTH_CHANGE = 8;
+export const DEPTH_CHANGE = 8;
 
 export interface Summary {
   /** Repeticiones que llegaron arriba. */
@@ -49,7 +49,7 @@ export function summary(set: LoggedSet): Summary {
   };
 }
 
-const range = (set: LoggedSet) => median(trusted(set).map(({ cm }) => cm));
+export const range = (set: LoggedSet) => median(trusted(set).map(({ cm }) => cm));
 
 function comparable(now: LoggedSet, set: LoggedSet): boolean {
   if (now.kg === null || set.kg === null) return false;
@@ -80,7 +80,7 @@ const tip = (title: string, text: string, ...evidence: TechniqueEvidenceId[]): T
 /** «0.10», como en las tablas. */
 export const speedText = (value: number) => value.toFixed(2);
 /** Se restan como se leen: que 0.50 y 0.44 nunca den «0.07». */
-const minus = (a: number, b: number, decimals: number) =>
+export const minus = (a: number, b: number, decimals: number) =>
   Number((Number(a.toFixed(decimals)) - Number(b.toFixed(decimals))).toFixed(decimals));
 
 /** Cuánto más rápido subió y con cuántos kilos más; null si una de las dos no se midió. */

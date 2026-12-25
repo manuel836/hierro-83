@@ -15,7 +15,10 @@ export type TechniqueEvidenceId =
   | 'mausehund-2023'
   | 'noteboom-2024'
   | 'gonzalez-badillo-2010'
-  | 'martinez-cava-2020';
+  | 'martinez-cava-2020'
+  | 'orange-2022'
+  | 'orange-2020'
+  | 'banyard-2017';
 
 export interface TechniqueEvidence {
   id: TechniqueEvidenceId;
@@ -56,4 +59,7 @@ export const TECHNIQUE_EVIDENCE: Record<TechniqueEvidenceId, TechniqueEvidence> 
   'noteboom-2024': ref('noteboom-2024', 'Noteboom et al., 2024', 'Effects of bench press technique variations on musculoskeletal shoulder loads and potential injury risk', '10.3389/fphys.2024.1393235', 'C'),
   'gonzalez-badillo-2010': ref('gonzalez-badillo-2010', 'González-Badillo y Sánchez-Medina, 2010', 'Movement velocity as a measure of loading intensity in resistance training', '10.1055/s-0030-1248333', 'C'),
   'martinez-cava-2020': ref('martinez-cava-2020', 'Martínez-Cava et al., 2020', 'Reliability of technologies to measure the barbell velocity: Implications for monitoring resistance training', '10.1371/journal.pone.0232465', 'C'),
+  'orange-2022': ref('orange-2022', 'Orange et al., 2022', 'Comparison of the effects of velocity-based vs. traditional resistance training methods on adaptations in strength, power, and sprint speed: A systematic review, meta-analysis, and quality of evidence appraisal', '10.1080/02640414.2022.2059320', 'A'),
+  'orange-2020': ref('orange-2020', 'Orange et al., 2020', 'Effects of In-Season Velocity- Versus Percentage-Based Training in Academy Rugby League Players', '10.1123/ijspp.2019-0058', 'B'),
+  'banyard-2017': ref('banyard-2017', 'Banyard et al., 2017', 'Reliability and Validity of the Load-Velocity Relationship to Predict the 1RM Back Squat', '10.1519/JSC.0000000000001657', 'C'),
 };
