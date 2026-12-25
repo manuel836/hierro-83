@@ -16,8 +16,9 @@ Se dan como mucho tres, en este orden. No cuentan las repeticiones dudosas ni la
 
 - Pallarés et al. 2021 (doi 10.1111/sms.14006, A; 16 estudios): el recorrido completo da más
   fuerza y más músculo en las piernas que el parcial.
-- **Regla:** si en la mitad o más faltaron 5° para romper el paralelo, «Baja un poco más». Si
-  alguna repetición quedó corta contra la mejor, «Termina antes de acortar».
+- **Regla:** si en la mitad o más faltaron 5° para romper el paralelo, «Baja un poco más». Si las
+  del final quedaron cortas contra la mejor, «Termina antes de acortar»; si fueron otras,
+  «Hazlas todas completas».
 - **Práctico:** el margen de 5°, la pausa de 2 segundos y que recorte es menos de 95 %.
 
 ## Sentadilla: rodillas, tobillo y espalda
@@ -32,7 +33,9 @@ Se dan como mucho tres, en este orden. No cuentan las repeticiones dudosas ni la
   el tronco ni la rodilla. Por eso se ofrece como algo que probar, no como solución.
 - **Regla:** 10° más de lo que le toca y espinilla a menos de 25°, «Deja que las rodillas
   avancen». Con la espinilla en 25° o más, o sin verla, «Mantén el pecho arriba» (práctico).
-- **Regla:** 10° menos de lo que le toca no se corrige: ir más derecho está bien.
+- **Regla:** 10° menos de lo que le toca no se corrige: ir más derecho está bien. Las que no
+  llegaron al paralelo no se comparan, porque lo que le toca se calcula ahí. Sin kilos, solo se
+  opina si se pasa también con la barra sola, que es cuando más toca inclinarse.
 - **Práctico:** los 10° de margen (error de la medida y del cálculo), los 25° y los 10 cm a la pared.
 
 ## Rodilla con molestia
@@ -40,8 +43,9 @@ Se dan como mucho tres, en este orden. No cuentan las repeticiones dudosas ni la
 - Pereira et al. 2022 (doi 10.3390/ijerph19159241, A; 37 estudios): señalan que llevar la rodilla
   delante de la punta del pie empeora el dolor alrededor de la rótula. Los estudios reunidos
   miden cosas distintas, así que no fija un límite.
-- **Regla:** con molestia nunca se le pide que las avance más. Con la espinilla en 35° o más,
-  «Cuida la rodilla», aunque la espalda esté bien. Los 35° son práctico.
+- **Regla:** con molestia nunca se le pide avanzarlas, enderezarse ni bajar más. Con la
+  espinilla en 35° o más, «Cuida la rodilla», aunque la espalda esté bien. Los 35° son práctico.
+- Los consejos que dejan ver una molestia no se escriben en el video, que se comparte.
 
 ## Cansancio y cercanía al límite
 
@@ -51,7 +55,8 @@ Se dan como mucho tres, en este orden. No cuentan las repeticiones dudosas ni la
 - Helms et al. 2017 (doi 10.1519/JSC.0000000000001517, C; 15 powerlifters): al máximo, la subida
   promedió 0.23 m/s en sentadilla, 0.10 en banca y 0.14 en peso muerto.
 - **Regla:** si la espalda se inclina 10° más al empezar a subir, «La cadera sube antes que la
-  barra»; si solo pasa en las dos últimas de cuatro o más, se trata como cansancio. Si la última
+  barra» (práctico); si solo pasa en las dos últimas de cuatro o más, se trata como cansancio y
+  ahí sí se cita a Bakhshinejad. Si la última
   va 20 % o más lenta, «Qué tan cerca estuviste del límite».
 - **Práctico:** los cortes de 20, 30 y 40 % y cuántas quedaban en cada uno, y los 0.03 m/s de margen.
 
@@ -72,12 +77,13 @@ Se dan como mucho tres, en este orden. No cuentan las repeticiones dudosas ni la
 - **Regla:** bajada de menos de 1 s, «Baja con más control» (el segundo es práctico). Agarre de
   más de 1.5 veces los hombros y molestia, «Cierra un poco el agarre», en centímetros.
 - Pausa de menos de 0.3 s en quien compite, «Practica la pausa en el pecho»: es la regla de
-  competencia; los 0.3 s son práctico.
+  competencia; los 0.3 s son práctico. Con molestia de hombro no se pide.
 
 ## Peso muerto: arranque y despegue
 
 - **Práctico, con mecánica:** la inclinación que le toca sale del equilibrio sobre el medio pie
-  con sus proporciones; 10° de diferencia cambian dónde poner la cadera. Solo en convencional.
+  con sus proporciones; 10° de diferencia cambian dónde poner la cadera. Solo si dijo que jala
+  convencional: el sumo arranca más derecho.
 - **Práctico:** frenarse en el primer cuarto pide pausas a media espinilla o tabla baja.
 
 ## Para qué sirve ver esto
@@ -94,4 +100,6 @@ función; ninguna sugerencia lo cita.
   baja en contra (Saraceni et al. 2020, doi 10.2519/jospt.2020.9218, A).
 - **No predice lesiones.**
 - **No manda juntar las rodillas atrás** (Fry et al. 2003).
+- **No opina del trazo en banca:** los expertos suben hacia los hombros, pero acostado no se
+  reconoce el cuerpo y no se sabe de qué lado está la cabeza.
 - **No dice «nula»:** la profundidad medida tiene error y no es el fallo de un juez.

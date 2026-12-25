@@ -5,13 +5,7 @@ import { useState } from 'react';
 import { parseNumber } from '../../lib/format';
 import { inRange, RANGES, tapeProblem, type Measure } from '../../lib/technique/athlete';
 import type { Athlete, Lift } from '../../lib/technique/types';
-import Choices from './Choices';
 import { closeKeyboard, FIELD, LABEL } from './styles';
-
-const STYLES = [
-  { value: 'conventional', label: 'Convencional' },
-  { value: 'sumo', label: 'Sumo' },
-] as const;
 
 interface FormProps {
   athlete: Athlete;
@@ -117,14 +111,6 @@ export default function AthleteForm({ lift, ...props }: FormProps & { lift: Lift
             label="Me molesta la rodilla"
             on={athlete.soreKnee}
             onToggle={(soreKnee) => onChange({ soreKnee })}
-          />
-        )}
-        {lift === 'deadlift' && (
-          <Choices
-            label="Estilo"
-            options={STYLES}
-            selected={athlete.style}
-            onSelect={(style) => onChange({ style })}
           />
         )}
         {lift === 'bench' ? <BenchFields {...props} /> : <TapeFields {...props} />}

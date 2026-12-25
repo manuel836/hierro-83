@@ -2,7 +2,7 @@
  * Reconoce el cuerpo en un cuadro con RTMPose, dentro del teléfono. Corre en el trabajador.
  * Origen y licencia del modelo: public/pose/NOTICE.
  */
-import { type CompiledModel, loadAndCompile, loadLiteRt, Tensor } from '@litertjs/core';
+import { type CompiledModel, loadAndCompile, loadLiteRt, supportsFeature, Tensor } from '@litertjs/core';
 import { POINTS } from './person';
 
 /** Recorte que pide el modelo. */
@@ -10,10 +10,13 @@ export const INPUT = { width: 192, height: 256 };
 /** Va con la versión del paquete: el teléfono guarda estos archivos para siempre. */
 export const LITERT_PATH = '/pose/litert-2.6.0/';
 const MODEL_PATH = '/pose/rtmpose-s-halpe26-v1.tflite';
-/** Si el servidor no dice cuánto pesa, para el avance. */
-const MODEL_BYTES = 11_450_856;
+/** Lo que pesan juntos el modelo y su programa, para el avance. */
+const ALL_BYTES = 22_700_000;
 /** Segundos sin que llegue nada antes de seguir sin el modelo. */
 const STALLED_S = 25;
+
+/** No se pudo bajar: con internet sí funcionaría. */
+export class NotDownloaded extends Error {}
 
 /** Colores como los vio el modelo al entrenarse. */
 const MEAN = [123.675, 116.28, 103.53];
@@ -21,8 +24,8 @@ const SPREAD = [58.395, 57.12, 57.375];
 /** El modelo contesta en medios pixeles. */
 const BINS = 2;
 
-/** Baja el archivo completo; llama a `onProgress` con cada pedazo. */
-async function download(path: string, onProgress: (done: number) => void, signal: AbortSignal): Promise<Uint8Array> {
+/** Baja el archivo completo; llama a `onBytes` con cada pedazo. */
+async function download(path: string, onBytes: (bytes: number) => void, signal: AbortSignal): Promise<Uint8Array> {
   const response = await fetch(path, { signal });
   if (!response.ok || !response.body) throw new Error(`${path}: ${response.status}`);
   const chunks: Uint8Array[] = [];
@@ -33,7 +36,7 @@ async function download(path: string, onProgress: (done: number) => void, signal
     if (done) break;
     chunks.push(value);
     size += value.length;
-    onProgress(Math.min(1, size / MODEL_BYTES));
+    onBytes(value.length);
   }
   const all = new Uint8Array(size);
   let at = 0;
@@ -42,6 +45,28 @@ async function download(path: string, onProgress: (done: number) => void, signal
     at += chunk.length;
   }
   return all;
+}
+
+/** Baja todo a la vez. Si deja de llegar, se rinde para no detener el análisis de la barra. */
+async function downloadAll(paths: string[], onProgress: (done: number) => void): Promise<Uint8Array[]> {
+  const control = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let bytes = 0;
+  const news = (more: number) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => control.abort(), STALLED_S * 1000);
+    bytes += more;
+    onProgress(Math.min(1, bytes / ALL_BYTES));
+  };
+  news(0);
+  try {
+    return await Promise.all(paths.map((path) => download(path, news, control.signal)));
+  } catch (error) {
+    control.abort();
+    throw new NotDownloaded(String(error));
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Lugar del valor más alto entre `from` y `from + size`, afinado con sus vecinos. */
@@ -58,11 +83,12 @@ function peak(values: ArrayLike<number>, from: number, size: number): { at: numb
 
 /** LiteRT solo se puede cargar una vez; si falla, se vuelve a intentar. */
 let engine: Promise<unknown> | null = null;
-function start(): Promise<unknown> {
+/** Su programa ya se bajó: así no espera a la red, que dejaría trabado al trabajador. */
+function start(program: string, wasmBinary: Uint8Array): Promise<unknown> {
   const quiet = () => {};
   const scope = self as unknown as { Module?: object };
-  scope.Module = { locateFile: (file: string) => LITERT_PATH + file, print: quiet, printErr: quiet };
-  return loadLiteRt(LITERT_PATH).catch((error: unknown) => {
+  scope.Module = { wasmBinary, locateFile: (file: string) => LITERT_PATH + file, print: quiet, printErr: quiet };
+  return loadLiteRt(`${program}.js`).catch((error: unknown) => {
     engine = null;
     throw error;
   });
@@ -73,30 +99,17 @@ export class PoseModel {
 
   private constructor(private readonly model: CompiledModel) {}
 
-  /** Con la red trabada se rinde, para no detener el análisis de la barra. */
+  /** Rechaza con `NotDownloaded` si faltó internet. */
   static async load(onProgress: (done: number) => void): Promise<PoseModel> {
-    const control = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const stalled = new Promise<never>((_, reject) => {
-      control.signal.addEventListener('abort', () => reject(new Error('la descarga no avanza')));
-    });
-    const wait = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => control.abort(), STALLED_S * 1000);
-    };
-    const news = (done: number) => {
-      wait();
-      onProgress(done);
-    };
-    wait();
-    try {
-      engine ??= start();
-      const files = Promise.all([download(MODEL_PATH, news, control.signal), engine]);
-      const [weights] = await Promise.race([files, stalled]);
-      return new PoseModel(await loadAndCompile(weights, { accelerator: 'wasm' }));
-    } finally {
-      clearTimeout(timer);
-    }
+    // Safari no tiene SIMD relajado: usa el otro programa.
+    const kind = (await supportsFeature('relaxedSimd')) ? '' : 'compat_';
+    const program = `${LITERT_PATH}litert_wasm_${kind}internal`;
+    // El .js lo vuelve a pedir LiteRT, y ya sale de lo guardado.
+    const files = engine ? [MODEL_PATH] : [MODEL_PATH, `${program}.wasm`, `${program}.js`];
+    const [weights, wasm] = await downloadAll(files, onProgress);
+    engine ??= start(program, wasm);
+    await engine;
+    return new PoseModel(await loadAndCompile(weights, { accelerator: 'wasm' }));
   }
 
   /** x, y y confianza de cada punto; x y y, en pixeles del recorte. */
@@ -108,18 +121,23 @@ export class PoseModel {
       input[to + 2] = (rgba[from + 2] - MEAN[2]) / SPREAD[2];
     }
     const image = new Tensor(input, [1, INPUT.height, INPUT.width, 3]);
-    const outputs = await this.model.run(image);
-    const values = await Promise.all(outputs.map((output) => output.data()));
-    image.delete();
-    outputs.forEach((output) => output.delete());
+    let outputs: Tensor[] = [];
+    let values: ArrayLike<number>[];
+    try {
+      outputs = await this.model.run(image);
+      values = await Promise.all(outputs.map((output) => output.data() as Promise<Float32Array>));
+    } finally {
+      // Su memoria no se libera sola.
+      [image, ...outputs].forEach((tensor) => tensor.delete());
+    }
     // Primero lo ancho y luego lo alto, que tiene más divisiones.
     const [across, down] = values.sort((a, b) => a.length - b.length);
     const wide = INPUT.width * BINS;
     const tall = INPUT.height * BINS;
     const points = new Float32Array(POINTS * 3);
     for (let i = 0; i < POINTS; i++) {
-      const x = peak(across as Float32Array, i * wide, wide);
-      const y = peak(down as Float32Array, i * tall, tall);
+      const x = peak(across, i * wide, wide);
+      const y = peak(down, i * tall, tall);
       points.set([x.at / BINS, y.at / BINS, Math.min(x.top, y.top)], i * 3);
     }
     return points;

@@ -207,7 +207,7 @@ export class TechniqueVideo {
     if (!watcher) return { analysis, path, body: null, bodyProblem: null };
     const poses = watcher.poses.filter(({ frame }) => frame < seen);
     const { body, problem } = measureBody({ poses, path, analysis, box, discCm, athlete, height });
-    return { analysis, path, body, bodyProblem: watcher.failed && !body ? 'model' : problem };
+    return { analysis, path, body, bodyProblem: watcher.failed ? 'failed' : problem };
   }
 
   async render(
@@ -243,7 +243,7 @@ export class TechniqueVideo {
         analysis,
         path,
         body,
-        tips: advice(analysis, body, athlete, kg).map((tip) => tip.title),
+        tips: advice(analysis, body, athlete, kg).flatMap((tip) => (tip.personal ? [] : tip.title)),
         box,
         kg,
         cmPerPx: discCm / (2 * box.ry),

@@ -20,7 +20,7 @@ export default function BodyResult({ result, athlete, kg }: BodyResultProps) {
       {note && <p className="mt-1 text-base text-muted">{note}</p>}
       {bodyProblem && (
         <p role="status" className="mt-1 text-base text-muted">
-          {bodyProblemText(bodyProblem)}
+          {bodyProblemText(bodyProblem, body !== null)}
         </p>
       )}
     </section>

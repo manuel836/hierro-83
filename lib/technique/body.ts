@@ -54,6 +54,10 @@ const MID_FOOT = 0.035;
 
 /** Con menos confianza, el modelo se equivoca por más de 20 cm una de cada diez veces (medido). */
 const GUESS = 0.3;
+/** Segundos a cada lado que ayudan a ubicar una articulación. */
+const REACH_S = 0.3;
+/** Y a cuántos, cuando mucho, debe haberse visto bien. Con la barra quieta se mira 3 veces por segundo. */
+const CLOSE_S = 0.17;
 
 const degrees = (rad: number) => (rad * 180) / Math.PI;
 const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
@@ -70,28 +74,33 @@ interface Seen extends Dot {
 class Track {
   constructor(private readonly seen: Seen[]) {}
 
-  /** Dónde está en el segundo `t`: recta ajustada a lo cercano. null si no se vio. */
-  at(t: number, reach = 0.3): Dot | null {
-    let [w, wt, wtt, wx, wy, wtx, wty, best] = [0, 0, 0, 0, 0, 0, 0, 0];
-    for (const point of this.seen) {
-      const dt = point.t - t;
-      const near = 1 - Math.abs(dt) / reach;
-      if (near <= 0 || point.sure < GUESS) continue;
-      best = Math.max(best, point.sure);
-      const weight = near * point.sure ** 2;
-      w += weight;
-      wt += weight * dt;
-      wtt += weight * dt * dt;
-      wx += weight * point.x;
-      wy += weight * point.y;
-      wtx += weight * dt * point.x;
-      wty += weight * dt * point.y;
+  /** Dónde está en el segundo `t`, según una curva ajustada a lo cercano. null si no se vio ahí. */
+  at(t: number): Dot | null {
+    const near = this.seen.filter((point) => point.sure >= GUESS && Math.abs(point.t - t) < REACH_S);
+    // Sin verla casi en ese momento, la curva inventaría: abajo todo cambia muy rápido.
+    if (!near.some((point) => point.sure >= SURE && Math.abs(point.t - t) <= CLOSE_S)) return null;
+    /** Suma con peso: cuenta más lo cercano y lo seguro. */
+    const sum = (value: (point: Seen, u: number) => number) =>
+      near.reduce((all, point) => {
+        const u = (point.t - t) / REACH_S;
+        return all + (1 - Math.abs(u)) * point.sure ** 2 * value(point, u);
+      }, 0);
+    const [s0, s1, s2, s3, s4] = [0, 1, 2, 3, 4].map((power) => sum((_, u) => u ** power));
+    /** Valor en `t` de la curva ajustada: la suma de cada punto con estos factores. */
+    const fit = (a: number, b: number, c: number): Dot => ({
+      x: sum((point, u) => (a + b * u + c * u * u) * point.x),
+      y: sum((point, u) => (a + b * u + c * u * u) * point.y),
+    });
+    const before = near.filter((point) => point.t <= t).length;
+    if (before >= 2 && near.length - before >= 2) {
+      // Parábola: una recta se comería el punto más bajo, más entre más rápido se baje.
+      const [a, b, c] = [s2 * s4 - s3 * s3, s2 * s3 - s1 * s4, s1 * s3 - s2 * s2];
+      const all = s0 * a + s1 * b + s2 * c;
+      return fit(a / all, b / all, c / all);
     }
-    if (best < SURE) return null;
-    const spread = w * wtt - wt * wt;
+    const spread = s0 * s2 - s1 * s1;
     // Con puntos de un solo lado la recta se dispararía: basta el promedio.
-    if (spread < w * w * 0.002) return { x: wx / w, y: wy / w };
-    return { x: (wx * wtt - wtx * wt) / spread, y: (wy * wtt - wty * wt) / spread };
+    return spread < s0 * s0 * 0.022 ? fit(1 / s0, 0, 0) : fit(s2 / spread, -s1 / spread, 0);
   }
 
   /** Lugar de algo que no se mueve en toda la serie. */
@@ -157,8 +166,8 @@ class Measurer {
   private readonly joints: ReturnType<typeof follow>['joints'];
   /** Se miden las dos piernas juntas. */
   private readonly both: boolean;
-  /** Hacia dónde mira. */
-  readonly facing: 1 | -1;
+  /** Hacia dónde mira; 0 si no se vio. */
+  readonly facing: 1 | -1 | 0;
   /** Con la cámara un poco de lado, lo horizontal se ve más corto. */
   private readonly stretch: number;
   /** Segundos en que está de pie. */
@@ -176,7 +185,7 @@ class Measurer {
   }
 
   /** En sentadilla la rodilla va adelante de la cadera; en peso muerto, el hombro. */
-  private look(): 1 | -1 {
+  private look(): 1 | -1 | 0 {
     const { lift, reps } = this.input.analysis;
     const { hip, knee, shoulder, feet } = this.joints;
     const gaps = known(
@@ -188,7 +197,8 @@ class Measurer {
     );
     const foot = [feet.toe.still(), feet.heel.still()];
     if (!gaps.length && foot[0] && foot[1]) gaps.push(foot[0].x - foot[1].x);
-    return (gaps.length ? median(gaps) : 1) >= 0 ? 1 : -1;
+    if (!gaps.length) return 0;
+    return median(gaps) >= 0 ? 1 : -1;
   }
 
   /** Grados desde la vertical, positivos hacia adelante, de `from` a `to`. */
@@ -319,11 +329,11 @@ class Measurer {
       return {
         t,
         // En sentadilla el hombro va detrás del disco: la espalda se dibuja hasta la barra.
-        shoulder: analysis.lift === 'squat' ? barAt(path, t) : shoulder.at(t, 0.2),
-        hip: hip.at(t, 0.2),
-        knee: knee.at(t, 0.2),
-        ankle: ankle.at(t, 0.2),
-        toe: toe.at(t, 0.2),
+        shoulder: analysis.lift === 'squat' ? barAt(path, t) : shoulder.at(t),
+        hip: hip.at(t),
+        knee: knee.at(t),
+        ankle: ankle.at(t),
+        toe: toe.at(t),
       };
     });
   }
@@ -336,10 +346,13 @@ export function measureBody(input: BodyInput): { body: Body | null; problem: Bod
   const usable = poses.filter(({ points }) => points.length === POINTS * 3);
   if (usable.length < 5) return { body: null, problem: 'hidden' };
   const measurer = new Measurer({ ...input, poses: usable });
+  const { facing } = measurer;
+  // Sin saber de qué lado está el frente, los ángulos saldrían al revés.
+  if (facing === 0) return { body: null, problem: 'hidden' };
   const reps = analysis.reps.map((rep) => measurer.rep(rep));
   if (reps.every(({ depth, lean }) => depth === null && lean === null)) return { body: null, problem: 'hidden' };
   return {
-    body: { facing: measurer.facing, build: measurer.build(), reps, skeleton: measurer.skeleton() },
+    body: { facing, build: measurer.build(), reps, skeleton: measurer.skeleton() },
     problem: null,
   };
 }

@@ -113,14 +113,17 @@ describe('textos', () => {
   });
 
   test('si no se midió el cuerpo, dice por qué y qué hacer', () => {
-    expect(bodyProblemText('angle')).toBe(
+    expect(bodyProblemText('angle', false)).toBe(
       'No medí tu cuerpo: el disco se ve muy ovalado. Grábate de lado y revisa que el anillo lo rodee bien.',
     );
-    expect(bodyProblemText('hidden')).toBe(
+    expect(bodyProblemText('hidden', false)).toBe(
       'No medí tu cuerpo: algo lo tapa. Que se vean la cadera, la rodilla y el pie de tu lado.',
     );
-    expect(bodyProblemText('model')).toBe(
+    expect(bodyProblemText('model', false)).toBe(
       'No medí tu cuerpo: no pude bajar lo que lo reconoce. Inténtalo con internet; solo se baja una vez.',
+    );
+    expect(bodyProblemText('failed', true)).toBe(
+      'No terminé de medir tu cuerpo: tu teléfono no pudo con esa parte. Cierra otras apps e inténtalo otra vez.',
     );
   });
 });

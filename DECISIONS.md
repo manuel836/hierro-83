@@ -274,7 +274,11 @@ aquí para no reabrirlas sin motivo.
 - **«Fondo» dice Bien, Justo o Falta**, nunca «nula»: con menos de 5° del paralelo no se afirma
   nada, porque es lo que puede fallar la medida.
 - **Lo que cuenta de su cuerpo** (estatura, molestias, medidas con cinta) es opcional y se queda
-  en el teléfono (`h83-tecnica-cuerpo`); no se guarda en la base.
+  en el teléfono (`h83-tecnica-cuerpo`); no se guarda en la base. Lo que deja ver una molestia
+  tampoco se escribe en el video, porque se comparte.
+- **Un dato que falta calla el consejo, no lo supone**: sin decir cómo jala no se opina del
+  arranque, y sin kilos solo se avisa si se pasa con cualquier peso. Con molestia, ningún consejo
+  que la cargue más.
 
 ## Aprendizajes
 

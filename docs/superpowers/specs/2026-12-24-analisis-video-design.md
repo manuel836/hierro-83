@@ -25,7 +25,7 @@ retroalimentación subió la velocidad de la barra 8.4 % y, a la larga, la fuerz
 
 | Prueba | Resultado |
 | --- | --- |
-| Sentadilla, 20 personas y 78 repeticiones, con un disco encima del hombro | fondo +2 ± 4°, espalda +1 ± 4°, espinilla ± 3°. En 15 repeticiones no se dio dato: ropa holgada u oscura |
+| Sentadilla, 20 personas y 78 repeticiones, con un disco encima del hombro | fondo 0 ± 3°, espalda +1 ± 4°, espinilla 0 ± 3°. En 11 repeticiones no se dio el fondo: ropa holgada u oscura |
 | Peso muerto al arrancar, 3 personas y 8 levantamientos | espalda −2 ± 2°, que se corrige |
 | Persona dibujada con ángulos conocidos (`e2e/fixtures/persona.webm`) | fondo a 3°, espalda a 5°, espinilla a 1° |
 | Paralelo de competencia, 24 fotos juzgadas a mano | la ingle iguala a la rodilla con el muslo en −7° según el modelo |
@@ -38,8 +38,12 @@ retroalimentación subió la velocidad de la barra 8.4 % y, a la larga, la fuerz
   sí se ve.
 - **El encuadre se ancla al piso y al hombro.** El que sigue lo que se ve se encoge y pierde las
   piernas cuando el disco las tapa.
-- **Sin confianza no hay dato**: cada punto trae qué tan seguro está, y con menos de 0.4 la
-  medida sale vacía.
+- **Sin confianza no hay dato**: cada punto trae qué tan seguro está, y si con más de 0.4 no se
+  vio a menos de 0.17 s del punto más bajo, la medida sale vacía.
+- **Entre posturas se ajusta una parábola**, no una recta ni un promedio: esos se comen el fondo,
+  7° en una repetición de 1 s.
+- **Primero baja todo y luego arranca LiteRT**: carga su programa con `importScripts`, que con mala
+  red deja trabado al trabajador. Si aun así se traba, se repite solo con la barra.
 
 Falta probarlo en su iPhone.
 
@@ -72,7 +76,8 @@ Calculado con las medidas de 6,068 personas (ANSUR II, dominio público):
   cuando está de pie, sin importar la distancia. Las medidas que se toman sentado no sirven
   (r = 0.3). Con cinta, si quiere afinar: del piso a la rodilla, a la cadera y al hombro.
 - El cálculo falla unos 4° y la postura del video otros 4°: solo se dice algo si la diferencia
-  pasa de 10°. Dentro de eso, el mensaje es «es lo normal para ti»; más derecho está bien.
+  pasa de 10°. Dentro de eso, el mensaje es «está dentro de lo normal para ti»; más derecho está
+  bien. Sin kilos se da el rango según el peso: con la barra sola toca inclinarse hasta 12° más.
 - **La proporción que ve el modelo no es la de la cinta**: sale 0.72 donde la población tiene
   0.77. Se corrige y se acerca al promedio según cuánto puede fallar (± 0.05).
 
@@ -87,7 +92,7 @@ Calculado con las medidas de 6,068 personas (ANSUR II, dominio público):
 | Sentadilla y peso muerto | la cadera sube antes que la barra | el tronco se inclina 10° más al empezar | empujar el piso; si solo pasa al final, es cansancio | mecánica; Bakhshinejad 2025 |
 | Sentadilla y peso muerto | desvío de la barra | más de 5 cm hacia adelante | llevarla sobre el medio pie, pegada a las piernas | mecánica; hasta los expertos varían (Kristiansen 2019) |
 | Banca | pausa en el pecho | menos de 0.3 s y entrena powerlifting | practicar la pausa que pide la competencia | reglamento |
-| Banca | bajada y trazo | baja en menos de 1 s, o sube sin ir hacia los hombros | bajar con control y subir hacia los hombros, como los expertos | C: Madsen 1984, Mausehund 2023 |
+| Banca | bajada | baja en menos de 1 s | bajar con control, como los expertos. El trazo hacia los hombros se descartó: acostado no se sabe dónde está la cabeza | C: Madsen 1984, Mausehund 2023 |
 | Banca | agarre, que se pregunta | más de 1.5 veces el ancho de hombros, con molestia | cerrarlo; se le da en centímetros | C: Noteboom 2024 |
 | Peso muerto | punto más lento | en el primer cuarto | está en el despegue; variantes que lo entrenan | criterio práctico |
 

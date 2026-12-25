@@ -13,6 +13,11 @@ const LIFTS = [
   { value: 'deadlift', label: 'Peso muerto' },
 ] as const;
 
+const STYLES = [
+  { value: 'conventional', label: 'Convencional' },
+  { value: 'sumo', label: 'Sumo' },
+] as const;
+
 const TIPS = [
   'De lado, con el teléfono fijo a la altura de la cadera.',
   'Que se vean completos tu cuerpo y el disco de tu lado, todo el tiempo.',
@@ -53,6 +58,15 @@ export default function PickStep(props: PickStepProps) {
         mejorar. No sale de tu teléfono.
       </p>
       <Choices label="Levantamiento" options={LIFTS} selected={lift} onSelect={onLift} />
+      {/* A la vista: de esto depende lo que se dice de su arranque. */}
+      {lift === 'deadlift' && (
+        <Choices
+          label="Estilo"
+          options={STYLES}
+          selected={athlete.style}
+          onSelect={(style) => onAthlete({ style })}
+        />
+      )}
       <div>
         <label className={LABEL}>
           Kilos en la barra (opcional)

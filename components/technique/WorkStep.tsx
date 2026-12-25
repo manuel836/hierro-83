@@ -61,7 +61,7 @@ export default function WorkStep({ progress, onCancel }: { progress: Progress; o
           Deja la app abierta hasta que termine.
         </span>
         <span className={`[grid-area:1/1] ${model ? '' : 'invisible'}`}>
-          Bajando lo que reconoce tu cuerpo. Es solo la primera vez.
+          La primera vez tarda más: baja lo que reconoce tu cuerpo.
         </span>
       </p>
       <button type="button" onClick={onCancel} className={SECONDARY}>

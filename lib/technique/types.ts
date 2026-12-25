@@ -83,7 +83,8 @@ export interface Athlete {
   kneeCm: number | null;
   hipCm: number | null;
   shoulderCm: number | null;
-  style: PullStyle;
+  /** null si no lo ha dicho: entonces no se opina de su arranque. */
+  style: PullStyle | null;
   /** Entrena para competir. */
   competes: boolean;
   /** En banca: de mano a mano y de hombro a hombro. */
@@ -145,8 +146,10 @@ export type BodyProblem =
   | 'angle'
   /** No se vio lo suficiente. */
   | 'hidden'
-  /** No se pudo bajar o abrir lo que reconoce el cuerpo. */
-  | 'model';
+  /** No se pudo bajar lo que reconoce el cuerpo. */
+  | 'model'
+  /** Se bajó, pero el teléfono no pudo con ello; quizá alcanzó a medir una parte. */
+  | 'failed';
 
 export interface VideoInfo {
   /** En segundos. */
@@ -169,13 +172,15 @@ export interface RunOptions {
   /** Diámetro real del disco. */
   discCm: number;
   athlete: Athlete;
+  /** Sin reconocer el cuerpo: ya se trabó una vez al abrirlo. */
+  barOnly?: boolean;
 }
 
 export interface RunResult {
   analysis: Analysis;
   /** null en banca o si no se pudo medir. */
   body: Body | null;
-  /** Por qué no se midió el cuerpo; null si se midió o no hacía falta. */
+  /** Por qué no se midió el cuerpo, o no completo; null si se midió o no hacía falta. */
   bodyProblem: BodyProblem | null;
   /** null si no hubo repeticiones o el teléfono no pudo armarlo. */
   video: Blob | null;

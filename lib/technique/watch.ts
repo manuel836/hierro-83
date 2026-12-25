@@ -8,8 +8,9 @@ import type { RunOptions, Spot } from './types';
 /** Posturas por segundo con la barra en movimiento, y quieta: más no mejora y tarda. */
 const MOVING_FPS = 10;
 const STILL_FPS = 3;
-/** Lo que debe moverse la barra para volver a mirar antes. */
+/** Se mueve si se corrió esto en este tiempo: al cambiar de sentido, abajo, solo parece quieta. */
 const MOVED_CM = 1;
+const MOVED_S = 0.5;
 
 export class Watcher {
   readonly poses: Pose[] = [];
@@ -35,7 +36,7 @@ export class Watcher {
   /** Mira el cuadro del último punto de `path`, si ya toca. */
   async look(sample: VideoSample, path: Spot[]): Promise<void> {
     const spot = path[path.length - 1];
-    if (this.failed || spot.lost || !this.due(spot)) return;
+    if (this.failed || spot.lost || !this.due(path)) return;
     try {
       let points = await this.read(sample, spot);
       // El primer encuadre sale del disco y es amplio: se afina antes de empezar.
@@ -48,11 +49,16 @@ export class Watcher {
     }
   }
 
-  private due(spot: Spot): boolean {
+  private due(path: Spot[]): boolean {
     if (!this.last) return true;
-    const since = spot.t - this.last.t + 0.001;
-    const moved = Math.hypot(spot.x - this.last.x, spot.y - this.last.y) * this.cmPerPx;
-    return since >= 1 / STILL_FPS || (since >= 1 / MOVING_FPS && moved >= MOVED_CM);
+    const now = path[path.length - 1];
+    const since = now.t - this.last.t + 0.001;
+    if (since >= 1 / STILL_FPS) return true;
+    if (since < 1 / MOVING_FPS) return false;
+    for (let i = path.length - 1; i >= 0 && now.t - path[i].t <= MOVED_S; i--) {
+      if (Math.hypot(now.x - path[i].x, now.y - path[i].y) * this.cmPerPx >= MOVED_CM) return true;
+    }
+    return false;
   }
 
   private async read(sample: VideoSample, spot: Spot): Promise<Float32Array> {

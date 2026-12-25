@@ -110,6 +110,53 @@ describe('salir de la app a medio análisis', () => {
   });
 });
 
+describe('si el trabajador se queda sin avisar nada', () => {
+  const silent: Script = () => {};
+  const barOnly = () => asks.map((ask) => ask.options.barOnly ?? false);
+  let asks: Extract<Ask, { kind: 'run' }>[] = [];
+  /** Guarda lo que se pidió en cada intento. */
+  const keep =
+    (script: Script): Script =>
+    (ask, reply) => {
+      asks.push(ask as (typeof asks)[0]);
+      script(ask, reply);
+    };
+  beforeEach(() => {
+    asks = [];
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function outcome() {
+    const started = start();
+    await vi.advanceTimersByTimeAsync(10);
+    const client = await started;
+    const result = client.run(options, () => {}).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(60_000);
+    return result;
+  }
+
+  test('lo intenta otra vez sin reconocer el cuerpo: la barra no se pierde', async () => {
+    scripts = [keep(silent), keep((_, reply) => reply({ kind: 'done', value: measured(null) }))];
+    expect(await outcome()).toMatchObject({ analysis: { reps: [1, 2, 3] } });
+    expect(barOnly()).toEqual([false, true]);
+  });
+
+  test('si tampoco así avanza, lo dice', async () => {
+    scripts = [keep(silent), keep(silent)];
+    expect(await outcome()).toMatchObject({ code: 'failed', detail: 'sin avance al seguir la barra' });
+    expect(barOnly()).toEqual([false, true]);
+  });
+
+  test('si ya estaban las medidas, se quedan y no se repite', async () => {
+    scripts = [keep((_, reply) => reply({ kind: 'measured', result: measured(null) }))];
+    expect(await outcome()).toMatchObject({ videoError: 'sin avance al armar el video' });
+    expect(barOnly()).toEqual([false]);
+  });
+});
+
 test('sin salir de la app, una falla se dice a la primera', async () => {
   scripts = [(_, reply) => reply({ kind: 'problem', code: 'failed', detail: 'x' })];
   const client = await start();

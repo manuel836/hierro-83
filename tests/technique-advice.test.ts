@@ -49,9 +49,15 @@ const body = (reps: Partial<BodyRep>[], build: Build | null = BUILD): Body => ({
   skeleton: [],
 });
 
-/** Una serie de `n` repeticiones normales con esas medidas del cuerpo. */
-function run(lift: Lift, measures: Partial<BodyRep>[], athlete: Partial<Athlete> = {}) {
-  return advice(set(lift, measures.map(() => ({}))), body(measures), { ...NO_ATHLETE, ...athlete }, 100);
+/** Quien ya dijo cómo jala. */
+const PULLER: Athlete = { ...NO_ATHLETE, style: 'conventional' };
+/** En sentadilla, si no se dice otra cosa, llegó abajo: solo así se compara la espalda. */
+const reached = (lift: Lift, r: Partial<BodyRep>) => (lift === 'squat' ? { depth: 6, ...r } : r);
+
+/** Una serie de repeticiones normales con esas medidas del cuerpo. */
+function run(lift: Lift, measures: Partial<BodyRep>[], athlete: Partial<Athlete> = {}, kg: number | null = 100) {
+  const reps = measures.map((r) => reached(lift, r));
+  return advice(set(lift, measures.map(() => ({}))), body(reps), { ...PULLER, ...athlete }, kg);
 }
 const titles = (tips: { title: string }[]) => tips.map((t) => t.title);
 const times = <T>(n: number, value: T): T[] => Array.from({ length: n }, () => value);
@@ -78,7 +84,7 @@ describe('profundidad', () => {
   });
 
   test('solo cuentan las que traen la medida', () => {
-    const [tip] = run('squat', [{ depth: -9 }, {}, {}]);
+    const [tip] = run('squat', [{ depth: -9 }, { depth: null }, { depth: null }]);
     expect(tip.title).toBe('Baja un poco más');
   });
 
@@ -119,8 +125,26 @@ describe('inclinación en sentadilla', () => {
     expect(run('squat', measures)).toEqual([]);
   });
 
-  test('con molestia de rodilla no se le pide que la avance más', () => {
-    expect(run('squat', [{ lean: over, shin: 18 }], { soreKnee: true })).toEqual([]);
+  test('las que no llegaron al paralelo, o no se sabe, no se comparan', () => {
+    expect(titles(run('squat', [{ depth: -20, lean: over, shin: 18 }]))).toEqual(['Baja un poco más']);
+    expect(run('squat', [{ depth: null, lean: over, shin: 18 }])).toEqual([]);
+  });
+
+  test('sin kilos solo opina si se pasa hasta con la barra sola', () => {
+    const light = squatLean(BUILD, { shin: 30, kg: 20, heightCm: null });
+    expect(light).toBeGreaterThan(SQUAT_LEAN);
+    const between = [{ lean: SQUAT_LEAN + 10.5, shin: 18 }];
+    expect(titles(run('squat', between))).toEqual(['Deja que las rodillas avancen']);
+    expect(run('squat', between, {}, null)).toEqual([]);
+    const [tip] = run('squat', [{ lean: light + 10.5, shin: 18 }], {}, null);
+    expect(tip.title).toBe('Deja que las rodillas avancen');
+    expect(tip.text).toMatch(new RegExp(`le tocan entre \\d+° y ${Math.round(light)}°, según el peso; tu espinilla`));
+  });
+
+  test('con molestia de rodilla no se le pide avanzarla, enderezarse ni bajar más', () => {
+    const sore = { soreKnee: true };
+    for (const shin of [18, 30, null]) expect(run('squat', [{ lean: over, shin }], sore)).toEqual([]);
+    expect(run('squat', [{ depth: -15 }], sore)).toEqual([]);
   });
 
   test('con molestia y la rodilla muy adelante avisa aunque la espalda esté bien', () => {
@@ -132,10 +156,8 @@ describe('inclinación en sentadilla', () => {
     expect(knee.evidence).toEqual(['pereira-2022']);
     expect(run('squat', [{ shin: 34.9, lean: SQUAT_LEAN }], sore)).toEqual([]);
     expect(run('squat', [{ shin: 35 }])).toEqual([]);
-    expect(titles(run('squat', [{ shin: 36, lean: over }], sore))).toEqual([
-      'Cuida la rodilla',
-      'Mantén el pecho arriba',
-    ]);
+    // Sentarse atrás inclina más: no puede ir junto con «pecho arriba».
+    expect(titles(run('squat', [{ shin: 36, lean: over }], sore))).toEqual(['Cuida la rodilla']);
   });
 });
 
@@ -153,7 +175,12 @@ describe('cadera al arrancar un peso muerto', () => {
     expect(run('deadlift', [{ lean: PULL_LEAN + 9.9 }])).toEqual([]);
     expect(run('deadlift', [{ lean: PULL_LEAN - 9.9 }])).toEqual([]);
     expect(run('deadlift', [{ lean: PULL_LEAN + 20 }], { style: 'sumo' })).toEqual([]);
-    expect(advice(set('deadlift', [{}]), body([{ lean: 89 }], null), NO_ATHLETE, 100)).toEqual([]);
+    expect(advice(set('deadlift', [{}]), body([{ lean: 89 }], null), PULLER, 100)).toEqual([]);
+  });
+
+  test('si no ha dicho cómo jala, no se supone convencional', () => {
+    expect(run('deadlift', [{ lean: 42 }], { style: null })).toEqual([]);
+    expect(bodyNote(set('deadlift', [{}]), body([{ lean: 42 }]), NO_ATHLETE, 100)).toBeNull();
   });
 });
 
@@ -163,7 +190,8 @@ describe('la cadera sube antes', () => {
     expect(tip.title).toBe('La cadera sube antes que la barra');
     expect(tip.text).toContain('10°');
     expect(tip.text).not.toContain('cansancio');
-    expect(tip.evidence).toEqual(['bakhshinejad-2025']);
+    // El estudio habla del cansancio: aquí no aplica.
+    expect(tip.evidence).toEqual([]);
   });
 
   test('solo en las dos últimas de 4 o más es cansancio', () => {
@@ -173,6 +201,7 @@ describe('la cadera sube antes', () => {
       expect(tip.title).toBe('La cadera sube antes que la barra');
       expect(tip.text).toContain('cansancio');
       expect(tip.text).toContain('13°');
+      expect(tip.evidence).toEqual(['bakhshinejad-2025']);
     }
   });
 
@@ -209,6 +238,7 @@ describe('banca', () => {
     expect(bench([{ pauseS: 0.3 }], { competes: true })).toEqual([]);
     expect(bench([{ pauseS: 0 }])).toEqual([]);
     expect(bench([{ pauseS: null }], { competes: true })).toEqual([]);
+    expect(bench([{ pauseS: 0.1 }], { competes: true, soreShoulder: true })).toEqual([]);
   });
 
   test('bajada de menos de un segundo', () => {
@@ -264,6 +294,18 @@ describe('recorrido corto', () => {
     expect(two.text).toContain('La 2 y la 3 se quedaron cortas.');
   });
 
+  test('si no fueron las del final, cortar la serie no ayuda: baja el peso', () => {
+    for (const reps of [[{ rangeCm: 40 }, {}], [{}, { rangeCm: 40 }, {}, { rangeCm: 40 }]]) {
+      const [tip] = plain('squat', reps);
+      expect(tip.title).toBe('Hazlas todas completas');
+      expect(tip.text).toContain('Baja el peso hasta que todas lleguen igual');
+      expect(tip.text).not.toContain('corta la serie');
+    }
+    // La última no subió: la corta de antes sí fue del final.
+    const [last] = plain('squat', [{}, { rangeCm: 40 }, { failed: true }]);
+    expect(last.title).toBe('Termina antes de acortar');
+  });
+
   test('un 4 % menos no es corta', () => {
     expect(plain('squat', [{}, { rangeCm: 48 }])).toEqual([]);
   });
@@ -308,8 +350,9 @@ describe('cercanía al límite', () => {
 
 describe('cuántas y en qué orden', () => {
   test('las tres primeras que apliquen', () => {
-    const measures = { depth: -10, lean: SQUAT_LEAN + 15, shin: 15, tip: 15, forwardCm: 9 };
-    expect(titles(run('squat', [measures]))).toEqual([
+    const low = { depth: -10, tip: 15, forwardCm: 9 };
+    const over = { depth: 2, lean: SQUAT_LEAN + 15, shin: 15, tip: 15, forwardCm: 9 };
+    expect(titles(run('squat', [low, over]))).toEqual([
       'Baja un poco más',
       'Deja que las rodillas avancen',
       'La cadera sube antes que la barra',
@@ -329,8 +372,13 @@ describe('cuántas y en qué orden', () => {
 });
 
 describe('lo que le toca a su cuerpo', () => {
-  const note = (lean: number | null, build: Build | null = BUILD, lift: Lift = 'squat', athlete = NO_ATHLETE) =>
-    bodyNote(set(lift, [{}]), body([{ lean }], build), athlete, 100);
+  const note = (
+    lean: number | null,
+    build: Build | null = BUILD,
+    lift: Lift = 'squat',
+    athlete = PULLER,
+    kg: number | null = 100,
+  ) => bodyNote(set(lift, [{}]), body([reached(lift, { lean })], build), athlete, kg);
   const leanFor = (build: Build) => squatLean(build, { shin: 30, kg: 100, heightCm: null });
 
   test('cerca: es lo normal', () => {
@@ -345,6 +393,19 @@ describe('lo que le toca a su cuerpo', () => {
     expect(text).toContain(`${Math.round(SQUAT_LEAN + 11)}°`);
     expect(text).toContain(`${Math.round(SQUAT_LEAN)}°`);
     expect(text).not.toContain('normal');
+  });
+
+  test('sin kilos da el rango según el peso', () => {
+    const text = note(SQUAT_LEAN, BUILD, 'squat', PULLER, null);
+    expect(text).toMatch(/A tu cuerpo le tocan entre (\d+)° y (\d+)°, según el peso: está dentro de lo normal para ti/);
+  });
+
+  test('más derecho de lo que le toca está bien; un cuarto de sentadilla no se compara', () => {
+    expect(note(SQUAT_LEAN - 6)).toContain('vas más derecho, y está bien');
+    expect(note(SQUAT_LEAN - 4)).toContain('dentro de lo normal');
+    expect(note(PULL_LEAN - 11, BUILD, 'deadlift')).not.toMatch(/normal|bien/);
+    const quarter = body([{ depth: -50, lean: 16 }]);
+    expect(bodyNote(set('squat', [{}]), quarter, NO_ATHLETE, 100)).toBeNull();
   });
 
   test('explica el muslo largo y el corto', () => {
@@ -395,7 +456,7 @@ describe('con cualquier medida', () => {
     kneeCm: fc.constant(null),
     hipCm: fc.constant(null),
     shoulderCm: fc.constant(null),
-    style: fc.constantFrom<Athlete['style']>('conventional', 'sumo'),
+    style: fc.constantFrom<Athlete['style']>(null, 'conventional', 'sumo'),
     competes: fc.boolean(),
     gripCm: maybe(20, 100),
     shouldersCm: maybe(0, 60),
@@ -425,6 +486,12 @@ describe('con cualquier medida', () => {
           const b = seen ? body(list.map((r) => r.body), shape) : null;
           const tips = advice(a, b, who, kg);
           expect(tips.length).toBeLessThanOrEqual(3);
+          const said = titles(tips);
+          const worse = ['Baja un poco más', 'Deja que las rodillas avancen', 'Mantén el pecho arriba'];
+          if (who.soreKnee) for (const title of worse) expect(said).not.toContain(title);
+          if (who.soreShoulder) expect(said).not.toContain('Practica la pausa en el pecho');
+          // Lo que revela una molestia no se escribe en el video.
+          for (const t of tips) expect(!!t.personal).toBe(/molesta/.test(t.text));
           const note = bodyNote(a, b, who, kg);
           const texts = [...tips.flatMap((t) => [t.title, t.text]), ...(note === null ? [] : [note])];
           for (const text of texts) expect(text).not.toMatch(/NaN|undefined|null|Infinity| {2}/);

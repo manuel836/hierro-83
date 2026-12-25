@@ -1,7 +1,7 @@
 /** Trabajador: hace lo pesado sin trabar la pantalla. */
 import { LEAST_WIDE } from './body';
 import type { Answer, Ask } from './messages';
-import { PoseModel } from './pose';
+import { NotDownloaded, PoseModel } from './pose';
 import type { BodyProblem, Progress, RunOptions, RunResult } from './types';
 import { loadFonts, TechniqueVideo, VideoProblem } from './video';
 
@@ -39,11 +39,12 @@ async function reply(ask: Ask): Promise<void> {
 
 /** Lo que reconoce el cuerpo, si este video lo necesita. Que falte no detiene nada. */
 async function getEyes(
-  { lift, box }: RunOptions,
+  { lift, box, barOnly }: RunOptions,
   tell: (done: number) => void,
 ): Promise<{ eyes: PoseModel | null; problem: BodyProblem | null }> {
   if (lift === 'bench') return { eyes: null, problem: null };
   if (box.rx / box.ry < LEAST_WIDE) return { eyes: null, problem: 'angle' };
+  if (barOnly) return { eyes: null, problem: 'failed' };
   // Aunque no llegue nada, cada tanto se avisa: la pantalla creería que esto se trabó.
   let done = 0;
   const beat = setInterval(() => tell(done), DOWNLOAD_MS);
@@ -54,7 +55,7 @@ async function getEyes(
     return { eyes: model, problem: null };
   } catch (error) {
     console.error('No se pudo abrir el modelo del cuerpo', describe(error));
-    return { eyes: null, problem: 'model' };
+    return { eyes: null, problem: error instanceof NotDownloaded ? 'model' : 'failed' };
   } finally {
     clearInterval(beat);
   }
@@ -71,6 +72,8 @@ async function run(source: TechniqueVideo, ask: Extract<Ask, { kind: 'run' }>): 
   const { eyes, problem } = await getEyes(ask.options, tell('model'));
   const began = performance.now();
   const measured = await source.measure(ask.options, tell('track'), eyes);
+  // Pudo quedar dañado: el siguiente análisis abre otro.
+  if (measured.bodyProblem === 'failed') model = null;
   const result: RunResult = {
     analysis: measured.analysis,
     body: measured.body,

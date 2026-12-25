@@ -10,12 +10,18 @@ export interface Tip {
   title: string;
   text: string;
   evidence: TechniqueEvidenceId[];
+  /** Deja ver una molestia: no se escribe en el video, que se comparte. */
+  personal?: boolean;
 }
 
 /** La espinilla que se supone al calcular la inclinación que le toca. */
 const USUAL_SHIN = 30;
 /** Dentro de estos grados, el error de la medida no deja opinar. */
 const LEAN_MARGIN = 10;
+/** Ir más derecho no es un problema: se puede decir con menos diferencia. */
+const UPRIGHT_MARGIN = 5;
+/** Kilos entre los que está casi cualquier serie: la barra sola y mucho peso. */
+const KG_RANGE = [20, 250];
 /** m/s de la última repetición al máximo (Helms 2017), más 0.03 de error. */
 const MAX_EFFORT: Record<Lift, number> = { squat: 0.26, bench: 0.13, deadlift: 0.17 };
 
@@ -64,24 +70,51 @@ function mostly(values: number[], test: (value: number) => boolean): number[] | 
   return hits.length && hits.length * 2 >= values.length ? hits : null;
 }
 
-/** La inclinación que le toca, según el levantamiento; null si no se puede saber. */
-function expectedLean({ a, body, athlete, kg }: Omit<Input, 'counted'>): number | null {
+/** De cuánto a cuánto le toca inclinarse. Sin kilos es un rango: con más peso, menos. */
+function expectedLean({ a, body, athlete, kg }: Omit<Input, 'counted'>): { least: number; most: number } | null {
   const build = body?.build;
   if (!build) return null;
-  if (a.lift === 'squat') return squatLean(build, { shin: USUAL_SHIN, kg, heightCm: athlete.heightCm });
-  if (a.lift === 'deadlift' && athlete.style === 'conventional') return pullLean(build, athlete.heightCm);
+  if (a.lift === 'squat') {
+    const leans = (kg === null ? KG_RANGE : [kg]).map((kilos) =>
+      squatLean(build, { shin: USUAL_SHIN, kg: kilos, heightCm: athlete.heightCm }),
+    );
+    return { least: Math.min(...leans), most: Math.max(...leans) };
+  }
+  if (a.lift === 'deadlift' && athlete.style === 'conventional') {
+    const lean = pullLean(build, athlete.heightCm);
+    return { least: lean, most: lean };
+  }
   return null;
 }
 
+interface Lean {
+  seen: number;
+  /** Lo que le toca, para leerse: «cerca de 41°» o «entre 38° y 45°, según el peso». */
+  expected: string;
+  /** Grados de más; negativos, de menos. 0 si está en el rango. */
+  off: number;
+}
+
 /** Lo medido contra lo que le toca. */
-function leans(input: Input): { seen: number; expected: number } | null {
-  const expected = expectedLean(input);
-  const seen = median(measured(input.counted, (c) => c.body?.lean));
-  return expected === null || seen === null ? null : { seen, expected };
+function compareLean(input: Input): Lean | null {
+  const range = expectedLean(input);
+  // En sentadilla se calcula para el paralelo: las que no llegaron ahí no se comparan.
+  const reached = input.counted.filter(
+    ({ body }) => input.a.lift !== 'squat' || (body && body.depth !== null && gradeDepth(body.depth) !== 'high'),
+  );
+  const seen = median(measured(reached, (c) => c.body?.lean));
+  if (range === null || seen === null) return null;
+  const [least, most] = [degrees(range.least), degrees(range.most)];
+  return {
+    seen,
+    expected: least === most ? `cerca de ${most}` : `entre ${least} y ${most}, según el peso`,
+    off: seen > range.most ? seen - range.most : Math.min(0, seen - range.least),
+  };
 }
 
 const depthRule: Rule = ({ a, athlete, counted }) => {
-  if (a.lift !== 'squat') return null;
+  // Con molestia de rodilla no se le pide bajar más.
+  if (a.lift !== 'squat' || athlete.soreKnee) return null;
   const depths = measured(counted, (c) => c.body?.depth);
   const high = mostly(depths, (depth) => gradeDepth(depth) === 'high');
   if (!high) return null;
@@ -101,21 +134,17 @@ const kneeRule: Rule = (input) => {
   if (input.a.lift !== 'squat') return null;
   const shin = shinOf(input.counted);
   if (shin === null) return null;
-  const lean = leans(input);
-  const over = lean !== null && lean.seen - lean.expected > LEAN_MARGIN;
   if (input.athlete.soreKnee) {
     // Con molestia no se le pide que las avance más.
     if (shin < 35) return null;
-    return tip(
-      'Cuida la rodilla',
-      `Tus rodillas avanzan: la espinilla se inclina ${degrees(shin)}. Si te molesta, prueba con menos peso o siéntate un poco más atrás; si sigue, consulta a un profesional.`,
-      'pereira-2022',
-    );
+    const text = `Tus rodillas avanzan: la espinilla se inclina ${degrees(shin)}. Si te molesta, prueba con menos peso o siéntate un poco más atrás; si sigue, consulta a un profesional.`;
+    return { ...tip('Cuida la rodilla', text, 'pereira-2022'), personal: true };
   }
-  if (!over || shin >= 25) return null;
+  const lean = compareLean(input);
+  if (!lean || lean.off <= LEAN_MARGIN || shin >= 25) return null;
   return tip(
     'Deja que las rodillas avancen',
-    `Tu espalda se inclina ${degrees(lean.seen)} y a tu cuerpo le tocan cerca de ${degrees(lean.expected)}; tu espinilla, solo ${degrees(shin)}. Deja que las rodillas vayan hacia la punta del pie. Prueba tu tobillo contra la pared (la rodilla debe tocarla con el pie a unos 10 cm) o usa zapato con tacón.`,
+    `Tu espalda se inclina ${degrees(lean.seen)} y a tu cuerpo le tocan ${lean.expected}; tu espinilla, solo ${degrees(shin)}. Deja que las rodillas vayan hacia la punta del pie. Prueba tu tobillo contra la pared (la rodilla debe tocarla con el pie a unos 10 cm) o usa zapato con tacón.`,
     'fry-2003',
     'gomes-2022',
     'lee-2019',
@@ -124,28 +153,29 @@ const kneeRule: Rule = (input) => {
 };
 
 const chestRule: Rule = (input) => {
-  if (input.a.lift !== 'squat') return null;
-  const lean = leans(input);
-  if (!lean || lean.seen - lean.expected <= LEAN_MARGIN) return null;
+  // Con molestia de rodilla, enderezarse la carga más.
+  if (input.a.lift !== 'squat' || input.athlete.soreKnee) return null;
+  const lean = compareLean(input);
+  if (!lean || lean.off <= LEAN_MARGIN) return null;
   const shin = shinOf(input.counted);
   // Con la rodilla atrás, lo que hay que decir es lo de la regla anterior.
   if (shin !== null && shin < 25) return null;
   return tip(
     'Mantén el pecho arriba',
-    `Tu espalda se inclina ${degrees(lean.seen)} y a tu cuerpo le tocan cerca de ${degrees(lean.expected)}. Aprieta la espalda alta y empuja con todo el pie.`,
+    `Tu espalda se inclina ${degrees(lean.seen)} y a tu cuerpo le tocan ${lean.expected}. Aprieta la espalda alta y empuja con todo el pie.`,
   );
 };
 
 const hipStartRule: Rule = (input) => {
   if (input.a.lift !== 'deadlift') return null;
-  const lean = leans(input);
-  if (!lean || Math.abs(lean.seen - lean.expected) <= LEAN_MARGIN) return null;
-  const numbers = `Al arrancar, tu espalda se inclina ${degrees(lean.seen)} y a tu cuerpo le tocan cerca de ${degrees(lean.expected)}.`;
+  const lean = compareLean(input);
+  if (!lean || Math.abs(lean.off) <= LEAN_MARGIN) return null;
+  const numbers = `Al arrancar, tu espalda se inclina ${degrees(lean.seen)} y a tu cuerpo le tocan ${lean.expected}.`;
   const cue = 'Pon la espinilla en la barra y los hombros apenas adelante de ella.';
-  if (lean.seen > lean.expected) return tip('Arranca con la cadera más abajo', `${numbers} ${cue}`);
+  if (lean.off > 0) return tip('Arranca con la cadera más abajo', `${numbers} ${cue}`);
   return tip(
     'Arranca con la cadera más arriba',
-    `${numbers} Vas muy sentado y la cadera va a subir antes que la barra. ${cue}`,
+    `${numbers} Desde tan abajo, la cadera suele subir antes que la barra. ${cue}`,
   );
 };
 
@@ -160,7 +190,10 @@ const risingHipRule: Rule = ({ a, counted }) => {
   const text = onlyAtEnd
     ? `Solo al final ${more}: es cansancio. Termina la serie una repetición antes.`
     : `Se nota en que ${more}. Empuja el piso para que el pecho y la cadera suban juntos.`;
-  return tip('La cadera sube antes que la barra', text, 'bakhshinejad-2025');
+  // Ese estudio habla del cansancio; que pase desde el principio es criterio práctico.
+  return onlyAtEnd
+    ? tip('La cadera sube antes que la barra', text, 'bakhshinejad-2025')
+    : tip('La cadera sube antes que la barra', text);
 };
 
 const forwardRule: Rule = ({ a, counted }) => {
@@ -174,7 +207,8 @@ const forwardRule: Rule = ({ a, counted }) => {
 };
 
 const pauseRule: Rule = ({ a, athlete, counted }) => {
-  if (a.lift !== 'bench' || !athlete.competes) return null;
+  // Con molestia de hombro no se le pide quedarse abajo.
+  if (a.lift !== 'bench' || !athlete.competes || athlete.soreShoulder) return null;
   const hits = mostly(measured(counted, (c) => c.rep.pauseS), (s) => s < 0.3);
   if (!hits) return null;
   return tip(
@@ -200,11 +234,8 @@ const gripRule: Rule = ({ a, athlete }) => {
   if (a.lift !== 'bench' || !soreShoulder || gripCm === null || !shouldersCm) return null;
   const times = gripCm / shouldersCm;
   if (times <= 1.5) return null;
-  return tip(
-    'Cierra un poco el agarre',
-    `Tu agarre es de ${num(times)} veces el ancho de tus hombros y te molesta el hombro. Ciérralo a unos ${num(Math.floor(shouldersCm * 1.5))} cm de mano a mano.`,
-    'noteboom-2024',
-  );
+  const text = `Tu agarre es de ${num(times)} veces el ancho de tus hombros y te molesta el hombro. Ciérralo a unos ${num(Math.floor(shouldersCm * 1.5))} cm de mano a mano.`;
+  return { ...tip('Cierra un poco el agarre', text, 'noteboom-2024'), personal: true };
 };
 
 const offFloorRule: Rule = ({ a, counted }) => {
@@ -226,15 +257,16 @@ function which(indexes: number[]): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-const shortRule: Rule = ({ a }) => {
+const shortRule: Rule = ({ a, counted }) => {
   const { short } = overview(a);
   if (!short.length) return null;
-  const stayed = short.length === 1 ? 'se quedó corta' : 'se quedaron cortas';
-  return tip(
-    'Termina antes de acortar',
-    `${which(short)} ${stayed}. Baja el peso o corta la serie ahí.`,
-    'pallares-2021',
-  );
+  const seen = `${which(short)} ${short.length === 1 ? 'se quedó corta' : 'se quedaron cortas'}.`;
+  const last = counted.slice(-short.length).map((c) => c.number - 1);
+  // Cortar la serie ahí solo ayuda si las cortas fueron las del final.
+  if (short.length < counted.length && last.every((index, i) => index === short[i])) {
+    return tip('Termina antes de acortar', `${seen} Baja el peso o corta la serie ahí.`, 'pallares-2021');
+  }
+  return tip('Hazlas todas completas', `${seen} Baja el peso hasta que todas lleguen igual.`, 'pallares-2021');
 };
 
 function repsLeft(lossPct: number): string {
@@ -294,13 +326,12 @@ function thighNote(body: Body): string {
 
 /** Lo que le toca a su cuerpo y qué tan cerca estuvo; null si no se pudo medir. */
 export function bodyNote(a: Analysis, body: Body | null, athlete: Athlete, kg: number | null): string | null {
-  const lean = leans({ a, body, athlete, kg, counted: countedReps(a, body) });
+  const lean = compareLean({ a, body, athlete, kg, counted: countedReps(a, body) });
   if (!body || !lean) return null;
   const start = a.lift === 'deadlift' ? 'Al arrancar, tu' : 'Tu';
-  const text = `${start} espalda se inclina ${degrees(lean.seen)}. A tu cuerpo le tocan cerca de ${degrees(lean.expected)}`;
-  if (a.lift === 'squat' && lean.expected - lean.seen > LEAN_MARGIN) {
-    return `${text}: vas más derecho, y está bien.`;
-  }
-  if (Math.abs(lean.seen - lean.expected) > LEAN_MARGIN) return `${text}.`;
-  return `${text}: es lo normal para ti.${thighNote(body)}`;
+  const text = `${start} espalda se inclina ${degrees(lean.seen)}. A tu cuerpo le tocan ${lean.expected}`;
+  let verdict = ': está dentro de lo normal para ti';
+  if (a.lift === 'squat' && lean.off < -UPRIGHT_MARGIN) verdict = ': vas más derecho, y está bien';
+  else if (Math.abs(lean.off) > LEAN_MARGIN) verdict = '';
+  return `${text}${verdict}.${thighNote(body)}`;
 }

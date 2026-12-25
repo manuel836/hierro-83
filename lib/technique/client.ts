@@ -130,10 +130,11 @@ export class TechniqueClient {
     let measured: RunResult | null = null;
     let quiet = 0;
     let giveUp = () => {};
-    const stalled = new Promise<RunResult>((resolve, reject) => {
+    const stalled = new Promise<RunResult | null>((resolve, reject) => {
       giveUp = () => {
         if (measured) resolve({ ...measured, videoError: 'sin avance al armar el video' });
-        else reject(new TechniqueError('failed', 'sin avance al seguir la barra'));
+        else if (options.barOnly) reject(new TechniqueError('failed', 'sin avance al seguir la barra'));
+        else resolve(null);
         this.close();
       };
     });
@@ -150,10 +151,13 @@ export class TechniqueClient {
           if (message.kind === 'measured') measured = message.result;
         },
       );
-      return await Promise.race([answer, stalled]);
+      const result = await Promise.race([answer, stalled]);
+      if (result) return result;
     } finally {
       clearInterval(clock);
     }
+    // Lo más pesado es reconocer el cuerpo: sin eso, quizá la barra sí se puede medir.
+    return this.attempt({ ...options, barOnly: true }, onProgress);
   }
 
   /** Detiene lo que esté haciendo. El siguiente pedido vuelve a abrir el mismo video. */

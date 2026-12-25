@@ -160,10 +160,12 @@ const BODY_PROBLEMS: Record<BodyProblem, string> = {
   angle: 'el disco se ve muy ovalado. Grábate de lado y revisa que el anillo lo rodee bien.',
   hidden: 'algo lo tapa. Que se vean la cadera, la rodilla y el pie de tu lado.',
   model: 'no pude bajar lo que lo reconoce. Inténtalo con internet; solo se baja una vez.',
+  failed: 'tu teléfono no pudo con esa parte. Cierra otras apps e inténtalo otra vez.',
 };
 
-export function bodyProblemText(problem: BodyProblem): string {
-  return `No medí tu cuerpo: ${BODY_PROBLEMS[problem]}`;
+/** `partial`: alcanzó a medirlo en algunas repeticiones. */
+export function bodyProblemText(problem: BodyProblem, partial: boolean): string {
+  return `${partial ? 'No terminé de medir tu cuerpo' : 'No medí tu cuerpo'}: ${BODY_PROBLEMS[problem]}`;
 }
 
 export function errorText(code: TechniqueErrorCode): string {

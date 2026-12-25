@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 interface ChoicesProps<T extends string> {
   label: string;
   options: readonly { value: T; label: string; hint?: string }[];
-  selected: T;
+  /** null: todavía no elige. */
+  selected: T | null;
   onSelect: (value: T) => void;
   children?: ReactNode;
 }

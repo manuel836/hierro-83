@@ -16,9 +16,9 @@ const FULL: Athlete = {
 };
 
 describe('lo que la persona cuenta de sí', () => {
-  test('sin nada guardado, todo vacío y convencional', () => {
+  test('sin nada guardado, todo vacío', () => {
     expect(readAthlete(null)).toEqual(NO_ATHLETE);
-    expect(NO_ATHLETE).toMatchObject({ heightCm: null, style: 'conventional', competes: false });
+    expect(NO_ATHLETE).toMatchObject({ heightCm: null, style: null, competes: false });
   });
 
   test('ida y vuelta', () => {
@@ -43,7 +43,7 @@ describe('lo que la persona cuenta de sí', () => {
     expect(readAthlete(raw)).toEqual({
       ...FULL,
       heightCm: null,
-      style: 'conventional',
+      style: null,
       competes: false,
       soreKnee: false,
       gripCm: null,
