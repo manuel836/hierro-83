@@ -2,11 +2,28 @@
 
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
-import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import AteSheet from '../../../../components/nutriplan/AteSheet';
+import EatenCard from '../../../../components/nutriplan/EatenCard';
 import FoodSwapSheet from '../../../../components/nutriplan/FoodSwapSheet';
 import MenuMealCard from '../../../../components/nutriplan/MenuMealCard';
+import RestNote from '../../../../components/nutriplan/RestNote';
+import { useFoods } from '../../../../components/nutriplan/useFoods';
 import { num } from '../../../../lib/format';
 import { isCooked, loadKitchen } from '../../../../lib/kitchen/phone';
+import {
+  ateFrom,
+  ateTitle,
+  doneOf,
+  followDiary,
+  logsOf,
+  markAte,
+  mergeLogs,
+  passTime,
+  registeredIds,
+  restNote,
+  type DayLog,
+} from '../../../../lib/nutriplan/ate';
 import { buildDayMenu, dishOptions, foodOptions } from '../../../../lib/nutriplan/menu';
 import {
   addSwap,
@@ -26,9 +43,9 @@ import {
 import { describePlan, slotsFor } from '../../../../lib/nutriplan/plan';
 import type { NutriPlanView } from '../../../../lib/nutriplan/store';
 import type { MenuItem, MenuMeal, SlotId } from '../../../../lib/nutriplan/types';
+import { menuKey, stableId } from '../../../../lib/nutrition/stable-id';
 import { addDays, dateParam, toLocalDate } from '../../../../lib/stats/calendar';
 import type { AppliesTo } from '../../../../lib/validation/food';
-import type { Meal } from '../../../../lib/validation/nutrition';
 
 const DAY_TYPES: [AppliesTo, string][] = [
   ['default', 'Normal'],
@@ -56,8 +73,9 @@ interface Loaded {
   date: string;
   plan: NutriPlanView | null;
   suggested: AppliesTo;
-  /** Comidas del diario que ya tienen algo. */
-  diary: Set<Meal>;
+  logs: DayLog[];
+  /** Los registros que salieron de este menú y de qué comida son. */
+  fromMenu: ReadonlyMap<string, SlotId>;
   /** El diario de este día no cargó; el menú sigue con el plan que ya había. */
   offline: boolean;
 }
@@ -72,6 +90,12 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
   const daysRef = useRef(days);
   const [open, setOpen] = useState<Set<SlotId>>(new Set());
   const [swapping, setSwapping] = useState<{ slot: SlotId; item: MenuItem } | null>(null);
+  /** La comida de la que está diciendo qué comió; cerrada, conserva lo escrito. */
+  const [eating, setEating] = useState<{ slot: SlotId; open: boolean } | null>(null);
+  const library = useFoods();
+  const noteRef = useRef<HTMLHeadingElement>(null);
+  /** Dónde va el foco cuando el botón que se tocó ya no está: al aviso o a esa comida. */
+  const [landing, setLanding] = useState<{ slot: SlotId; note: boolean } | null>(null);
   /** Por `fecha|comida`. */
   const [sending, setSending] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -105,27 +129,32 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
         ]);
         if (!planRes.ok || !dayRes.ok) throw new Error('menu_load_failed');
         const { plan } = (await planRes.json()) as { plan: NutriPlanView | null };
-        const body = (await dayRes.json()) as { logs?: { meal: Meal }[]; dayType?: AppliesTo };
-        const diary = new Set((body.logs ?? []).map((l) => l.meal));
-        next = { date: day, plan, suggested: body.dayType ?? 'default', diary, offline: false };
+        const { logs = [], dayType = 'default' } = (await dayRes.json()) as { logs?: DayLog[]; dayType?: AppliesTo };
+        // Lo guardado en el teléfono puede ser de antes de borrarlo en el diario.
+        const kept = forgetDeleted(daysRef.current[day] ?? loadDay(storage(), day), new Set(logs.map((l) => l.meal)));
+        next = { date: day, plan, suggested: dayType, logs, fromMenu: await registeredIds(kept), offline: false };
       } catch {
         if (latest.current !== day) return;
         if (!known.current) {
           setFailed(true);
           return;
         }
-        next = { date: day, plan: known.current, suggested: 'default', diary: new Set(), offline: true };
+        next = { date: day, plan: known.current, suggested: 'default', logs: [], fromMenu: new Map(), offline: true };
       }
       if (latest.current !== day) return;
       known.current = next.plan;
-      update(day, (state) => (next.offline ? state : forgetDeleted(state, next.diary)));
-      if (next.plan) {
-        const { logged } = daysRef.current[day];
-        const first = slotsFor(next.plan.answers).find(
-          (s) => !logged?.[s.id] && !next.diary.has(s.meal),
-        );
-        setOpen(new Set(first ? [first.id] : []));
-      }
+      const slots = next.plan ? slotsFor(next.plan.answers) : [];
+      update(day, (state) =>
+        next.offline
+          ? state
+          : followDiary(forgetDeleted(state, new Set(next.logs.map((l) => l.meal))), slots, next.logs),
+      );
+      const { logged, ate } = daysRef.current[day];
+      const first = slots.find(
+        (s) =>
+          !logged?.[s.id] && !ate?.[s.id] && logsOf(s, slots, next.logs, ate, next.fromMenu).length === 0,
+      );
+      setOpen(new Set(first ? [first.id] : []));
       setData(next);
     },
     [update],
@@ -138,11 +167,19 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
 
   useEffect(() => {
     setSwapping(null);
+    setEating(null);
     wasToday.current = date === today();
     const { pathname } = window.location;
     window.history.replaceState(null, '', wasToday.current ? pathname : `${pathname}?fecha=${date}`);
     void load(date);
   }, [date, load]);
+
+  useEffect(() => {
+    if (!landing) return;
+    const spot = (landing.note && noteRef.current) || document.getElementById(`abrir-${landing.slot}`);
+    spot?.focus({ preventScroll: true });
+    spot?.closest('section')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [landing]);
 
   // La app puede volver al frente al día siguiente sin recargarse.
   useEffect(() => {
@@ -164,17 +201,40 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
     );
   // Con la comida ya hecha, el menú no cambia porque ese día entrene: es la que se coció.
   const cooked = isCooked(kitchen, date);
+  /** Si esa comida ya estaba cocinada y en el refri; lo congelado o sin cocer no urge. */
+  const packed = (slot: SlotId) =>
+    !!kitchen.started?.kitchen.boxes.some(
+      (box) => box.date === date && box.meal?.slot === slot && (box.store === 'fridge' || box.store === 'now'),
+    );
   const dayType = differs ? (state.dayType ?? (cooked ? 'default' : data!.suggested)) : 'default';
   const target = plan?.targets[dayType];
+  const { dishes, foods, ate, logged, asPlanned } = state;
+  const isToday = date === today();
+  // Un día que ya pasó no se acomoda: solo queda dicho qué comió.
+  const past = date < today();
   const context = useMemo(
     () =>
       plan && target
-        ? { answers: plan.answers, target, date, overrides: { dishes: state.dishes, foods: state.foods } }
+        ? {
+            answers: plan.answers,
+            target,
+            date,
+            overrides: { dishes, foods },
+            done: past ? undefined : doneOf({ ate, logged, asPlanned }),
+          }
         : null,
-    [plan, target, date, state.dishes, state.foods],
+    [plan, target, date, dishes, foods, ate, logged, asPlanned, past],
   );
   const menu = useMemo(() => (context ? buildDayMenu(context) : null), [context]);
-  const meals: MenuMeal[] = menu ? menu.meals.map((m) => state.logged?.[m.slot] ?? m) : [];
+  const meals: MenuMeal[] = menu ? menu.meals.map((m) => logged?.[m.slot] ?? m) : [];
+  const slots = useMemo(() => (plan ? slotsFor(plan.answers) : []), [plan]);
+  const notedIn = (slot: SlotId): DayLog[] =>
+    data ? logsOf(slots.find((s) => s.id === slot)!, slots, data.logs, ate, data.fromMenu) : [];
+  /** La última comida que fue otra cosa: de ahí en adelante se acomodó. */
+  const turn = meals.findLastIndex((m) => ate?.[m.slot]);
+  const assumed = meals.filter(
+    (m, i) => !ate?.[m.slot] && !logged?.[m.slot] && (i < turn || asPlanned?.includes(m.slot)),
+  );
   const options = useMemo(
     () =>
       context && swapping
@@ -284,8 +344,24 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
           requests: { ...s.requests, [meal.slot]: request },
           logged: { ...s.logged, [meal.slot]: meal },
         }));
+        const added = await Promise.all(
+          meal.items.map(async ({ slug, name, grams, macros }, i): Promise<DayLog> => ({
+            clientId: await stableId(request!.id, menuKey(i, slug)),
+            meal: meal.meal,
+            foodName: name,
+            servingG: grams,
+            servings: 1,
+            ...macros,
+          })),
+        );
         setData((prev) =>
-          prev?.date === day ? { ...prev, diary: new Set([...prev.diary, meal.meal]) } : prev,
+          prev?.date === day
+            ? {
+                ...prev,
+                logs: mergeLogs(prev.logs, added),
+                fromMenu: new Map([...prev.fromMenu, ...added.map((l) => [l.clientId, meal.slot] as const)]),
+              }
+            : prev,
         );
       } else {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
@@ -303,7 +379,60 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
     }
   }
 
-  const isToday = date === today();
+  /** Después de decir qué comió: se abre lo que sigue y se explica qué cambió. */
+  function settle(slot: SlotId, change: (state: DayState) => DayState) {
+    update(date, (s) => (isToday ? passTime(change(s), slots, new Date().getHours()) : change(s)));
+    setEating(null);
+    const { ate, logged, asPlanned } = daysRef.current[date];
+    const next = slots
+      .slice(slots.findIndex((s) => s.id === slot) + 1)
+      .find((s) => !ate?.[s.id] && !logged?.[s.id] && !asPlanned?.includes(s.id));
+    setOpen(new Set(next ? [next.id] : []));
+    setLanding({ slot, note: true });
+    if (past) notify('Quedó en tu diario.');
+  }
+
+  function saved(slot: SlotId, added: DayLog[], finished: boolean) {
+    const logs = mergeLogs(data!.logs, added);
+    setData((prev) => (prev?.date === date ? { ...prev, logs: mergeLogs(prev.logs, added) } : prev));
+    // Ya llegó: si después lo borra en el diario y lo vuelve a decir, es otro envío.
+    if (added.length > 0) {
+      update(date, (s) => {
+        const { [slot]: _sent, ...requests } = s.requests ?? {};
+        return { ...s, requests };
+      });
+    }
+    if (finished) settle(slot, (s) => markAte(s, slot, slots, logs, data!.fromMenu));
+  }
+
+  /** Vuelve a leer el diario cuando no se supo si algo llegó; null si sigue sin señal. */
+  async function reread(): Promise<DayLog[] | null> {
+    try {
+      const res = await fetch(`/api/nutrition/${date}`);
+      if (!res.ok) return null;
+      const { logs = [] } = (await res.json()) as { logs?: DayLog[] };
+      setData((prev) => (prev?.date === date ? { ...prev, logs } : prev));
+      return logs;
+    } catch {
+      return null;
+    }
+  }
+
+  function backToMenu(slot: SlotId) {
+    const was = ate![slot]!;
+    const day = date;
+    update(day, (s) => {
+      const { [slot]: _was, ...others } = s.ate ?? {};
+      return { ...s, ate: others };
+    });
+    setOpen(new Set([slot]));
+    setLanding({ slot, note: false });
+    notify(was.foods.length > 0 ? 'Volvió tu menú. Lo que anotaste sigue en tu diario.' : 'Volvió tu menú.', () => {
+      setToast(null);
+      update(day, (s) => ({ ...s, ate: { ...s.ate, [slot]: was } }));
+    });
+  }
+
   const dateLabel = new Intl.DateTimeFormat('es-MX', {
     timeZone: 'America/Mexico_City',
     weekday: 'short',
@@ -311,7 +440,7 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
     month: 'short',
   }).format(new Date(`${date}T12:00:00Z`));
   const sum = (key: 'kcal' | 'proteinG' | 'carbsG' | 'fatG') =>
-    num(meals.reduce((total, m) => total + m.macros[key], 0), 0);
+    num(meals.reduce((total, m) => total + (ate?.[m.slot] ?? m).macros[key], 0), 0);
   const tracking = plan?.answers.tracking;
 
   function summary() {
@@ -462,34 +591,61 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
             <p className="text-sm text-muted">Sin conexión con tu diario: te muestro el menú que ya tenía.</p>
           )}
 
-          {meals.map((meal) => {
-            const key = `${date}|${meal.slot}`;
+          {meals.map((meal, i) => {
+            const { slot } = meal;
+            const key = `${date}|${slot}`;
+            const other = ate?.[slot];
+            const diaryHref = isToday ? '/nutricion' : `/nutricion?fecha=${date}`;
+            const onToggle = () =>
+              setOpen((prev) => {
+                const next = new Set(prev);
+                if (!next.delete(slot)) next.add(slot);
+                return next;
+              });
             return (
-              <MenuMealCard
-                key={meal.slot}
-                meal={meal}
-                diaryHref={isToday ? '/nutricion' : `/nutricion?fecha=${date}`}
-                open={open.has(meal.slot)}
-                showKcal={tracking !== 'portions'}
-                logged={!!state.logged?.[meal.slot]}
-                already={data.diary.has(meal.meal)}
-                sending={!!sending[key]}
-                error={errors[key] ?? ''}
-                onToggle={() =>
-                  setOpen((prev) => {
-                    const next = new Set(prev);
-                    if (!next.delete(meal.slot)) next.add(meal.slot);
-                    return next;
-                  })
-                }
-                onItem={(item) => setSwapping({ slot: meal.slot, item })}
-                onOther={() => otherDish(meal)}
-                onLog={() => void logMeal(meal)}
-              />
+              <Fragment key={slot}>
+                {other ? (
+                  <EatenCard
+                    id={slot}
+                    label={meal.label}
+                    ate={other}
+                    diaryHref={diaryHref}
+                    open={open.has(slot)}
+                    showKcal={tracking !== 'portions'}
+                    cooked={cooked && packed(slot)}
+                    onToggle={onToggle}
+                    onBack={() => backToMenu(slot)}
+                  />
+                ) : (
+                  <MenuMealCard
+                    meal={meal}
+                    diaryHref={diaryHref}
+                    open={open.has(slot)}
+                    showKcal={tracking !== 'portions'}
+                    logged={!!logged?.[slot]}
+                    moved={!!menu.rest?.find((r) => r.slot === slot)?.changed}
+                    noted={notedIn(slot).length > 0 ? ateTitle(ateFrom(notedIn(slot))) : ''}
+                    sending={!!sending[key]}
+                    error={errors[key] ?? ''}
+                    onToggle={onToggle}
+                    onItem={(item) => setSwapping({ slot, item })}
+                    onOther={() => otherDish(meal)}
+                    onAte={date > today() ? null : () => setEating({ slot, open: true })}
+                    onNoted={() => saved(slot, [], true)}
+                    onLog={() => void logMeal(meal)}
+                  />
+                )}
+                {menu.rest && i === turn && (
+                  <RestNote
+                    headingRef={noteRef}
+                    note={restNote(menu, target, plan.answers, assumed.map((m) => m.label))}
+                  />
+                )}
+              </Fragment>
             );
           })}
 
-          {menu.gap && (
+          {menu.gap && !menu.rest && (
             <div className={`${CARD} flex flex-col gap-1`}>
               <p className="text-base text-text">{gapText(menu.gap, target, plan.answers.tracking)}</p>
               <Link
@@ -520,6 +676,36 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
             Valores de referencia del USDA.
             {plan.answers.allergens.length > 0 && ' Lee siempre la etiqueta.'}
           </p>
+
+          {eating && (
+            <AteSheet
+              key={`${date}|${eating.slot}`}
+              open={eating.open}
+              slot={slots.find((s) => s.id === eating.slot)!}
+              instead={meals.find((m) => m.slot === eating.slot)!.title}
+              date={date}
+              diet={plan.answers.diet}
+              noNumbers={tracking === 'portions'}
+              library={library}
+              noted={notedIn(eating.slot)}
+              requestFor={(items) => {
+                let id = '';
+                update(date, (s) => {
+                  const { id: slot, meal } = slots.find((one) => one.id === eating.slot)!;
+                  const next = requestFor(s, slot, meal, items, () => crypto.randomUUID());
+                  id = next.id;
+                  return next.state;
+                });
+                return id;
+              }}
+              reread={reread}
+              onSaved={(added, finished) => saved(eating.slot, added, finished)}
+              onNothing={() =>
+                settle(eating.slot, (s) => markAte(s, eating.slot, slots, data.logs, data.fromMenu, true))
+              }
+              onClose={() => setEating({ ...eating, open: false })}
+            />
+          )}
 
           <FoodSwapSheet
             open={swapping !== null}
