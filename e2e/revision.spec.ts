@@ -7,13 +7,15 @@ import { ApiError } from '../lib/sessions/store';
 import { getToday } from '../lib/today/store';
 import { weekDecideSchema, weekSubmitSchema } from '../lib/validation/weekly';
 import { briefWeek, decideWeek, getWeek, submitWeek } from '../lib/weekly/store';
-import { activeOf, listRows } from '../lib/programs/store';
-import { db, NOW, PROGRAM, seed, USER, type Setup } from '../tests/weekly-seed';
+import { getTargets } from '../lib/foods/store';
+import { getNutriPlan } from '../lib/nutriplan/store';
+import { activeOf, getProgram, listRows } from '../lib/programs/store';
+import { ago, db, NOW, PROGRAM, seed, USER, type Setup } from '../tests/weekly-seed';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 320, height: 640 }, timezoneId: 'America/Mexico_City', locale: 'es-MX' });
 
-async function open(page: Page, setup: Setup = {}, path = '/revision') {
-  const base = db(seed(setup));
+async function open(page: Page, setup: Setup = {}, path = '/revision', extra: Record<string, object[]> = {}) {
+  const base = db({ ...seed(setup), ...extra } as Parameters<typeof db>[0]);
   /** `works` false: sin red. */
   const server = { ...base, works: true, sent: [] as { method: string; body: any }[] };
   const { client } = base;
@@ -24,6 +26,13 @@ async function open(page: Page, setup: Setup = {}, path = '/revision') {
     const method = request.method();
     try {
       if (url.pathname === '/api/today') return route.fulfill({ json: { today: await getToday(client, USER, NOW) } });
+      if (url.pathname === `/api/programs/${PROGRAM}`) return route.fulfill({ json: await getProgram(client, USER, PROGRAM) });
+      if (url.pathname === '/api/nutrition/plan') return route.fulfill({ json: await getNutriPlan(client, USER, NOW) });
+      if (url.pathname === '/api/nutrition/targets') return route.fulfill({ json: { targets: await getTargets(client, USER) } });
+      if (url.pathname.startsWith('/api/nutrition/')) {
+        return route.fulfill({ json: { logs: [], totals: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 }, dayType: 'default' } });
+      }
+      if (url.pathname === '/api/foods') return route.fulfill({ json: { foods: [] } });
       if (url.pathname !== '/api/review') return route.fulfill({ json: {} });
       if (url.searchParams.has('brief')) {
         const program = activeOf(await listRows(client, USER));
@@ -85,6 +94,8 @@ test('un solo cuestionario para la rutina y la comida, y se aplica lo que elige'
   // La fuerza sale de sus series, y lo que estorbó solo si algo costó.
   await expect(page.getByRole('group', { name: '¿Cómo va tu fuerza?' })).toHaveCount(0);
   await expect(page.getByRole('group', { name: '¿Qué te estorbó más?' })).toHaveCount(0);
+  // Es hombre: no se le pregunta por la regla.
+  await expect(page.getByRole('group', { name: '¿Te pasó algo de esto?' }).getByRole('button')).toHaveCount(4);
   await answer(page);
   await send(page);
 
@@ -144,6 +155,17 @@ test('si toca descargar, la comida no baja y las dos lo cuentan', async ({ page 
   await expect(page.getByRole('checkbox', { name: /^Baja a / })).toHaveCount(0);
 });
 
+test('sin dormir y con hambre, primero el sueño', async ({ page }) => {
+  await open(page);
+  await answer(page, { '¿Cómo dormiste?': 'Mal', '¿Cuánta hambre tuviste?': 'Mucha' });
+  await pick(page, '¿Qué te estorbó más?', 'El hambre');
+  await send(page);
+  await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText('Duerme un poco más');
+  await expect(page.locator('section').filter({ hasText: 'Duerme un poco más' })).toContainText('Sueño');
+  await expect(page.getByText('Primero, dormir', { exact: true })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: /^Baja a / })).toHaveCount(0);
+});
+
 test('molestias y músculos: lo ya contado sale marcado, se corrige y no se puede saltar', async ({ page }) => {
   const server = await open(page, {
     feedback: [{ session_id: 'sd3-2', feedback: { pain: { area: 'knee', level: 5 } } }],
@@ -166,6 +188,11 @@ test('molestias y músculos: lo ya contado sale marcado, se corrige y no se pued
   await expect(page.getByText('Falta 1 pregunta')).toBeVisible();
   await send(page);
   await expect(sore).toBeFocused();
+  // Marcar uno y quitarlo tampoco.
+  await sore.getByRole('button', { name: 'pecho' }).click();
+  await expect(page.getByText(/^Falta/)).toHaveCount(0);
+  await sore.getByRole('button', { name: 'pecho' }).click();
+  await expect(page.getByText('Falta 1 pregunta')).toBeVisible();
   await sore.getByRole('button', { name: 'espalda' }).click();
   await send(page);
   await expect(title(page, 'Mis sugerencias')).toBeVisible();
@@ -229,7 +256,10 @@ test('sin señal no se pierde lo contestado', async ({ page }) => {
 });
 
 test('si algo cambió mientras contestaba, se pregunta lo que falta y se conserva lo demás', async ({ page }) => {
-  const server = await open(page, { weighs: false });
+  const server = await open(page, {
+    weighs: false,
+    feedback: [{ session_id: 'sd3-2', feedback: { pain: { area: 'knee', level: 5 } } }],
+  });
   await expect(page.getByRole('group', { name: '¿Algo movió tu báscula?' })).toHaveCount(0);
   await answer(page);
   // Se pesó desde otra pantalla: ahora hay que saber si algo movió la báscula.
@@ -237,6 +267,8 @@ test('si algo cambió mientras contestaba, se pregunta lo que falta y se conserv
   await send(page);
   await expect(page.getByRole('alert').filter({ hasText: 'Algo cambió mientras tanto' })).toBeVisible();
   await expect(page.getByText('Falta 1 pregunta')).toBeVisible();
+  // Dijo que ya no le duele: lo que contó al entrenar no vuelve a marcarse solo.
+  await expect(page.getByRole('slider')).toHaveCount(0);
   await pick(page, '¿Algo movió tu báscula?', 'No');
   await send(page);
   await expect(title(page, 'Mis sugerencias')).toBeVisible();
@@ -309,6 +341,28 @@ test('un solo aviso en Hoy, y las direcciones viejas llevan a la misma pantalla'
   await page.goto('/hoy');
   await expect(banner).toContainText('Tienes ajustes por decidir');
   await expect(banner).toContainText('Elige qué cambia en tu rutina y tu comida');
+});
+
+test('en Nutrición y en la rutina, el aviso sale solo si toca esa parte', async ({ page }) => {
+  const banner = page.locator('a[href="/revision"]');
+  // La semana 3 de entreno ya se decidió y la comida ya no espera más.
+  const trained = {
+    program_reviews: [{ id: 't3', program_id: PROGRAM, week: 3, answers: { pain: [] }, suggestions: [], accepted: [], decided_at: `${ago(1)}T18:00:00Z` }],
+  };
+  await open(page, { food: 41 }, '/nutricion', trained);
+  await expect(banner).toContainText('Contesta y ajusto tu plan de comida');
+  await page.goto(`/programas/${PROGRAM}`);
+  await expect(page.getByRole('heading', { name: 'Mi rutina' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  await expect(banner).toHaveCount(0);
+  await page.unrouteAll();
+
+  // Al revés: toca el entreno, y el plan de comida apenas empezó.
+  await open(page, { food: 3, decided: 0 }, `/programas/${PROGRAM}`);
+  await expect(banner).toContainText('Contesta y ajusto tu rutina');
+  await page.goto('/nutricion');
+  await expect(page.getByRole('link', { name: /Tu menú de hoy/ })).toBeVisible();
+  await expect(banner).toHaveCount(0);
 });
 
 test('todavía no toca, o no hay qué revisar', async ({ page }) => {
