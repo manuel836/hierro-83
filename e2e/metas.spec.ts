@@ -115,7 +115,7 @@ test('cumplida, abajo del camino y por confirmar se dicen distinto, y Hoy las re
   const goals: Goal[] = [
     { lift: 'squat', targetKg: 170, setOn: ago(45), dueOn: addDays(TODAY, 40) },
     { lift: 'bench', targetKg: 125, setOn: ago(60), dueOn: addDays(TODAY, 30) },
-    { lift: 'deadlift', targetKg: 215, setOn: ago(60), dueOn: addDays(TODAY, 30) },
+    { lift: 'deadlift', targetKg: 225, setOn: ago(60), dueOn: addDays(TODAY, 30) },
   ];
   await goalServer(page, goals);
   const views = goals.map((goal) => viewGoal(goal, SETS.filter(({ lift }) => lift === goal.lift), TODAY));
