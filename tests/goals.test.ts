@@ -105,6 +105,14 @@ describe('cómo va', () => {
     expect(view(hurt.slice(0, 2), '2027-02-09').state).toBe('ready');
     expect(view(hurt, '2027-02-09')).toMatchObject({ state: 'unproven', doubt: 'confirm', nowKg: 180 });
     expect(view([...hurt, did('2027-02-15', 165, 3, { rir: 2 })], '2027-02-16')).toMatchObject({ state: 'ready', nowKg: 185.6 });
+
+    // 190 × 3 da para 200, pero lo que hizo después al límite no: ni con 8 repeticiones, ni con una sola.
+    const since = (kg: number, reps: number, rir = 0) => view([did('2026-12-20', 195), ...weekly(5, [190]), ...[12, 19, 26, 33].map((day) => did(addDays(SET_ON, day), kg, reps, { rir }))], addDays(SET_ON, 40), { targetKg: 200 }).state;
+    for (const [kg, reps, rir] of [[125, 8, 0], [140, 8, 0], [140, 6, 1], [190, 1, 0], [180, 3, 0]]) expect(since(kg, reps, rir), `${kg} × ${reps}, RIR ${rir}`).not.toBe('ready');
+    // Con 10 repeticiones se estima peor: 8 % abajo no la contradice. Y lo ligero, tampoco.
+    expect([since(138, 10), since(192.5, 1), since(140, 8, 3)]).toEqual(['ready', 'ready', 'ready']);
+    // El mismo día, las de volumen van después de la pesada: no cuentan en su contra.
+    expect(view([START, did('2027-02-10', 165, 3, { rir: 2 }), did('2027-02-10', 120, 8, HARD)]).state).toBe('ready');
   });
 
   test('lo que bajó antes de ponerla cuenta para saber de dónde parte', () => {

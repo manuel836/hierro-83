@@ -46,8 +46,10 @@ De dónde sale cada número de `lib/goals/`. Revisado el 25 dic 2026. «Práctic
   banca con pausa, dan menos sin que haya perdido nada; y nadie va tarde el día que la pone. Práctico.
 - **«Por confirmar»** es lo de en medio: no ha mostrado lo que tocaba, pero tampoco que no pueda.
 - **«Ya puedes intentarla»** pide una serie de las últimas 6 semanas, de 6 repeticiones o menos contando la reserva, y que
-  esa reserva la haya anotado y sea de 3 o menos. La que pedía su programa se supone, y quizá dejó menos. Práctico, apoyado
-  en que la gente acierta mejor cuanto más cerca del fallo (Halperin et al. 2022).
+  esa reserva la haya anotado y sea de 3 o menos. La que pedía su programa se supone, y quizá dejó menos. Y lo último que
+  hizo casi al límite después de esa serie no puede quedar más de 4 % abajo de la meta (12 % si fueron de 7 a 10
+  repeticiones, donde se estima peor). Práctico, apoyado en que la gente acierta mejor cuanto más cerca del fallo (Halperin
+  et al. 2022).
 - Cuenta lo mejor de los últimos 4 meses: un ciclo con su pico (práctico). Tras un mes sin entrenarlo, lo de antes ya no: la
   fuerza baja al parar, y más mientras más se para (Bosquet et al. 2013, doi 10.1111/sms.12047, A). El mes es práctico.
 - El máximo se estima con Brzycki, de 1 a 10 repeticiones, sumando las que quedaron en reserva: las anotadas; cero, si fue al
@@ -55,6 +57,21 @@ De dónde sale cada número de `lib/goals/`. Revisado el 25 dic 2026. «Práctic
 - El camino recto y el 2 % de margen para «a tiempo» son prácticos.
 - La meta que se propone es la mayor que logró 1 de cada 3 de su nivel en ese tiempo: práctico, apoyado en que las difíciles
   funcionan mejor.
+
+## Qué tan seguido se equivoca
+
+Medido con 10,500 personas simuladas de fuerza conocida (189 mil consultas): suben, se estancan, se enferman o acaban de
+competir, con días buenos y malos, reservas mal calculadas y series sin anotar. Es una simulación con supuestos nuestros, no
+un estudio con personas. `tests/goals-simulation.test.ts` repite una parte en cada corrida.
+
+| De 100 veces que lo dice, se equivoca | Primera versión | Ahora |
+| --- | --- | --- |
+| «Ya puedes intentarla», con fuerza para menos de 95 % de la meta | 18 | 1.4 |
+| «Ya puedes intentarla», con fuerza para menos de 90 % | 2.5 | 0.2 |
+| «Abajo del camino», cuando ya daba lo que tocaba | 10 | 4 |
+| «A tiempo», cuando iba más de 5 % abajo | 16 | 8 |
+
+El precio: 36 de cada 100 veces contesta «por confirmar».
 
 ## Qué no hace
 

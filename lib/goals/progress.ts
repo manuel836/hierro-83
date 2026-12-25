@@ -23,6 +23,9 @@ const SLACK = 0.02;
 const SWING = 0.04;
 /** Hasta aquí el máximo se estima bien, contando las que quedaron (Reynolds 2006). */
 const FEW_REPS = 6;
+/** De ahí a 10 se estima peor: solo sirve para no mandarla a un máximo, y con más margen. */
+const MANY_REPS = 10;
+const ROUGH = 0.12;
 /** Después de estas series ya pesa el cansancio. */
 const FRESH_SETS = 3;
 /** Más reserva que esta se adivina mal (Halperin 2022). */
@@ -39,8 +42,8 @@ const best = (sets: readonly LiftSet[]): number | null => {
 };
 
 /** Al fallo o con 0 o 1 en reserva anotada, de pocas repeticiones y sin cansancio. */
-const atLimit = ({ reps, rir, assumed, nth = 0 }: LiftSet) =>
-  rir !== null && rir <= 1 && !assumed && nth < FRESH_SETS && reps >= 1 && reps + rir <= FEW_REPS;
+const atLimit = ({ reps, rir, assumed, nth = 0 }: LiftSet, upTo = FEW_REPS) =>
+  rir !== null && rir <= 1 && !assumed && nth < FRESH_SETS && reps >= 1 && reps + rir <= upTo;
 
 /** Lo más que pudo dar en esa serie: casi al límite, una repetición más de las que cree (Halperin 2022). */
 const most = (set: LiftSet) =>
@@ -56,7 +59,7 @@ interface Measure {
 /** Los días que se midió, en orden. Sumo y convencional, o con pausa y sin ella, van por separado. */
 function measures(sets: readonly LiftSet[]): Measure[] {
   const days = new Map<string, Measure>();
-  for (const set of sets.filter(atLimit)) {
+  for (const set of sets.filter((one) => atLimit(one))) {
     const { exercise, date } = set;
     const kg = Math.max(days.get(`${exercise} ${date}`)?.kg ?? 0, most(set) / (1 - SWING));
     days.set(`${exercise} ${date}`, { exercise, date, kg });
@@ -137,11 +140,15 @@ export function viewGoal(goal: Goal, sets: readonly LiftSet[], today: string): G
   const main = origin.find((set) => best([set]) === from)?.exercise;
   const last = measured.filter(({ exercise, date }) => exercise === main && date > setOn).at(-1);
   const below = last !== undefined && last.date > recent && !could(last.date) && (nowKg ?? 0) < enough(last.date);
-  // Para intentarla, la última vez que se midió no puede decir que no; lo que hizo después sí vale.
+  // Para intentarla, lo último que hizo casi al límite no puede decir que no, aunque fueran 10
+  // repeticiones. Aquí sin nada a su favor: es lo único que puede lastimar.
+  const agrees = (set: LiftSet) =>
+    (best([set]) ?? 0) >= targetKg * (1 - (set.reps + set.rir! <= FEW_REPS ? SWING : ROUGH));
   const fit = proven(
-    lately.filter((set) => {
-      const then = measured.filter(({ exercise }) => exercise === set.exercise).at(-1);
-      return !then || then.date <= set.date || then.kg >= targetKg;
+    lately.filter(({ exercise, date }) => {
+      const after = lately.filter((one) => one.exercise === exercise && one.date > date && atLimit(one, MANY_REPS));
+      const then = after.map((one) => one.date).sort().at(-1);
+      return !then || after.some((one) => one.date === then && agrees(one));
     }),
   );
 
