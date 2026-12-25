@@ -8,6 +8,7 @@ type Script = (ask: Ask, reply: (answer: Record<string, unknown>) => void) => vo
 let visible = true;
 let listeners: (() => void)[] = [];
 let runs: { visible: boolean }[] = [];
+let workers = 0;
 /** Qué contesta cada análisis, en orden. */
 let scripts: Script[] = [];
 
@@ -21,6 +22,9 @@ class FakeWorker {
   onmessage: ((event: { data: Answer }) => void) | null = null;
   onerror: unknown = null;
   private dead = false;
+  constructor() {
+    workers++;
+  }
   terminate() {
     this.dead = true;
   }
@@ -43,6 +47,7 @@ beforeEach(() => {
   visible = true;
   listeners = [];
   runs = [];
+  workers = 0;
   vi.stubGlobal('Worker', FakeWorker);
   vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '' }));
   vi.stubGlobal('document', {
@@ -110,11 +115,88 @@ describe('salir de la app a medio análisis', () => {
   });
 });
 
+describe('si el trabajador se queda sin avisar nada', () => {
+  const silent: Script = () => {};
+  const barOnly = () => asks.map((ask) => ask.options.barOnly ?? false);
+  let asks: Extract<Ask, { kind: 'run' }>[] = [];
+  /** Guarda lo que se pidió en cada intento. */
+  const keep =
+    (script: Script): Script =>
+    (ask, reply) => {
+      asks.push(ask as (typeof asks)[0]);
+      script(ask, reply);
+    };
+  beforeEach(() => {
+    asks = [];
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function outcome(during = async () => {}) {
+    const started = start();
+    await vi.advanceTimersByTimeAsync(10);
+    const client = await started;
+    const result = client.run(options, () => {}).catch((error: unknown) => error);
+    await during();
+    await vi.advanceTimersByTimeAsync(90_000);
+    return result;
+  }
+
+  test('lo intenta otra vez sin reconocer el cuerpo: la barra no se pierde', async () => {
+    scripts = [keep(silent), keep((_, reply) => reply({ kind: 'done', value: measured(null) }))];
+    expect(await outcome()).toMatchObject({ analysis: { reps: [1, 2, 3] } });
+    expect(barOnly()).toEqual([false, true]);
+  });
+
+  test('si se trabó por salir de la app, primero lo repite completo', async () => {
+    const left = async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+      show(false);
+      await vi.advanceTimersByTimeAsync(5_000);
+      show(true);
+    };
+    const well = keep((_, reply) => reply({ kind: 'done', value: measured(null) }));
+    scripts = [keep(silent), well];
+    expect(await outcome(left)).toMatchObject({ analysis: { reps: [1, 2, 3] } });
+    expect(barOnly()).toEqual([false, false]);
+
+    asks = [];
+    runs = [];
+    scripts = [keep(silent), keep(silent), well];
+    expect(await outcome(left)).toMatchObject({ analysis: { reps: [1, 2, 3] } });
+    expect(barOnly()).toEqual([false, false, true]);
+  });
+
+  test('si tampoco así avanza, lo dice', async () => {
+    scripts = [keep(silent), keep(silent)];
+    expect(await outcome()).toMatchObject({ code: 'failed', detail: 'sin avance al seguir la barra' });
+    expect(barOnly()).toEqual([false, true]);
+  });
+
+  test('si ya estaban las medidas, se quedan y no se repite', async () => {
+    scripts = [keep((_, reply) => reply({ kind: 'measured', result: measured(null) }))];
+    expect(await outcome()).toMatchObject({ videoError: 'sin avance al armar el video' });
+    expect(barOnly()).toEqual([false]);
+  });
+});
+
 test('sin salir de la app, una falla se dice a la primera', async () => {
   scripts = [(_, reply) => reply({ kind: 'problem', code: 'failed', detail: 'x' })];
   const client = await start();
   await expect(client.run(options, () => {})).rejects.toMatchObject({ code: 'failed', detail: 'x' });
   expect(runs).toHaveLength(1);
+});
+
+test('si falló lo que reconoce el cuerpo, el siguiente análisis usa otro trabajador', async () => {
+  const broken = { ...measured(null), bodyProblem: 'failed' } as RunResult;
+  scripts = [(_, reply) => reply({ kind: 'done', value: broken }), (_, reply) => reply({ kind: 'done', value: measured(null) })];
+  const client = await start();
+  expect(workers).toBe(1);
+  expect((await client.run(options, () => {})).bodyProblem).toBe('failed');
+  await client.run(options, () => {});
+  expect(workers).toBe(2);
 });
 
 test('de varios cuadros pedidos a la vez, solo llega el último', async () => {

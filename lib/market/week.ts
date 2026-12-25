@@ -7,7 +7,7 @@ import { buildDayMenu } from '../nutriplan/menu';
 import { loadDay, type DayStorage } from '../nutriplan/menu-day';
 import type { NutriPlanView } from '../nutriplan/store';
 import type { DayMenu } from '../nutriplan/types';
-import { addDays } from '../stats/calendar';
+import { addDays, datePart } from '../stats/calendar';
 import { GOOD_BY_ID } from './goods';
 import { weightText } from './needs';
 import type { OwnPrice } from './store';
@@ -155,19 +155,11 @@ export function priceChunks(goods: string[], size = 5): string[][] {
   );
 }
 
-const noon = (date: string) => new Date(`${date}T12:00:00Z`);
-const part = (date: string, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat('es-MX', { timeZone: 'UTC', ...options }).format(noon(date)).replace('.', '');
-
-/** «22 dic». */
-export const shortDate = (date: string): string =>
-  `${part(date, { day: 'numeric' })} ${part(date, { month: 'short' })}`;
-
 /** «Del jue 25 al mié 31 de dic». */
 export function periodText(start: string): string {
   const end = addDays(start, 6);
-  const day = (date: string) => `${part(date, { weekday: 'short' })} ${part(date, { day: 'numeric' })}`;
-  const month = (date: string) => part(date, { month: 'short' });
+  const day = (date: string) => `${datePart(date, { weekday: 'short' })} ${datePart(date, { day: 'numeric' })}`;
+  const month = (date: string) => datePart(date, { month: 'short' });
   const first = month(start) === month(end) ? day(start) : `${day(start)} de ${month(start)}`;
   return `Del ${first} al ${day(end)} de ${month(end)}`;
 }

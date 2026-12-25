@@ -3,6 +3,7 @@
     "@aws-sdk/client-s3": "^3.1197.0",
     "@aws-sdk/s3-presigned-post": "^3.1197.0",
     "@aws-sdk/s3-request-presigner": "^3.1197.0",
+    "@litertjs/core": "2.6.0",
     "@supabase/postgrest-js": "^2.121.0",
     "barcode-detector": "^3.2.6",
     "body-highlighter": "^3.0.2",
@@ -36,6 +37,8 @@
   "name": "hierro-83",
   "private": true,
   "scripts": {
+    "postinstall": "node scripts/copy-pose.mjs",
+    "prebuild": "node scripts/copy-pose.mjs",
     "build": "next build",
     "contrast": "node scripts/contrast.mjs",
     "dev": "next dev",

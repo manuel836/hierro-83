@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { Progress } from '../../lib/technique/types';
 import { workTitle } from '../../lib/technique/view';
 import { SECONDARY } from './styles';
@@ -33,8 +33,12 @@ function useAwake() {
 
 export default function WorkStep({ progress, onCancel }: { progress: Progress; onCancel: () => void }) {
   useAwake();
-  // Una sola barra para las dos partes, que tardan parecido: nunca regresa.
-  const done = Math.min(Math.max(progress.done, 0), 1) / 2 + (progress.stage === 'render' ? 0.5 : 0);
+  const model = progress.stage === 'model';
+  const [downloads, setDownloads] = useState(model);
+  if (model && !downloads) setDownloads(true);
+  // Una sola barra para todas las partes: nunca regresa. La descarga, si la hay, va primero.
+  const stages: Progress['stage'][] = downloads ? ['model', 'track', 'render'] : ['track', 'render'];
+  const done = (stages.indexOf(progress.stage) + Math.min(Math.max(progress.done, 0), 1)) / stages.length;
   const percent = Math.round(done * 100);
   return (
     <>
@@ -51,7 +55,15 @@ export default function WorkStep({ progress, onCancel }: { progress: Progress; o
         </div>
         <span className="numeric w-14 shrink-0 text-right text-lg text-text">{`${percent}\u00a0%`}</span>
       </div>
-      <p className="text-base text-muted">Deja la app abierta hasta que termine.</p>
+      {/* Los dos textos ocupan el mismo lugar: el botón no brinca al cambiar de etapa. */}
+      <p className="grid text-base text-muted">
+        <span className={`[grid-area:1/1] ${model ? 'invisible' : ''}`}>
+          Deja la app abierta hasta que termine.
+        </span>
+        <span className={`[grid-area:1/1] ${model ? '' : 'invisible'}`}>
+          La primera vez tarda más: baja lo que reconoce tu cuerpo.
+        </span>
+      </p>
       <button type="button" onClick={onCancel} className={SECONDARY}>
         Cancelar
       </button>

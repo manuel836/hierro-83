@@ -9,7 +9,8 @@ import type { Good } from '../../lib/market/goods';
 import { amountText } from '../../lib/market/needs';
 import type { OwnPrice } from '../../lib/market/store';
 import { STORES, STORE_ORDER, type Need, type Offer, type StoreId } from '../../lib/market/types';
-import { contentText, offerLine, pesos, shortDate } from '../../lib/market/week';
+import { contentText, offerLine, pesos } from '../../lib/market/week';
+import { shortDate } from '../../lib/stats/calendar';
 import { toLocalDate } from '../../lib/stats/calendar';
 
 interface GoodSheetProps {

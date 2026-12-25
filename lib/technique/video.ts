@@ -23,12 +23,17 @@ import {
   VideoSampleSink,
   WEBM,
 } from 'mediabunny';
+import { toLocalDate } from '../stats/calendar';
+import { advice } from './advice';
+import { measureBody } from './body';
 import { Steady } from './camera';
 import { Drawing, SUMMARY_S } from './draw';
 import type { FontFile, Look } from './look';
+import type { PoseModel } from './pose';
 import { analyze } from './reps';
 import { toGray, Tracker, workSize } from './track';
-import type { Analysis, RunOptions, Spot, TechniqueErrorCode, VideoInfo } from './types';
+import type { Analysis, Body, BodyProblem, RunOptions, Spot, TechniqueErrorCode, VideoInfo } from './types';
+import { Watcher } from './watch';
 
 /** Más cuadros por segundo no mejoran la medida y tardan más. En series largas bastan 30. */
 const MAX_FPS = 60;
@@ -63,6 +68,13 @@ function canvas(width: number, height: number, read = false) {
   return { surface, ctx };
 }
 
+export interface Measured {
+  analysis: Analysis;
+  path: Spot[];
+  body: Body | null;
+  bodyProblem: BodyProblem | null;
+}
+
 export class TechniqueVideo {
   /** Lienzos que se reutilizan: Safari tarda en soltar la memoria de cada uno. */
   private readonly surfaces = new Map<string, ReturnType<typeof canvas>>();
@@ -91,6 +103,9 @@ export class TechniqueVideo {
     const height = await track.getDisplayHeight();
     const first = Math.max(0, await track.getFirstTimestamp());
     const work = workSize(width, height);
+    // Primero la que pone la cámara; la otra puede ser de cuando se copió.
+    const tags = await input.getMetadataTags().catch(() => null);
+    const taken = tags?.date ?? tags?.creationTime;
     return new TechniqueVideo(input, track, first, {
       duration: (await track.computeDuration()) - first,
       width,
@@ -98,6 +113,7 @@ export class TechniqueVideo {
       workWidth: work.width,
       workHeight: work.height,
       codec,
+      day: taken && !Number.isNaN(taken.getTime()) ? toLocalDate(taken) : null,
     });
   }
 
@@ -147,11 +163,15 @@ export class TechniqueVideo {
     }
   }
 
+  /** Sin `eyes` solo se mide la barra. */
   async measure(
-    { from, to, box, discCm, lift }: RunOptions,
+    options: RunOptions,
     onProgress: (done: number) => void,
-  ): Promise<{ analysis: Analysis; path: Spot[] }> {
+    eyes: PoseModel | null = null,
+  ): Promise<Measured> {
+    const { from, to, box, discCm, lift, athlete, thighs } = options;
     const { workWidth: width, workHeight: height } = this.info;
+    const watcher = eyes && new Watcher(eyes, options, { width, height });
     const { ctx } = this.surface(width, height, true);
     const gray = new Uint8Array(width * height);
     const path: Spot[] = [];
@@ -161,7 +181,6 @@ export class TechniqueVideo {
     let lostAt: number | null = null;
     for await (const { sample, t } of this.samples(from, to, pace(from, to))) {
       sample.draw(ctx, 0, 0, width, height);
-      sample.close();
       toGray(ctx.getImageData(0, 0, width, height).data, gray);
       let spot: Spot;
       if (tracker && steady) {
@@ -174,6 +193,8 @@ export class TechniqueVideo {
         spot = { t, x: box.cx, y: box.cy, score: 1 };
       }
       path.push(spot);
+      await watcher?.look(sample, path);
+      sample.close();
       if (!spot.lost) seen = path.length;
       else if (t - path[seen - 1].t > MAX_LOST_S) {
         lostAt = path[seen - 1].t;
@@ -188,12 +209,15 @@ export class TechniqueVideo {
     // Si la cámara no está de lado exacto, el disco se ve angosto y el avance de la barra, corto.
     const facing = Math.max(0.5, Math.min(1, box.rx / box.ry));
     for (const rep of analysis.reps) rep.driftCm /= facing;
-    return { analysis, path };
+    if (!watcher) return { analysis, path, body: null, bodyProblem: null };
+    const poses = watcher.poses.filter(({ frame }) => frame < seen);
+    const { body, problem } = measureBody({ poses, path, analysis, box, discCm, athlete, thighs, height });
+    return { analysis, path, body, bodyProblem: watcher.failed ? 'failed' : problem };
   }
 
   async render(
-    { from, to, box, discCm, kg }: RunOptions,
-    { analysis, path }: { analysis: Analysis; path: Spot[] },
+    { from, to, box, discCm, kg, athlete }: RunOptions,
+    { analysis, path, body }: Measured,
     look: Look,
     fonts: { display: string; body: string },
     onProgress: (done: number) => void,
@@ -220,7 +244,17 @@ export class TechniqueVideo {
       ctx,
       size.width,
       size.height,
-      { analysis, path, box, kg, cmPerPx: discCm / (2 * box.ry), scale: size.width / workWidth, look },
+      {
+        analysis,
+        path,
+        body,
+        tips: advice(analysis, body, athlete, kg).flatMap((tip) => (tip.personal ? [] : tip.title)),
+        box,
+        kg,
+        cmPerPx: discCm / (2 * box.ry),
+        scale: size.width / workWidth,
+        look,
+      },
       fonts,
     );
     const end = path[path.length - 1].t;

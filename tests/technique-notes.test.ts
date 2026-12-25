@@ -19,7 +19,7 @@ const speeds = (...all: number[]) => set(all.map((speed) => ({ speed })));
 
 describe('recorrido', () => {
   test('todas completas', () => {
-    expect(notes(ranges(50, 49, 48, 50))[0]).toEqual({ tone: 'good', text: 'Las 4 llegaron completas.' });
+    expect(notes(ranges(50, 49, 48, 50))[0]).toEqual({ tone: 'good', text: 'Recorrido parejo en las 4.' });
   });
 
   test.each([
@@ -36,7 +36,7 @@ describe('algo tapó el disco', () => {
   test('lo dice primero y juzga solo a las demás', () => {
     const a = set([{}, { rangeCm: 30, doubt: 'hidden' }, {}]);
     expect(notes(a)[0]).toEqual({ tone: 'warn', text: 'En la 2 algo tapó el disco: su medida puede fallar.' });
-    expect(texts(a)).toContain('Las demás llegaron completas.');
+    expect(texts(a)).toContain('Recorrido parejo en las demás.');
   });
 
   test('varias, y la última: no se comenta su velocidad ni dónde se frenó', () => {
@@ -52,7 +52,7 @@ describe('lo que no es una repetición completa', () => {
     const a = set([{ speed: 0.5 }, { speed: 0.45 }, { speed: 0.4 }, { rangeCm: 25, speed: 0.1, failed: true }]);
     expect(texts(a)).toEqual([
       'La 4 no llegó arriba.',
-      'Las demás llegaron completas.',
+      'Recorrido parejo en las demás.',
       'La última completa subió 20 % más lenta que la mejor: ya había cansancio.',
     ]);
   });

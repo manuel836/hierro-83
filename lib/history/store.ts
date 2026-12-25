@@ -13,7 +13,7 @@ const PAGE = 500;
 const BATCH = 150;
 const SESSION_COLUMNS = 'id,template_id,program_day_id,started_at,ended_at,status,notes';
 const SET_COLUMNS =
-  'id,session_id,exercise_id,set_index,side,weight_kg,reps,rir,is_warmup,set_type,is_pr,created_at';
+  'id,client_id,session_id,exercise_id,set_index,side,weight_kg,reps,rir,is_warmup,set_type,is_pr,created_at';
 
 /** Todas las filas de una consulta: el Data API puede recortar la respuesta. */
 export async function fetchAll(
@@ -57,6 +57,7 @@ export interface HistorySession {
 
 export interface HistorySet {
   id: string;
+  clientId: string;
   setIndex: number;
   side: 'both' | 'left' | 'right';
   weightKg: number;
@@ -297,6 +298,7 @@ export async function getHistoryDetail(
           )
           .map((s) => ({
             id: String(s.id),
+            clientId: String(s.client_id),
             setIndex: Number(s.set_index),
             side: s.side as HistorySet['side'],
             weightKg: Number(s.weight_kg),

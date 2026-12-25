@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import Link from 'next/link';
+import { ChartLine, Trash2, Video } from 'lucide-react';
 import type { SetRow as StoreSetRow } from '../lib/sessions/store';
 import { kindFields, SET_KINDS, type SetKind } from './SetRow';
 import { loadText } from '../lib/sessions/load';
@@ -21,6 +22,8 @@ interface SetListProps {
   editable: boolean;
   onUpdate: (set: StoreSetRow, patch: SetPatch) => Promise<boolean>;
   onDelete: (set: StoreSetRow) => void;
+  /** Análisis por video de la serie; null: no lleva enlace. */
+  technique?: (set: StoreSetRow) => { href: string; done: boolean } | null;
 }
 
 const inputClass =
@@ -33,6 +36,20 @@ function kindOf(set: StoreSetRow): SetKind {
   return set.set_type ?? 'normal';
 }
 
+/** `name`: «serie 2 de …». `done`: ya tiene sus medidas. */
+export function TechniqueLink({ href, done, name }: { href: string; done: boolean; name: string }) {
+  const Icon = done ? ChartLine : Video;
+  return (
+    <Link
+      href={href}
+      aria-label={`${done ? 'Ver' : 'Analizar'} la técnica: ${name}`}
+      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-md ${done ? 'text-success' : 'text-accent'}`}
+    >
+      <Icon aria-hidden="true" size={20} />
+    </Link>
+  );
+}
+
 /** Series guardadas de un ejercicio; al tocar una se corrige o se borra. */
 export default function SetList({
   sets,
@@ -40,6 +57,7 @@ export default function SetList({
   editable,
   onUpdate,
   onDelete,
+  technique,
 }: SetListProps) {
   const [editing, setEditing] = useState<string | null>(null);
   const [weightKg, setWeightKg] = useState('');
@@ -180,11 +198,12 @@ export default function SetList({
             {!s.id && <span className={badgeClass}>Por sincronizar</span>}
           </>
         );
+        const video = s.is_warmup ? null : technique?.(s);
         const rowClass =
-          'flex min-h-12 w-full flex-wrap items-center gap-2 py-1 text-left';
+          'flex min-h-12 w-full min-w-0 flex-wrap items-center gap-2 py-1 text-left';
 
         return (
-          <li key={s.client_id}>
+          <li key={s.client_id} className={video ? 'flex items-center gap-1' : undefined}>
             {editable && s.id ? (
               <button
                 type="button"
@@ -197,6 +216,7 @@ export default function SetList({
             ) : (
               <div className={rowClass}>{content}</div>
             )}
+            {video && <TechniqueLink {...video} name={name} />}
           </li>
         );
       })}

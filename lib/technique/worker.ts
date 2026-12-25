@@ -1,10 +1,14 @@
 /** Trabajador: hace lo pesado sin trabar la pantalla. */
+import { LEAST_WIDE } from './body';
 import type { Answer, Ask } from './messages';
-import type { Progress, RunResult } from './types';
+import { NotDownloaded, PoseModel } from './pose';
+import type { BodyProblem, Progress, RunOptions, RunResult } from './types';
 import { loadFonts, TechniqueVideo, VideoProblem } from './video';
 
 let video: TechniqueVideo | null = null;
 let turn: Promise<void> = Promise.resolve();
+/** Se queda abierto entre un análisis y otro: cargarlo tarda. */
+let model: PoseModel | null = null;
 
 const send = (answer: Answer, transfer: Transferable[] = []) =>
   self.postMessage(answer, { transfer });
@@ -31,6 +35,23 @@ async function reply(ask: Ask): Promise<void> {
   }
 }
 
+/** Lo que reconoce el cuerpo, si este video lo necesita. Que falte no detiene nada. */
+async function getEyes(
+  { lift, box, barOnly }: RunOptions,
+  tell: (done: number) => void,
+): Promise<{ eyes: PoseModel | null; problem: BodyProblem | null }> {
+  if (lift === 'bench') return { eyes: null, problem: null };
+  if (box.rx / box.ry < LEAST_WIDE) return { eyes: null, problem: 'angle' };
+  if (barOnly) return { eyes: null, problem: 'failed' };
+  try {
+    model ??= await PoseModel.load(tell);
+    return { eyes: model, problem: null };
+  } catch (error) {
+    console.error('No se pudo abrir el modelo del cuerpo', describe(error));
+    return { eyes: null, problem: error instanceof NotDownloaded ? 'model' : 'failed' };
+  }
+}
+
 async function run(source: TechniqueVideo, ask: Extract<Ask, { kind: 'run' }>): Promise<void> {
   let told = 0;
   const tell = (stage: Progress['stage']) => (done: number) => {
@@ -39,10 +60,13 @@ async function run(source: TechniqueVideo, ask: Extract<Ask, { kind: 'run' }>): 
     told = performance.now();
     send({ id: ask.id, kind: 'progress', progress: { stage, done: Math.min(1, done) } });
   };
+  const { eyes, problem } = await getEyes(ask.options, tell('model'));
   const began = performance.now();
-  const measured = await source.measure(ask.options, tell('track'));
+  const measured = await source.measure(ask.options, tell('track'), eyes);
   const result: RunResult = {
     analysis: measured.analysis,
+    body: measured.body,
+    bodyProblem: problem ?? measured.bodyProblem,
     video: null,
     videoWidth: 0,
     videoHeight: 0,

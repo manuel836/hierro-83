@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  bodyProblemText,
   clampRy,
   clock,
   errorText,
@@ -10,6 +11,7 @@ import {
   toImage,
   trim,
   videoName,
+  workTitle,
   zoomOfRy,
   zoomTo,
 } from '../lib/technique/view';
@@ -102,5 +104,26 @@ describe('textos', () => {
   test('cada error dice qué hacer', () => {
     expect(errorText('no_video')).toBe('Ese archivo no tiene video.');
     expect(errorText('unsupported')).toBe(errorText('failed'));
+  });
+
+  test('cada etapa del trabajo tiene su título', () => {
+    expect(workTitle('model')).toBe('Preparando…');
+    expect(workTitle('track')).toBe('Siguiendo la barra…');
+    expect(workTitle('render')).toBe('Armando tu video…');
+  });
+
+  test('si no se midió el cuerpo, dice por qué y qué hacer', () => {
+    expect(bodyProblemText('angle', false)).toBe(
+      'No medí tu cuerpo: el disco se ve muy ovalado. Grábate de lado y revisa que el anillo lo rodee bien.',
+    );
+    expect(bodyProblemText('hidden', false)).toBe(
+      'No medí tu cuerpo: algo lo tapa. Que se vean la cadera, la rodilla y el pie de tu lado.',
+    );
+    expect(bodyProblemText('model', false)).toBe(
+      'No medí tu cuerpo: no pude bajar lo que lo reconoce. Inténtalo con internet; solo se baja una vez.',
+    );
+    expect(bodyProblemText('failed', true)).toBe(
+      'No terminé de medir tu cuerpo: tu teléfono no pudo con esa parte. Cierra otras apps e inténtalo otra vez.',
+    );
   });
 });

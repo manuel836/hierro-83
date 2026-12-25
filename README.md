@@ -83,8 +83,13 @@ npm run contrast   # contraste AA de la paleta
 - **Programas de fuerza:** 5/3/1, lineal 5×5, GZCLP, powerlifting de 12
   semanas y ondulado, con los pesos calculados desde tus máximos.
 - **Análisis por video:** de un video de sentadilla, banca o peso muerto regresa
-  el mismo video con el trazo de la barra, las repeticiones contadas, el recorrido
-  y la velocidad. Todo ocurre en el teléfono; el video no se sube. Diseño en
+  el mismo video con el trazo de la barra y el cuerpo dibujado, las repeticiones
+  contadas, el recorrido, la velocidad, si rompió el paralelo, si la espalda se
+  inclina lo que le toca a sus proporciones y hasta tres sugerencias con estudios
+  ([docs/evidencia-tecnica.md](docs/evidencia-tecnica.md)). Guarda las medidas y
+  las compara con las de semanas pasadas con un peso parecido; desde cada serie
+  del entreno se abre con sus datos. Todo ocurre en el teléfono; el video no se
+  sube. Diseño en
   [docs/superpowers/specs/2026-12-24-analisis-video-design.md](docs/superpowers/specs/2026-12-24-analisis-video-design.md).
 - **Nutrición:** código de barras, favoritos, comidas guardadas y copiar
   un día; diario con totales en tiempo real frente a los objetivos

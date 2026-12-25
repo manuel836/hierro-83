@@ -22,6 +22,11 @@ const nextConfig = {
     if (process.env.NODE_ENV !== 'production') return [];
     return [
       {
+        // El modelo y su programa: cambian de nombre con cada versión.
+        source: '/pose/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
         source: '/:path*',
         headers: [
           { key: 'X-Frame-Options', value: 'DENY' },

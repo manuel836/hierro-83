@@ -1,13 +1,7 @@
 import { CircleX, EyeOff, TriangleAlert } from 'lucide-react';
-import type { Rep } from '../../lib/technique/types';
-
-const HEADS = [
-  ['Recorrido', 'cm'],
-  ['Subida', 'm/s'],
-  ['Bajada', 's'],
-  ['Pausa', 's'],
-  ['Desvío', 'cm'],
-] as const;
+import type { LoggedRep } from '../../lib/technique/log';
+import { gradeDepth } from '../../lib/technique/notes';
+import type { Lift } from '../../lib/technique/types';
 
 /** Decimales fijos, para que las cifras de una columna se comparen. */
 const value = (n: number | null, decimals: number) =>
@@ -18,6 +12,27 @@ const value = (n: number | null, decimals: number) =>
         maximumFractionDigits: decimals,
       });
 
+/** Desde cuántos segundos parado abajo cuenta como pausa y no como el cambio de sentido. */
+const PAUSE_S = 0.3;
+
+/** Columnas que no siempre salen: las del cuerpo, si se midió; la pausa, en banca o si la hubo. */
+export function extraColumns(lift: Lift, reps: LoggedRep[]) {
+  return {
+    depth: lift === 'squat' && reps.some(({ depth }) => depth !== null),
+    pause: lift === 'bench' || reps.some(({ pause }) => (pause ?? 0) >= PAUSE_S),
+    back: lift !== 'bench' && reps.some(({ lean }) => lean !== null),
+  };
+}
+export type ExtraColumns = ReturnType<typeof extraColumns>;
+
+/** La palabra dice todo; el color solo acompaña. */
+export const DEPTHS = {
+  good: { word: 'Bien', color: 'text-success' },
+  close: { word: 'Justo', color: 'text-warning' },
+  high: { word: 'Falta', color: 'text-warning' },
+};
+const NO_DEPTH = { word: '—', color: '' };
+
 /** Marcas de una repetición: qué se oye junto a su número y qué se lee bajo la tabla. */
 const MARKS = {
   short: { Icon: TriangleAlert, name: 'corta', legend: 'Recorrido corto.' },
@@ -26,15 +41,18 @@ const MARKS = {
 };
 type MarkName = keyof typeof MARKS;
 
-function markOf(rep: Rep, isShort: boolean): MarkName | null {
-  if (rep.failed) return 'failed';
-  if (rep.doubt) return 'doubt';
-  return isShort ? 'short' : null;
-}
-
-/** `short`: índices de las repeticiones que se quedaron cortas. */
-export default function RepTable({ reps, short }: { reps: Rep[]; short: number[] }) {
-  const marks = reps.map((rep, i) => markOf(rep, short.includes(i)));
+export default function RepTable({ lift, reps }: { lift: Lift; reps: LoggedRep[] }) {
+  const columns = extraColumns(lift, reps);
+  // Sin unidad, un espacio: así su nombre queda a la altura de los demás.
+  const heads = [
+    ['Recorrido', 'cm'],
+    ...(columns.depth ? [['Fondo', '\u00a0']] : []),
+    ['Subida', 'm/s'],
+    ['Bajada', 's'],
+    ...(columns.pause ? [['Pausa', 's']] : []),
+    ['Desvío', 'cm'],
+    ...(columns.back ? [['Espalda', '\u00a0']] : []),
+  ];
   return (
     <div className="flex flex-col gap-2">
       <div className="overflow-x-auto">
@@ -46,7 +64,7 @@ export default function RepTable({ reps, short }: { reps: Rep[]; short: number[]
                 <span aria-hidden="true">#</span>
                 <span className="sr-only">Repetición</span>
               </th>
-              {HEADS.map(([name, unit]) => (
+              {heads.map(([name, unit]) => (
                 <th key={name} scope="col" className="py-2 pl-1 text-right font-semibold">
                   {name}
                   <span className="block font-normal text-muted">{unit}</span>
@@ -56,9 +74,10 @@ export default function RepTable({ reps, short }: { reps: Rep[]; short: number[]
           </thead>
           <tbody>
             {reps.map((rep, i) => {
-              const mark = marks[i];
+              const { mark, lean } = rep;
               const Icon = mark && MARKS[mark].Icon;
               const judged = mark === null || mark === 'short';
+              const depth = rep.depth === null ? NO_DEPTH : DEPTHS[gradeDepth(rep.depth)];
               return (
                 <tr key={i} className={`border-b border-border ${judged ? '' : 'text-muted'}`}>
                   <th scope="row" className="py-2 text-left font-semibold">
@@ -73,12 +92,20 @@ export default function RepTable({ reps, short }: { reps: Rep[]; short: number[]
                     </span>
                   </th>
                   <td className={`py-2 pl-1 text-right ${mark === 'short' ? 'font-bold text-warning' : ''}`}>
-                    {value(rep.rangeCm, 0)}
+                    {value(rep.cm, 0)}
                   </td>
-                  <td className="py-2 pl-1 text-right">{value(rep.speed, 2)}</td>
-                  <td className="py-2 pl-1 text-right">{value(rep.downS, 1)}</td>
-                  <td className="py-2 pl-1 text-right">{value(rep.pauseS, 1)}</td>
-                  <td className="py-2 pl-1 text-right">{value(rep.driftCm, 0)}</td>
+                  {columns.depth && (
+                    <td className={`py-2 pl-1 text-right ${judged ? depth.color : ''}`}>{depth.word}</td>
+                  )}
+                  <td className="py-2 pl-1 text-right">{value(rep.up, 2)}</td>
+                  <td className="py-2 pl-1 text-right">{value(rep.down, 1)}</td>
+                  {columns.pause && <td className="py-2 pl-1 text-right">{value(rep.pause, 1)}</td>}
+                  <td className="py-2 pl-1 text-right">{value(rep.drift, 0)}</td>
+                  {columns.back && (
+                    <td className="py-2 pl-1 text-right">
+                      {lean === null ? '—' : `${value(lean, 0)}°`}
+                    </td>
+                  )}
                 </tr>
               );
             })}
@@ -86,7 +113,7 @@ export default function RepTable({ reps, short }: { reps: Rep[]; short: number[]
         </table>
       </div>
       {(Object.keys(MARKS) as MarkName[])
-        .filter((mark) => marks.includes(mark))
+        .filter((mark) => reps.some((rep) => rep.mark === mark))
         .map((mark) => {
           const { Icon, legend } = MARKS[mark];
           return (

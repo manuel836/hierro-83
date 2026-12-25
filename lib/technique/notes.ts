@@ -6,6 +6,15 @@ import type { Analysis, Rep } from './types';
 /** Movimiento de cámara que vale la pena mencionar. */
 const SHAKY_CM = 3;
 
+/** Grados del paralelo dentro de los que no se afirma nada: es lo que puede fallar la medida. */
+const DEPTH_DOUBT = 5;
+
+/** `degrees`: cuánto pasó del paralelo; negativo, le faltó. */
+export function gradeDepth(degrees: number): 'good' | 'close' | 'high' {
+  if (degrees >= DEPTH_DOUBT) return 'good';
+  return degrees > -DEPTH_DOUBT ? 'close' : 'high';
+}
+
 type Note = { tone: 'good' | 'warn' | 'info'; text: string };
 
 /** «la 6, la 7 y la 8». */
@@ -21,8 +30,9 @@ function capital(text: string): string {
 
 function rangeNote(a: Analysis, bestCm: number, short: number[]): Note {
   if (!short.length) {
+    // «Completas» sería prometer de más: se comparan con la mejor, y esa pudo quedarse alta.
     const who = a.reps.some((rep) => rep.doubt || rep.failed) ? 'demás' : a.reps.length;
-    return { tone: 'good', text: `Las ${who} llegaron completas.` };
+    return { tone: 'good', text: `Recorrido parejo en las ${who}.` };
   }
   if (short.length === 1) {
     // Hacia abajo: una corta nunca debe leerse como «95 %».

@@ -1,0 +1,13 @@
+rtmpose-s-halpe26-v1.tflite
+
+RTMPose-s, 26 puntos (Halpe26), entrada de 256 x 192. Copyright OpenMMLab.
+Licencia Apache 2.0 (ver LICENSE). Origen: https://github.com/open-mmlab/mmpose,
+projects/rtmpose, archivo publicado
+rtmpose-s_simcc-body7_pt-body7-halpe26_700e-256x192-7f134165_20230605.zip.
+
+Cambios: convertido de ONNX a TFLite con onnx2tf 2.6.9 (medidas fijas a un cuadro)
+y pesos a 16 bits. Da lo mismo que el original, con 1 pixel de diferencia cuando
+mucho sobre el recorte de 192 x 256.
+
+litert-*/ : programas de LiteRT (https://github.com/google-ai-edge/LiteRT),
+Apache 2.0, copiados del paquete @litertjs/core al instalar.

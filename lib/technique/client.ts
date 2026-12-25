@@ -74,6 +74,13 @@ export class TechniqueClient {
   }
 
   async run(options: RunOptions, onProgress: (p: Progress) => void): Promise<RunResult> {
+    const result = await this.runTwice(options, onProgress);
+    // Lo que reconoce el cuerpo pudo quedar dañado: el siguiente análisis empieza con otro trabajador.
+    if (result.bodyProblem === 'failed') this.close();
+    return result;
+  }
+
+  private async runTwice(options: RunOptions, onProgress: (p: Progress) => void): Promise<RunResult> {
     let away = false;
     const watch = () => {
       away ||= document.visibilityState === 'hidden';
@@ -82,7 +89,7 @@ export class TechniqueClient {
     let first: RunResult | null = null;
     let problem: unknown = null;
     try {
-      first = await this.attempt(options, onProgress);
+      first = await this.attempt(options, onProgress, () => away);
       if (!first.videoError || !away) return first;
     } catch (error) {
       if (!away || !(error instanceof TechniqueError) || error.code !== 'failed') throw error;
@@ -126,14 +133,20 @@ export class TechniqueClient {
     });
   }
 
-  private async attempt(options: RunOptions, onProgress: (p: Progress) => void): Promise<RunResult> {
+  /** `left`: si salió de la app en este intento; entonces trabarse no es por el cuerpo. */
+  private async attempt(
+    options: RunOptions,
+    onProgress: (p: Progress) => void,
+    left = () => false,
+  ): Promise<RunResult> {
     let measured: RunResult | null = null;
     let quiet = 0;
     let giveUp = () => {};
-    const stalled = new Promise<RunResult>((resolve, reject) => {
+    const stalled = new Promise<RunResult | null>((resolve, reject) => {
       giveUp = () => {
         if (measured) resolve({ ...measured, videoError: 'sin avance al armar el video' });
-        else reject(new TechniqueError('failed', 'sin avance al seguir la barra'));
+        else if (options.barOnly || left()) reject(new TechniqueError('failed', 'sin avance al seguir la barra'));
+        else resolve(null);
         this.close();
       };
     });
@@ -150,10 +163,13 @@ export class TechniqueClient {
           if (message.kind === 'measured') measured = message.result;
         },
       );
-      return await Promise.race([answer, stalled]);
+      const result = await Promise.race([answer, stalled]);
+      if (result) return result;
     } finally {
       clearInterval(clock);
     }
+    // Lo más pesado es reconocer el cuerpo: sin eso, quizá la barra sí se puede medir.
+    return this.attempt({ ...options, barOnly: true }, onProgress);
   }
 
   /** Detiene lo que esté haciendo. El siguiente pedido vuelve a abrir el mismo video. */

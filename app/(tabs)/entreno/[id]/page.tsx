@@ -20,6 +20,7 @@ import SessionSummary from '../../../../components/SessionSummary';
 import SetList, { type SetPatch } from '../../../../components/SetList';
 import SetRow, { SAVED_MS } from '../../../../components/SetRow';
 import SwapExerciseSheet from '../../../../components/SwapExerciseSheet';
+import { useShelf } from '../../../../components/technique/useShelf';
 import WarmupPlan from '../../../../components/WarmupPlan';
 import type {
   PreviousSet,
@@ -41,6 +42,8 @@ import { localSyncQueue } from '../../../../lib/db/dexie';
 import { forgetQueuedSet, saveSetOffline } from '../../../../lib/sync/queue';
 import { allowsNoLoad, loadText } from '../../../../lib/sessions/load';
 import { count } from '../../../../lib/format';
+import { techniqueLift } from '../../../../lib/technique/lift';
+import { analysisHref, analyzeHref } from '../../../../lib/technique/link';
 
 type Side = 'both' | 'left' | 'right';
 
@@ -160,6 +163,7 @@ export default function SessionPage() {
   const params = useParams();
   const router = useRouter();
   const sessionId = String(params.id);
+  const { sets: analyses, save: saveAnalysis } = useShelf();
 
   const [session, setSession] = useState<SessionDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -313,6 +317,22 @@ export default function SessionPage() {
       name: exercise.exercise_name,
       bodyweight: allowsNoLoad(exercise.equipment),
     });
+  }
+
+  /** undefined: ese ejercicio no se analiza en video. */
+  function techniqueFor(name: string) {
+    const found = techniqueLift(name);
+    if (!found) return undefined;
+    return (set: StoreSetRow) => {
+      const analysis = analyses.find((a) => a.setClientId === set.client_id);
+      if (analysis) return { href: analysisHref(analysis.clientId), done: true };
+      const kg = Number(set.weight_kg);
+      if (!(kg > 0)) return null;
+      return {
+        href: analyzeHref({ setClientId: set.client_id, sessionId, ...found, kg }),
+        done: false,
+      };
+    };
   }
 
   async function handleSaveSet(
@@ -486,6 +506,11 @@ export default function SessionPage() {
     });
     if (ok) {
       await forgetQueuedSet(set.client_id).catch(() => {});
+      // Su análisis se compara por el peso: que diga el mismo.
+      const analysis = analyses.find((a) => a.setClientId === set.client_id);
+      if (analysis && patch.weightKg > 0 && analysis.kg !== patch.weightKg) {
+        void saveAnalysis({ ...analysis, kg: patch.weightKg });
+      }
       await refresh();
     }
     return ok;
@@ -883,6 +908,7 @@ export default function SessionPage() {
             editable={session!.status !== 'abandoned'}
             onUpdate={handleUpdateSet}
             onDelete={(set) => void handleDeleteSet(set)}
+            technique={techniqueFor(name)}
           />
         ) : (
           !open && <p className="text-sm text-muted">Sin series aún</p>
@@ -988,6 +1014,7 @@ export default function SessionPage() {
         <>
           {open && (
             <RestTimer
+              memory={sessionId}
               startSignal={timer?.at ?? null}
               restSeconds={timer?.rest}
               manualSeconds={current?.items[0].target_rest_s}

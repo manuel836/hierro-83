@@ -7,10 +7,15 @@ import DiscStep, { NO_MARKING, type Still } from '../../../../components/techniq
 import PickStep, { readKg } from '../../../../components/technique/PickStep';
 import ResultStep from '../../../../components/technique/ResultStep';
 import TrimStep from '../../../../components/technique/TrimStep';
+import { useAthlete } from '../../../../components/technique/useAthlete';
+import { useShelf } from '../../../../components/technique/useShelf';
 import { asTechniqueError, useTechnique } from '../../../../components/technique/useTechnique';
 import WorkStep from '../../../../components/technique/WorkStep';
+import { toLocalDate } from '../../../../lib/stats/calendar';
 import { TechniqueClient, TechniqueError } from '../../../../lib/technique/client';
-import type { Box, Lift, Progress, RunResult } from '../../../../lib/technique/types';
+import { readSetLink, type SetLink } from '../../../../lib/technique/link';
+import { toLogged, type LoggedSet } from '../../../../lib/technique/log';
+import type { Athlete, Box, Lift, Progress, RunResult } from '../../../../lib/technique/types';
 import { errorText, trim, workTitle } from '../../../../lib/technique/view';
 
 type Step = 'pick' | 'trim' | 'disc' | 'work' | 'result';
@@ -22,28 +27,59 @@ const TITLES = {
   disc: 'Marca el disco',
   result: 'Tu serie',
 } as const;
+/** El resultado, con lo que se usó para medirlo: cambiarlo después no lo altera. */
+interface Done {
+  run: RunResult;
+  from: number;
+  athlete: Athlete;
+  kg: number | null;
+  /** Lo que se guarda; aquí sí se corrigen el día y los kilos. */
+  logged: LoggedSet;
+  removed: boolean;
+}
 const START: Progress = { stage: 'track', done: 0 };
 
 /** Lo elegido, para seguir donde iba si se sale de la pantalla sin querer. */
-const kept = { lift: 'squat' as Lift, kg: '', range: { from: 0, to: 0 }, marking: NO_MARKING };
+const kept = {
+  lift: 'squat' as Lift,
+  kg: '',
+  range: { from: 0, to: 0 },
+  marking: NO_MARKING,
+  /**
+   * Del video abierto: con la misma identidad, analizarlo otra vez reemplaza lo guardado.
+   * `link`: la serie para la que se eligió, aunque después se entre por otro lado.
+   */
+  video: { clientId: '', day: '', link: null as SetLink | null },
+};
+
+/** El día en que se grabó. El teléfono puede dar una fecha imposible: entonces, hoy. */
+function dayOf(recorded: string | null, file: File): string {
+  const today = toLocalDate(new Date());
+  const day = recorded ?? toLocalDate(new Date(file.lastModified));
+  return day > '2000-01-01' && day <= today ? day : today;
+}
 
 // Estable: un ref nuevo en cada render volvería a desplazar la pantalla.
 function reveal(el: HTMLElement | null) {
   el?.scrollIntoView({ block: 'nearest' });
 }
 
-/** Análisis de la barra por video. Todo pasa en el teléfono y nada se guarda. */
+/** Análisis por video. Todo pasa en el teléfono; solo se guardan las medidas. */
 export default function TecnicaPage() {
   const router = useRouter();
   const [step, setStep] = useState<Step>('pick');
   const [supported, setSupported] = useState<boolean | null>(null);
   const [lift, setLift] = useState(kept.lift);
   const [kg, setKg] = useState(kept.kg);
+  const [athlete, setAthlete] = useAthlete();
+  const shelf = useShelf();
+  /** La serie del entreno de la que viene. */
+  const [link, setLink] = useState<SetLink | null>(null);
   const [range, setRange] = useState(kept.range);
   const [marking, setMarking] = useState(kept.marking);
   const [still, setStill] = useState<Still | null>(null);
   const [progress, setProgress] = useState(START);
-  const [result, setResult] = useState<{ run: RunResult; from: number } | null>(null);
+  const [result, setResult] = useState<Done | null>(null);
   const [error, setError] = useState<TechniqueError | null>(null);
 
   useEffect(() => {
@@ -59,6 +95,19 @@ export default function TecnicaPage() {
 
   // En un efecto: la página es estática y debe hidratar igual en todos lados.
   useEffect(() => setSupported(TechniqueClient.supported()), []);
+  const follow = useCallback(
+    (next: SetLink) => {
+      setLink(next);
+      setLift(next.lift);
+      setKg(String(next.kg));
+      if (next.style) setAthlete({ style: next.style });
+    },
+    [setAthlete],
+  );
+  useEffect(() => {
+    const next = readSetLink(window.location.search);
+    if (next) follow(next);
+  }, [follow]);
 
   const go = useCallback((next: Step) => {
     setError(null);
@@ -98,6 +147,12 @@ export default function TecnicaPage() {
     setError(null);
     const opened = await open(file);
     if (!opened) return;
+    kept.video = {
+      // Una serie tiene un solo análisis, con su misma identidad: el nuevo reemplaza al que hubiera.
+      clientId: link?.setClientId ?? crypto.randomUUID(),
+      day: link ? toLocalDate(new Date()) : dayOf(opened.day, file),
+      link,
+    };
     setRange(trim({ from: 0, to: opened.duration }, 'from', 0, opened.duration));
     setMarking(NO_MARKING);
     setStill(null);
@@ -108,11 +163,18 @@ export default function TecnicaPage() {
   async function analyze(box: Box, discCm: number) {
     setProgress(START);
     go('work');
-    const from = range.from;
-    const done = await run({ lift, kg: readKg(kg), from, to: range.to, box, discCm }, setProgress);
+    const used = { from: range.from, athlete, kg: readKg(kg) };
+    const { clientId, day, link: source } = kept.video;
+    const thighs = shelf.sets.flatMap((set) => (set.clientId === clientId ? [] : (set.thigh ?? [])));
+    const done = await run(
+      { lift, kg: used.kg, from: used.from, to: range.to, box, discCm, athlete, thighs },
+      setProgress,
+    );
     if (done) {
-      setResult({ run: done, from });
+      const logged = toLogged(done, { clientId, day, kg: used.kg, setClientId: source?.setClientId ?? null });
+      setResult({ run: done, ...used, logged, removed: false });
       setStep('result');
+      if (logged.reps.length) void shelf.save(logged);
     } else {
       // Falló (cancelar ya cambió de paso y no deja error): se vuelve con todo marcado.
       setStep((current) => (current === 'work' ? 'disc' : current));
@@ -129,11 +191,29 @@ export default function TecnicaPage() {
     setStill(null);
     setResult(null);
     setMarking(NO_MARKING);
+    // El siguiente video ya no es de esa serie.
+    if (link) router.replace('/entreno/tecnica');
+    setLink(null);
     go('pick');
   }
 
+  function saveAgain(logged: LoggedSet) {
+    setResult((now) => now && { ...now, logged });
+    // Si analiza otra vez el mismo video, lo corregido se queda. En `kept` también: al salir de la
+    // pantalla sin dejar el campo, esto corre cuando ya no hay estado que cambiar.
+    kept.video.day = logged.day;
+    kept.kg = logged.kg === null ? '' : String(logged.kg);
+    setKg(kept.kg);
+    void shelf.save(logged);
+  }
+
+  function takeAway({ clientId }: LoggedSet) {
+    setResult((now) => now && { ...now, removed: true });
+    void shelf.remove(clientId);
+  }
+
   function back() {
-    if (step === 'pick') router.push('/entreno');
+    if (step === 'pick') router.push(link ? `/entreno/${link.sessionId}` : '/entreno');
     else if (step === 'work') cancel();
     else go(PREVIOUS[step]);
   }
@@ -162,13 +242,24 @@ export default function TecnicaPage() {
         <PickStep
           lift={lift}
           kg={kg}
+          athlete={athlete}
           supported={supported}
           opening={opening}
-          canResume={info !== null}
+          // El video abierto es de otra serie: seguir con él le daría a esta sus medidas.
+          canResume={info !== null && (!link || link.setClientId === kept.video.link?.setClientId)}
+          linked={link !== null}
+          saved={shelf.sets.length}
           onLift={setLift}
           onKg={setKg}
+          onAthlete={setAthlete}
           onFile={(file) => void choose(file)}
-          onResume={() => go('trim')}
+          onResume={() => {
+            const { clientId, link: source } = kept.video;
+            // El peso pudo corregirse después, en el análisis o en la serie: vale el guardado.
+            const kilos = shelf.sets.find((set) => set.clientId === clientId)?.kg;
+            if (source) follow({ ...source, kg: kilos ?? source.kg });
+            go('trim');
+          }}
         />
       )}
       {step === 'trim' && info && (
@@ -205,7 +296,16 @@ export default function TecnicaPage() {
           result={result.run}
           lift={lift}
           from={result.from}
+          athlete={result.athlete}
+          kg={result.kg}
           source={info ? `${info.codec} de ${info.width} × ${info.height}` : ''}
+          logged={result.logged}
+          removed={result.removed}
+          log={shelf.sets}
+          saving={shelf.state}
+          backTo={link && `/entreno/${link.sessionId}`}
+          onSave={saveAgain}
+          onRemove={() => takeAway(result.logged)}
           onRemark={() => go('disc')}
           onAgain={again}
         />

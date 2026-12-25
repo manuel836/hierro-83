@@ -260,6 +260,45 @@ aquí para no reabrirlas sin motivo.
 - **No calcula el máximo por la velocidad ni juzga la espalda**: porqués en
   `docs/superpowers/specs/2026-12-24-analisis-video-design.md`.
 
+## El cuerpo en el análisis por video (25 dic 2026)
+
+- **RTMPose-s con LiteRT, y no MediaPipe ni ONNX Runtime.** MediaPipe se desvía el doble de
+  perfil; ONNX Runtime tiene abierta una fuga de memoria en iOS 26. Mediciones en el diseño.
+- **El modelo se sube al repositorio y los programas de LiteRT no**: pesan 22 MB y salen del
+  paquete al instalar (`scripts/copy-pose.mjs`). La versión va en la ruta porque el teléfono
+  guarda esos archivos para siempre.
+- **La postura se compara con la que le toca a ese cuerpo**, calculada del equilibrio sobre el
+  medio pie, y no con una ideal. Con menos de 10° de diferencia se dice que es lo normal.
+- **Que falte el cuerpo no detiene nada**: sin internet la primera vez, con la cámara de frente o
+  tapado, salen las medidas de la barra y una frase con el porqué. Lo que no se ve queda en «—».
+- **«Fondo» dice Bien, Justo o Falta**, nunca «nula»: con menos de 5° del paralelo no se afirma
+  nada, porque es lo que puede fallar la medida.
+- **Lo que cuenta de su cuerpo** (estatura, molestias, medidas con cinta) es opcional y se queda
+  en el teléfono (`h83-tecnica-cuerpo`); no se guarda en la base. Lo que deja ver una molestia
+  tampoco se escribe en el video, porque se comparte.
+- **Un dato que falta calla el consejo, no lo supone**: sin decir cómo jala no se opina del
+  arranque, y sin kilos solo se avisa si se pasa con cualquier peso. Con molestia, ningún consejo
+  que la cargue más.
+
+## Los análisis guardados y su comparación (25 dic 2026)
+
+- **Se guardan solos y solo números** (`technique_sets`, migración 0011): ni el video, ni la
+  estatura, ni las molestias. El coach no los ve.
+- **Primero en el teléfono, aparte de la cola de sincronización**: la cola resuelve conflictos entre
+  aparatos y aquí no los hay, porque cada video tiene un solo `client_id` y volver a guardarlo
+  reemplaza. Bastan una copia de la lista y otra de lo pendiente (`lib/technique/shelf.ts`).
+- **El análisis de una serie usa el `client_id` de ella, sin llave foránea**: puede analizarse antes
+  de que se sincronice, no hay dos para la misma, y si la serie se borra, las medidas se quedan.
+- **Lo que el servidor rechaza se dice**, no se da por guardado. `toLogged` recorta o vacía lo que
+  no puede ser, con los mismos límites que valida la API (`LIMITS`): una medida disparatada no tira
+  el análisis completo.
+- **Se compara con otros días, no con otras series del mismo día**: ahí la diferencia es cansancio.
+  En banca y peso muerto también debe parecerse el recorrido, para no mezclar sumo con convencional.
+- **Un cambio se dice solo si pasa del error de medir** (0.07 m/s, 8° de fondo), siempre contra una
+  fecha concreta, y nunca si el peso cambió en el sentido que lo explica.
+- **El día sale del archivo y se corrige a mano**: el iPhone a veces pone la fecha en que copió el
+  video y no la de la grabación.
+
 ## Aprendizajes
 
 - **Verificación antes de completar, siempre.** Ningún "hecho"

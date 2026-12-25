@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import SyncBadge from './SyncBadge';
 import { localSyncQueue } from '../lib/db/dexie';
 import { isOnline, syncNowViaApi } from '../lib/sync/queue';
+import { getShelf } from '../lib/technique/shelf';
 
 /**
  * SyncBadgeLive — conecta el SyncBadge a la realidad (T8).
@@ -31,6 +32,8 @@ export default function SyncBadgeLive() {
     const handleOnline = async () => {
       setOnline(true);
       await refresh();
+      // Los análisis por video van aparte de la cola.
+      if (getShelf().waiting() > 0) void getShelf().push();
       try {
         await syncNowViaApi();
       } catch {

@@ -1,9 +1,10 @@
 /** Dibuja el análisis sobre cada cuadro del video y el resumen del final. */
 import { num } from '../format';
+import { DEPTH_WORDS, drawFigure, skeletonAt } from './figure';
 import type { Look } from './look';
-import { notes } from './notes';
+import { gradeDepth, notes } from './notes';
 import { completed, overview } from './reps';
-import type { Analysis, Box, Lift, Rep, Spot } from './types';
+import type { Analysis, Body, Box, Dot, Lift, Rep, Spot } from './types';
 
 type Ctx = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 
@@ -16,11 +17,17 @@ export const LIFT_NAME: Record<Lift, string> = {
 /** Segundos que dura el resumen al final del video. */
 export const SUMMARY_S = 4.5;
 const BANNER_S = 1.4;
+/** Segundos antes y después del punto más bajo en que se dice si llegó al fondo. */
+const DEPTH_S = 0.45;
 const PANEL_ALPHA = 0.78;
 
 export interface Scene {
   analysis: Analysis;
   path: Spot[];
+  /** null si no se midió. */
+  body: Body | null;
+  /** Títulos de las sugerencias, para el resumen. */
+  tips: string[];
   box: Box;
   kg: number | null;
   /** Centímetros por pixel de trabajo. */
@@ -66,6 +73,7 @@ export class Drawing {
     const rep = this.current(t);
     const spot = this.spotAt(t);
     this.drawTrace(t, rep, spot);
+    this.drawBody(t, spot);
     this.drawDisc(spot);
     this.drawCount(rep);
     this.drawSpeed(t);
@@ -104,7 +112,8 @@ export class Drawing {
       : { x: 48, y: 290, w: w - 96, h: h - 290 - 330 };
     this.drawRows(area, s);
 
-    const list = notes(analysis).slice(0, 3);
+    const tips = this.scene.tips.slice(0, 2).map((text) => ({ tone: 'tip', text }));
+    const list = [...notes(analysis).slice(0, tips.length ? 2 : 3), ...tips];
     let y = wide ? 240 : area.y + this.rowsHeight(area) + 64;
     const x = wide ? w / 2 + 24 : 48;
     for (const note of list) y = this.drawNote(note, x, y, w - x - 48) + 22;
@@ -183,6 +192,30 @@ export class Drawing {
     this.line(start, now, 11, look.text, 0.9);
     this.line(start, now, 7, look.accent);
     ctx.restore();
+  }
+
+  private drawBody(t: number, spot: Spot): void {
+    const { body, analysis, scale, look } = this.scene;
+    if (!body) return;
+    const k = scale / this.unit;
+    // Sobre el fondo, como el trazo: se corre con la cámara.
+    const place = ({ x, y }: Dot) => ({ x: (x + (spot.camX ?? 0)) * k, y: (y + (spot.camY ?? 0)) * k });
+    drawFigure(this.ctx, body, t, look, place);
+    const low = analysis.reps.findIndex((rep) => Math.abs(rep.low - t) < DEPTH_S);
+    const depth = body.reps[low]?.depth ?? null;
+    const hip = skeletonAt(body.skeleton, t)?.hip;
+    if (depth === null || !hip) return;
+    // Atrás de la cadera, donde no tapa nada.
+    const grade = gradeDepth(depth);
+    const word = DEPTH_WORDS[grade];
+    this.font(26, 700);
+    const width = this.ctx.measureText(word).width + 78;
+    const at = place(hip);
+    const x = body.facing > 0 ? at.x - 70 - width : at.x + 70;
+    const left = Math.max(20, Math.min(this.w - 20 - width, x));
+    this.panel(left, at.y - 28, width, 56, 18);
+    this.badge(grade === 'good', left + 32, at.y);
+    this.text(word, left + 56, at.y + 9);
   }
 
   private drawDisc({ x, y }: Spot): void {
@@ -427,8 +460,8 @@ export class Drawing {
   /** Una observación, en los renglones que haga falta. Devuelve dónde termina. */
   private drawNote(note: { tone: string; text: string }, x: number, y: number, width: number): number {
     const { ctx } = this;
-    if (note.tone === 'info') {
-      ctx.fillStyle = this.scene.look.muted;
+    if (note.tone === 'info' || note.tone === 'tip') {
+      ctx.fillStyle = note.tone === 'tip' ? this.scene.look.accent : this.scene.look.muted;
       ctx.beginPath();
       ctx.arc(x + 13, y - 10, 7, 0, 2 * Math.PI);
       ctx.fill();

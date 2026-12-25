@@ -140,6 +140,7 @@ export interface ExportDump {
   shopPrefs: Row[];
   aiAccess: Row[];
   aiUse: Row[];
+  techniqueSets: Row[];
 }
 
 const LB_TO_KG = 0.45359237;
@@ -649,6 +650,7 @@ export async function exportMe(
     shopPrefs,
     aiAccess,
     aiUse,
+    techniqueSets,
   ] = await Promise.all([
     listIn(client, 'program_days', 'program_id', programIds),
     listIn(client, 'coach_messages', 'coach_client_id', coachClientIds),
@@ -664,6 +666,7 @@ export async function exportMe(
     listEq(client, 'shop_prefs', 'user_id', userId),
     listEq(client, 'ai_access', 'user_id', userId),
     listEq(client, 'ai_use', 'user_id', userId),
+    listEq(client, 'technique_sets', 'user_id', userId),
   ]);
   const savedMealItems = await listIn(
     client,
@@ -708,6 +711,7 @@ export async function exportMe(
     shopPrefs,
     aiAccess,
     aiUse,
+    techniqueSets,
   };
 }
 
@@ -778,6 +782,7 @@ export async function deleteMe(
   const coachClientIds = coachClients.map((c) => c.id);
 
   // La tabla más nueva va primero: si faltara su migración, falla sin borrar nada.
+  deleted.technique_sets = await deleteEq(client, 'technique_sets', 'user_id', userId);
   // ai_use no se borra a mano (su tope dejaría de servir): se va con el perfil.
   deleted.ai_access = await deleteEq(client, 'ai_access', 'user_id', userId);
   deleted.template_exercises = await deleteIn(
@@ -943,6 +948,7 @@ export async function countMyRows(
     listEq(client, 'shop_prices', 'user_id', userId),
     listEq(client, 'shop_prefs', 'user_id', userId),
     listEq(client, 'ai_access', 'user_id', userId),
+    listEq(client, 'technique_sets', 'user_id', userId),
   ]);
   const templateExercises = await listIn(
     client,

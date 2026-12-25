@@ -33,7 +33,6 @@ import {
   placeName,
   saveLast,
   saveMarks,
-  shortDate,
   toggleMark,
   weekMenus,
   type LastResult,
@@ -42,7 +41,7 @@ import {
 } from '../../../../lib/market/week';
 import type { DayStorage } from '../../../../lib/nutriplan/menu-day';
 import type { NutriPlanView } from '../../../../lib/nutriplan/store';
-import { addDays } from '../../../../lib/stats/calendar';
+import { addDays, shortDate } from '../../../../lib/stats/calendar';
 
 const CARD = 'rounded-lg border border-border bg-surface p-4';
 const PRIMARY =

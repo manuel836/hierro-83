@@ -7,6 +7,7 @@ import ThemePicker from '../../../components/ThemePicker';
 import { db, localSyncQueue } from '../../../lib/db/dexie';
 import { forgetPerson } from '../../../lib/device';
 import { syncNowViaApi } from '../../../lib/sync/queue';
+import { getShelf } from '../../../lib/technique/shelf';
 import { count, num } from '../../../lib/format';
 
 /**
@@ -226,7 +227,8 @@ export default function AjustesPage() {
         if ((await localSyncQueue.pendingCount()) > 0) {
           await syncNowViaApi().catch(() => {});
         }
-        const pending = await localSyncQueue.onlyLocalCount();
+        if (getShelf().waiting() > 0) await getShelf().push();
+        const pending = (await localSyncQueue.onlyLocalCount()) + getShelf().waiting();
         setUnsynced(pending);
         if (pending > 0) {
           setSigningOut(false);
