@@ -72,6 +72,25 @@ Catorce puntos, corregidos todos menos uno. Los que más importaban:
 
 Queda: un alimento que se creó por 1 o 2 g pierde decimales al corregirlo, porque la base guarda centésimas.
 
+## Lo que se midió (25 de diciembre, con cupo)
+
+Con 45 fotos reales, que son más difíciles que las de la app: a veces la tabla es una esquina de la foto.
+
+| | Bien | Algo en blanco | Con aviso | Mal sin avisar |
+| --- | --- | --- | --- | --- |
+| Primera versión, una imagen | 21 | 15 | 8 | 1 |
+| Sin ejemplo, una imagen | 31 | 5 | 7 | 2 |
+| Con dos mitades | 36 | 4 | 4 | 1 |
+| Con cuatro esquinas | 41 | 3 | 1 | 0 |
+| La versión final, por el camino de la app | 39 | 3 | 2 | 1 |
+
+Contesta distinto cada vez: el mismo grupo de 20 dio 15 y 17. «En blanco» no engaña, porque sin llenarlo no se guarda. La que
+salió mal es una bolsa de pan arrugada y borrosa, y además deja en blanco las calorías y la porción.
+
+Lo que más costaba era de la app: el modelo suele poner los encabezados en el renglón de la porción, o ninguno. Ahora se toman
+de ahí; con un solo tamaño, la proporción entre las columnas dice cuál es la de 100; y si no está claro, se llena con la porción
+impresa y se pide revisarla.
+
 ## Cómo se mide
 
 Con fotos reales de productos vendidos en México, de Open Food Facts (CC BY-SA), comparadas a ojo con lo leído. No se suben

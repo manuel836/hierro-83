@@ -3,7 +3,7 @@
 import { Camera } from 'lucide-react';
 import { useState, type ChangeEvent } from 'react';
 import type { Label } from '../../lib/ai/label';
-import { labelPhoto } from '../../lib/ai/photo';
+import { labelPhotos } from '../../lib/ai/photo';
 import BottomSheet from '../BottomSheet';
 import { PRIMARY, SECONDARY } from '../technique/styles';
 import AiGate from './AiGate';
@@ -20,15 +20,17 @@ const NOT_A_LABEL = 'No encontré una tabla nutrimental en la foto. Acércate ha
 /** Foto de la tabla nutrimental → sus valores, para revisarlos en el formulario. */
 export default function LabelReader({ onRead, onClose }: LabelReaderProps) {
   const ai = useAi('label');
-  const [photo, setPhoto] = useState('');
+  /** La completa y sus acercamientos. */
+  const [photos, setPhotos] = useState<string[]>([]);
+  const photo = photos[0];
   const [opening, setOpening] = useState(false);
   const [problem, setProblem] = useState('');
 
-  async function read(url: string) {
+  async function read(parts: string[]) {
     setProblem('');
-    const answer = await ai.ask<{ label: Label | null }>({ photo: url });
+    const answer = await ai.ask<{ label: Label | null }>({ photos: parts });
     if (!answer) return;
-    if (answer.label) onRead(answer.label, url);
+    if (answer.label) onRead(answer.label, parts[0]);
     else setProblem(NOT_A_LABEL);
   }
 
@@ -40,15 +42,15 @@ export default function LabelReader({ onRead, onClose }: LabelReaderProps) {
     if (!file) return;
     setOpening(true);
     setProblem('');
-    let url = '';
+    let parts: string[] = [];
     try {
-      url = await labelPhoto(file);
+      parts = await labelPhotos(file);
     } catch {
       setProblem(UNREADABLE);
     }
-    setPhoto(url);
+    setPhotos(parts);
     setOpening(false);
-    if (url) await read(url);
+    if (parts.length > 0) await read(parts);
   }
 
   const picker = (main: boolean, text: string) => (
@@ -91,7 +93,7 @@ export default function LabelReader({ onRead, onClose }: LabelReaderProps) {
               {failed && <p role="alert" className="text-base text-danger">{failed}</p>}
               {opening && <p role="status" className="text-sm text-muted">Abriendo la foto…</p>}
               {photo && ai.problem && (
-                <button type="button" onClick={() => void read(photo)} className={PRIMARY}>
+                <button type="button" onClick={() => void read(photos)} className={PRIMARY}>
                   Reintentar
                 </button>
               )}

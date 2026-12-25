@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MAX_BAND_CHARS, MAX_BANDS } from '../ai/photo';
+import { LABEL_PARTS, MAX_BAND_CHARS, MAX_BANDS } from '../ai/photo';
 
 /** Lo que cabe en una consulta sin gastar de más. */
 export const MAX_FOOD_TEXT = 500;
@@ -19,7 +19,7 @@ const photo = z
 
 export const aiTicketSchema = z.strictObject({ photos: z.array(photo).min(1).max(MAX_BANDS) });
 
-export const aiLabelSchema = z.strictObject({ photo });
+export const aiLabelSchema = z.strictObject({ photos: z.array(photo).min(1).max(LABEL_PARTS.length) });
 
 export const aiCaseSchema = z.strictObject({
   kind: z.enum(['comida', 'entreno']),

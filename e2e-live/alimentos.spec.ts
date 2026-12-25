@@ -113,15 +113,17 @@ test('nadie toca lo ajeno, y una etiqueta cuenta con las comidas escritas', asyn
   expect(after.foods.some(({ id }) => id === shared.id)).toBe(true);
 
   const { request } = ana.page;
-  const read = async (photo: string) => {
-    const res = await request.post('/api/ai/label', { data: { photo } });
+  const read = async (...photos: string[]) => {
+    const res = await request.post('/api/ai/label', { data: { photos } });
     return [res.status(), (await res.json()).error];
   };
   const PIXEL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2w==';
   expect(await read(PIXEL)).toEqual([403, 'ai_not_allowed']);
   await request.put('/api/ai', { data: { allowed: true } });
   // Solo una foto en JPEG, nunca una dirección.
-  expect((await read('https://ejemplo.com/etiqueta.jpg'))[0]).toBe(400);
+  expect((await read(PIXEL, 'https://ejemplo.com/etiqueta.jpg'))[0]).toBe(400);
+  expect((await read())[0]).toBe(400);
+  expect((await read(...Array(6).fill(PIXEL)))[0]).toBe(400);
   const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
   await db.connect();
   try {

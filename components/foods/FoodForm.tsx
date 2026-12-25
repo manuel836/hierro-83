@@ -2,7 +2,7 @@
 
 import { Camera, ScanBarcode } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import type { LabelField } from '../../lib/ai/label';
+import type { LabelDoubt, LabelField } from '../../lib/ai/label';
 import { mismatchNote, missingIn, readyToSave, wasSaved, withCode, withLabel, type Draft, type Needed } from '../../lib/foods/draft';
 import type { FoodProposal } from '../../lib/foods/openfoodfacts';
 import type { FoodRow } from '../../lib/foods/search';
@@ -68,11 +68,11 @@ export default function FoodForm({ draft, onChange, onCreate, onUpdate, onSaved,
 
   const set = (over: Partial<Draft>) => onChange((now) => ({ ...now, ...over }));
 
-  function setNumber(key: LabelField, value: string) {
+  function setNumber(key: LabelDoubt, value: string) {
     onChange((now) => ({
       ...now,
       // Sin calorías a la vista, salen de los gramos.
-      ...(noNumbers && { kcal: '' }),
+      ...(noNumbers && key !== 'serving' && { kcal: '' }),
       [key]: value,
       // Lo que ya corrigió deja de estar en duda.
       label: now.label && { ...now.label, doubts: now.label.doubts.filter((one) => one !== key) },
@@ -197,7 +197,7 @@ export default function FoodForm({ draft, onChange, onCreate, onUpdate, onSaved,
           {/* eslint-disable-next-line @next/next/no-img-element -- es un data: local */}
           <img src={label.photo} alt="Tu foto de la etiqueta" className="max-h-80 w-full rounded-md border border-border object-contain" />
           <figcaption className="text-base text-text">
-            {doubts.length === NUMBER_FIELDS.length
+            {NUMBER_FIELDS.every(([key]) => doubts.includes(key))
               ? 'Algo no cuadra: compara cada valor con tu foto.'
               : 'Compara los valores con tu foto antes de guardar.'}
           </figcaption>
@@ -212,10 +212,16 @@ export default function FoodForm({ draft, onChange, onCreate, onUpdate, onSaved,
           inputMode="decimal"
           value={draft.serving}
           readOnly={draft.fixed}
-          onChange={(e) => set({ serving: e.target.value })}
-          className={`${INPUT} border-border-input`}
+          aria-describedby={doubts.includes('serving') ? `${id}-serving-duda` : undefined}
+          onChange={(e) => setNumber('serving', e.target.value)}
+          className={`${INPUT} ${doubts.includes('serving') ? 'border-2 border-warning' : 'border-border-input'}`}
         />
       </label>
+      {doubts.includes('serving') && (
+        <p id={`${id}-serving-duda`} className="text-sm font-semibold text-warning">
+          La tabla no dice claro de cuánto son sus números: revísalo.
+        </p>
+      )}
       {label && draft.serving === '' && (
         <p className="text-sm text-text">La etiqueta no deja claro de cuántos gramos son estos valores: escríbelo.</p>
       )}

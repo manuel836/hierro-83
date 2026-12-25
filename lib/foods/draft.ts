@@ -2,7 +2,7 @@
  * Lo que se escribe en el formulario de un alimento propio, venga de la etiqueta, del código de barras
  * o de uno que se corrige, y cómo pasa a guardarse. Puro.
  */
-import type { Label, LabelField } from '../ai/label';
+import type { Label, LabelDoubt } from '../ai/label';
 import { num } from '../format';
 import { macroKcal } from '../nutrition/totals';
 import type { FoodCreateInput, FoodPatchInput } from '../validation/food';
@@ -33,7 +33,7 @@ export interface Draft {
   /** `per`: por cuántos gramos; null, por la porción escrita. */
   micronutrients: { per: number | null; values: Record<string, number> } | null;
   /** Lo que se leyó de la foto. */
-  label: { photo: string; liquid: boolean; doubts: LabelField[] } | null;
+  label: { photo: string; liquid: boolean; doubts: LabelDoubt[] } | null;
 }
 
 const show = (value: number | null) => (value === null ? '' : String(value));

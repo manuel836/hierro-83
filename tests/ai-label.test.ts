@@ -188,6 +188,15 @@ Grasas totales, g | 2,7 | 0,94
 Hidratos de carbono disponibles, g | 78,3 | 30,02`)).toEqual([100, false, 364, 6.7, 78.3, 2.7, '1 porción 30', 0]);
   });
 
+  test('la leche abreviada en el encabezado tampoco es la porción', () => {
+    expect(seen(`porción | Por 100 g de cereal | Por 30 g de cereal con 125 ml de leche descremada
+columnas | 100 g | 30 g con 125 ml
+kcal | 364 | 154
+Proteínas, g | 6,7 | 6,4
+Grasas totales, g | 2,7 | 0,94
+Hidratos de carbono disponibles, g | 78,3 | 30,02`)).toEqual([100, false, 364, 6.7, 78.3, 2.7, '1 porción 30', 0]);
+  });
+
   test('una columna de % VNR «por porción» no es la porción', () => {
     expect(seen(`porción | 250 ml
 columnas | 250 ml | VNR por porción 250 ml
@@ -256,6 +265,7 @@ Azúcares añadidos | 28 g
 Hidratos de carbono | 62 g
 Sodio | 0.65 g`);
     expect(four(label)).toEqual([510, 0.9, 62, null]);
+    expect(label.doubts).toEqual(['protein']);
     expect(label.micronutrients).toEqual({ saturated_fat_g: 12, sodium_mg: 650 });
   });
 
@@ -347,6 +357,72 @@ Protein | 3g`);
     expect(seen(`porción | 4 galletas de 7.5 g c/u (30 g)\ncolumnas | Por 100 g | Por porción\n${TWO}`)[6]).toBe('4 galletas 30');
   });
 
+  test('el encabezado en el renglón de la porción, que es donde el modelo suele ponerlo', () => {
+    const table = `Contenido energético | 229 kcal (972 kJ) | 127 kcal (537 kJ)
+Proteínas | 16,1 g | 8,9 g
+Grasas Totales (Lípidos) | 1,7 g | 0,9 g
+Hidratos de carbono disponibles | 37,4 g | 20,7 g`;
+    const good = [100, false, 229, 16.1, 37.4, 1.7, '2 rebanadas 55.5', 0];
+    for (const heads of ['229 kcal (972 kJ) | 127 kcal (537 kJ)', '1 | 2', '?', '', '55,5 g | 11']) {
+      expect(seen(`porción | 100 g | 55,5 g (2 rebanadas)\ncolumnas | ${heads}\n${table}`), heads).toEqual(good);
+    }
+    // Sin el renglón de las columnas, y con el tamaño dentro de la tabla.
+    expect(seen(`porción | 100 g | 55,5 g (2 rebanadas)\n${table}`)).toEqual(good);
+    expect(seen(`porción | 100 g (2 rebanadas)\ncolumnas | 1 | 2\nTamaño de Porción | 100 g | 55,5 g (2 rebanadas)\n${table}`)).toEqual(good);
+    expect(seen(`porción | 1 rebanada (42,5 g) | 2 rebanadas (85 g)\ncolumnas | 1 reb | 2 reb\n${table}`).slice(0, 3)).toEqual([42.5, false, 229]);
+  });
+
+  test('un encabezado que no se leyó sigue contando, y la porción puede ser de 100 g', () => {
+    // Un renglón incompleto no basta para quitar la primera columna; su valor queda en blanco.
+    const label = read('porción | ?\ncolumnas | ? | por 100 g\nEnergía | 8 kcal | 50 kcal\nProteínas | 0.5 g\nGrasas | 0.3 g | 2 g\nHidratos de carbono | 0.8 g | 5 g');
+    expect(label).toMatchObject({ serving_g: 100, values: { kcal: 50, protein: null, carbs: 5, fat: 2 } });
+    const twins = 'Energía | 80 kcal | 80 kcal\nProteínas | 20 g | 20 g\nGrasas | 0 g | 0 g\nHidratos de carbono | 0 g | 0 g';
+    expect(seen(`porción | 100 g | 100 g\ncolumnas | ?\n${twins}`)).toEqual([100, false, 80, 20, 0, 0, '', 0]);
+  });
+
+  test('dos columnas y un solo tamaño: la proporción dice cuál es la de 100', () => {
+    const table = (swap: boolean) => ['Energía|267 kcal|227 kcal', 'Proteínas|10,6 g|9 g', 'Grasas|4,9 g|4,2 g', 'Hidratos de carbono|45 g|38,3 g']
+      .map((line) => { const [name, a, b] = line.split('|'); return [name, ...(swap ? [b, a] : [a, b])].join(' | '); }).join('\n');
+    const good = [100, false, 267, 10.6, 45, 4.9, '2 rebanadas 85', 0];
+    expect(seen(`porción | 85 g (2 rebanadas)\ncolumnas | 1 | 2\n${table(false)}`)).toEqual(good);
+    expect(seen(`porción | 85 g (2 rebanadas)\ncolumnas | 1 | 2\n${table(true)}`)).toEqual(good);
+    // Si no cuadra con ninguna, se pregunta; y con «100 g» a secas se toma la primera, por confirmar.
+    expect(seen(`porción | 40 g\ncolumnas | 1 | 2\n${table(false)}`)[0]).toBeNull();
+    expect(read(`porción | 100 g\ncolumnas | 1 | 2\n${table(false)}`)).toMatchObject({ serving_g: 100, portions: [], doubts: ['serving'] });
+  });
+
+  test('una sola columna sin encabezado es del tamaño impreso, por confirmar si no son 100', () => {
+    const table = (cell: (text: string) => string) => [['Energía', '80 kcal (335 kJ)'], ['Proteínas', '20 g'], ['Grasas', '0 g'], ['Hidratos de carbono', '0 g']]
+      .map(([name, text]) => `${name} | ${cell(text)}`).join('\n');
+    // Con la columna vacía a la izquierda o a la derecha, o sin ella.
+    for (const [heads, cell] of [['? | ?', (text: string) => `? | ${text}`], ['? | ?', (text: string) => `${text} | ?`], ['1', (text: string) => text], ['', (text: string) => text]] as const) {
+      expect(read(`porción | Por: 100g\ncolumnas | ${heads}\n${table(cell)}`), heads).toMatchObject({ serving_g: 100, values: { kcal: 80, protein: 20 }, doubts: [] });
+      expect(read(`porción | 240 ml\ncolumnas | ${heads}\n${table(cell)}`), heads).toMatchObject({ serving_g: 240, liquid: true, doubts: ['serving'] });
+    }
+    // Las kcal en una columna y los kJ en otra son la misma energía.
+    expect(read('porción | 14,0 g\ncolumnas | ? | ?\nContenido Energético | 518,0 kJ | 126,0 kcal\nGrasas | 14,0 g | ?\nCarbohidratos | 0,0 g | ?\nProteínas | 0,0 g | ?'))
+      .toMatchObject({ serving_g: 14, values: { kcal: 126, fat: 14 }, doubts: ['serving'] });
+    // Si dice que es por porción pero no cuánto pesa, se pregunta.
+    expect(read(`porción | Cantidad por porción\n${table((text) => text)}`).serving_g).toBeNull();
+  });
+
+  test('los kJ en un renglón sin nombre, y texto corrido en lugar del tamaño', () => {
+    const table = 'Contenido energético | 551 kcal | 165 kcal\n(2 299 kJ) | (689 kJ)\nProteínas | 6,4 g | 1,9 g\nGrasas | 33 g | 9,9 g\nHidratos de carbono | 57 g | 17,1 g';
+    expect(seen(`porción | (30 g)\ncolumnas | Por 100 g | Por PORCIÓN\n${table}`)).toEqual([100, false, 551, 6.4, 57, 33, '1 porción 30', 0]);
+    expect(read(`porción | (30 g)\ncolumnas | Por 100 g | Por PORCIÓN\n${table.replace('2 299', '2 999')}`).doubts).toEqual(['kcal']);
+    expect(read('porción | por envase: 505.5 kcal; Por 100 g: 67.4 kcal\ncolumnas | por envase | Por 100 g\nEnergía | 505.5 kcal | 67.4 kcal\nProteínas | 9 g | 9 g\nGrasas | 0.2 g | 0.2 g\nHidratos de carbono | 7.4 g | 7.4 g'))
+      .toMatchObject({ serving_g: 100, values: { kcal: 67.4 }, doubts: [] });
+    // Solo la energía trae las dos cantidades: vale la que cuadra con los gramos.
+    const milk = (protein: string) => read(`porción | POR ENVASE 123.84 kcal (519.12 kJ); CANTIDAD POR 100 ml: CONTENIDO ENERGÉTICO 68.8 kcal (288.4 kJ)
+columnas | 123.84 kcal (519.12 kJ) | 68.8 kcal (288.4 kJ)
+Contenido energético | 123.84 kcal (519.12 kJ) | 68.8 kcal (288.4 kJ)
+Proteínas | ${protein} | ?\nGrasas totales | 3.2 g | ?\nHidratos de carbono disponibles | 7 g | ?`);
+    expect(milk('3 g')).toMatchObject({ serving_g: 100, liquid: true, values: { kcal: 68.8, protein: 3, carbs: 7, fat: 3.2 }, doubts: [] });
+    expect(milk('?').doubts).toContain('kcal');
+    // Cero es cero aunque solo se lea la columna del envase.
+    expect(four(read('porción | ?\ncolumnas | por envase | por 100 ml\nEnergía | 0 kcal | 0 kcal\nProteínas | 0 g | ?\nGrasas | 0 g | ?\nHidratos de carbono | 0 g | ?'))).toEqual([0, 0, 0, 0]);
+  });
+
   test('sin decir de cuánto es la porción, se pregunta', () => {
     expect(seen(`porción | ?
 columnas | Cantidad por porción
@@ -388,6 +464,18 @@ Carbohidratos | 60 g`);
     expect(one('485 kcal', '25 g')).toEqual(['kcal', 'protein', 'carbs', 'fat']);
   });
 
+  test('renglones recorridos: una parte mayor que su total, miligramos, o calorías que no alcanzan', () => {
+    const table = (rows: string) => read(`porción | 15 g\ncolumnas | Por porción\nEnergía | 111.8 kcal\n${rows}`).doubts;
+    expect(table('Proteínas | 0.2 g\nGrasas | 12.2 g\nGrasa saturada | 2 g\nHidratos de carbono | 0.3 g\nAzúcares | 0.3 g')).toEqual([]);
+    expect(table('Proteínas | 0.2 g\nGrasas | 12.2 g\nHidratos de carbono | 12 mg\nAzúcares | 0.3 g')).toEqual(['carbs']);
+    expect(table('Proteínas | 0.2 g\nGrasas | 12.2 g\nHidratos de carbono | 0.3 g\nAzúcares | 2 g')).toEqual(['carbs']);
+    expect(table('Proteínas | ?\nGrasas | 0.2 g\nGrasa saturada | 12.2 g\nHidratos de carbono | 2 g')).toEqual(['fat']);
+    // Falta la proteína, y para esas calorías harían falta 20 g en 15.
+    expect(table('Proteínas | ?\nGrasas | 0.2 g\nHidratos de carbono | 2 g')).toHaveLength(4);
+    // Falta la grasa y sí caben: nada que decir, solo queda en blanco.
+    expect(table('Proteínas | 0.2 g\nGrasas | ?\nHidratos de carbono | 0.3 g')).toEqual([]);
+  });
+
   test('sin encabezado que se entienda, no inventa de cuántos gramos son', () => {
     const label = read(`Calorías | 120
 Proteína | 24 g
@@ -411,6 +499,8 @@ test('etiquetas inventadas: como salgan impresas, se leen los mismos valores y s
     portionFirst: fc.boolean(), comma: fc.boolean(), kjFirst: fc.boolean(), both: fc.boolean(), pack: fc.boolean(), pipes: fc.boolean(),
     // Lo que al modelo se le puede escapar en los encabezados y en los renglones.
     title: fc.constantFrom('', 'Nutrimento', 'Información nutrimental', 'Valor nutrimental'), percent: fc.constantFrom('', 'head', 'cells', 'all'), percentFirst: fc.boolean(),
+    /** Dónde quedó de cuánto es cada columna; en su renglón, lo que el modelo pone en su lugar. */
+    place: fc.constantFrom('columnas', 'porción'), filler: fc.constantFrom('?', '1 | 2', '', '229 kcal (972 kJ) | 127 kcal (537 kJ)'),
     protein: fc.constantFrom('Proteínas', 'Proteína', 'Protein', 'PROTEÍNAS (g)'),
     carbs: fc.constantFrom('Hidratos de carbono disponibles', 'Carbohidratos disponibles', 'Total Carbohydrate', 'Carbohidratos'),
     fat: fc.constantFrom('Grasas totales', 'Grasa total', 'Total Fat', 'Lípidos (Grasas)', 'Grasas'),
@@ -434,8 +524,12 @@ test('etiquetas inventadas: como salgan impresas, se leen los mismos valores y s
       };
       const portionHead = how.pack ? 'por envase' : 'por porción';
       const heads = how.both ? (how.portionFirst ? [portionHead, 'por 100 g'] : ['por 100 g', portionHead]) : ['por 100 g'];
+      const sizes = how.both ? (how.portionFirst ? [`${grams} g`, '100 g'] : ['100 g', `${grams} g`]) : ['100 g'];
+      const top = how.place === 'porción' && !how.pack
+        ? [`porción | ${sizes.join(' | ')}`, `columnas | ${how.filler}`]
+        : [`porción | ${grams} g`, `columnas | ${how.title && `${how.title} | `}${beside(heads, /head|all/.test(how.percent) && '% VNR')}`];
       const table = [
-        `porción | ${grams} g`, `columnas | ${how.title && `${how.title} | `}${beside(heads, /head|all/.test(how.percent) && '% VNR')}`,
+        ...top,
         `${how.energy} | ${cells((share) => energy(kcal * share))}`,
         `${how.protein} | ${cells((share) => `${show(protein * share)} g`)}`,
         `${how.fat} | ${cells((share) => `${show(fat * share)} g`)}`,
@@ -446,7 +540,9 @@ test('etiquetas inventadas: como salgan impresas, se leen los mismos valores y s
       expect(four(label)).toEqual([kcal, protein, carbs, fat]);
       expect(label.serving_g).toBe(100);
       expect(label.doubts).toEqual([]);
-      expect(label.portions.map((one) => one.grams)).toEqual(grams === 100 ? [] : [grams]);
+      // Con una sola columna y el tamaño en su lugar, el de la porción ya no viene en ningún lado.
+      const lost = how.place === 'porción' && !how.pack && !how.both;
+      expect(label.portions.map((one) => one.grams)).toEqual(grams === 100 || lost ? [] : [grams]);
     }),
     { numRuns: 3000 },
   );
@@ -465,7 +561,7 @@ test('una tabla mal copiada: o acierta, o avisa, pero nunca se equivoca callada'
   const heads = fc.constantFrom<string[]>(['por 100 g', 'por porción'], ['por porción', 'por 100 g'], ['por 100 g'], ['Nutrimento', 'por 100 g', 'por porción'], ['por 100 g', '% VNR', 'por porción'], ['por 100 g', 'por porción', '% VNR'], ['por porción', 'por envase']);
   let [right, warned] = [0, 0];
   await fc.assert(
-    fc.property(food, heads, damage, fc.boolean(), ({ protein, carbs, fat, grams }, printed, hurt, sign) => {
+    fc.property(food, heads, damage, fc.boolean(), fc.constantFrom(null, '?', '1 | 2', ''), ({ protein, carbs, fat, grams }, printed, hurt, sign, filler) => {
       // Lo que ninguna cuenta puede notar, y por eso la foto queda junto a los números: que diga «por 100 g» y
       // copie entera la otra columna, o que cambie de lugar dos encabezados sin decir cuánto pesa la porción.
       fc.pre(hurt.dropColumn === null || (hurt.dropHead === null && printed.length === 1));
@@ -481,8 +577,13 @@ test('una tabla mal copiada: o acierta, o avisa, pero nunca se equivoca callada'
       let top = without(printed, hurt.dropHead);
       if (hurt.twiceHead !== null && top.length > 0) top = [top[hurt.twiceHead % top.length], ...top];
       if (hurt.swapHeads) top = [...top].reverse();
+      // `filler`: el encabezado quedó en el renglón de la porción, y en el suyo, eso.
+      const moved = filler !== null && !printed.includes('por envase');
+      // Queda «100 g» y se copió solo la otra columna: tampoco se puede notar.
+      fc.pre(!moved || hurt.dropColumn === null || top.length !== 1);
+      const sizes = top.filter((name) => /100|porción/.test(name)).map((name) => (/100/.test(name) ? '100 g' : hurt.noSize ? '?' : `${grams} g`));
       const label = readLabel([
-        `porción | ${hurt.noSize ? '?' : `${grams} g`}`, `columnas | ${top.join(' | ')}`,
+        moved ? `porción | ${sizes.join(' | ')}` : `porción | ${hurt.noSize ? '?' : `${grams} g`}`, `columnas | ${moved ? filler : top.join(' | ')}`,
         row('Energía', kcal, 'kcal', 0), row('Proteínas', protein, 'g', 1), row('Grasas', fat, 'g', 2), row('Hidratos de carbono', carbs, 'g', 3),
       ].join('\n'));
       if (!label) return;
