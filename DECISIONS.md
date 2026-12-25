@@ -312,6 +312,13 @@ aquí para no reabrirlas sin motivo.
 - **Si hay otro entreno abierto en la cuenta, el del teléfono espera y sube al terminarlo.** Nunca se
   pisa ni se tira uno de los dos.
 - **Añadir o cambiar ejercicios pide señal**: hace falta la biblioteca.
+- **Quedarse sin respuesta es peor que quedarse sin red**: con rayitas de señal y un servidor que no
+  contesta, el navegador espera sin fin. Quien se cansa de esperar lo anota (`lib/offline/signal.ts`, y
+  `public/sw.js` por su lado) y por 30 s nadie más espera lo mismo.
+- **Una versión nueva entra completa o no entra**: el HTML nuevo sin su JavaScript dejaba la app sin abrir
+  justo donde no hay señal.
+- **Lo terminado aquí se recuerda en el teléfono** aunque ya esté arriba: la copia de Hoy puede ser de
+  antes, y volvía a ofrecer el mismo día.
 - **El aviso con el teléfono bloqueado sale del servidor.** iOS no deja programar notificaciones a una
   app web, y un audio de fondo detendría la música. La suscripción viaja con cada aviso: no se guarda en
   la base.

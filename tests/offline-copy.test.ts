@@ -59,6 +59,21 @@ describe('la última respuesta', () => {
     expect(seen).toEqual([2]);
   });
 
+  test('una petición que se cansa o falla no tapa lo que otra ya trajo', async () => {
+    answers(1);
+    await get();
+    for (const old of [() => new Promise<Response>(() => {}), () => Promise.reject(new TypeError('sin red'))]) {
+      let fail = () => {};
+      const wait = new Promise<void>((resolve) => (fail = resolve));
+      fetcher.mockImplementationOnce(() => wait.then(old));
+      const first = get(60);
+      answers(2);
+      await get();
+      fail();
+      expect(await first).toEqual({ body: { n: 2 }, copy: false });
+    }
+  });
+
   test('si la red no contesta, lo recuerda hasta que algo conteste', async () => {
     noteAnswer();
     answers(1);

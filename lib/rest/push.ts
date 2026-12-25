@@ -125,7 +125,8 @@ export class RestPush {
       const { pushManager } = await this.phone.worker!();
       return await this.subscribe(pushManager, key).then(
         () => true,
-        () => false,
+        // Sin permiso no hay nada que hacer; si falló el servicio de avisos, será otro día.
+        (error: unknown) => (error instanceof Error && error.name === 'NotAllowedError' ? false : null),
       );
     } catch {
       return null;
@@ -215,7 +216,11 @@ export class RestPush {
     const subscription = await this.current().catch(() => null);
     if (!subscription) return;
     const id = crypto.randomUUID();
+    let first = true;
     const response = await this.insist(() => {
+      // Si ya se programó otro para el mismo final, este sobra.
+      if (!first && this.scheduled()?.id !== id) return null;
+      first = false;
       const seconds = Math.round((rest.endsAt - Date.now()) / 1000);
       // Mientras tanto se pudo saltar, cambiar o acabar.
       if (this.wanted?.endsAt !== rest.endsAt || seconds < 1 || seconds > 900) return null;

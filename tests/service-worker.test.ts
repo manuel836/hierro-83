@@ -10,8 +10,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 const SOURCE = readFileSync(resolve(__dirname, '../public/sw.js'), 'utf8');
 const ORIGIN = 'https://app.test';
 
-type Network = 'ok' | 'off' | 'silent' | 'html-only' | 'broken';
+type Network = 'ok' | 'off' | 'silent' | 'html-only' | 'broken' | 'part-missing';
 let network: Network;
+/** El teléfono ya no tiene espacio. */
+let full: boolean;
 /** Lo publicado: el nombre de sus partes cambia con la versión. */
 let version: number;
 let asked: string[];
@@ -29,6 +31,7 @@ async function fetcher(request: unknown): Promise<Response> {
   if (network === 'silent') return new Promise(() => {});
   if (name.startsWith('/_next/')) {
     if (network === 'html-only') throw new TypeError('se cortó');
+    if (network === 'part-missing' && name.endsWith('comun.js')) return new Response('', { status: 404 });
     return new Response(`parte de ${name}`);
   }
   if (network === 'broken') return new Response('error', { status: 503 });
@@ -40,7 +43,10 @@ async function fetcher(request: unknown): Promise<Response> {
 function start() {
   const cache = {
     match: async (request: unknown) => store.get(path(request))?.clone(),
-    put: async (request: unknown, response: Response) => void store.set(path(request), response),
+    put: async (request: unknown, response: Response) => {
+      if (full) throw new DOMException('lleno', 'QuotaExceededError');
+      store.set(path(request), response);
+    },
     add: async (request: unknown) => {
       const response = await fetcher(request);
       if (!response.ok) throw new TypeError('no llegó');
@@ -106,6 +112,7 @@ async function keepScreens() {
 beforeEach(() => {
   vi.useFakeTimers();
   network = 'ok';
+  full = false;
   version = 1;
   asked = [];
   store = new Map();
@@ -124,10 +131,14 @@ describe('sin señal', () => {
     expect((await open('/')).headers.get('location')).toBe(`${ORIGIN}/hoy`);
   });
 
-  test('una que nunca se abrió no se inventa', async () => {
+  test('una que nunca se abrió lo dice y deja regresar, y no se guarda', async () => {
     await keepScreens();
     network = 'off';
-    await expect(open('/progreso')).rejects.toThrow('sin red');
+    const response = await open('/progreso');
+    expect([response.status, response.headers.get('content-type')]).toEqual([503, 'text/html; charset=utf-8']);
+    expect(await response.text()).toMatch(/Sin señal[\s\S]*href="\/entreno"/);
+    network = 'ok';
+    expect((await text('/progreso')).slice(0, 2)).toBe('v1');
   });
 });
 
@@ -152,6 +163,19 @@ describe('versión nueva', () => {
     // En cuanto llega entera, sí.
     network = 'ok';
     expect(await whole('/hoy')).toBe('v2');
+  });
+
+  test('ni un teléfono lleno ni una parte que no existe dejan a nadie en la vieja', async () => {
+    await keepScreens();
+    version = 2;
+    full = true;
+    expect((await text('/hoy')).slice(0, 2)).toBe('v2');
+    full = false;
+    store.delete('/_next/static/comun.js');
+    version = 3;
+    network = 'part-missing';
+    expect((await text('/hoy')).slice(0, 2)).toBe('v3');
+    expect(store.has('/hoy')).toBe(true);
   });
 
   test('con el servidor caído sirve la guardada', async () => {

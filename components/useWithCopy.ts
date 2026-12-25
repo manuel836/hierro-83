@@ -11,6 +11,8 @@ interface State<T> {
 }
 
 const LOADING = { status: 'loading', body: null, copy: false } as const;
+/** Con señal débil el teléfono nunca dejó de estar «en línea»: `online` no avisa que volvió. */
+const RETRY_MS = 20_000;
 
 /**
  * Lo que contesta el servidor o, si no contesta a tiempo, lo último que se guardó. Si algo más
@@ -32,9 +34,23 @@ export function useWithCopy<T>(path: string) {
 
   useEffect(() => {
     const stop = onFresh<T>(path, (body) => setState({ status: 'ready', body, copy: false }));
-    void load();
-    return stop;
+    const again = () => void load();
+    again();
+    window.addEventListener('online', again);
+    return () => {
+      stop();
+      window.removeEventListener('online', again);
+    };
   }, [path, load]);
+
+  const { copy } = state;
+  useEffect(() => {
+    if (!copy) return;
+    const id = setInterval(() => {
+      if (navigator.onLine && document.visibilityState === 'visible') void load();
+    }, RETRY_MS);
+    return () => clearInterval(id);
+  }, [copy, load]);
 
   const retry = useCallback(() => {
     setState(LOADING);

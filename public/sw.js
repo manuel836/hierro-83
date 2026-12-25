@@ -16,6 +16,15 @@ const PATIENCE_MS = 2500;
 /** Y si hace poco no contestó: con mala señal, cada toque tardaría lo mismo. */
 const SHORT_MS = 300;
 const QUIET_MS = 30_000;
+/** Una pantalla que no está guardada. El error del navegador no trae menú: en la app instalada no
+    habría cómo regresar. Con los colores del sistema, porque aquí no llegan los de la app. */
+const NO_SIGNAL = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Sin señal</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{color-scheme:light dark;font:1rem/1.5 system-ui,sans-serif}
+body{margin:0;min-height:100dvh;box-sizing:border-box;padding:1.5rem;display:grid;place-content:center;gap:1rem;text-align:center}
+h1,p{margin:0}a{color:inherit;font-weight:600;text-decoration:none;padding:.875rem;border:1px solid;border-radius:.75rem}
+</style></head><body><h1>Sin señal</h1><p>Esta pantalla necesita internet. Tus entrenos siguen en tu teléfono.</p>
+<a href="/entreno">Ir a Entreno</a><a href="">Reintentar</a></body></html>`;
 const SHELL = ['/manifest.webmanifest', '/icons/icon.svg'];
 /** Lo que hace falta para entrenar sin señal. */
 const GYM = ['/hoy', '/entreno', '/entreno/sesion'];
@@ -86,6 +95,9 @@ async function inTime(live, instead) {
   return instead();
 }
 
+const noSignal = () =>
+  new Response(NO_SIGNAL, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+
 /** Guarda una pantalla del entreno, primero sus partes: sin ellas no abre. */
 async function keep(url, response) {
   const cache = await caches.open(CACHE);
@@ -93,7 +105,11 @@ async function keep(url, response) {
   const parts = new Set(html.match(/\/_next\/static\/[^"'\\ )<>]+/g));
   await Promise.all(
     [...parts].map(async (part) => {
-      if (!(await cache.match(part))) await cache.add(part);
+      if (await cache.match(part)) return;
+      const file = await fetch(part);
+      if (file.status >= 500) throw new Error(`http_${file.status}`);
+      // Una que no existe tampoco le llega a nadie: no debe dejar a todos en la versión vieja.
+      if (file.ok) await cache.put(part, file);
     }),
   );
   await cache.put(url, response);
@@ -109,7 +125,7 @@ async function page(event) {
   const live = network(request).then((response) => store(request, response));
   // La red puede fallar después de haber respondido con la copia.
   event.waitUntil(live.catch(() => {}));
-  return cached ? inTime(live, () => cached) : live;
+  return cached ? inTime(live, () => cached) : live.catch(noSignal);
 }
 
 /** Las del entreno: una versión nueva entra completa o no entra. */
@@ -118,11 +134,16 @@ async function gymPage(event, pathname) {
   const live = network(event.request);
   const whole = live.then(async (response) => {
     if (response.status >= 500) throw new Error(`http_${response.status}`);
-    if (response.ok && !response.redirected) await keep(pathname, response.clone());
+    if (response.ok && !response.redirected) {
+      await keep(pathname, response.clone()).catch((error) => {
+        // Sin espacio en el teléfono no se guarda, pero con señal se ve la nueva.
+        if (error.name !== 'QuotaExceededError') throw error;
+      });
+    }
     return response;
   });
   event.waitUntil(whole.catch(() => {}));
-  return cached ? inTime(whole, () => cached) : live;
+  return cached ? inTime(whole, () => cached) : live.catch(noSignal);
 }
 
 /** De una pantalla a otra. Si falla, Next abre la página completa, que sí está guardada. */

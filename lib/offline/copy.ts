@@ -10,6 +10,8 @@ const ACCOUNT = 'h83-cuenta';
 const PATIENCE_MS = 4_000;
 /** Si la red acaba de no contestar. */
 const SHORT_MS = 500;
+/** Una petición que no contesta en esto ya no va a contestar. */
+const GIVE_UP_MS = 30_000;
 
 export class SignedOut extends Error {
   constructor() {
@@ -81,8 +83,14 @@ export async function getWithCopy<T>(
   }
 
   const mine = ++turn;
+  /** Lo que ya contestó una petición posterior. */
+  const newer = (): { body: T } | null => {
+    if (mine >= (newest.get(path) ?? 0)) return null;
+    const text = stored(PREFIX + path);
+    return text === null ? null : { body: JSON.parse(text) as T };
+  };
   const live = (async () => {
-    const response = await fetcher(path);
+    const response = await fetcher(path, { signal: AbortSignal.timeout(GIVE_UP_MS) });
     noteAnswer();
     if (response.status === 401) throw new SignedOut();
     if (!response.ok) {
@@ -92,10 +100,7 @@ export async function getWithCopy<T>(
     const body = (await response.json()) as T;
     // Si salió de la cuenta mientras llegaba, no es de quien está ahora.
     if (stored(ACCOUNT) !== owner) throw new SignedOut();
-    if (mine < (newest.get(path) ?? 0)) {
-      const newer = stored(PREFIX + path);
-      return newer === null ? body : (JSON.parse(newer) as T);
-    }
+    if (mine < (newest.get(path) ?? 0)) return newer()?.body ?? body;
     newest.set(path, mine);
     try {
       storage.setItem(PREFIX + path, JSON.stringify(body));
@@ -118,8 +123,11 @@ export async function getWithCopy<T>(
     });
     return { body: await Promise.race([live, slow]), copy: false };
   } catch (error) {
-    if (error instanceof SignedOut || error instanceof Refused) throw error;
-    if (stored(ACCOUNT) !== owner) throw new SignedOut();
+    if (error instanceof SignedOut || stored(ACCOUNT) !== owner) throw new SignedOut();
+    // Mientras esta se cansaba de esperar, otra trajo lo de ahora.
+    const now = newer();
+    if (now) return { body: now.body, copy: false };
+    if (error instanceof Refused) throw error;
     return { body: saved.body, copy: true };
   } finally {
     clearTimeout(timer);

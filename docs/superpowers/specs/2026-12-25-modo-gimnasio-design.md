@@ -58,8 +58,12 @@ operaciones al mes; aquí serían unas miles, en beta).
 - `GET /api/sessions/ready` deja en el teléfono lo que podría empezar: el siguiente día de su
   programa y sus rutinas, con lo que hizo la última vez en cada ejercicio. Se pide al abrir la app
   con señal (como mucho cada 10 minutos) y al terminar un entreno.
-- Al tocar «Empezar» se intenta con el servidor hasta 6 s; si no contesta, se empieza con lo guardado.
-- `/hoy` y `/entreno` muestran lo último que contestó el servidor, y dicen que es una copia.
+- Al tocar «Empezar» se intenta con el servidor hasta 5 s, o medio segundo si la red acaba de no
+  contestar; si no contesta, se empieza con lo guardado.
+- `/hoy` y `/entreno` muestran lo último que contestó el servidor y dicen que es una copia. En cuanto
+  llega algo más nuevo, se ve solo.
+- Un día del programa terminado en el teléfono no se vuelve a ofrecer, aunque la copia sea de antes. Al
+  subirlo se piden de nuevo las pantallas y lo que se puede empezar.
 
 ### Abrir sin señal
 
@@ -67,6 +71,10 @@ operaciones al mes; aquí serían unas miles, en beta).
   teléfono guarda por adelantado con sus partes. `/entreno/[id]` sigue abriendo lo mismo.
 - `public/sw.js` guarda `/hoy`, `/entreno` y `/entreno/sesion` cada vez que se abre la app con señal.
   Probado en la versión compilada: abre y cambia de pantalla sin red en 0.1 s.
+- Una versión nueva solo reemplaza a la guardada cuando llegó con todas sus partes.
+- Lo peor en un gimnasio no es quedarse sin red, sino con una que no contesta. Medido en el motor de
+  Safari con un servidor mudo: abrir la app, 3.6 s; cambiar de pantalla o empezar, menos de 2 s; guardar
+  una serie, inmediato. Antes, tocar «Entreno» se quedaba esperando.
 
 ### El aviso
 
@@ -77,6 +85,9 @@ operaciones al mes; aquí serían unas miles, en beta).
 - Solo se manda a los servicios de avisos conocidos (Apple, Google, Mozilla, Microsoft).
 - Se cancela al saltar, pausar, ajustar o guardar otra serie, y 3 s antes del final si la app está a
   la vista: ahí suena el tono. Si no se puede entregar en 60 s, se descarta.
+- Si la petición falla, insiste mientras el aviso sirva; la cola no manda dos con el mismo número.
+- Al abrir el entreno se comprueba que la suscripción siga viva. Si el teléfono la retiró y no se puede
+  renovar, el ajuste se apaga y dice por qué.
 - Se activa en el panel del descanso o en Ajustes, y al activarlo llega uno de prueba a los 5 s.
 - El descanso en marcha se guarda en el teléfono: si iOS cierra la app, al volver sigue donde iba.
 

@@ -186,6 +186,26 @@ describe('lo programado', () => {
       expect(methods()).toEqual(['DELETE', 'POST']);
     });
 
+    test('+15 s y −15 s sin red vuelven al mismo final: sale uno solo, y saltar lo cancela', async () => {
+      down = true;
+      const push = flaky();
+      const one = rest(120);
+      push.set(one);
+      await vi.advanceTimersByTimeAsync(100);
+      push.set({ ...one, endsAt: one.endsAt + 15_000 });
+      await vi.advanceTimersByTimeAsync(100);
+      push.set({ ...one });
+      await vi.advanceTimersByTimeAsync(5_000);
+      down = false;
+      calls = [];
+      await vi.advanceTimersByTimeAsync(30_000);
+      const posted = calls.filter(({ method }) => method === 'POST').map(({ body }) => body?.id);
+      expect(posted).toHaveLength(1);
+      push.set(null);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(calls.at(-1)).toEqual({ method: 'DELETE', body: { id: posted[0] } });
+    });
+
     test('ya no insiste si se saltó el descanso o se acabó', async () => {
       down = true;
       const push = flaky();
@@ -286,6 +306,16 @@ describe('activar', () => {
       expect(push.prefs().lost).toBe(false);
       permission = 'denied';
       expect(await new RestPush(phone()).check()).toBe(false);
+    });
+
+    test('si falla el servicio de avisos no es culpa del permiso: se intenta la próxima vez', async () => {
+      subscribed = null;
+      subscribe.mockRejectedValueOnce(new DOMException('push service error', 'AbortError'));
+      const push = new RestPush(phone());
+      expect(await push.check()).toBe(true);
+      expect(push.prefs().push).toBe(true);
+      expect(await push.check()).toBe(true);
+      expect(subscribe).toHaveBeenCalledTimes(2);
     });
 
     test('sin señal no se sabe: sigue como estaba y se pregunta después', async () => {

@@ -87,8 +87,12 @@ datos no se borran. Guarda copias con Ajustes → Exportar datos.
 - [ ] Entrar con código funciona en el teléfono, también con la app
       instalada.
 - [ ] Subir una foto de progreso y verla; otra cuenta no la ve.
-- [ ] Registrar una serie offline (modo avión) y comprobar que
-      se sincroniza al reconectar sin duplicar.
+- [ ] Abrir la app una vez con señal, poner modo avión, abrirla otra
+      vez, empezar, registrar y terminar. Al volver la señal queda
+      arriba una sola vez.
+- [ ] En Ajustes → «Descanso entre series», activar el aviso, bloquear
+      el teléfono y recibir el de prueba. Si no llega: en Vercel, los
+      registros de `/api/queues/rest` y la cola `descansos`.
 - [ ] Registrar una comida y ver el día en verde frente a
       2,600 / 200 / 270 / 80; pesar 90 kg y ver la tendencia
       hacia 83 kg.

@@ -53,7 +53,10 @@ test('sin señal: de abrir la app a terminar, y sube todo una vez', async ({ bro
   let page = await context.newPage();
   await page.goto('/hoy');
   await expect(page.getByText('Sin señal. Esto es lo último que se guardó en tu teléfono.')).toBeVisible();
-  await page.getByRole('link', { name: 'Entreno', exact: true }).click();
+  // Una pantalla que nunca se abrió no deja a la persona sin salida.
+  await page.getByRole('link', { name: 'Progreso', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Sin señal' })).toBeVisible();
+  await page.getByRole('link', { name: 'Ir a Entreno' }).click();
   await page
     .getByRole('article')
     .filter({ hasText: 'Día A — Sentadilla' })

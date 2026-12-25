@@ -6,7 +6,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse } from '@playwright/test';
 import type { LoggedSet } from '../lib/technique/log';
-import { newAccount, openedSession } from './cuenta';
+import { newAccount, openedSession, uploaded } from './cuenta';
 
 const PERSON = path.join(__dirname, '../e2e/fixtures/persona.webm');
 const LIFT = 'Sentadilla trasera con barra';
@@ -91,6 +91,7 @@ test('de la serie al análisis, de regreso, y contra semanas pasadas', async ({ 
     .toMatchObject([{ kg: 142.5 }]);
   await page.getByRole('button', { name: 'Terminar sesión' }).click();
   await expect(page.getByText(/1 serie · 427.5 kg de volumen/)).toBeVisible();
+  await uploaded(page);
 
   // Hace dos semanas subía más lento con el mismo peso.
   const day = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10);
