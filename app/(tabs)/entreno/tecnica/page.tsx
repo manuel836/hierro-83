@@ -45,8 +45,11 @@ const kept = {
   kg: '',
   range: { from: 0, to: 0 },
   marking: NO_MARKING,
-  /** Del video abierto: con la misma identidad, analizarlo otra vez reemplaza lo guardado. */
-  video: { clientId: '', day: '' },
+  /**
+   * Del video abierto: con la misma identidad, analizarlo otra vez reemplaza lo guardado.
+   * `link`: la serie para la que se eligió, aunque después se entre por otro lado.
+   */
+  video: { clientId: '', day: '', link: null as SetLink | null },
 };
 
 /** El día en que se grabó. El teléfono puede dar una fecha imposible: entonces, hoy. */
@@ -92,14 +95,19 @@ export default function TecnicaPage() {
 
   // En un efecto: la página es estática y debe hidratar igual en todos lados.
   useEffect(() => setSupported(TechniqueClient.supported()), []);
+  const follow = useCallback(
+    (next: SetLink) => {
+      setLink(next);
+      setLift(next.lift);
+      setKg(String(next.kg));
+      if (next.style) setAthlete({ style: next.style });
+    },
+    [setAthlete],
+  );
   useEffect(() => {
     const next = readSetLink(window.location.search);
-    if (!next) return;
-    setLink(next);
-    setLift(next.lift);
-    setKg(String(next.kg));
-    if (next.style) setAthlete({ style: next.style });
-  }, [setAthlete]);
+    if (next) follow(next);
+  }, [follow]);
 
   const go = useCallback((next: Step) => {
     setError(null);
@@ -139,11 +147,11 @@ export default function TecnicaPage() {
     setError(null);
     const opened = await open(file);
     if (!opened) return;
-    // Una serie tiene un solo análisis: el nuevo reemplaza al que hubiera.
-    const before = link && shelf.sets.find((set) => set.setClientId === link.setClientId);
     kept.video = {
-      clientId: before?.clientId ?? crypto.randomUUID(),
+      // Una serie tiene un solo análisis, con su misma identidad: el nuevo reemplaza al que hubiera.
+      clientId: link?.setClientId ?? crypto.randomUUID(),
       day: link ? toLocalDate(new Date()) : dayOf(opened.day, file),
+      link,
     };
     setRange(trim({ from: 0, to: opened.duration }, 'from', 0, opened.duration));
     setMarking(NO_MARKING);
@@ -156,14 +164,14 @@ export default function TecnicaPage() {
     setProgress(START);
     go('work');
     const used = { from: range.from, athlete, kg: readKg(kg) };
-    const { clientId, day } = kept.video;
+    const { clientId, day, link: source } = kept.video;
     const thighs = shelf.sets.flatMap((set) => (set.clientId === clientId ? [] : (set.thigh ?? [])));
     const done = await run(
       { lift, kg: used.kg, from: used.from, to: range.to, box, discCm, athlete, thighs },
       setProgress,
     );
     if (done) {
-      const logged = toLogged(done, { clientId, day, kg: used.kg, setClientId: link?.setClientId ?? null });
+      const logged = toLogged(done, { clientId, day, kg: used.kg, setClientId: source?.setClientId ?? null });
       setResult({ run: done, ...used, logged, removed: false });
       setStep('result');
       if (logged.reps.length) void shelf.save(logged);
@@ -191,6 +199,9 @@ export default function TecnicaPage() {
 
   function saveAgain(logged: LoggedSet) {
     setResult((now) => now && { ...now, logged });
+    // Si vuelve a marcar el disco y analiza otra vez, lo corregido se queda.
+    kept.video.day = logged.day;
+    setKg(logged.kg === null ? '' : String(logged.kg));
     void shelf.save(logged);
   }
 
@@ -232,14 +243,18 @@ export default function TecnicaPage() {
           athlete={athlete}
           supported={supported}
           opening={opening}
-          canResume={info !== null}
+          // El video abierto es de otra serie: seguir con él le daría a esta sus medidas.
+          canResume={info !== null && (!link || link.setClientId === kept.video.link?.setClientId)}
           linked={link !== null}
           saved={shelf.sets.length}
           onLift={setLift}
           onKg={setKg}
           onAthlete={setAthlete}
           onFile={(file) => void choose(file)}
-          onResume={() => go('trim')}
+          onResume={() => {
+            if (kept.video.link) follow(kept.video.link);
+            go('trim');
+          }}
         />
       )}
       {step === 'trim' && info && (

@@ -151,13 +151,6 @@ function targetText(exercise: SessionExerciseRow): string {
   return parts.join(' · ');
 }
 
-interface Rest {
-  at: number;
-  rest: number | null;
-}
-/** El descanso de cada entreno: al volver de analizar un video sigue corriendo. */
-const resting: Record<string, Rest> = {};
-
 /**
  * Página de sesión en curso (S10, T3, F01).
  * Una tarjeta por ejercicio de la sesión, con series guardadas,
@@ -170,13 +163,15 @@ export default function SessionPage() {
   const params = useParams();
   const router = useRouter();
   const sessionId = String(params.id);
-  const { sets: analyses } = useShelf();
+  const { sets: analyses, save: saveAnalysis } = useShelf();
 
   const [session, setSession] = useState<SessionDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [result, setResult] = useState<StoreSessionSummary | null>(null);
-  const [timer, setTimer] = useState<Rest | null>(() => resting[sessionId] ?? null);
+  const [timer, setTimer] = useState<{ at: number; rest: number | null } | null>(
+    null,
+  );
   const [showCalculators, setShowCalculators] = useState(false);
   const [saving, setSaving] = useState(false);
   /** Pausa tras guardar: «Guardar serie» sigue bajo el dedo, también al pasar
@@ -356,8 +351,7 @@ export default function SessionPage() {
     );
     const rest = () => {
       if (startRest && exercise.target_rest_s !== 0) {
-        resting[sessionId] = { at: Date.now(), rest: exercise.target_rest_s ?? null };
-        setTimer(resting[sessionId]);
+        setTimer({ at: Date.now(), rest: exercise.target_rest_s ?? null });
       }
     };
     const append = (set: StoreSetRow) => {
@@ -512,6 +506,11 @@ export default function SessionPage() {
     });
     if (ok) {
       await forgetQueuedSet(set.client_id).catch(() => {});
+      // Su análisis se compara por el peso: que diga el mismo.
+      const analysis = analyses.find((a) => a.setClientId === set.client_id);
+      if (analysis && patch.weightKg > 0 && analysis.kg !== patch.weightKg) {
+        void saveAnalysis({ ...analysis, kg: patch.weightKg });
+      }
       await refresh();
     }
     return ok;
@@ -1015,6 +1014,7 @@ export default function SessionPage() {
         <>
           {open && (
             <RestTimer
+              memory={sessionId}
               startSignal={timer?.at ?? null}
               restSeconds={timer?.rest}
               manualSeconds={current?.items[0].target_rest_s}

@@ -1,7 +1,7 @@
 /** Comparar un análisis con los de otros días: con cuáles, y qué se puede afirmar. */
 import * as fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
-import { progress, similarSets, summary } from '../lib/technique/compare';
+import { noProgress, progress, similarSets, summary } from '../lib/technique/compare';
 import { TECHNIQUE_EVIDENCE } from '../lib/technique/evidence';
 import { techniqueLift } from '../lib/technique/lift';
 import type { LoggedRep, LoggedSet } from '../lib/technique/log';
@@ -131,6 +131,25 @@ describe('qué cambió', () => {
     expect(progress(now, [set('2026-12-03', {}, [{ up: 0.44 }])])).toEqual([]);
     expect(progress(now, [set('2026-12-03', {}, [{ up: 0.56 }])])).toEqual([]);
     expect(progress(set('2026-12-24', {}, [{ depth: 9.4 }]), [set('2026-12-03', {}, [{ depth: 2 }])])).toEqual([]);
+  });
+
+  test('se resta lo que se lee: 0.50 contra 0.44 no son 0.07', () => {
+    const mine = set('2026-12-24', {}, [{ up: 0.504 }]);
+    expect(progress(mine, [set('2026-12-03', {}, [{ up: 0.439 }])])).toEqual([]);
+  });
+
+  test('si viene mejorando, no se le echa en cara una serie vieja', () => {
+    const past = [set('2026-12-10', {}, [{ up: 0.6, depth: 15 }]), set('2026-12-17', {}, [{ up: 0.45, depth: 1 }])];
+    expect(progress(now, past)).toEqual([]);
+  });
+
+  test('sin nada que afirmar, dice por qué', () => {
+    const before = (kg: number, up: number) => [set('2026-12-17', { kg }, [{ up }])];
+    expect(noProgress(now, before(140, 0.47))).toMatch(/^Vas parejo/);
+    expect(noProgress(set('2026-12-24', { kg: 145 }, [{ up: 0.3 }]), before(140, 0.5))).toMatch(/con más peso es lo normal/);
+    expect(noProgress(set('2026-12-24', { kg: 135 }, [{ up: 0.6 }]), before(140, 0.5))).toMatch(/con menos peso es lo normal/);
+    const blurry = set('2026-12-24', {}, [{ mark: 'doubt' }]);
+    expect(noProgress(blurry, before(140, 0.5))).toMatch(/no se pudo medir/);
   });
 
   test('se compara con la más nueva que ya muestre el cambio', () => {

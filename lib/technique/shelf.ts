@@ -7,11 +7,16 @@ import type { LoggedSet } from './log';
 
 const LIST = 'h83-tecnica-lista';
 const WAITING = 'h83-tecnica-pendientes';
+/** La huella de la cuenta (lib/device.ts): si cambia, lo que venía en camino ya no es de aquí. */
+const ACCOUNT = 'h83-cuenta';
 /** Con una red que no contesta, se deja para después. */
 const PATIENCE_MS = 15_000;
 
-/** Ya está arriba, espera señal, o espera a que entre a su cuenta. */
-export type ShelfState = 'saved' | 'waiting' | 'signed-out';
+/**
+ * Ya está arriba; espera señal; espera a que entre a su cuenta; espera, pero no cupo en el
+ * teléfono y se perdería al cerrar; o el servidor no lo aceptó.
+ */
+export type ShelfState = 'saved' | 'waiting' | 'signed-out' | 'unsafe' | 'refused';
 /** Lo que falta hacer arriba; uno por análisis. */
 type Errand = { save: LoggedSet } | { remove: string };
 
@@ -73,20 +78,26 @@ export class Shelf {
   refresh(): Promise<ShelfState> {
     return this.inTurn(async () => {
       const state = await this.flush();
-      if (state !== 'saved') return state;
+      if (state !== 'saved' && state !== 'refused') return state;
+      const owner = this.raw(ACCOUNT);
       const response = await this.request('/api/technique').catch(() => null);
       if (response?.status === 401) return 'signed-out';
       const body = response?.ok ? await response.json().catch(() => null) : null;
       const sets = (body as { sets?: LoggedSet[] } | null)?.sets;
+      if (this.raw(ACCOUNT) !== owner) return 'signed-out';
       if (!Array.isArray(sets)) return 'waiting';
       this.write(LIST, sets);
       return 'saved';
     });
   }
 
-  /** De a uno: nada se sube dos veces, y una lista pedida antes no pisa lo guardado después. */
+  /**
+   * De a uno, también entre pestañas: nada se sube dos veces, y una lista pedida antes no pisa
+   * lo guardado después.
+   */
   private inTurn(work: () => Promise<ShelfState>): Promise<ShelfState> {
-    const next = this.turn.then(work);
+    const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+    const next = this.turn.then(async () => (locks ? await locks.request(WAITING, work) : await work()));
     this.turn = next.catch(() => {});
     return next;
   }
@@ -102,15 +113,19 @@ export class Shelf {
   }
 
   private async flush(): Promise<ShelfState> {
+    let state: ShelfState = 'saved';
     for (;;) {
       const [errand] = this.read<Errand>(WAITING);
-      if (!errand) return 'saved';
+      if (!errand) return state;
+      const owner = this.raw(ACCOUNT);
       const response = await this.send(errand).catch(() => null);
-      if (response?.status === 401) return 'signed-out';
+      if (response?.status === 401 || this.raw(ACCOUNT) !== owner) return 'signed-out';
       // Si ya no estaba, quedó como se quería. Si lo rechaza, insistir taparía a los demás.
       const refused = response?.status === 400;
-      if (!response || !(response.ok || response.status === 404 || refused)) return 'waiting';
-      if (refused) console.error('El servidor rechazó un análisis guardado', errand);
+      if (!response || !(response.ok || response.status === 404 || refused)) {
+        return this.memory.has(WAITING) ? 'unsafe' : 'waiting';
+      }
+      if (refused) state = 'refused';
       else this.write(LIST, apply(this.read<LoggedSet>(LIST), errand));
       // Si mientras tanto se corrigió, lo nuevo sigue esperando su turno.
       const sent = JSON.stringify(errand);

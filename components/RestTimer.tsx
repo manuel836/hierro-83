@@ -31,7 +31,12 @@ export interface RestTimerProps {
   status?: string;
   /** Avance del entreno, de 0 a 1. */
   done?: number;
+  /** De qué entreno es: al salir a otra pantalla y volver, sigue como estaba. */
+  memory?: string;
 }
+
+/** Los descansos en marcha o en pausa. El que se salta o se cierra se quita. */
+const kept = new Map<string, { durationSeconds: number; endAt: number | null; pausedMs: number | null }>();
 
 /**
  * RestTimer — barra del entreno (S10, T3).
@@ -54,12 +59,16 @@ export default function RestTimer({
   clock,
   status,
   done = 0,
+  memory = '',
 }: RestTimerProps) {
-  const [durationSeconds, setDurationSeconds] = useState(defaultSeconds);
-  const [endAt, setEndAt] = useState<number | null>(null);
-  const [paused, setPaused] = useState(false);
-  const [remainingMs, setRemainingMs] = useState<number | null>(null);
-  const [finished, setFinished] = useState(false);
+  const [before] = useState(() => kept.get(memory));
+  // Acabó mientras no estaba: se dice, pero ya sin vibrar.
+  const [over] = useState(() => before?.endAt != null && before.endAt <= Date.now());
+  const [durationSeconds, setDurationSeconds] = useState(before?.durationSeconds ?? defaultSeconds);
+  const [endAt, setEndAt] = useState<number | null>(over ? null : (before?.endAt ?? null));
+  const [paused, setPaused] = useState(before?.pausedMs != null);
+  const [remainingMs, setRemainingMs] = useState<number | null>(before?.pausedMs ?? null);
+  const [finished, setFinished] = useState(over);
   const [panel, setPanel] = useState(false);
   const onFinishedRef = useRef(onFinished);
   onFinishedRef.current = onFinished;
@@ -68,16 +77,20 @@ export default function RestTimer({
   useEffect(() => {
     if (startSignal == null) return;
     const next = restSeconds ?? durationSeconds;
-    const end = startSignal + next * 1000;
-    // Al volver de otra pantalla sigue donde iba; el que ya acabó no revive.
-    if (end <= Date.now()) return;
     setDurationSeconds(next);
     setRemainingMs(null);
-    setEndAt(end);
+    setEndAt(Date.now() + next * 1000);
     setPaused(false);
     setFinished(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startSignal]);
+
+  const pausedMs = paused ? remainingMs : null;
+  useEffect(() => {
+    if (!memory) return;
+    if (endAt == null && pausedMs == null) kept.delete(memory);
+    else kept.set(memory, { durationSeconds, endAt: pausedMs == null ? endAt : null, pausedMs });
+  }, [memory, durationSeconds, endAt, pausedMs]);
 
   // Tick cada 250 ms: el resto sale de endAt, no de ticks acumulados.
   useEffect(() => {

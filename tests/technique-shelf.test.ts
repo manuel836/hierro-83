@@ -48,6 +48,7 @@ let box: Box;
 let shelf: Shelf;
 const ids = (one = shelf) => one.list().map((s) => s.clientId);
 beforeEach(() => {
+  fetcher.mockClear();
   server = new Map();
   mode = 'ok';
   calls = [];
@@ -103,12 +104,40 @@ describe('sin señal', () => {
 test.each([
   ['signed-out', 'signed-out', 1],
   ['broken', 'waiting', 1],
-  // Nunca va a pasar: insistir para siempre taparía a los demás.
-  ['refuses', 'saved', 0],
+  // Nunca va a pasar: insistir taparía a los demás, pero hay que decirlo.
+  ['refuses', 'refused', 0],
 ] as const)('si el servidor contesta %s queda %s', async (answer, state, waiting) => {
   mode = answer;
   expect(await shelf.save(set('a'))).toBe(state);
   expect(shelf.waiting()).toBe(waiting);
+});
+
+test('un rechazo no se confunde con los que sí se guardan después', async () => {
+  mode = 'offline';
+  await shelf.save(set('malo'));
+  await shelf.save(set('bueno'));
+  fetcher.mockImplementationOnce(async () => new Response('{}', { status: 400 }));
+  mode = 'ok';
+  expect(await shelf.push()).toBe('refused');
+  expect([...server.keys()]).toEqual(['bueno']);
+  expect(ids()).toEqual(['bueno']);
+});
+
+test('lo que venía en camino cuando salió de la cuenta no se escribe', async () => {
+  box.setItem('h83-cuenta', 'ana');
+  server.set('de-ana', set('de-ana'));
+  let arrive = () => {};
+  const answer = fetcher.getMockImplementation()!;
+  fetcher.mockImplementationOnce(async (...request) => {
+    await new Promise<void>((resolve) => (arrive = resolve));
+    return answer(...request);
+  });
+  const refreshing = shelf.refresh();
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalled());
+  forgetPerson(box);
+  arrive();
+  expect(await refreshing).toBe('signed-out');
+  expect(ids()).toEqual([]);
 });
 
 test('quitar lo borra arriba y aquí; si ya no estaba arriba, también cuenta', async () => {
@@ -188,4 +217,7 @@ test('con el almacenamiento roto o bloqueado sigue funcionando', async () => {
   expect(await blocked.save(set('b'))).toBe('saved');
   expect(server.has('b')).toBe(true);
   expect(ids(blocked)).toEqual(['b']);
+  // Sin señal y sin dónde anotarlo, se perdería al cerrar: no se puede decir que quedó en el teléfono.
+  mode = 'offline';
+  expect(await blocked.save(set('c'))).toBe('unsafe');
 });

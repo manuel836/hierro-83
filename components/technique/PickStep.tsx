@@ -26,10 +26,10 @@ const TIPS = [
   'Video normal, sin cámara lenta.',
 ];
 
-/** Los kilos son opcionales: lo que no se entiende se deja fuera. */
+/** Los kilos son opcionales: lo que no se entiende o no puede ser se deja fuera. */
 export function readKg(text: string): number | null {
   const kg = parseNumber(text);
-  return Number.isFinite(kg) && kg > 0 ? kg : null;
+  return Number.isFinite(kg) && kg > 0 && kg <= 1000 ? kg : null;
 }
 
 interface PickStepProps {
@@ -107,7 +107,7 @@ export default function PickStep(props: PickStepProps) {
             />
           </label>
           <p id="kilos-error" aria-live="polite" className="text-sm text-danger">
-            {badKg && 'Escribe un número, como 82.5. Si no, se analiza sin kilos.'}
+            {badKg && 'Escribe un número de hasta 1,000, como 82.5. Si no, se analiza sin kilos.'}
           </p>
         </div>
       )}

@@ -1,10 +1,12 @@
 /** Medidas del análisis por video: validación, store, rutas y permisos de la migración. */
 import { readFileSync } from 'node:fs';
+import * as fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
 import type { DbClient } from '../lib/db/client';
-import type { LoggedSet } from '../lib/technique/log';
+import { toLogged, type LoggedSet } from '../lib/technique/log';
 import { deleteTechnique, listTechnique, saveTechnique } from '../lib/technique/store';
 import { techniqueClientIdSchema, techniqueSetSchema } from '../lib/validation/technique';
+import type { Analysis, Body, Lift, Rep } from '../lib/technique/types';
 import { fakeDb, type Row } from './fake-db';
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -184,6 +186,35 @@ describe('validación', () => {
     expect(techniqueClientIdSchema.safeParse(uuid(1)).success).toBe(true);
     expect(techniqueClientIdSchema.safeParse('1').success).toBe(false);
   });
+});
+
+test('todo lo que sale de un análisis se acepta, aunque el modelo se haya confundido', () => {
+  const any = (min: number, max: number) => fc.double({ min, max, noNaN: true });
+  const maybe = (min: number, max: number) => fc.option(any(min, max), { nil: null });
+  const reps = fc.array(
+    fc.record({
+      rep: fc.record({
+        rangeCm: any(0, 900),
+        speed: any(0, 40),
+        downS: maybe(0, 400),
+        pauseS: maybe(0, 400),
+        driftCm: any(0, 900),
+        doubt: fc.constantFrom<Rep['doubt']>(null, 'hidden', 'cut'),
+        failed: fc.boolean(),
+      }),
+      body: fc.record({ depth: maybe(-180, 180), lean: maybe(-180, 180) }),
+    }),
+    { minLength: 1, maxLength: 70 },
+  );
+  fc.assert(
+    fc.property(fc.constantFrom<Lift>('squat', 'bench', 'deadlift'), reps, maybe(0, 9), (lift, list, seen) => {
+      const analysis = { lift, reps: list.map(({ rep }) => rep) } as unknown as Analysis;
+      const body = { build: { seen }, reps: list.map((one) => one.body) } as unknown as Body;
+      const logged = toLogged({ analysis, body }, { clientId: uuid(1), setClientId: null, kg: 100, day: '2026-01-10' });
+      expect(techniqueSetSchema.safeParse(logged).error).toBeUndefined();
+    }),
+    { numRuns: 300 },
+  );
 });
 
 describe('rutas /api/technique sin entorno de Neon', () => {

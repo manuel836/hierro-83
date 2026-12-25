@@ -74,8 +74,24 @@ test('de la serie al análisis, de regreso, y contra semanas pasadas', async ({ 
   await expect(page).toHaveURL(new RegExp(`/entreno/${session}$`));
   await expect(page.getByRole('link', { name: `Ver la técnica: serie 1 de ${LIFT}` })).toBeVisible();
   await expect(page.getByText(/^4:\d\d$/).first()).toBeVisible();
+  // El que se salta no revive al ir y volver.
+  await page.getByRole('button', { name: 'Saltar' }).click();
+  await page.getByRole('link', { name: `Ver la técnica: serie 1 de ${LIFT}` }).click();
+  await expect(page.getByRole('heading', { name: 'Tus análisis' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('button', { name: 'Terminar sesión' })).toBeVisible();
+  await expect(page.getByText('Descansando')).toHaveCount(0);
+
+  // Corregir la serie corrige su análisis.
+  await page.getByRole('button', { name: /^Editar serie 1 de/ }).click();
+  await page.getByLabel('Peso (kg)', { exact: true }).last().fill('142.5');
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(page.getByText('Serie 1: 142.5 kg × 3')).toBeVisible();
+  await expect
+    .poll(async () => ((await ok(await api.get('/api/technique'))) as { sets: LoggedSet[] }).sets)
+    .toMatchObject([{ kg: 142.5 }]);
   await page.getByRole('button', { name: 'Terminar sesión' }).click();
-  await expect(page.getByText(/1 serie · 420 kg de volumen/)).toBeVisible();
+  await expect(page.getByText(/1 serie · 427.5 kg de volumen/)).toBeVisible();
 
   // Hace dos semanas subía más lento con el mismo peso.
   const day = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10);

@@ -2,7 +2,7 @@
 
 import { num } from '../../lib/format';
 import { shortDate } from '../../lib/stats/calendar';
-import { progress, similarSets, summary, type Summary } from '../../lib/technique/compare';
+import { noProgress, progress, similarSets, summary, type Summary } from '../../lib/technique/compare';
 import { TECHNIQUE_EVIDENCE } from '../../lib/technique/evidence';
 import type { LoggedSet } from '../../lib/technique/log';
 import { gradeDepth } from '../../lib/technique/notes';
@@ -54,7 +54,7 @@ export default function Compare({ now, log }: { now: LoggedSet; log: LoggedSet[]
       {changes.length > 0 ? (
         <ReasonList reasons={changes} studies={TECHNIQUE_EVIDENCE} />
       ) : (
-        <p className="text-base text-muted">Vas parejo: ningún cambio pasa del error de medir en video.</p>
+        <p className="text-base text-muted">{noProgress(now, past)}</p>
       )}
       <div className="overflow-x-auto">
         <table className="w-full text-sm tabular-nums text-text">

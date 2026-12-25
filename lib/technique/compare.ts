@@ -72,18 +72,26 @@ export function similarSets(now: LoggedSet, log: LoggedSet[]): LoggedSet[] {
   return [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day)).slice(-MOST);
 }
 
-type Change = (now: LoggedSet, before: LoggedSet) => Tip | null;
+/** `last`: es la más nueva. Lo que empeoró solo se dice contra ella: contra una vieja ya pudo mejorar. */
+type Change = (now: LoggedSet, before: LoggedSet, last: boolean) => Tip | null;
 const tip = (title: string, text: string, ...evidence: TechniqueEvidenceId[]): Tip => ({ title, text, evidence });
 /** «0.10», como en las tablas. */
 export const speedText = (value: number) => value.toFixed(2);
-/** Con los decimales que se leen: 0.5 menos 0.43 no debe quedar en 0.0699. */
-const minus = (a: number, b: number, decimals: number) => Number((a - b).toFixed(decimals));
+/** Se restan como se leen: que 0.50 y 0.44 nunca den «0.07». */
+const minus = (a: number, b: number, decimals: number) =>
+  Number((Number(a.toFixed(decimals)) - Number(b.toFixed(decimals))).toFixed(decimals));
 
-const speedChange: Change = (now, before) => {
+/** Cuánto más rápido subió y con cuántos kilos más; null si una de las dos no se midió. */
+function against(now: LoggedSet, before: LoggedSet): { faster: number; kilos: number } | null {
   const [mine, other] = [summary(now).up, summary(before).up];
-  if (mine === null || other === null) return null;
-  const faster = minus(mine, other, 2);
-  const kilos = minus(now.kg ?? 0, before.kg ?? 0, 2);
+  if (mine === null || other === null || now.kg === null || before.kg === null) return null;
+  return { faster: minus(mine, other, 2), kilos: minus(now.kg, before.kg, 2) };
+}
+
+const speedChange: Change = (now, before, last) => {
+  const found = against(now, before);
+  if (!found) return null;
+  const { faster, kilos } = found;
   const when = shortDate(before.day, now.day);
   const weight = kilos === 0 ? 'el mismo peso' : `${num(Math.abs(kilos))} kg ${kilos > 0 ? 'más' : 'menos'}`;
   // Con más peso se sube más lento, y con menos, más rápido: eso solo no dice nada.
@@ -91,29 +99,38 @@ const speedChange: Change = (now, before) => {
     const text = `Subes ${speedText(faster)} m/s más rápido que el ${when} con ${weight}.`;
     return tip('Vas más fuerte', text, 'gonzalez-badillo-2010', 'martinez-cava-2020');
   }
-  if (faster <= -SPEED_CHANGE && kilos <= 0) {
+  if (last && faster <= -SPEED_CHANGE && kilos <= 0) {
     const text = `Subes ${speedText(-faster)} m/s más lento que el ${when} con ${weight}. Puede ser cansancio o un mal día; si se repite, baja la carga una semana.`;
     return tip('Subes más lento', text, 'gonzalez-badillo-2010', 'martinez-cava-2020');
   }
   return null;
 };
 
-const depthChange: Change = (now, before) => {
+const depthChange: Change = (now, before, last) => {
   const [mine, other] = [summary(now).depth, summary(before).depth];
   if (now.lift !== 'squat' || mine === null || other === null) return null;
   const deeper = minus(mine, other, 0);
   if (Math.abs(deeper) < DEPTH_CHANGE) return null;
   const when = shortDate(before.day, now.day);
-  return deeper > 0
-    ? tip('Bajas más que antes', `Tu muslo queda ${num(deeper)}° más abajo que el ${when}.`)
-    : tip('Bajas menos que antes', `Tu muslo queda ${num(-deeper)}° más arriba que el ${when}.`);
+  if (deeper > 0) return tip('Bajas más que antes', `Tu muslo queda ${num(deeper)}° más abajo que el ${when}.`);
+  return last ? tip('Bajas menos que antes', `Tu muslo queda ${num(-deeper)}° más arriba que el ${when}.`) : null;
 };
+
+/** Cuando `progress` no da nada: por qué. `past`: con una al menos. */
+export function noProgress(now: LoggedSet, past: LoggedSet[]): string {
+  const found = against(now, past[past.length - 1]);
+  if (!found) return 'La velocidad no se pudo medir bien: no hay con qué comparar.';
+  if (Math.abs(found.faster) < SPEED_CHANGE) return 'Vas parejo: ningún cambio pasa del error de medir en video.';
+  return found.kilos > 0
+    ? 'Subes más lento, pero con más peso es lo normal.'
+    : 'Subes más rápido, pero con menos peso es lo normal.';
+}
 
 /** Qué cambió, contra la más nueva que ya lo muestre. `past`: de la más vieja a la más nueva. */
 export function progress(now: LoggedSet, past: LoggedSet[]): Tip[] {
   return [speedChange, depthChange].flatMap((change) => {
-    for (const before of [...past].reverse()) {
-      const found = change(now, before);
+    for (const [i, before] of [...past].reverse().entries()) {
+      const found = change(now, before, i === 0);
       if (found) return [found];
     }
     return [];

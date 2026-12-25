@@ -5,6 +5,7 @@
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import type { LoggedSet } from '../lib/technique/log';
+import { techniqueSetSchema } from '../lib/validation/technique';
 
 const PERSON = path.join(__dirname, 'fixtures/persona.webm');
 const SERIE = '3f0c2a1e-7b1d-4c55-9f3a-0d2b6a7c8e91';
@@ -32,6 +33,8 @@ async function backend(page: Page, sets: LoggedSet[] = []) {
     const request = route.request();
     if (request.method() === 'POST') {
       const set = request.postDataJSON() as LoggedSet;
+      // Con las mismas reglas que el de verdad.
+      if (!techniqueSetSchema.safeParse(set).success) return route.fulfill({ status: 400, json: {} });
       server.posts.push(set);
       server.sets = [set, ...server.sets.filter(({ clientId }) => clientId !== set.clientId)];
     }
@@ -44,9 +47,8 @@ async function backend(page: Page, sets: LoggedSet[] = []) {
   return server;
 }
 
-async function analyze(page: Page) {
-  await page.setInputFiles('input[type="file"]', PERSON);
-  await page.getByRole('button', { name: 'Siguiente' }).click();
+/** Marca el disco y analiza. */
+async function mark(page: Page) {
   await expect(page.getByText('Toca el centro del disco.')).toBeVisible();
   const canvas = page.locator('main canvas');
   const box = (await canvas.boundingBox())!;
@@ -57,6 +59,12 @@ async function analyze(page: Page) {
   await expect(page.getByText('Haz que el anillo rodee el disco.')).toBeVisible();
   await page.getByRole('button', { name: 'Analizar', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Tu serie' })).toBeVisible({ timeout: 50_000 });
+}
+
+async function analyze(page: Page) {
+  await page.setInputFiles('input[type="file"]', PERSON);
+  await page.getByRole('button', { name: 'Siguiente' }).click();
+  await mark(page);
 }
 
 test.use({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
@@ -93,6 +101,30 @@ test('se guarda solo, se compara con semanas pasadas, y se corrige o se quita', 
   await expect.poll(() => server.sets.length).toBe(2);
 });
 
+test('lo corregido se queda: al analizar otra vez el mismo video y al salir sin dejar el campo', async ({ page }) => {
+  const server = await backend(page);
+  await page.goto('/entreno');
+  await page.getByRole('link', { name: 'Técnica' }).click();
+  // Unos kilos imposibles se avisan y no tiran el análisis.
+  await page.getByLabel(/Kilos/).fill('1025');
+  await expect(page.getByText(/Escribe un número de hasta 1,000/)).toBeVisible();
+  await analyze(page);
+  await expect(page.getByText('Se guardaron las medidas, no el video.')).toBeVisible();
+  await page.getByLabel('Kilos').fill('102.5');
+  await page.getByLabel('Día').fill(daysAgo(10));
+  await page.getByLabel('Día').blur();
+  await expect.poll(() => server.sets).toMatchObject([{ kg: 102.5, day: daysAgo(10) }]);
+
+  await page.getByRole('button', { name: 'Regresar' }).click();
+  await page.getByRole('button', { name: 'Analizar', exact: true }).click();
+  await expect(page.getByText('Se guardaron las medidas, no el video.')).toBeVisible({ timeout: 40_000 });
+  expect(server.sets).toMatchObject([{ kg: 102.5, day: daysAgo(10) }]);
+
+  await page.getByLabel('Kilos').fill('110');
+  await page.goBack();
+  await expect.poll(() => server.sets).toMatchObject([{ kg: 110, day: daysAgo(10) }]);
+});
+
 test('sin señal queda en el teléfono y sube al volver, una sola vez', async ({ page }) => {
   const server = await backend(page);
   await page.goto('/entreno/tecnica');
@@ -120,8 +152,17 @@ test('desde una serie del entreno ya trae todo, y regresa a él', async ({ page 
   await analyze(page);
   await expect(page.getByText('Se guardaron las medidas, no el video.')).toBeVisible();
   expect(server.posts).toMatchObject([{ setClientId: SERIE, kg: 142.5, lift: 'squat', day: daysAgo(0) }]);
-  await expect(page.getByLabel('Día')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Volver a tu entreno' })).toHaveAttribute('href', `/entreno/${SESSION}`);
+
+  // El mismo video, ya sin venir de la serie: sigue siendo de ella.
+  await page.getByRole('link', { name: 'Entreno', exact: true }).click();
+  await page.getByRole('link', { name: 'Técnica' }).click();
+  await page.getByRole('button', { name: 'Seguir con el mismo video' }).click();
+  await page.getByRole('button', { name: 'Siguiente' }).click();
+  await page.getByRole('button', { name: 'Analizar', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Volver a tu entreno' })).toBeVisible({ timeout: 40_000 });
+  await expect.poll(() => server.posts.length).toBe(2);
+  expect(server.sets).toMatchObject([{ setClientId: SERIE, kg: 142.5 }]);
 });
 
 test('en «Tus análisis» se abre el pedido, se cambia de levantamiento y se quita con confirmación', async ({ page }) => {

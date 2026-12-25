@@ -287,8 +287,11 @@ aquí para no reabrirlas sin motivo.
 - **Primero en el teléfono, aparte de la cola de sincronización**: la cola resuelve conflictos entre
   aparatos y aquí no los hay, porque cada video tiene un solo `client_id` y volver a guardarlo
   reemplaza. Bastan una copia de la lista y otra de lo pendiente (`lib/technique/shelf.ts`).
-- **La serie se liga por su `client_id`, sin llave foránea**: puede analizarse antes de que la serie
-  se sincronice, y si la serie se borra, las medidas se quedan.
+- **El análisis de una serie usa el `client_id` de ella, sin llave foránea**: puede analizarse antes
+  de que se sincronice, no hay dos para la misma, y si la serie se borra, las medidas se quedan.
+- **Lo que el servidor rechaza se dice**, no se da por guardado. `toLogged` recorta o vacía lo que
+  no puede ser, con los mismos límites que valida la API (`LIMITS`): una medida disparatada no tira
+  el análisis completo.
 - **Se compara con otros días, no con otras series del mismo día**: ahí la diferencia es cansancio.
   En banca y peso muerto también debe parecerse el recorrido, para no mezclar sumo con convencional.
 - **Un cambio se dice solo si pasa del error de medir** (0.07 m/s, 8° de fondo), siempre contra una

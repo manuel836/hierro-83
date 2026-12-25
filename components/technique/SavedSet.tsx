@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { LoggedSet } from '../../lib/technique/log';
 import type { ShelfState } from '../../lib/technique/shelf';
 import { dateParam } from '../../lib/stats/calendar';
@@ -20,6 +20,8 @@ interface SavedSetProps {
 const STATES = {
   saved: 'Se guardaron las medidas, no el video.',
   waiting: 'Quedó en tu teléfono. Se sube cuando haya señal.',
+  unsafe: 'Tu teléfono no tiene espacio: no cierres la app hasta que haya señal.',
+  refused: 'No se pudo guardar. Revisa el día y los kilos.',
 };
 
 /** Cómo quedó guardado, con su fecha y sus kilos a la mano: de eso depende con qué se compara. */
@@ -28,12 +30,16 @@ export default function SavedSet({ set, state, onChange, onRemove }: SavedSetPro
   const [kg, setKg] = useState(set.kg === null ? '' : String(set.kg));
   const [day, setDay] = useState(set.day);
   const badKg = kg.trim() !== '' && readKg(kg) === null;
-  const badDay = dateParam(day) === null || (today !== '' && day > today);
+  const badDay = dateParam(day) === null || day < '2000-01-01' || (today !== '' && day > today);
 
   function save() {
     const next = { ...set, kg: badKg ? set.kg : readKg(kg), day: badDay ? set.day : day };
     if (next.kg !== set.kg || next.day !== set.day) onChange(next);
   }
+  // Regresar sin salir del campo también guarda lo corregido.
+  const latest = useRef(save);
+  latest.current = save;
+  useEffect(() => () => latest.current(), []);
 
   return (
     <div className="flex flex-col gap-2">
@@ -48,45 +54,46 @@ export default function SavedSet({ set, state, onChange, onRemove }: SavedSetPro
               para no perder estas medidas.
             </>
           )}
-          {(state === 'saved' || state === 'waiting') && STATES[state]}
+          {state !== null && state !== 'signed-out' && STATES[state]}
         </p>
         <button type="button" onClick={onRemove} className="min-h-11 shrink-0 px-2 text-sm font-semibold text-danger">
           Quitar
         </button>
       </div>
-      {/* Los de una serie del entreno ya vienen de ahí. */}
-      {set.setClientId === null && (
-        <div className="grid grid-cols-2 gap-2">
-          <label className={LABEL}>
-            Día
-            <input
-              type="date"
-              min="2000-01-01"
-              max={today || undefined}
-              value={day}
-              aria-invalid={badDay}
-              onChange={(event) => setDay(event.target.value)}
-              onBlur={save}
-              className={FIELD}
-            />
-          </label>
-          <label className={LABEL}>
-            Kilos
-            <input
-              enterKeyHint="done"
-              onKeyDown={closeKeyboard}
-              inputMode="decimal"
-              autoComplete="off"
-              maxLength={6}
-              value={kg}
-              aria-invalid={badKg}
-              onChange={(event) => setKg(event.target.value)}
-              onBlur={save}
-              className={FIELD}
-            />
-          </label>
-        </div>
-      )}
+      <div className="grid grid-cols-2 gap-2">
+        <label className={LABEL}>
+          Día
+          <input
+            type="date"
+            min="2000-01-01"
+            max={today || undefined}
+            value={day}
+            aria-invalid={badDay}
+            onChange={(event) => setDay(event.target.value)}
+            onBlur={save}
+            className={FIELD}
+          />
+        </label>
+        <label className={LABEL}>
+          Kilos
+          <input
+            enterKeyHint="done"
+            onKeyDown={closeKeyboard}
+            inputMode="decimal"
+            autoComplete="off"
+            maxLength={6}
+            value={kg}
+            aria-invalid={badKg}
+            onChange={(event) => setKg(event.target.value)}
+            onBlur={save}
+            className={FIELD}
+          />
+        </label>
+      </div>
+      <p aria-live="polite" className="text-sm text-danger">
+        {badDay && 'Ese día no puede ser. '}
+        {badKg && 'Escribe los kilos como 82.5, hasta 1,000.'}
+      </p>
     </div>
   );
 }

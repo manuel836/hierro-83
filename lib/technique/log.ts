@@ -35,9 +35,26 @@ export interface LoggedSet {
   thigh: number | null;
 }
 
-const round = (value: number, decimals: number) => Number(value.toFixed(decimals));
-const maybe = (value: number | null | undefined, decimals: number) =>
-  value === null || value === undefined ? null : round(value, decimals);
+/** Lo que acepta el servidor (lib/validation/technique.ts). */
+export const LIMITS = {
+  reps: 60,
+  cm: [0, 300],
+  up: [0, 6],
+  seconds: [0, 120],
+  drift: [0, 300],
+  depth: [-120, 120],
+  lean: [-60, 150],
+  thigh: [0.3, 1.5],
+} as const;
+type Range = readonly [number, number];
+
+const round = (value: number, decimals: number, [min, max]: Range) =>
+  Number(Math.min(max, Math.max(min, value)).toFixed(decimals));
+/** Un ángulo o un tiempo que no puede ser es un error de la medida: no se guarda. */
+const maybe = (value: number | null | undefined, decimals: number, range: Range) =>
+  value === null || value === undefined || !(value >= range[0] && value <= range[1])
+    ? null
+    : round(value, decimals, range);
 
 export function toLogged(
   { analysis, body }: Pick<RunResult, 'analysis' | 'body'>,
@@ -47,19 +64,19 @@ export function toLogged(
   return {
     ...about,
     lift: analysis.lift,
-    thigh: maybe(body?.build?.seen, 3),
-    reps: analysis.reps.map((rep, i) => {
+    thigh: maybe(body?.build?.seen, 3, LIMITS.thigh),
+    reps: analysis.reps.slice(0, LIMITS.reps).map((rep, i) => {
       let mark: LoggedRep['mark'] = short.includes(i) ? 'short' : null;
       if (rep.doubt) mark = 'doubt';
       if (rep.failed) mark = 'failed';
       return {
-        cm: round(rep.rangeCm, 1),
-        up: round(rep.speed, 3),
-        down: maybe(rep.downS, 2),
-        pause: maybe(rep.pauseS, 2),
-        drift: round(rep.driftCm, 1),
-        depth: maybe(body?.reps[i]?.depth, 1),
-        lean: maybe(body?.reps[i]?.lean, 1),
+        cm: round(rep.rangeCm, 1, LIMITS.cm),
+        up: round(rep.speed, 3, LIMITS.up),
+        down: maybe(rep.downS, 2, LIMITS.seconds),
+        pause: maybe(rep.pauseS, 2, LIMITS.seconds),
+        drift: round(rep.driftCm, 1, LIMITS.drift),
+        depth: maybe(body?.reps[i]?.depth, 1, LIMITS.depth),
+        lean: maybe(body?.reps[i]?.lean, 1, LIMITS.lean),
         mark,
       };
     }),

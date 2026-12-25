@@ -156,13 +156,16 @@ el coach no los ve. Entran en exportar y borrar la cuenta.
 - **Qué se dice**, solo si el cambio es mayor que el error de medir:
   - Velocidad: 0.07 m/s o más. Más rápido con el mismo peso o más, «Vas más fuerte»: aunque la
     fuerza sube, la velocidad de cada % del máximo no cambia (González-Badillo 2010, C). Más
-    lento con el mismo peso o menos, puede ser cansancio. 0.07 m/s equivale a cerca de 5 % del
-    máximo (Martínez-Cava 2020, C). Con peso y velocidad en sentidos opuestos no se afirma nada.
+    lento con el mismo peso o menos que la última vez, puede ser cansancio. 0.07 m/s equivale a
+    cerca de 5 % del máximo (Martínez-Cava 2020, C). Con peso y velocidad en sentidos opuestos se
+    dice que es lo normal.
   - Fondo: 8° o más. Práctico: es el error de dos videos juntos.
 - **Fecha y kilos se corrigen ahí mismo**: así se pueden analizar videos viejos y comparar desde el
   primer día. La fecha sale del archivo.
 - **Sus proporciones** se toman de la mediana de sus últimos videos, para que lo que le toca no
   brinque de uno a otro. Con cinta, manda la cinta.
+- **Una serie tiene un solo análisis**, con su misma identidad; si se le corrige el peso, su
+  análisis también.
 - **Desde el entreno**: cada serie guardada de sentadilla, banca o peso muerto trae un botón que abre
   el análisis con levantamiento, estilo y kilos puestos; ya analizada, lleva a sus medidas. También
   en el historial.

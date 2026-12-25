@@ -23,10 +23,10 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App
 ## Comandos que funcionan
 
 - Instalar: `npm ci`.
-- Pruebas: `npm test` (unas 1,540 en 70 archivos, 40 s). Una sola: `npx vitest run tests/sync.test.ts`. Reglas con casos inventados (fast-check): `tests/propiedades.test.ts`.
+- Pruebas: `npm test` (unas 1,560 en 70 archivos, 40 s). Una sola: `npx vitest run tests/sync.test.ts`. Reglas con casos inventados (fast-check): `tests/propiedades.test.ts`.
 - Tipos: `npx tsc --noEmit`. No hay script de lint ni de typecheck, ni CI.
 - Compilar: `npm run build` (funciona sin variables de entorno). Contraste: `npm run contrast`. Peso por pantalla: `npx next analyze --output`.
-- E2E: `npx playwright test --trace off` (18 pruebas, 40 s). Levanta `next dev` en el puerto 3000 y simula `/api/*`, así que no prueba el backend.
+- E2E: `npx playwright test --trace off` (19 pruebas, 40 s). Levanta `next dev` en el puerto 3000 y simula `/api/*`, así que no prueba el backend.
 - E2E reales: `npm run dev:backend` (Docker, `dev/backend/`) y, con sus valores en el entorno, `npx playwright test -c playwright.live.config.ts` (35 pruebas, 3 min: `account`, `ia` y `tecnica` recorridos, `rls` permisos, `pantallas` datos difíciles, `saltos` brincos al cargar, que solo mide la versión compilada; se corren en paralelo por nombre; apaga antes cualquier servidor en el puerto 3000 o probarás código viejo). Úsalas al tocar API, base o sesión: hallan fallas que las simuladas ocultan. Correos en http://127.0.0.1:54324.
 - Migrar: `npm run db:migrate` con `DATABASE_URL`. Variables: `.env.local.example`.
 - Bibliotecas: `npm run db:foods` (USDA; `data/foods-usda.json` lo genera `scripts/build-foods.mjs`, no lo edites a mano; después, o al tocar `lib/nutriplan/pool.ts`, corre `node --experimental-strip-types scripts/build-menu-values.mjs`) y `npm run db:exercises -- <carpeta>` (clon de `sergei-argutin/exercise-dataset`; pide también las variables `AWS_*`). Respaldo de precios: `node --experimental-strip-types scripts/build-prices.mjs` (unos 10 min, porque PROFECO admite 60 consultas por minuto; si se corta, sigue donde iba). Al tocar `docs/evidencia-*.md`, `npm run build:studies`: de ahí contesta la IA. Repetibles.

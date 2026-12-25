@@ -99,7 +99,8 @@ Se dan como mucho tres, en este orden. No cuentan las repeticiones dudosas ni la
 - **Regla:** se comparan series del mismo levantamiento, de días anteriores y con un peso a 5 %
   (2.5 kg al menos). 0.07 m/s más rápido con el mismo peso o más, «Vas más fuerte»; 0.07 más
   lento con el mismo peso o menos, «Subes más lento». Con peso y velocidad en sentidos opuestos
-  no se dice nada, porque es lo esperado.
+  solo se dice que es lo normal. Lo que mejoró se cuenta contra la más nueva que ya lo muestre; lo
+  que empeoró, solo contra la última, porque contra una vieja ya pudo venir mejorando.
 - **Práctico:** los 8° de fondo para decir que cambió, y descansar una semana si se repite.
 - Solo vale si siempre sube lo más rápido que puede: la app lo dice.
 
