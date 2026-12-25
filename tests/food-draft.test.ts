@@ -2,7 +2,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
 import { readLabel } from '../lib/ai/label';
-import { draftFromFood, draftFromProposal, mismatchNote, missingIn, newDraft, readyToSave, withLabel, type Draft } from '../lib/foods/draft';
+import { draftFromFood, draftFromProposal, mismatchNote, missingIn, newDraft, readyToSave, wasSaved, withCode, withLabel, type Draft } from '../lib/foods/draft';
 import type { FoodProposal } from '../lib/foods/openfoodfacts';
 import { scaleFoodMacros, type FoodRow } from '../lib/foods/search';
 import { foodCreateSchema, foodPatchSchema } from '../lib/validation/food';
@@ -62,6 +62,56 @@ describe('uno nuevo', () => {
   });
 });
 
+describe('un código para uno que ya se empezó', () => {
+  const FOUND: FoodProposal = {
+    barcode: '0123456789012', name: 'Cereal', brand: 'Marca', serving_g: 100, kcal: 380, protein_g: 8, carbs_g: 80, fat_g: 3,
+    micronutrients: { fiber_g: 9 }, portions: [{ label: '1 taza', grams: 40 }],
+  };
+
+  test('lo leído en la foto se queda; del código, solo el nombre que faltaba', () => {
+    const read = withLabel(newDraft(ID), US_LABEL, 'data:foto');
+    expect(withCode(read, '0123456789012', FOUND)).toEqual({ ...read, name: 'Cereal', brand: 'Marca', barcode: '0123456789012', proposal: FOUND });
+    // Ni pisa el nombre que ya se escribió, ni unos valores a medias.
+    expect(withCode(newDraft(ID, { name: 'El mío', kcal: '99' }), '0123456789012', FOUND)).toMatchObject({ name: 'El mío', brand: 'Marca', kcal: '99', protein: '', fixed: false });
+  });
+
+  test('sin nada escrito, todo; y si nadie lo conoce, solo el código', () => {
+    expect(withCode(newDraft(ID, { name: 'El mío', serving: '30' }), '0123456789012', FOUND)).toEqual({ ...draftFromProposal(ID, FOUND), name: 'El mío' });
+    expect(withCode(filled(), '7501011143753', null)).toEqual(filled({ barcode: '7501011143753' }));
+  });
+});
+
+describe('lo que la base no admite se dice, en vez de fallar siempre', () => {
+  test('cifras imposibles, y las que se pasan al convertir', () => {
+    expect(missingIn(filled({ kcal: '10001' }))).toEqual(['kcal']);
+    expect(missingIn(filled({ fat: '1001', serving: '10001' }))).toEqual(['serving', 'fat']);
+    // 400 kcal en 1 g serían 40,000 por los 100 de siempre.
+    expect(missingIn({ ...draftFromFood(FOOD), serving: '1' })).toEqual(['serving']);
+    expect(readyToSave({ ...draftFromFood(FOOD), serving: '1' })).toBeNull();
+  });
+});
+
+describe('con el plan por porciones no se piden calorías', () => {
+  test('salen de los gramos si faltan o están en duda; si no, las de la etiqueta', () => {
+    const none = filled({ kcal: '' });
+    expect(missingIn(none)).toEqual(['kcal']);
+    expect(missingIn(none, true)).toEqual([]);
+    expect(readyToSave(none, true)).toMatchObject({ input: { kcal: 395 } });
+    expect(readyToSave(filled({ kcal: '410' }), true)).toMatchObject({ input: { kcal: 410 } });
+    const doubtful = { photo: '', liquid: false, doubts: ['kcal' as const] };
+    expect(readyToSave(filled({ kcal: '4100', label: doubtful }), true)).toMatchObject({ input: { kcal: 395 } });
+    expect(missingIn(filled({ kcal: '', protein: '' }), true)).toEqual(['protein']);
+  });
+});
+
+test('un reintento que devuelve lo guardado antes se nota', () => {
+  const ready = readyToSave(filled());
+  if (ready?.kind !== 'create') throw new Error('no');
+  const saved = { ...FOOD, ...ready.input } as FoodRow;
+  expect(wasSaved(saved, ready.input)).toBe(true);
+  for (const over of [{ name: 'Otra' }, { kcal: 401 }, { serving_g: 30 }, { fat_g: 1 }]) expect(wasSaved({ ...saved, ...over }, ready.input)).toBe(false);
+});
+
 describe('corregir', () => {
   test('sin tocar la porción, los valores van tal cual y no se manda el tamaño', () => {
     expect(update({ ...draftFromFood(FOOD), name: 'Barra de avena', kcal: '390' })).toEqual({
@@ -78,7 +128,7 @@ describe('corregir', () => {
       portions: [{ label: '1 barra', grams: 60 }, { label: '1 porción', grams: 30 }],
     });
     // Una lectura sin fibra ni sodio no borra los que ya tenía.
-    expect(update({ ...draft, micronutrients: {} }).micronutrients).toBeUndefined();
+    expect(update({ ...draft, micronutrients: { per: 30, values: {} } }).micronutrients).toBeUndefined();
     // Ya la tenía, o es la de 100: no se repite.
     expect(update({ ...draft, serving: '60' }).portions).toBeUndefined();
     expect(update({ ...draftFromFood({ ...FOOD, serving_g: 30 }), serving: '100' }).portions).toBeUndefined();
@@ -89,6 +139,19 @@ describe('corregir', () => {
       kcal: 418.18, protein_g: 5.45, carbs_g: 67.27, fat_g: 14.55, micronutrients: { sodium_mg: 290.91 },
       portions: [{ label: '1 barra', grams: 60 }, { label: '1 porción', grams: 55 }],
     });
+  });
+
+  test('si tras la foto se cambia la porción a mano, el sodio sigue siendo el de la etiqueta', () => {
+    // La etiqueta: 160 mg en 55 g. Escrita por 110, son 320; y guardada por los 100 de siempre, 290.91.
+    const typed = { serving: '110', kcal: '460', protein: '6', carbs: '74', fat: '16' };
+    expect(readyToSave({ ...withLabel(filled(), US_LABEL, ''), ...typed })).toMatchObject({ input: { serving_g: 110, micronutrients: { sodium_mg: 320 } } });
+    expect(update({ ...withLabel(draftFromFood(FOOD), US_LABEL, ''), ...typed }).micronutrients).toEqual({ sodium_mg: 290.91 });
+  });
+
+  test('la porción de la etiqueta y la escrita, si son la misma, van una vez', () => {
+    const label = { ...US_LABEL, serving_g: 100, portions: [{ label: '1 taza', grams: 30 }] };
+    const typed = { ...withLabel(draftFromFood({ ...FOOD, portions: [] }), label, ''), serving: '30' };
+    expect(update(typed).portions).toEqual([{ label: '1 taza', grams: 30 }]);
   });
 
   test('escrito por la porción que sea, los mismos gramos dan lo mismo', async () => {

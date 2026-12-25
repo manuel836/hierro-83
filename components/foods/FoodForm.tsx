@@ -1,15 +1,19 @@
 'use client';
 
-import { Camera } from 'lucide-react';
+import { Camera, ScanBarcode } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { LabelField } from '../../lib/ai/label';
-import { mismatchNote, missingIn, readyToSave, withLabel, type Draft, type Needed } from '../../lib/foods/draft';
+import { mismatchNote, missingIn, readyToSave, wasSaved, withCode, withLabel, type Draft, type Needed } from '../../lib/foods/draft';
+import type { FoodProposal } from '../../lib/foods/openfoodfacts';
 import type { FoodRow } from '../../lib/foods/search';
 import type { FoodCreateInput, FoodPatchInput } from '../../lib/validation/food';
 import LabelReader from '../ai/LabelReader';
+import BarcodeScanner from '../BarcodeScanner';
 
 const INPUT = 'h-12 w-full rounded-md border bg-surface px-3 text-base text-text';
 const QUIET = 'h-12 rounded-md bg-surface-muted px-5 text-sm font-semibold text-text disabled:opacity-50';
+
+const READ = 'flex h-12 items-center justify-center gap-2 rounded-md bg-surface-muted px-5 text-sm font-semibold text-text disabled:opacity-50';
 
 const NUMBER_FIELDS: [LabelField, string][] = [
   ['kcal', 'Kcal'],
@@ -23,11 +27,14 @@ const NEEDED: Record<Needed, string> = {
 
 interface FoodFormProps {
   draft: Draft;
-  onChange: (draft: Draft) => void;
+  /** Con una función: lo que llega tarde se suma a lo que ya se escribió, no lo pisa. */
+  onChange: (update: (now: Draft) => Draft) => void;
   /** Devuelven el alimento guardado, o null si no se pudo. */
   onCreate: (input: FoodCreateInput) => Promise<FoodRow | null>;
   onUpdate?: (id: string, input: FoodPatchInput) => Promise<FoodRow | null>;
   onSaved: (food: FoodRow) => void;
+  /** Qué hay con ese código; lanza si no se pudo consultar. */
+  onCode: (code: string) => Promise<{ food?: FoodRow; proposal?: FoodProposal }>;
   onCancel: () => void;
   /** false si no se pudo borrar. */
   onRemove?: (food: FoodRow) => Promise<boolean>;
@@ -38,8 +45,10 @@ interface FoodFormProps {
 }
 
 /** Los datos de un alimento propio: para crearlo o para corregirlo. Nada se guarda sin revisarlo. */
-export default function FoodForm({ draft, onChange, onCreate, onUpdate, onSaved, onCancel, onRemove, notice, noNumbers }: FoodFormProps) {
+export default function FoodForm({ draft, onChange, onCreate, onUpdate, onSaved, onCode, onCancel, onRemove, notice, noNumbers }: FoodFormProps) {
   const [reading, setReading] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [codeNote, setCodeNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -57,22 +66,47 @@ export default function FoodForm({ draft, onChange, onCreate, onUpdate, onSaved,
   const serving = Number(draft.serving);
   const converted = food !== null && serving > 0 && serving !== Number(food.serving_g);
 
+  const set = (over: Partial<Draft>) => onChange((now) => ({ ...now, ...over }));
+
   function setNumber(key: LabelField, value: string) {
-    // Lo que ya corrigió deja de estar en duda.
-    onChange({ ...draft, [key]: value, ...(label && { label: { ...label, doubts: doubts.filter((one) => one !== key) } }) });
+    onChange((now) => ({
+      ...now,
+      // Sin calorías a la vista, salen de los gramos.
+      ...(noNumbers && { kcal: '' }),
+      [key]: value,
+      // Lo que ya corrigió deja de estar en duda.
+      label: now.label && { ...now.label, doubts: now.label.doubts.filter((one) => one !== key) },
+    }));
+  }
+
+  async function addCode(code: string) {
+    setScanning(false);
+    setCodeNote('Buscando el producto…');
+    // Sin señal se agrega igual: solo servía para completar el nombre.
+    const found = await onCode(code).catch(() => ({}) as Awaited<ReturnType<typeof onCode>>);
+    setCodeNote(found.food ? `Ya tienes «${found.food.name}» con ese código.` : '');
+    if (!found.food) onChange((now) => withCode(now, code, found.proposal ?? null));
+  }
+
+  /** Un reintento devuelve lo guardado la primera vez: si ya se cambió algo, se corrige. */
+  async function create(input: FoodCreateInput): Promise<FoodRow | null> {
+    const saved = await onCreate(input);
+    if (!saved || !onUpdate || wasSaved(saved, input)) return saved;
+    const fix = readyToSave({ ...draft, food: saved }, noNumbers);
+    return fix?.kind === 'update' ? onUpdate(fix.id, fix.input) : null;
   }
 
   async function save() {
-    const ready = readyToSave(draft);
+    const ready = readyToSave(draft, noNumbers);
     if (!ready) {
-      const missing = missingIn(draft);
+      const missing = missingIn(draft, noNumbers);
       setError(`Completa: ${missing.map((key) => NEEDED[key]).join(', ')}.`);
       document.getElementById(`${id}-${missing[0]}`)?.focus();
       return;
     }
     setError('');
     setSaving(true);
-    const saved = ready.kind === 'create' ? await onCreate(ready.input) : ((await onUpdate?.(ready.id, ready.input)) ?? null);
+    const saved = ready.kind === 'create' ? await create(ready.input) : ((await onUpdate?.(ready.id, ready.input)) ?? null);
     setSaving(false);
     if (saved) onSaved(saved);
     else setError('No se pudo guardar. Inténtalo otra vez.');
@@ -90,7 +124,7 @@ export default function FoodForm({ draft, onChange, onCreate, onUpdate, onSaved,
     <button
       type="button"
       onClick={() => setReading(true)}
-      className="flex h-12 items-center justify-center gap-2 rounded-md bg-surface-muted px-5 text-sm font-semibold text-text"
+      className={READ}
     >
       <Camera aria-hidden="true" className="h-5 w-5" />
       {label ? 'Tomar otra foto' : 'Leer la etiqueta con una foto'}
@@ -98,7 +132,8 @@ export default function FoodForm({ draft, onChange, onCreate, onUpdate, onSaved,
   );
 
   return (
-    <div className="flex flex-col gap-3 border-t border-border pt-4">
+    // Mientras guarda o borra no se toca nada: se perdería lo que se escriba.
+    <fieldset disabled={saving} aria-busy={saving} className="flex min-w-0 flex-col gap-3">
       <h3 ref={titleRef} tabIndex={-1} className="scroll-mt-4 text-lg font-semibold text-text focus:outline-none">
         {food ? 'Corregir alimento' : 'Crear alimento propio'}
       </h3>
@@ -107,7 +142,6 @@ export default function FoodForm({ draft, onChange, onCreate, onUpdate, onSaved,
           {food ? 'Lo que ya registraste no cambia.' : 'Solo lo verás tú. Se guarda con tu usuario, no en la base compartida.'}
         </p>
       )}
-      {draft.barcode && <p className="text-sm text-muted">Código: {draft.barcode}</p>}
       {proposal && (
         <p className="text-sm text-muted">
           Datos de{' '}
@@ -140,18 +174,31 @@ export default function FoodForm({ draft, onChange, onCreate, onUpdate, onSaved,
             type="text"
             value={draft[key]}
             maxLength={key === 'name' ? 100 : 120}
-            onChange={(e) => onChange({ ...draft, [key]: e.target.value })}
+            onChange={(e) => set({ [key]: e.target.value })}
             className={`${INPUT} border-border-input`}
           />
         </label>
       ))}
+      {draft.barcode ? (
+        <p className="text-sm text-muted">Código: {draft.barcode}</p>
+      ) : (
+        !food && (
+          <button type="button" onClick={() => setScanning(true)} className={`${READ} w-full`}>
+            <ScanBarcode aria-hidden="true" className="h-5 w-5" />
+            Agregar su código de barras
+          </button>
+        )
+      )}
+      <p role="status" className={codeNote ? 'text-sm text-text' : 'sr-only'}>
+        {codeNote}
+      </p>
       {label && (
         <figure className="flex flex-col gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element -- es un data: local */}
           <img src={label.photo} alt="Tu foto de la etiqueta" className="max-h-80 w-full rounded-md border border-border object-contain" />
           <figcaption className="text-base text-text">
             {doubts.length === NUMBER_FIELDS.length
-              ? 'Algo no cuadra: compara los cuatro valores con tu foto.'
+              ? 'Algo no cuadra: compara cada valor con tu foto.'
               : 'Compara los valores con tu foto antes de guardar.'}
           </figcaption>
           {readButton}
@@ -164,9 +211,8 @@ export default function FoodForm({ draft, onChange, onCreate, onUpdate, onSaved,
           type="number"
           inputMode="decimal"
           value={draft.serving}
-          // Los valores de Open Food Facts son por 100 g.
-          readOnly={proposal !== null && !label}
-          onChange={(e) => onChange({ ...draft, serving: e.target.value })}
+          readOnly={draft.fixed}
+          onChange={(e) => set({ serving: e.target.value })}
           className={`${INPUT} border-border-input`}
         />
       </label>
@@ -180,7 +226,7 @@ export default function FoodForm({ draft, onChange, onCreate, onUpdate, onSaved,
         </p>
       )}
       <div className="grid grid-cols-2 gap-2">
-        {NUMBER_FIELDS.map(([key, text]) => {
+        {NUMBER_FIELDS.filter(([key]) => key !== 'kcal' || !noNumbers).map(([key, text]) => {
           const doubt = doubts.includes(key);
           return (
             // El aviso va arriba del campo: así los dos de la fila quedan parejos.
@@ -215,11 +261,10 @@ export default function FoodForm({ draft, onChange, onCreate, onUpdate, onSaved,
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
-          disabled={saving}
           onClick={() => void save()}
           className="h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent disabled:opacity-50"
         >
-          {food ? 'Guardar cambios' : 'Guardar alimento'}
+          {saving ? 'Un momento…' : food ? 'Guardar cambios' : 'Guardar alimento'}
         </button>
         <button type="button" onClick={onCancel} className={QUIET}>
           Cancelar
@@ -228,7 +273,6 @@ export default function FoodForm({ draft, onChange, onCreate, onUpdate, onSaved,
       {food && onRemove && (
         <button
           type="button"
-          disabled={saving}
           onClick={() => void remove(food)}
           className="flex h-12 w-fit items-center text-sm font-semibold text-danger disabled:opacity-50"
         >
@@ -241,10 +285,11 @@ export default function FoodForm({ draft, onChange, onCreate, onUpdate, onSaved,
           onClose={() => setReading(false)}
           onRead={(read, photo) => {
             setReading(false);
-            onChange(withLabel(draft, read, photo));
+            onChange((now) => withLabel(now, read, photo));
           }}
         />
       )}
-    </div>
+      {scanning && <BarcodeScanner onCode={(code) => void addCode(code)} onClose={() => setScanning(false)} />}
+    </fieldset>
   );
 }

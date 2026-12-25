@@ -17,7 +17,7 @@ Sodio | 650 mg | 195 mg`;
 /** Cualquier foto sirve: lo que contesta el modelo está simulado. */
 const PHOTO = 'evals/tickets/sams.jpg';
 const SALSA = {
-  id: '11111111-1111-4111-8111-111111111111', user_id: 'yo', name: 'Mi salsa', brand: 'Casera', source: 'custom', serving_g: 100,
+  id: '11111111-1111-4111-8111-111111111111', user_id: 'yo', name: 'Mi salsa', brand: 'Casera', source: 'custom', serving_g: 100, barcode: '0012345678905',
   kcal: 50, protein_g: 1, carbs_g: 5, fat_g: 2, portions: [],
 };
 const RICE = {
@@ -25,7 +25,7 @@ const RICE = {
   kcal: 130, protein_g: 2.7, carbs_g: 28, fat_g: 0.3, portions: [],
 };
 
-type Food = Omit<typeof SALSA, 'user_id'> & { user_id: string | null; hidden?: boolean };
+type Food = Omit<typeof SALSA, 'user_id' | 'brand' | 'barcode'> & { user_id: string | null; brand?: string; barcode?: string; hidden?: boolean };
 
 /** Un plan que cuenta porciones, no calorías. */
 function portionsPlan() {
@@ -44,8 +44,12 @@ async function diary(page: Page, { allowed = true, plan = null }: { allowed?: bo
     foods: [{ ...SALSA }, { ...RICE }] as Food[],
     /** Lo que contesta el modelo, por turnos; un número es el código del error. */
     answers: [COOKIES] as (string | number)[],
-    /** Mientras no se cumpla, el modelo no contesta. */
+    /** Mientras no se cumplan, no contestan: el modelo, la búsqueda por código y guardar. */
     reading: Promise.resolve(),
+    looking: Promise.resolve(),
+    saving: Promise.resolve(),
+    /** Lo próximo que se guarde llega, pero su respuesta se pierde. */
+    lost: false,
     /** Lo que tiene Open Food Facts de cualquier código. */
     product: null as object | null,
     sent: [] as { url: string; method: string; body: Record<string, unknown> }[],
@@ -69,10 +73,12 @@ async function diary(page: Page, { allowed = true, plan = null }: { allowed?: bo
       return route.fulfill({ json: { logs: [], totals: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 }, status: 'empty' } });
     }
     if (url.startsWith('/api/foods/barcode/')) {
+      await server.looking;
       return route.fulfill(server.product ? { json: { proposal: server.product } } : { status: 404, json: { error: 'product_not_found' } });
     }
     const [, id, action] = /^\/api\/foods\/([^/]+)(?:\/(.+))?$/.exec(url) ?? [];
     const food = server.foods.find((one) => one.id === id);
+    if (method !== 'GET') await server.saving;
     if (server.broken && method !== 'GET') return route.fulfill({ status: 500, json: { error: 'server_error' } });
     if (food && method === 'PATCH') return route.fulfill({ json: { food: Object.assign(food, body) } });
     if (food && (method === 'DELETE' || action === 'restore')) {
@@ -80,8 +86,11 @@ async function diary(page: Page, { allowed = true, plan = null }: { allowed?: bo
       return route.fulfill({ json: { ok: true, food } });
     }
     if (url === '/api/foods' && method === 'POST') {
-      const created = { ...body, user_id: 'yo', source: 'custom' } as unknown as Food;
-      server.foods.push(created);
+      // Como el servidor: con el mismo id, lo guardado la primera vez.
+      const before = server.foods.find((one) => one.id === body.id);
+      const created = before ?? ({ ...body, user_id: 'yo', source: 'custom' } as unknown as Food);
+      if (!before) server.foods.push(created);
+      if (server.lost) return (server.lost = false), route.abort();
       return route.fulfill({ status: 201, json: { food: created } });
     }
     if (url === '/api/foods') return route.fulfill({ json: { foods: server.foods.filter((one) => !one.hidden) } });
@@ -95,8 +104,14 @@ async function diary(page: Page, { allowed = true, plan = null }: { allowed?: bo
 }
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 const take = (page: Page) => page.getByLabel(/^(Tomar o elegir|Usar otra) foto$/).setInputFiles(PHOTO);
-const scan = async (page: Page, code: string) => {
-  await page.getByRole('button', { name: 'Escanear código de barras' }).click();
+/** Una promesa que se cumple cuando la prueba quiere. */
+const wait = () => {
+  let done = () => {};
+  const promise = new Promise<void>((resolve) => { done = resolve; });
+  return { promise, done };
+};
+const scan = async (page: Page, code: string, button = 'Escanear código de barras') => {
+  await page.getByRole('button', { name: button }).click();
   await page.getByLabel('Código a mano (8 a 14 dígitos)').fill(code);
   await page.getByRole('button', { name: 'Buscar código' }).click();
 };
@@ -210,14 +225,12 @@ test('un código que nadie tiene: se le toma foto y se guarda con su código', a
   const server = await diary(page);
   await scan(page, '7501000300730');
   await expect(page.getByText('puedes tomarle una foto', { exact: false })).toBeVisible();
-  // Con el formulario abierto, la lista no estorba; lo que se busque sí se ve.
+  // El formulario ocupa el panel: nada a la mano que lo tire a medias.
+  await expect(page.getByLabel('Buscar alimento')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Escanear código de barras' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Arroz blanco cocido/ })).toHaveCount(0);
-  await page.getByLabel('Buscar alimento').fill('arroz');
-  await expect(page.getByRole('button', { name: /^Arroz blanco cocido/ })).toBeVisible();
-  await page.getByLabel('Buscar alimento').fill('');
   await value(page, 'Nombre').fill('Galletas de avena');
-  // El botón de arriba también llena lo que ya se empezó.
-  await page.getByRole('button', { name: 'Foto a la etiqueta' }).click();
+  await page.getByRole('button', { name: 'Leer la etiqueta con una foto' }).click();
   await take(page);
   await expect(page.getByAltText('Tu foto de la etiqueta')).toBeVisible();
   await page.getByRole('button', { name: 'Guardar alimento' }).click();
@@ -243,10 +256,70 @@ test('lo que Open Food Facts trae a medias se completa con la foto, y conserva s
   await expect(page.getByRole('link', { name: 'Open Food Facts' })).toBeVisible();
 });
 
+test('la foto primero y el código después: no se pierde nada, y el nombre llega solo', async ({ page }) => {
+  const server = await diary(page);
+  await page.getByRole('button', { name: 'Foto a la etiqueta' }).click();
+  await take(page);
+  await value(page, 'Proteína (g)').fill('7');
+  // Uno que ya es suyo no se agrega: se guardaría encima. Con 12 dígitos es el mismo.
+  await scan(page, '012345678905', 'Agregar su código de barras');
+  await expect(page.getByText('Ya tienes «Mi salsa» con ese código.')).toBeVisible();
+  server.product = {
+    barcode: '7501000300730', name: 'Galletas de avena', brand: 'Marca', serving_g: 100, kcal: 1, protein_g: 1, carbs_g: 1, fat_g: 1, micronutrients: {}, portions: [],
+  };
+  const { promise, done } = wait();
+  server.looking = promise;
+  await scan(page, '7501000300730', 'Agregar su código de barras');
+  // Lo que se corrige mientras busca, también se queda.
+  await value(page, 'Grasa (g)').fill('25');
+  done();
+  await expect(value(page, 'Nombre')).toHaveValue('Galletas de avena');
+  await expect(page.getByText('Código: 7501000300730')).toBeVisible();
+  expect(await values(page)).toEqual(['100', '510', '7', '62', '25']);
+  await expect(value(page, 'Porción (g)')).toBeEditable();
+  await page.getByRole('button', { name: 'Guardar alimento' }).click();
+  await expect(page.getByRole('dialog', { name: 'Galletas de avena' })).toBeVisible();
+  expect(server.sent.at(-1)!.body).toMatchObject({ barcode: '7501000300730', kcal: 510, protein_g: 7, fat_g: 25 });
+});
+
+test('una búsqueda que contesta tarde no pisa el formulario que se abrió mientras', async ({ page }) => {
+  const server = await diary(page);
+  const { promise, done } = wait();
+  server.looking = promise;
+  await scan(page, '7501000300730');
+  await expect(page.getByText('Buscando el producto…')).toBeVisible();
+  await page.getByRole('button', { name: 'Crear alimento propio' }).click();
+  await value(page, 'Nombre').fill('Barra de cacahuate');
+  done();
+  await page.waitForTimeout(300);
+  await expect(value(page, 'Nombre')).toHaveValue('Barra de cacahuate');
+  await expect(page.getByText('Código: 7501000300730')).toHaveCount(0);
+});
+
+test('mientras guarda no se puede tocar nada, y un reintento con otro número guarda el nuevo', async ({ page }) => {
+  const server = await diary(page);
+  await page.getByRole('button', { name: 'Crear alimento propio' }).click();
+  for (const [name, text] of [['Nombre', 'Barra'], ['Kcal', '400'], ['Proteína (g)', '20'], ['Carbohidratos (g)', '45'], ['Grasa (g)', '15']]) await value(page, name).fill(text);
+  // Se guardó, pero la respuesta se perdió en el camino.
+  server.lost = true;
+  await page.getByRole('button', { name: 'Guardar alimento' }).click();
+  await expect(page.getByText('No se pudo guardar. Inténtalo otra vez.')).toBeVisible();
+  await value(page, 'Kcal').fill('390');
+  const { promise, done } = wait();
+  server.saving = promise;
+  await page.getByRole('button', { name: 'Guardar alimento' }).click();
+  await expect(page.getByRole('button', { name: 'Un momento…' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Cancelar' })).toBeDisabled();
+  await expect(value(page, 'Kcal')).toBeDisabled();
+  done();
+  await expect(page.getByRole('dialog', { name: 'Barra' })).toContainText('390 kcal');
+  expect(server.foods.filter(({ name }) => name === 'Barra')).toMatchObject([{ kcal: 390, serving_g: 100 }]);
+});
+
 test('cerrar a media lectura: la respuesta tardía no pisa lo que se está escribiendo', async ({ page }) => {
   const server = await diary(page);
-  let answer = () => {};
-  server.reading = new Promise((resolve) => { answer = resolve; });
+  const { promise, done } = wait();
+  server.reading = promise;
   await page.getByRole('button', { name: 'Crear alimento propio' }).click();
   await page.getByRole('button', { name: 'Leer la etiqueta con una foto' }).click();
   // Una foto grande se manda achicada.
@@ -265,7 +338,7 @@ test('cerrar a media lectura: la respuesta tardía no pisa lo que se está escri
   await take(page);
   await page.getByRole('dialog', { name: 'Foto a la etiqueta' }).getByRole('button', { name: 'Cerrar' }).click();
   await value(page, 'Kcal').fill('99');
-  answer();
+  done();
   await page.waitForTimeout(300);
   await expect(value(page, 'Kcal')).toHaveValue('99');
   await expect(page.getByAltText('Tu foto de la etiqueta')).toHaveCount(0);
@@ -285,10 +358,22 @@ test('por porciones: ni al buscar, ni al elegir cuánto, ni al avisar se ve una 
   await take(page);
   await expect(page.getByText(/^Las calorías no cuadran con los gramos\./)).toBeVisible();
   await expect(page.getByText(/\d kcal/)).toHaveCount(0);
+  // Tampoco se piden: salen de los gramos.
+  await expect(value(page, 'Kcal')).toHaveCount(0);
+  await value(page, 'Grasa (g)').fill('26');
+  await expect(page.getByText(/^Las calorías no cuadran/)).toHaveCount(0);
+  await value(page, 'Nombre').fill('Galletas');
+  await page.getByRole('button', { name: 'Guardar alimento' }).click();
+  await expect(page.getByRole('dialog', { name: 'Galletas' })).toBeVisible();
+  expect(server.sent.at(-1)!.body).toMatchObject({ kcal: 506, fat_g: 26 });
 });
 
 test('borrar: ya no sale, y se puede deshacer', async ({ page }) => {
   const server = await diary(page);
+  // Con muchos resultados debajo, el aviso no se queda fuera de la vista.
+  server.foods.push(...Array.from({ length: 30 }, (_, i) => ({ ...RICE, id: `22222222-2222-4222-8222-2222222222${10 + i}`, name: `Salsa roja ${i}` })));
+  await page.reload();
+  await page.getByRole('button', { name: 'Añadir comida' }).click();
   await page.getByLabel('Buscar alimento').fill('salsa');
   await page.getByRole('button', { name: /^Mi salsa/ }).first().click();
   await page.getByRole('button', { name: 'Corregir o borrar este alimento' }).click();
@@ -298,9 +383,17 @@ test('borrar: ya no sale, y se puede deshacer', async ({ page }) => {
   await expect(page.getByText('No se pudo borrar. Inténtalo otra vez.')).toBeInViewport();
   server.broken = false;
   await page.getByRole('button', { name: 'Borrar alimento' }).click();
-  await expect(page.getByText('Borraste «Mi salsa». Lo que ya registraste se queda.')).toBeVisible();
-  await expect(page.getByText('No encontrado — crear alimento propio.')).toBeVisible();
+  await expect(page.getByText('Borraste «Mi salsa». Lo que ya registraste se queda.')).toBeInViewport();
+  await expect(page.getByRole('button', { name: /^Salsa roja/ })).not.toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Mi salsa/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Deshacer' }).click();
   await expect(page.getByRole('button', { name: /^Mi salsa/ }).first()).toBeVisible();
+  await expect(page.getByText('Borraste «Mi salsa».', { exact: false })).toHaveCount(0);
+
+  // Al empezar otra cosa, el aviso ya no viene al caso.
+  await page.getByRole('button', { name: /^Mi salsa/ }).first().click();
+  await page.getByRole('button', { name: 'Corregir o borrar este alimento' }).click();
+  await page.getByRole('button', { name: 'Borrar alimento' }).click();
+  await page.getByRole('button', { name: 'Crear alimento propio' }).click();
   await expect(page.getByText('Borraste «Mi salsa».', { exact: false })).toHaveCount(0);
 });

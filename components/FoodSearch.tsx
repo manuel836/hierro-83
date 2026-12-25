@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, ChevronDown, ScanBarcode, Star } from 'lucide-react';
 import LabelReader from './ai/LabelReader';
 import BarcodeScanner from './BarcodeScanner';
@@ -61,6 +61,7 @@ export default function FoodSearch({
   const [reading, setReading] = useState(false);
   /** El que acaba de borrar, por si se arrepiente. */
   const [removed, setRemoved] = useState<FoodRow | null>(null);
+  const removedRef = useRef<HTMLDivElement>(null);
   const [looking, setLooking] = useState(false);
   const [notice, setNotice] = useState('');
   const [failedCode, setFailedCode] = useState('');
@@ -77,55 +78,80 @@ export default function FoodSearch({
   const recent = pickIds(recentIds).filter((f) => !favoriteIds.includes(f.id!));
   const own = foods.filter((f) => f.user_id !== null && f.id);
 
+  /** Cada cosa que se abre cuenta: una búsqueda que contesta tarde no pisa lo que se hizo después. */
+  const turn = useRef(0);
+
+  function open(next: Draft | null, message = '') {
+    turn.current += 1;
+    setLooking(false);
+    setFailedCode('');
+    setRemoved(null);
+    setDraft(next);
+    setNotice(message);
+  }
+
+  function select(food: FoodRow) {
+    turn.current += 1;
+    setLooking(false);
+    setSelected(food);
+  }
+
+  /** Lo que se sabe de un código; si ya es suyo, sin preguntar. Lanza si no se pudo consultar. */
+  async function findCode(code: string): Promise<{ food?: FoodRow; proposal?: FoodProposal; partial?: boolean }> {
+    // Un UPC de 12 dígitos es el mismo con un cero delante.
+    const plain = (one: string) => one.replace(/^0(?=\d{12}$)/, '');
+    const mine = own.find((food) => food.barcode && plain(food.barcode) === plain(code));
+    if (mine) return { food: mine };
+    const res = await fetch(`/api/foods/barcode/${code}`);
+    const { food, proposal } = (await res.json()) as { food?: FoodRow; proposal?: FoodProposal };
+    if (!food && !proposal && res.status !== 404) throw new Error('lookup_failed');
+    return { food, proposal, partial: !res.ok };
+  }
+
   async function lookup(code: string) {
     setScanning(false);
-    setNotice('');
-    setFailedCode('');
-    setDraft(null);
+    open(null);
     setLooking(true);
+    const mine = turn.current;
     try {
-      const res = await fetch(`/api/foods/barcode/${code}`);
-      const body = (await res.json()) as { food?: FoodRow; proposal?: FoodProposal };
-      if (body.food) {
-        setSelected(body.food);
-      } else if (body.proposal) {
-        setDraft(draftFromProposal(crypto.randomUUID(), body.proposal));
-        setNotice(
-          res.ok
-            ? 'Revisa los valores por 100 g con la etiqueta y guarda.'
-            : 'Faltan datos de este producto: complétalos con la etiqueta.',
+      const { food, proposal, partial } = await findCode(code);
+      if (mine !== turn.current) return;
+      if (food) {
+        select(food);
+      } else if (proposal) {
+        open(
+          draftFromProposal(crypto.randomUUID(), proposal),
+          partial ? 'Faltan datos de este producto: complétalos con la etiqueta.' : 'Revisa los valores por 100 g con la etiqueta y guarda.',
         );
-      } else if (res.status === 404) {
-        setDraft(newDraft(crypto.randomUUID(), { barcode: code }));
-        setNotice('No encontramos ese producto. Créalo con los datos de la etiqueta: puedes tomarle una foto.');
       } else {
-        throw new Error('lookup_failed');
+        open(
+          newDraft(crypto.randomUUID(), { barcode: code }),
+          'No encontramos ese producto. Créalo con los datos de la etiqueta: puedes tomarle una foto.',
+        );
       }
     } catch {
-      setFailedCode(code);
-    } finally {
+      if (mine !== turn.current) return;
       setLooking(false);
+      setFailedCode(code);
     }
   }
 
-  function closeForm(next = '') {
-    setDraft(null);
-    setNotice(next);
-  }
+  // Se borra desde el final del formulario: que «Deshacer» quede a la vista.
+  useEffect(() => {
+    if (removed) removedRef.current?.scrollIntoView({ block: 'center' });
+  }, [removed]);
 
   /** Uno nuevo, con lo que buscaba si no existe. */
   const blank = () => newDraft(crypto.randomUUID(), { name: filtered.length === 0 ? query.trim() : '' });
 
   function edit(food: FoodRow) {
     setSelected(null);
-    setRemoved(null);
-    setNotice('');
-    setDraft(draftFromFood(food));
+    open(draftFromFood(food));
   }
 
   async function remove(food: FoodRow): Promise<boolean> {
     if (!(await onHide!(food.id!, true))) return false;
-    closeForm();
+    open(null);
     setRemoved(food);
     return true;
   }
@@ -141,7 +167,7 @@ export default function FoodSearch({
       <li key={food.id ?? food.name} className="flex items-center gap-2 border-t border-border">
         <button
           type="button"
-          onClick={() => setSelected(food)}
+          onClick={() => select(food)}
           className="flex min-h-[3.5rem] min-w-0 flex-1 flex-col justify-center py-2 text-left"
         >
           <span className="break-words text-base font-semibold text-text">{food.name}</span>
@@ -183,31 +209,36 @@ export default function FoodSearch({
 
   return (
     <div className="flex flex-col gap-4">
-      <label className="flex flex-col gap-2">
-        <span className="sr-only">Buscar alimento</span>
-        <input
-          type="search"
-          enterKeyHint="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Buscar alimento"
-          aria-label="Buscar alimento"
-          className={INPUT}
-        />
-      </label>
+      {/* El formulario ocupa el panel: con la búsqueda a la vista, un toque lo tiraba a medias. */}
+      {!draft && (
+        <>
+          <label className="flex flex-col gap-2">
+            <span className="sr-only">Buscar alimento</span>
+            <input
+              type="search"
+              enterKeyHint="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Buscar alimento"
+              aria-label="Buscar alimento"
+              className={INPUT}
+            />
+          </label>
 
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" aria-label="Escanear código de barras" onClick={() => setScanning(true)} className={HALF}>
-          <ScanBarcode aria-hidden="true" className="h-5 w-5 shrink-0" />
-          Escanear código
-        </button>
-        {onCreate && (
-          <button type="button" onClick={() => setReading(true)} className={HALF}>
-            <Camera aria-hidden="true" className="h-5 w-5 shrink-0" />
-            Foto a la etiqueta
-          </button>
-        )}
-      </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" aria-label="Escanear código de barras" onClick={() => setScanning(true)} className={HALF}>
+              <ScanBarcode aria-hidden="true" className="h-5 w-5 shrink-0" />
+              Escanear código
+            </button>
+            {onCreate && (
+              <button type="button" onClick={() => setReading(true)} className={HALF}>
+                <Camera aria-hidden="true" className="h-5 w-5 shrink-0" />
+                Foto a la etiqueta
+              </button>
+            )}
+          </div>
+        </>
+      )}
 
       {/* Siempre montada para que el lector de pantalla anuncie los cambios. */}
       <p role="status" className={looking || notice ? 'text-sm text-muted' : 'sr-only'}>
@@ -227,7 +258,11 @@ export default function FoodSearch({
       )}
 
       {removed && (
-        <div role="status" className="flex items-center justify-between gap-3 rounded-md bg-surface-muted px-4 py-2">
+        <div
+          ref={removedRef}
+          role="status"
+          className="flex items-center justify-between gap-3 rounded-md bg-surface-muted px-4 py-2"
+        >
           <p className="min-w-0 break-words text-sm text-text">
             Borraste «{removed.name}». Lo que ya registraste se queda.
           </p>
@@ -247,26 +282,26 @@ export default function FoodSearch({
           draft={draft}
           notice={notice}
           noNumbers={noNumbers}
-          onChange={setDraft}
+          onChange={(update) => setDraft((now) => (now?.id === draft.id ? update(now) : now))}
           onCreate={onCreate}
           onUpdate={onUpdate}
+          onCode={findCode}
           onRemove={onHide && remove}
-          onCancel={() => closeForm()}
+          onCancel={() => open(null)}
           onSaved={(food) => {
-            closeForm(draft.food ? 'Guardado. Lo que ya registraste no cambia.' : '');
+            open(null, draft.food ? 'Guardado. Lo que ya registraste no cambia.' : '');
             setSelected(food);
           }}
         />
       )}
 
-      {/* Con el formulario abierto, la lista solo estorba; lo que se busque sí se ve. */}
-      {(!draft || query.trim() !== '') && (
+      {!draft && (
         <>
           {group('Favoritos', favorites)}
           {group('Recientes', recent)}
           {query === '' && own.length > 0 && (
             <details className="group">
-              <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-muted">
+              <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-muted [&::-webkit-details-marker]:hidden">
                 Los que creaste ({num(own.length)})
                 <ChevronDown aria-hidden="true" className="h-5 w-5 shrink-0 group-open:rotate-180" />
               </summary>
@@ -279,11 +314,9 @@ export default function FoodSearch({
               Escribe para buscar entre {num(foods.length)} alimentos.
             </p>
           ) : filtered.length === 0 ? (
-            !draft && (
-              <div className="rounded-md bg-surface-muted p-4">
-                <p className="text-base text-text">No encontrado — crear alimento propio.</p>
-              </div>
-            )
+            <div className="rounded-md bg-surface-muted p-4">
+              <p className="text-base text-text">No encontrado — crear alimento propio.</p>
+            </div>
           ) : (
             <ul className="flex flex-col">{filtered.slice(0, MAX_RESULTS).map(row)}</ul>
           )}
@@ -298,10 +331,7 @@ export default function FoodSearch({
       {onCreate && !draft && (
         <button
           type="button"
-          onClick={() => {
-            setNotice('');
-            setDraft(blank());
-          }}
+          onClick={() => open(blank())}
           className="h-12 shrink-0 text-sm font-semibold text-accent"
         >
           Crear alimento propio
@@ -316,8 +346,7 @@ export default function FoodSearch({
           onClose={() => setReading(false)}
           onRead={(label, photo) => {
             setReading(false);
-            setNotice('');
-            setDraft(withLabel(draft ?? blank(), label, photo));
+            open(withLabel(blank(), label, photo));
           }}
         />
       )}

@@ -10,6 +10,7 @@ import {
   listFavoriteIds,
   listFoods,
   listRecentIds,
+  RECENT_MAX,
 } from '../../../lib/foods/store';
 import { NutritionError } from '../../../lib/nutrition/errors';
 import { localDate } from '../../../lib/nutrition/store';
@@ -41,12 +42,14 @@ export async function GET(request: Request) {
   }
 
   try {
-    const [rows, favoriteIds, recentIds] = await Promise.all([
+    const [rows, favoriteIds, eaten] = await Promise.all([
       listFoods(client, user.id),
       listFavoriteIds(client, user.id),
       listRecentIds(client, user.id, localDate()),
     ]);
     const foods = searchFoods(rows, { q, userId: user.id });
+    const visible = new Set(rows.map(({ id }) => id));
+    const recentIds = eaten.filter((id) => visible.has(id)).slice(0, RECENT_MAX);
     return NextResponse.json({ foods, favoriteIds, recentIds });
   } catch {
     return NextResponse.json({ error: 'server_error' }, { status: 500 });

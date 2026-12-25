@@ -50,7 +50,7 @@ export function defaultTargetFor(appliesTo: AppliesTo): NutritionTarget {
 const FOOD_COLUMNS =
   'id,user_id,name,source,barcode,serving_g,kcal,protein_g,carbs_g,fat_g,brand,category,portions,slug';
 const RECENT_DAYS = 30;
-const RECENT_MAX = 20;
+export const RECENT_MAX = 20;
 const TARGET_COLUMNS = 'applies_to,kcal,protein_g,carbs_g,fat_g,adaptive';
 
 interface TargetRow {
@@ -181,7 +181,12 @@ export async function updateFood(
   foodId: string,
   patch: FoodPatchInput,
 ): Promise<FoodRow> {
-  return changeOwn(client, userId, foodId, patch);
+  if (!patch.micronutrients) return changeOwn(client, userId, foodId, patch);
+  // La etiqueta trae pocos: los demás que ya tenía se quedan.
+  const { data, error } = await client.from('foods').select('micronutrients').eq('id', foodId).eq('user_id', userId).limit(1);
+  if (error) throw new Error('food_update_failed');
+  const known = ((data ?? []) as { micronutrients: Record<string, number> | null }[])[0]?.micronutrients;
+  return changeOwn(client, userId, foodId, { ...patch, micronutrients: { ...known, ...patch.micronutrients } });
 }
 
 /**
@@ -285,6 +290,7 @@ export function rankRecent(logs: RecentLog[], max = RECENT_MAX): string[] {
     .map(([id]) => id);
 }
 
+/** Todos los de los últimos 30 días, también los que ya borró: quien los enseña los quita. */
 export async function listRecentIds(
   client: FoodStoreClient,
   userId: string,
@@ -303,7 +309,7 @@ export async function listRecentIds(
         .order('id'),
     'recent_list_failed',
   );
-  return rankRecent(logs);
+  return rankRecent(logs, Infinity);
 }
 
 /** Objetivo de un tipo de día: fila guardada, o el defecto si no hay. */

@@ -320,6 +320,17 @@ describe('alimentos', () => {
     expect(foodPatchSchema.safeParse({ serving_g: 30 }).success).toBe(false);
   });
 
+  test('corregir con la etiqueta conserva los micronutrientes que ella no trae', async () => {
+    const { db, tables } = fakeDb();
+    const mine = tables.foods.find(({ id }) => id === MINE)!;
+    mine.micronutrients = { iron_mg: 2, sodium_mg: 900 };
+    await updateFood(db, ME, MINE, { kcal: 40, micronutrients: { sodium_mg: 400, fiber_g: 1 } });
+    expect(mine).toMatchObject({ kcal: 40, micronutrients: { iron_mg: 2, sodium_mg: 400, fiber_g: 1 } });
+    // Ajeno o compartido, ni leerlo.
+    await expect(updateFood(db, OTHER, MINE, { micronutrients: { sodium_mg: 1 } })).rejects.toMatchObject({ status: 404 });
+    expect(mine.micronutrients).toMatchObject({ sodium_mg: 400 });
+  });
+
   test('favoritos: repetir no duplica y se quitan', async () => {
     const { db } = fakeDb();
     await setFavorite(db, ME, EGG, true);
