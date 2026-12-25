@@ -38,9 +38,11 @@ De dónde sale cada número de `lib/goals/`. Revisado el 25 dic 2026. «Práctic
   entre las 3 primeras de ese ejercicio. Se le da una repetición más de las que anotó: la gente deja 0.95 más de las que
   cree (Halperin et al. 2022, doi 10.1007/s40279-021-01559-x, A). Se compara con lo que tocaba el último día que se midió.
 - **Y quedar más de 4 % abajo**: un máximo varía 4.2 % de un día a otro (mediana de 32 estudios; Grgic et al. 2020, doi
-  10.1186/s40798-020-00260-z, A). Basta otra serie de esas 6 semanas que sí llegue para no decirlo.
-- **Solo lo dice el ejercicio que le da su mejor máximo**, y después de poner la meta: el sumo de quien jala convencional, o
-  la banca con pausa, dan menos sin que haya perdido nada; y nadie va tarde el día que la pone. Práctico.
+  10.1186/s40798-020-00260-z, A). Basta otra serie de las 3 semanas anteriores que sí llegue para no decirlo.
+- **Manda la última vez que se midió**: lo de más de 3 semanas antes ya no cuenta, ni para decir que va a tiempo ni para que
+  la intente. Si no, un pico viejo taparía una medición más nueva. Las 3 semanas son prácticas: un ciclo corto, como 5/3/1.
+- **Solo mide el ejercicio de donde sale el camino**, y después de poner la meta: el sumo de quien jala convencional, o la
+  banca con pausa, dan menos sin que haya perdido nada; y nadie va tarde el día que la pone. Práctico.
 - **«Por confirmar»** es lo de en medio: no ha mostrado lo que tocaba, pero tampoco que no pueda.
 - **«Ya puedes intentarla»** pide una serie de las últimas 6 semanas, de 6 repeticiones o menos contando la reserva, y que
   esa reserva la haya anotado y sea de 3 o menos. La que pedía su programa se supone, y quizá dejó menos. Práctico, apoyado

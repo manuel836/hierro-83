@@ -15,6 +15,8 @@ export const CYCLE_DAYS = 120;
 const PAUSE_DAYS = 28;
 /** Lo que vale para decirle que la intente, o que va abajo. */
 const RECENT_DAYS = 42;
+/** Lo de más de tres semanas antes de la última vez que se midió ya no cuenta: manda lo nuevo. */
+const SETTLED_DAYS = 21;
 /** Cuánto abajo del camino sigue siendo «a tiempo». */
 const SLACK = 0.02;
 /** Lo que cambia un máximo de un día a otro (Grgic 2020). */
@@ -72,10 +74,12 @@ export function viewGoal(goal: Goal, sets: readonly LiftSet[], today: string): G
   const past = sets.filter(({ date }) => date <= today);
   const points = liftTrend(past);
 
-  const before = bestOn(past, setOn);
-  // Sin series antes de ponerla, el camino sale de la primera que haga.
-  const start: LiftPoint | null =
-    before === null ? (points.find(({ date }) => date > setOn) ?? null) : { date: setOn, kg: before };
+  // El camino sale de lo mejor que daba al ponerla; sin series antes, de las del primer día que la entrene.
+  const before = current(past, setOn);
+  const first = best(before) === null ? points.find(({ date }) => date > setOn)?.date : setOn;
+  const origin = first === setOn ? before : past.filter(({ date }) => date === first);
+  const from = best(origin);
+  const start: LiftPoint | null = from === null ? null : { date: first!, kg: from };
   /** Lo que tocaba ese día. Si partió de más arriba que la meta, lo que toca es la meta. */
   const expectedOn = (day: string): number | null => {
     if (!start) return null;
@@ -86,35 +90,39 @@ export function viewGoal(goal: Goal, sets: readonly LiftSet[], today: string): G
   const expectedKg = expectedOn(today);
   const gone = start ? daysBetween(start.date, today) : 0;
 
-  const mine = current(past, today);
-  const shown = best(mine);
-  const lately = mine.filter(({ date }) => date > addDays(today, -RECENT_DAYS));
+  // Mide una serie casi al límite, hecha después de ponerla y del ejercicio de donde sale el camino: sumo
+  // y convencional, o con pausa y sin ella, no dan lo mismo.
+  const main = origin.find((set) => best([set]) === from)?.exercise;
+  const cycle = current(past, today);
+  const tight = cycle.filter((set) => atLimit(set) && set.exercise === main && set.date > setOn);
+  const measuredOn = tight.map(({ date }) => date).sort().at(-1);
+  const mine = measuredOn ? cycle.filter(({ date }) => date > addDays(measuredOn, -SETTLED_DAYS)) : cycle;
+  const nowKg = best(mine);
+  const recent = addDays(today, -RECENT_DAYS);
+  const lately = mine.filter(({ date }) => date > recent);
 
   const lifted = past.filter((set) => set.date >= setOn && set.reps >= 1 && set.weightKg >= targetKg - 1e-9);
   const doneOn = lifted.length ? lifted.map(({ date }) => date).sort()[0] : null;
 
-  /** En estas semanas, ¿alguna serie pudo dar lo que tocaba ese día? */
-  const reached = (day: string) => lately.some((set) => most(set) >= (expectedOn(day) ?? 0) * (1 - SWING));
-  // Sumo y convencional, o con pausa y sin ella, no dan lo mismo: solo la que le da su mejor máximo
-  // puede decir que va abajo. Y nada de antes de ponerla.
-  const main = mine.find((set) => best([set]) === shown)?.exercise;
-  const tight = lately.filter((set) => atLimit(set) && set.exercise === main && set.date > setOn);
-  // Contra lo que tocaba la última vez que se midió: la de hace un mes no tenía que dar lo de hoy.
-  const measuredOn = tight.map(({ date }) => date).sort().at(-1);
-  const below = measuredOn !== undefined && !reached(measuredOn);
+  /** ¿Alguna pudo dar eso? Con lo que cambia un máximo de un día a otro a su favor. */
+  const could = (some: readonly LiftSet[], kg: number | null) => some.some((set) => most(set) >= (kg ?? 0) * (1 - SWING));
+  // Contra lo que tocaba el día que se midió: la de hace un mes no tenía que dar lo de hoy.
+  const below = measuredOn !== undefined && measuredOn > recent && !could(mine, expectedOn(measuredOn));
+  // Para intentarla: si la última vez que se midió no daba para tanto, solo vale lo que hizo después.
+  const short = measuredOn !== undefined && !could(tight.filter(({ date }) => date === measuredOn), targetKg);
+  const fit = proven(short ? lately.filter(({ date }) => date > measuredOn) : lately);
 
   const judge = (): [GoalState, GoalView['doubt']] => {
     if (doneOn !== null) return ['done', null];
     if (today > dueOn) return ['expired', null];
-    if (shown === null || expectedKg === null) return ['nodata', null];
+    if (nowKg === null || expectedKg === null) return ['nodata', null];
     if (below) return ['behind', null];
-    if (proven(lately) >= targetKg) return ['ready', null];
-    if (shown >= targetKg) return ['unproven', 'confirm'];
-    if (shown >= expectedKg * (1 - SLACK)) return ['ontrack', null];
-    return ['unproven', reached(today) ? 'near' : 'easy'];
+    if (fit >= targetKg) return ['ready', null];
+    if (nowKg >= targetKg) return ['unproven', 'confirm'];
+    if (nowKg >= expectedKg * (1 - SLACK)) return ['ontrack', null];
+    return ['unproven', could(lately, expectedKg) ? 'near' : 'easy'];
   };
   const [state, doubt] = judge();
-  const nowKg = state === 'behind' ? best(lately) : shown;
 
   const rise = start && nowKg !== null ? nowKg - start.kg : 0;
   const wait = nowKg !== null && gone >= PACE_DAYS && rise > 0 ? Math.ceil(((targetKg - nowKg) / rise) * gone) : null;
