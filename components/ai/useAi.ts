@@ -43,7 +43,7 @@ export const forgetAiStatus = () => {
   known = null;
 };
 
-/** El cupo se renueva a medianoche UTC: aquí, en la hora de la persona y con su punto final. */
+/** Los usos de cada quien se renuevan a medianoche UTC: aquí, en su hora y con su punto final. */
 const renewal = () =>
   new Date(Math.ceil(Date.now() / 86_400_000) * 86_400_000)
     .toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })

@@ -413,6 +413,8 @@ aquí para no reabrirlas sin motivo.
   ese tamaño. Los valores escritos por otra porción se convierten.
 - **Borrar es ocultar** (`foods.hidden_at`): el diario toma de ahí el nombre. Se puede deshacer, y el código queda libre:
   al volver a escanearlo se empieza de cero.
+- **Se mandan cinco imágenes**: la foto y sus cuatro esquinas. Con una acertaba en la mitad de las etiquetas reales; con
+  cinco, en 39 de 45. Cuesta unas 20 neuronas.
 - **La etiqueta cuenta en el tope de las comidas escritas** (30 al día): es otra forma de anotar lo mismo, y así no hizo
   falta otra tabla.
 - **Un mililitro cuenta como un gramo**: la app solo mide en gramos, y anotando los mililitros del vaso la cuenta sale

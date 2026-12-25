@@ -367,9 +367,10 @@ describe('con cualquier plan', () => {
         const { targets } = buildNutriPlan(answers, { today: DAY });
         expect(weekMenus({ answers, targets } as Parameters<typeof weekMenus>[0], contexts[0].date, phone)).toEqual(after);
       }),
-      { numRuns: 40 },
+      { numRuns: 200 },
     );
-    expect(found).toBeGreaterThan(8);
+    // Hay propuesta en uno de cada tres planes: menos de 30 en 200 no pasa por azar.
+    expect(found).toBeGreaterThan(30);
   }, 30_000);
 });
 
