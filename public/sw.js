@@ -27,7 +27,7 @@ h1,p{margin:0}a{color:inherit;font-weight:600;text-decoration:none;padding:.875r
 <a href="/entreno">Ir a Entreno</a><a href="">Reintentar</a></body></html>`;
 const SHELL = ['/manifest.webmanifest', '/icons/icon.svg'];
 /** Lo que hace falta para entrenar sin señal. */
-const GYM = ['/hoy', '/entreno', '/entreno/sesion'];
+const GYM = ['/hoy', '/entreno', '/entreno/sesion', '/entreno/tecnica'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

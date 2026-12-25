@@ -51,13 +51,17 @@ export function summary(set: LoggedSet): Summary {
 
 const range = (set: LoggedSet) => median(trusted(set).map(({ cm }) => cm));
 
+export function sameVariant(now: LoggedSet, set: LoggedSet): boolean {
+  if (now.lift === 'squat') return true;
+  const [mine, other] = [range(now), range(set)];
+  return mine === null || other === null || Math.abs(other - mine) <= mine * SAME_RANGE;
+}
+
 function comparable(now: LoggedSet, set: LoggedSet): boolean {
   if (now.kg === null || set.kg === null) return false;
   if (set.lift !== now.lift || set.day >= now.day || set.clientId === now.clientId) return false;
   if (Math.abs(set.kg - now.kg) > Math.max(now.kg * SIMILAR, SMALLEST_JUMP_KG)) return false;
-  if (now.lift === 'squat') return true;
-  const [mine, other] = [range(now), range(set)];
-  return mine === null || other === null || Math.abs(other - mine) <= mine * SAME_RANGE;
+  return sameVariant(now, set);
 }
 
 /** Hasta tres series parecidas de días anteriores, una por día, de la más vieja a la más nueva. */
@@ -80,7 +84,7 @@ const tip = (title: string, text: string, ...evidence: TechniqueEvidenceId[]): T
 /** «0.10», como en las tablas. */
 export const speedText = (value: number) => value.toFixed(2);
 /** Se restan como se leen: que 0.50 y 0.44 nunca den «0.07». */
-const minus = (a: number, b: number, decimals: number) =>
+export const minus = (a: number, b: number, decimals: number) =>
   Number((Number(a.toFixed(decimals)) - Number(b.toFixed(decimals))).toFixed(decimals));
 
 /** Cuánto más rápido subió y con cuántos kilos más; null si una de las dos no se midió. */

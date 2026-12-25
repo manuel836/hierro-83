@@ -1,6 +1,6 @@
 # Evidencia de las sugerencias de técnica
 
-De dónde sale cada regla de `lib/technique/advice.ts`. Revisado el 25 dic 2026. «Práctico»
+De dónde sale cada regla de `lib/technique/`. Revisado el 25 dic 2026. «Práctico»
 marca lo que ningún estudio fija y es criterio nuestro: la app también lo dice.
 
 **Criterio de inclusión.** Título y tipo de publicación comprobados en PubMed, sin avisos de
@@ -104,6 +104,27 @@ Se dan como mucho tres, en este orden. No cuentan las repeticiones dudosas ni la
 - **Práctico:** los 8° de fondo para decir que cambió, y descansar una semana si se repite.
 - Solo vale si siempre sube lo más rápido que puede: la app lo dice.
 
+## Cómo viene hoy: el peso del día
+
+- A favor, poco: ajustar el peso por la velocidad da ganancias de fuerza parecidas a seguir porcentajes.
+  Orange et al. 2022 (doi 10.1080/02640414.2022.2059320, A; 4 ensayos): diferencia trivial, 0.06. Liao
+  et al. 2021 (doi 10.1371/journal.pone.0259790, A; 6 ensayos): sin diferencia. Zhang et al. 2022
+  (doi 10.1055/a-1790-8546, A; 7 ensayos): pequeña a favor, 0.26.
+- En contra: en gente fuerte, seguir porcentajes pudo ser algo mejor para el máximo (Banyard et al. 2021,
+  doi 10.1123/ijspp.2019-0999, C; 24 hombres). En otro ensayo, el grupo que no ajustó a diario ganó más
+  (Jiménez-Reyes et al. 2021, doi 10.7717/peerj.10942, B; 24 hombres).
+- El máximo casi no cambia de un día a otro: de −5.6 a +4.8 % (Banyard et al. 2017, doi
+  10.1519/JSC.0000000000001657, C; 17 hombres). Por eso nunca se propone más de 5 %.
+- El ajuste de los ensayos: 5 % cuando la velocidad salía 0.06 m/s de la esperada. Es el protocolo de Orange
+  et al. 2020 (doi 10.1123/ijspp.2019-0058, B; 27 jugadores), como lo describen los textos abiertos doi
+  10.3389/fphys.2022.992655 y doi 10.7717/peerj.14049.
+- **Regla:** la mejor repetición de la primera o segunda serie, contra la mediana de sus últimos 5 días
+  grabados en 8 semanas, con un peso a 10 % o menos y llevados al de hoy (0.014 m/s por cada 1 % del
+  máximo, de Martínez-Cava). Con 0.07 m/s menos, «Baja 5 %»; con 0.07 más, «Sube 2.5 %». Una sola vez al día.
+- **Práctico:** los dos días grabados como mínimo, subir la mitad de lo que se baja, no opinar con menos de
+  60 % del máximo ni desde la tercera serie, y no creer 0.14 m/s más en un solo día.
+- Es sugerencia: lo normal es seguir el plan, y el programa no cambia.
+
 ## Para qué sirve ver esto
 
 Weakley et al. 2023 (doi 10.1007/s40279-023-01877-2, A; 20 estudios): dar retroalimentación al
@@ -112,8 +133,9 @@ función; ninguna sugerencia lo cita.
 
 ## Lo que la app no dice y por qué
 
-- **No estima el máximo por la velocidad:** en sentadilla libre lo infla (LeMense et al. 2024,
-  doi 10.1519/JSC.0000000000004709, A).
+- **No estima el máximo por la velocidad:** falla cerca de 10 % y lo infla (Greig et al. 2023, doi
+  10.1007/s40279-023-01854-9, A; 25 estudios), también en sentadilla libre (LeMense et al. 2024, doi
+  10.1519/JSC.0000000000004709, A).
 - **No juzga la espalda redonda:** el video no la distingue, y que cause dolor tiene evidencia
   baja en contra (Saraceni et al. 2020, doi 10.2519/jospt.2020.9218, A).
 - **No predice lesiones.**

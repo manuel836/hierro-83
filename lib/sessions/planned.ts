@@ -3,6 +3,7 @@
  */
 import type { PlannedSet } from '../programs/types';
 import { suggestNext, type SuggestInput } from './suggest';
+import { tuneLoad, type Choice } from './today-load';
 
 export interface Prefill {
   /** null: sin historial, la persona elige el peso. */
@@ -11,6 +12,8 @@ export interface Prefill {
   /** Solo pista: el RIR se mide, no se rellena. */
   rir: number | null;
   reason: string | null;
+  /** El peso lleva el cambio que aceptó hoy. */
+  adjusted?: boolean;
 }
 
 type Done = {
@@ -19,6 +22,7 @@ type Done = {
   is_warmup: boolean;
   set_type?: 'normal' | 'drop' | 'failure';
   side: 'both' | 'left' | 'right';
+  created_at?: string;
 };
 
 export interface PrefillInput {
@@ -32,7 +36,13 @@ export interface PrefillInput {
   equipment: string[];
   name?: string;
   bodyweight: boolean;
+  /** El cambio de peso que aceptó hoy (today-load.ts). */
+  adjust?: Pick<Choice, 'change' | 'at'> | null;
 }
+
+/** «5 % menos: hoy vienes más lento.» */
+const adjusted = (change: number) =>
+  `${Math.abs(change * 100)} % ${change < 0 ? 'menos: hoy vienes más lento' : 'más: hoy vienes más fuerte'}.`;
 
 function chooseWeight(reps: number, rir: number | null): string {
   return rir != null
@@ -50,12 +60,17 @@ export function prefillSet({
   equipment,
   name,
   bodyweight,
+  adjust = null,
 }: PrefillInput): Prefill {
   const work = today.filter((s) => !s.is_warmup);
   const next = planned[work.length];
   const rir = next?.rir ?? target.rir ?? null;
+  const change = adjust?.change ?? 0;
+  const tuned = (kg: number) => tuneLoad(kg, change);
 
   if (next && next.weightKg != null) {
+    const kg = tuned(next.weightKg);
+    if (kg !== next.weightKg) return { weightKg: kg, reps: next.reps, rir, reason: adjusted(change), adjusted: true };
     return {
       weightKg: next.weightKg,
       reps: next.reps,
@@ -86,15 +101,20 @@ export function prefillSet({
     // peor serie nunca lo completaría y el peso no subiría jamás.
     const before = planned[work.length - 1];
     const same = next && before?.reps === next.reps && before.repsMax === next.repsMax;
+    // La que ya se hizo con el cambio no se vuelve a cambiar.
+    const earlier = Date.parse(last.created_at ?? '') <= Date.parse(adjust?.at ?? '');
+    const kg = earlier ? tuned(last.weight_kg) : last.weight_kg;
     return {
-      weightKg: last.weight_kg,
+      weightKg: kg,
       reps: next
         ? same
           ? Math.max(next.reps, last.reps)
           : next.reps
         : last.reps,
       rir,
-      reason: 'Como tu serie anterior de hoy.',
+      ...(kg === last.weight_kg
+        ? { reason: 'Como tu serie anterior de hoy.' }
+        : { reason: adjusted(change), adjusted: true }),
     };
   }
 

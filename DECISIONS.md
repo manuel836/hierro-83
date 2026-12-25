@@ -329,6 +329,18 @@ aquí para no reabrirlas sin motivo.
 - **La clave de los avisos se deriva de un secreto que ya existe** (HKDF de `AWS_SECRET_ACCESS_KEY`). Si
   ese secreto cambia, hay que volver a activar el aviso.
 
+## Peso del día (25 dic 2026)
+
+- **Lo normal es seguir el plan.** La evidencia no dice que ajustar a diario dé más fuerza, y en gente fuerte
+  hay indicios en contra. Solo se propone un cambio cuando el día sale claramente de lo suyo, y decide la persona.
+- **Contra sus propios videos, no contra una tabla**: el máximo calculado por velocidad falla cerca de 10 %.
+- **Baja 5 % y sube 2.5 %**: equivocarse subiendo cuesta más. Un solo cambio al día.
+- **No toca el programa ni lo guardado**: cambia lo que se sugiere en las series que faltan. La próxima vez
+  parte del peso más alto que sí hizo, así que un mal día no lo regresa.
+- **Se contesta en el resultado del video**, y en el entreno ocupa el renglón de «Sugerido», con el mismo alto
+  antes y después: «Guardar serie» no se mueve bajo el dedo.
+- **Sin migración**: los videos ya se guardaban, y lo elegido vive en el teléfono lo que dura el entreno.
+
 ## Aprendizajes
 
 - **Verificación antes de completar, siempre.** Ningún "hecho"

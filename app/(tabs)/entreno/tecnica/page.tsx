@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import DiscStep, { NO_MARKING, type Still } from '../../../../components/technique/DiscStep';
 import PickStep, { readKg } from '../../../../components/technique/PickStep';
 import ResultStep from '../../../../components/technique/ResultStep';
+import TodaySection from '../../../../components/technique/TodaySection';
 import TrimStep from '../../../../components/technique/TrimStep';
 import { useAthlete } from '../../../../components/technique/useAthlete';
 import { useShelf } from '../../../../components/technique/useShelf';
@@ -292,6 +293,13 @@ export default function TecnicaPage() {
           )
         ))}
       {step === 'work' && <WorkStep progress={progress} onCancel={cancel} />}
+      {step === 'result' && result && link && result.logged.setClientId && (
+        <TodaySection
+          sessionId={link.sessionId}
+          setClientId={result.logged.setClientId}
+          log={shelf.sets}
+        />
+      )}
       {step === 'result' && result && (
         <ResultStep
           result={result.run}

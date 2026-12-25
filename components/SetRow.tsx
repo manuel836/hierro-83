@@ -46,6 +46,11 @@ export interface SetRowProps {
   lastSet?: { weightKg: number; reps: number; rir: number | null } | null;
   /** Con lo que se rellenan los campos que la persona no ha tocado. */
   prefill: Prefill;
+  /**
+   * Un cambio que se puede tomar o deshacer. Va en el renglón de «Sugerido» y con alto fijo:
+   * contestar no mueve el botón de guardar.
+   */
+  offer?: { text?: string; label: string; onTake: () => void } | null;
   /** Salto de los botones de peso, en kg. */
   step: number;
   /** El PR es un hecho de la base; aquí solo se muestra. */
@@ -87,6 +92,7 @@ export default function SetRow({
   side = 'both',
   lastSet = null,
   prefill,
+  offer = null,
   step,
   isPr = false,
   fieldError,
@@ -290,13 +296,31 @@ export default function SetRow({
         ))}
       </div>
 
-      {prefill.reason && (
-        <p className="text-sm text-muted">
-          {prefill.weightKg != null && (
-            <span className="font-semibold text-accent">Sugerido · </span>
+      {(prefill.reason || offer) && (
+        <div className={offer ? 'flex min-h-12 items-center gap-2' : undefined}>
+          <p className="min-w-0 flex-1 text-sm text-muted">
+            {offer?.text ? (
+              <span className="font-semibold text-text">{offer.text}</span>
+            ) : (
+              <>
+                {prefill.weightKg != null && (
+                  <span className="font-semibold text-accent">Sugerido · </span>
+                )}
+                {prefill.reason}
+              </>
+            )}
+          </p>
+          {offer && (
+            <button
+              type="button"
+              onClick={offer.onTake}
+              className="min-h-12 shrink-0 rounded-md bg-accent-soft px-3 text-sm font-semibold text-accent"
+            >
+              {offer.label}
+              <span className="sr-only">, {label}</span>
+            </button>
           )}
-          {prefill.reason}
-        </p>
+        </div>
       )}
 
       {fieldError && (
