@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   return aiRoute(request, 'food', aiLabelSchema, async ({ photos }, { signal }) => {
     const reply = await chat(
       { system: LABEL_PROMPT, user: LABEL_ASK, images: photos, maxTokens: 900 },
-      { timeoutMs: 50_000, signal, ...HOW.label },
+      { ...HOW.label, signal },
     );
     return { label: readLabel(reply.text) };
   });

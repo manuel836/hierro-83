@@ -12,7 +12,7 @@ export async function POST(request: Request) {
     const foods = listedFoods(await listFoods(client, userId), text);
     const reply = await chat(
       { system: foodPrompt(foods), user: text, maxTokens: 700 },
-      { timeoutMs: 25_000, signal, ...HOW.food },
+      { ...HOW.food, signal },
     );
     const items = readFoodLines(reply.text, foods.length).map(({ index, quantity, unit, said }) => {
       const food = index === null ? null : foods[index];

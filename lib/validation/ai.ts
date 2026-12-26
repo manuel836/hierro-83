@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { LABEL_PARTS, MAX_BAND_CHARS, MAX_BANDS } from '../ai/photo';
+import { AI_NOTICE } from '../ai/store';
 
 /** Lo que cabe en una consulta sin gastar de más. */
 export const MAX_FOOD_TEXT = 500;
@@ -8,7 +9,11 @@ export const MAX_QUESTION = 400;
 
 const text = (max: number) => z.string().trim().min(2).max(max);
 
-export const aiAccessSchema = z.strictObject({ allowed: z.boolean() });
+/** Para aceptar hay que decir qué aviso se vio; para apagar, no. */
+export const aiAccessSchema = z.discriminatedUnion('allowed', [
+  z.strictObject({ allowed: z.literal(true), notice: z.literal(AI_NOTICE) }),
+  z.strictObject({ allowed: z.literal(false) }),
+]);
 
 export const aiFoodSchema = z.strictObject({ text: text(MAX_FOOD_TEXT) });
 

@@ -15,7 +15,9 @@ const OWN_LIMIT = 80;
  */
 const COOKED =
   /^(?:res|cerdo|pollo|pavo|tilapia|salmon|camaron|huevo|lenteja|arroz|pasta|papa|nopal|chayote|brocoli|platano-macho)-.*crud[oa]$/;
-const RAW = /crud|sushi|sashimi|ceviche|aguachile|tartar|carpaccio/;
+/** Lo pesó antes de cocerlo, o así se come. */
+const RAW =
+  /crud|\bsec[oa]s?\b|\b(?:sin|antes de) coc(?:er|inar)|sushi|sashimi|ceviche|aguachile|tartar|carpaccio/;
 
 /**
  * Los que conoce el modelo: la biblioteca y, de los propios, solo los que comparten

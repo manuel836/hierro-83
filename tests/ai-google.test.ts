@@ -70,10 +70,12 @@ describe('cuando falla', () => {
     expect(log.mock.calls).toHaveLength(1);
   });
 
-  test.each([429, 503])('saturado (%i): insiste una vez', async (status) => {
-    const fetcher = vi.fn().mockResolvedValueOnce(refusal(status, 'Rate limit')).mockResolvedValueOnce(said('hola'));
+  // El límite por minuto habla de facturación, pero se quita solo: no es falta de saldo.
+  const PER_MINUTE = 'You exceeded your current quota, please check your plan and billing details.';
+  test.each([[429, PER_MINUTE], [503, 'overloaded']])('saturado (%i): insiste una vez', async (status, message) => {
+    const fetcher = vi.fn().mockResolvedValueOnce(refusal(status, message)).mockResolvedValueOnce(said('hola'));
     await expect(ask(fetcher)).resolves.toEqual({ text: 'hola', cut: false });
-    const always = vi.fn(async () => refusal(status, 'Rate limit'));
+    const always = vi.fn(async () => refusal(status, message));
     await expect(ask(always)).rejects.toMatchObject({ code: 'ai_busy' });
     expect(always).toHaveBeenCalledTimes(2);
   });
@@ -84,6 +86,7 @@ describe('cuando falla', () => {
     ['un error que no es JSON', () => new Response('<html>', { status: 404 })],
     ['otra forma de respuesta', () => json({ candidates: [] })],
     ['no quiso contestar', () => said(null, 'content_filter')],
+    ['su filtro la cortó a media frase', () => said('Puedes tomar hasta', 'content_filter')],
     ['contestó vacío', () => said('  ')],
   ])('%s: falla sin insistir', async (_, reply) => {
     const fetcher = vi.fn(async () => reply());
@@ -127,6 +130,8 @@ describe('preguntas cerradas', () => {
   test.each([
     ['le faltó una', reply({ elige: {}, si: [] })],
     ['inventó una opción', reply({ elige: { meta: ['o9'] }, si: [] })],
+    // Cada una pesaría tan poco que un tema delicado no se notaría.
+    ['puso más de dos', reply({ elige: { meta: ['o0', 'o1', 'nada'] }, si: [] })],
     ['no es JSON', vi.fn(async () => said('Bajar'))],
     ['se cortó', reply({ elige: { meta: ['o0'] }, si: [] }, 'length')],
   ])('%s: no se inventa la respuesta', async (_, fetcher) => {
@@ -162,4 +167,17 @@ test('conforme se escribe, con el último trozo sin texto como lo manda Google',
   expect(steps.at(-1)).toBe('Hola año');
   expect(step.value).toEqual({ text: 'Hola año', cut: false });
   expect(sent(fetcher)).toMatchObject({ stream: true, model: GEMINI.careful });
+});
+
+test.each([
+  ['su filtro la cortó a media frase', 'Puedes tomar hasta', 'content_filter'],
+  ['terminó sin escribir nada', '', 'stop'],
+  ['pensar agotó el espacio', '', 'length'],
+])('conforme se escribe, %s: no es una respuesta', async (_, content, finish_reason) => {
+  const text = `data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason }] })}\n\n`;
+  const writing = chatStream(input, { key, fetcher: async () => new Response(text), timeoutMs: 1000 });
+  const read = async () => {
+    for (let step = await writing.next(); !step.done; step = await writing.next());
+  };
+  await expect(read()).rejects.toMatchObject({ code: 'ai_failed' });
 });

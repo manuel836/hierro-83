@@ -220,8 +220,8 @@ aquí para no reabrirlas sin motivo.
   la vez no lo pasen; si la IA falla, ese uso se pierde. Quien borre su perfil o abra otra
   cuenta empieza de cero: el límite que nadie se salta es el saldo prepagado de Google, sin
   recarga automática, y el cupo de Cloudflare, que no cobra.
-- **La respuesta se ve conforme se escribe**: empieza en un segundo y medio, y un pico del
-  servicio llegó a 20. Con el plan por porciones se espera al final, porque antes no se
+- **La respuesta se ve conforme se escribe**: con Google empieza en unos 3 segundos y acaba uno
+  después; con un pico del servicio, en 10. Con el plan por porciones se espera al final, porque antes no se
   sabe si trae calorías.
 - **Permiso y uso van en tablas propias**: el coach lee el perfil, y esto no es asunto suyo.
 

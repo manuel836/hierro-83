@@ -12,7 +12,7 @@ const TICKET = 'evals/tickets/walmart-largo.jpg';
 
 /** Apaga o enciende la ayuda; salta la prueba si el servidor no tiene las variables. */
 async function allow(page: Page, allowed: boolean) {
-  const res = await page.request.put('/api/ai', { data: { allowed } });
+  const res = await page.request.put('/api/ai', { data: allowed ? { allowed, notice: 'google' } : { allowed } });
   expect(res.ok(), await res.text()).toBe(true);
   const { available } = await res.json();
   test.skip(!available, 'faltan las claves de la IA: sirve cualquier valor en CLOUDFLARE_ACCOUNT_ID y CLOUDFLARE_AI_TOKEN');
@@ -71,6 +71,26 @@ test('sin permiso o con el tope lleno, nada sale de la app', async ({ browser })
   expect(dump.aiUse).toHaveLength(2);
 });
 
+test('encenderla en Ajustes enseña el mismo aviso antes', async ({ browser }) => {
+  const { page } = await newAccount(browser);
+  await allow(page, false);
+  const allowed = async () => (await (await page.request.get('/api/ai')).json()).allowed;
+  await page.goto('/ajustes');
+  const on = page.getByRole('button', { name: 'Encendida' });
+  await on.click();
+  await expect(page.getByRole('heading', { name: 'Antes de usar la IA' })).toBeFocused();
+  await expect(page.getByText('En las dudas sí van tu meta, tu plan y tu rutina', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Ahora no' }).click();
+  await expect(on).toHaveAttribute('aria-pressed', 'false');
+  expect(await allowed()).toBe(false);
+  await on.click();
+  await page.getByRole('button', { name: 'Tengo 18 años o más y acepto' }).click();
+  await expect(on).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(allowed).toBe(true);
+  // Una pestaña de antes no dice qué aviso enseñó: no cuenta.
+  expect((await page.request.put('/api/ai', { data: { allowed: true } })).status()).toBe(400);
+});
+
 test('quien dijo en su rutina que tiene menos de 18 no la puede usar', async ({ browser }) => {
   const { page } = await newAccount(browser);
   const { exercises } = await (await page.request.get('/api/exercises')).json();
@@ -82,7 +102,7 @@ test('quien dijo en su rutina que tiene menos de 18 no la puede usar', async ({ 
   expect(made.status(), await made.text()).toBe(201);
   const res = await page.request.post('/api/ai/ask', { data: { question: '¿cuánto descanso?' } });
   expect([res.status(), (await res.json()).error]).toEqual([403, 'ai_minor']);
-  expect((await page.request.put('/api/ai', { data: { allowed: true } })).status()).toBe(403);
+  expect((await page.request.put('/api/ai', { data: { allowed: true, notice: 'google' } })).status()).toBe(403);
   await page.goto('/ajustes');
   await expect(page.getByText('En tu rutina dijiste que tienes menos de 18 años.')).toBeVisible();
 });

@@ -1,11 +1,11 @@
 /** Permiso y uso de la IA, y guardar un ticket, contra una base falsa. */
 import { describe, expect, test, vi } from 'vitest';
-import { AI_LIMITS, getAiAccess, setAiAccess, takeAiUse } from '../lib/ai/store';
+import { AI_LIMITS, AI_NOTICE, getAiAccess, setAiAccess, takeAiUse } from '../lib/ai/store';
 import type { DbClient } from '../lib/db/client';
 import { addTicket, getShopping } from '../lib/market/store';
 import { addDays, toLocalDate } from '../lib/stats/calendar';
 import { MAX_BAND_CHARS, MAX_BANDS } from '../lib/ai/photo';
-import { aiAskSchema, aiCaseSchema, aiFoodSchema, aiTicketSchema } from '../lib/validation/ai';
+import { aiAccessSchema, aiAskSchema, aiCaseSchema, aiFoodSchema, aiTicketSchema } from '../lib/validation/ai';
 import { shopTicketSchema } from '../lib/validation/market';
 import { logBatchSchema } from '../lib/validation/nutrition';
 import { readFileSync } from 'node:fs';
@@ -147,6 +147,14 @@ describe('guardar un ticket', () => {
 });
 
 describe('lo que se acepta', () => {
+  test('para dar permiso hay que decir qué aviso se vio; una pestaña vieja enseña otro', () => {
+    const ok = (body: object) => aiAccessSchema.safeParse(body).success;
+    expect(ok({ allowed: true, notice: AI_NOTICE })).toBe(true);
+    expect(ok({ allowed: true })).toBe(false);
+    expect(ok({ allowed: true, notice: 'cloudflare' })).toBe(false);
+    expect(ok({ allowed: false })).toBe(true);
+  });
+
   test('textos con tope y sin campos de más', () => {
     expect(aiFoodSchema.safeParse({ text: '  dos tacos ' }).data).toEqual({ text: 'dos tacos' });
     expect(aiFoodSchema.safeParse({ text: 'x'.repeat(501) }).success).toBe(false);

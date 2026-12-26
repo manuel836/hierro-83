@@ -142,6 +142,10 @@ describe('lo que ve el modelo', () => {
       expect(slugs('200 g de arroz crudo').has(raw), raw).toBe(true);
     }
     expect(slugs('sashimi de salmón').has('salmon-atlantico-crudo')).toBe(true);
+    // Lo pesó antes de cocerlo: con el cocido se anotaría la tercera parte de las calorías.
+    for (const said of ['100 g de arroz en seco', '80 g de pasta sin cocer', '200 g de pollo antes de cocinar']) {
+      expect(slugs(said).has('arroz-blanco-crudo'), said).toBe(true);
+    }
     // Lo que se come crudo, o solo está crudo, sigue.
     for (const kept of ['espinaca-cruda', 'platano', 'clara-huevo-cruda', 'calamar-crudo', 'salmon-silvestre-cocido']) {
       expect(usual.has(kept), kept).toBe(true);

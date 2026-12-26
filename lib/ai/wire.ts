@@ -79,8 +79,14 @@ export const replySchema = z.object({
     .min(1),
 });
 
+/** ¿Se quedó sin espacio? Si paró por otra cosa, como un filtro, lo que lleva no es una respuesta. */
+function cutBy(end: string): boolean {
+  if (end !== 'stop' && end !== 'length') throw new AiError('ai_failed');
+  return end === 'length';
+}
+
 export function replyOf({ choices: [{ message, finish_reason: end }] }: z.infer<typeof replySchema>): ChatReply {
-  return { text: message.content ?? '', cut: end === 'length' };
+  return { text: message.content ?? '', cut: end ? cutBy(end) : false };
 }
 
 const chunkSchema = z.object({
@@ -112,13 +118,16 @@ export async function* stream(call: Call, options: RunOptions): AsyncGenerator<s
         // Al final llegan renglones de consumo, sin texto.
         const choice = chunk.success ? chunk.data.choices[0] : undefined;
         reply.text += choice?.delta.content ?? '';
-        if (choice?.finish_reason) finished = true;
-        if (choice?.finish_reason === 'length') reply.cut = true;
+        if (choice?.finish_reason) {
+          finished = true;
+          reply.cut = cutBy(choice.finish_reason);
+        }
       }
       if (reply.text !== before) yield reply.text;
     }
     // Se cortó la conexión o falló a medias: lo que llegó no es una respuesta.
     if (!finished) throw new AiError('ai_busy');
+    if (!reply.text.trim()) throw new AiError('ai_failed');
     return reply;
   } catch (error) {
     throw error instanceof AiError ? error : new AiError('ai_busy');

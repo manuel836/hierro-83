@@ -62,7 +62,7 @@ it('entiende lo que comió', async () => {
         const [text, wants] = next;
         const foods = listedFoods(library, text);
         const start = Date.now();
-        const reply = await chat({ system: foodPrompt(foods), user: text, maxTokens: 500 }, { timeoutMs: 40_000, ...HOW.food });
+        const reply = await chat({ system: foodPrompt(foods), user: text, maxTokens: 500 }, HOW.food);
         slowest = Math.max(slowest, Date.now() - start);
         const got = readFoodLines(reply.text, foods.length).map((item) => {
           const food = item.index === null ? null : foods[item.index];

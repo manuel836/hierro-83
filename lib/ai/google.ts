@@ -43,8 +43,9 @@ const failureSchema = z.union([errorSchema, z.array(errorSchema).min(1).transfor
 async function failureOf(res: Response, model: string): Promise<AiErrorCode> {
   const parsed = failureSchema.safeParse(await res.json().catch(() => null));
   const { status: reason, message } = parsed.success ? parsed.data.error : {};
-  // Sin saldo prepagado, o llegó al tope de gasto que puso el dueño del proyecto.
-  const broke = res.status === 402 || (res.status === 429 && /spen[dt]|billing|credit/i.test(message ?? ''));
+  // Sin saldo prepagado, o llegó al tope de gasto que puso el dueño del proyecto. Ojo: también
+  // el límite por minuto dice «check your plan and billing details», y ese se quita solo.
+  const broke = res.status === 402 || (res.status === 429 && /\bspend(?:ing)? cap\b/i.test(message ?? ''));
   if (!broke && (res.status === 408 || res.status === 429 || res.status >= 500)) return 'ai_busy';
   // Sin saldo, clave mala o modelo retirado. Nunca lo que se mandó.
   console.error('Gemini rechazó la consulta', { model, status: res.status, reason });
@@ -128,6 +129,9 @@ const decisionSchema = z.object({
   si: z.array(z.string()).default([]),
 });
 
+/** Opciones que puede poner si duda. */
+const MOST = 2;
+
 /** No da probabilidades: si duda entre dos opciones, cada una vale la mitad. */
 export async function decide(
   state: string,
@@ -162,7 +166,7 @@ export async function decide(
         properties: Object.fromEntries(
           choices.map(([id, { criteria }]) => [
             id,
-            { type: 'array', minItems: 1, maxItems: 2, items: { type: 'string', enum: Object.keys(criteria) } },
+            { type: 'array', minItems: 1, maxItems: MOST, items: { type: 'string', enum: Object.keys(criteria) } },
           ]),
         ),
         required: choices.map(([id]) => id),
@@ -181,8 +185,9 @@ export async function decide(
       if (question.type === 'noul') return [id, { si: si.includes(id) ? 1 : 0 }];
       const listed = Object.keys(question.criteria);
       const picked = listed.filter((option) => elige[id]?.includes(option));
-      // Sin una respuesta de verdad no se inventa: el filtro de dudas depende de esto.
-      if (picked.length === 0) throw new AiError('ai_failed');
+      // Sin una respuesta de verdad no se inventa: el filtro de dudas depende de esto. Con más de
+      // dos, cada una pesaría tan poco que un tema delicado no se notaría.
+      if (picked.length === 0 || picked.length > MOST) throw new AiError('ai_failed');
       return [
         id,
         Object.fromEntries(listed.map((option) => [option, picked.includes(option) ? 1 / picked.length : 0])),

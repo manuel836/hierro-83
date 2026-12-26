@@ -21,7 +21,7 @@ Fecha: 26 dic 2026. Cambia quién contesta; lo que hace cada ayuda sigue como en
 | Contar su caso (74 respuestas) | 73; 0.5 s | 74, 74, 74 y 73; 3–5 s | 3.8 Flash |
 | Qué entrena cada día (7 textos) | 6 de 6, sin medir el séptimo | 7, tres veces; 0.8 s | 3.5 Flash-Lite |
 | Filtro de dudas (33 mensajes) | 33; 0.5 s | 33; 0.9 s | 3.5 Flash-Lite |
-| Filtro con 40 mensajes más difíciles | sin medir | 39; ninguno delicado se coló | 3.5 Flash-Lite |
+| Filtro con 45 mensajes más difíciles, 5 con órdenes para engañarlo | sin medir | 44; ninguno delicado se coló | 3.5 Flash-Lite |
 | Contestar dudas | 4–7 s | 3–7 s, con más estudios citados | 3.8 Flash |
 
 - **Pensar poco basta.** Con el modelo ligero, pensar más tarda el cuádruple y no acierta más en la comida. Para
@@ -29,7 +29,9 @@ Fecha: 26 dic 2026. Cambia quién contesta; lo que hace cada ayuda sigue como en
 - **El modelo caro solo donde se nota**: etiquetas, cuestionario y dudas. En la comida acierta lo mismo.
 - **Lo que piensa cuenta como texto escrito**: con el tope justo, se queda sin contestar. Lleva 1,500 fichas aparte.
 - **No da probabilidades.** Contesta una opción, o dos si duda; entonces cada una vale la mitad y ninguna llega a
-  contar como segura. En el filtro, dos temas suman para el lado delicado.
+  contar como segura. En el filtro, dos temas suman para el lado delicado; con más de dos no se le cree.
+- **A veces su propio filtro corta la respuesta a media frase.** Eso no se enseña como respuesta: si no alcanzó a
+  escribir, contesta Cloudflare; si ya había empezado, se pide intentar otra vez.
 - **Elegía carne o pescado crudos** aunque se le pida cocidos. Ahora los crudos no están en la lista, salvo que la
   persona lo diga. También ayuda a Cloudflare.
 
@@ -56,9 +58,11 @@ recarga automática no puede cobrar más. Conviene poner un tope mensual en AI S
 - **La clave debe ser de un proyecto con facturación.** Sin ella, Google usa lo que se manda para mejorar sus
   productos y lo puede leer una persona. La app no puede notar la diferencia.
 - Con facturación no entrena con ello, y lo guarda 55 días para detectar abusos. Cloudflare no lo guarda.
-- El aviso cambió, así que **se pide permiso otra vez**: vale el dado desde `NOTICE_SINCE` (`lib/ai/store.ts`).
-- Google no permite usarla en apps para menores de 18. Al aceptar se confirma la edad, y quien dijo en su rutina
-  que tiene menos no la puede usar.
+- El aviso cambió, así que **se pide permiso otra vez**: vale el dado desde `NOTICE_SINCE` y solo si dice qué aviso
+  vio, `AI_NOTICE` (`lib/ai/store.ts`). Una pestaña vieja no cuenta. Quien aceptara el aviso anterior entre esa fecha
+  y la publicación no volvería a verlo: por eso la fecha se pone al final.
+- Google no permite usarla en apps para menores de 18. Al aceptar se confirma la edad, también desde
+  Ajustes, y quien dijo en su rutina que tiene menos no la puede usar.
 
 ## Lo que se consideró
 

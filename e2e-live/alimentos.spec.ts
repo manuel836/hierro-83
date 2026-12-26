@@ -16,7 +16,7 @@ const PHOTO = 'evals/tickets/sams.jpg';
 test('de la etiqueta al diario; corregir y borrar no cambian lo registrado', async ({ browser }) => {
   const { page } = await newAccount(browser, { viewport: { width: 320, height: 640 } });
   const api = page.request;
-  const { available } = await (await api.put('/api/ai', { data: { allowed: true } })).json();
+  const { available } = await (await api.put('/api/ai', { data: { allowed: true, notice: 'google' } })).json();
   test.skip(!available, 'faltan CLOUDFLARE_ACCOUNT_ID y CLOUDFLARE_AI_TOKEN: sirve cualquier valor');
   await page.route('**/api/ai/label', (route) => route.fulfill({ json: { label: readLabel(COOKIES), left: 29 } }));
   // Nadie lo tiene: ni la cuenta ni Open Food Facts.
@@ -119,7 +119,7 @@ test('nadie toca lo ajeno, y una etiqueta cuenta con las comidas escritas', asyn
   };
   const PIXEL = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2w==';
   expect(await read(PIXEL)).toEqual([403, 'ai_not_allowed']);
-  await request.put('/api/ai', { data: { allowed: true } });
+  await request.put('/api/ai', { data: { allowed: true, notice: 'google' } });
   // Solo una foto en JPEG, nunca una dirección.
   expect((await read(PIXEL, 'https://ejemplo.com/etiqueta.jpg'))[0]).toBe(400);
   expect((await read())[0]).toBe(400);

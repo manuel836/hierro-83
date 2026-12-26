@@ -11,9 +11,9 @@ export async function POST(request: Request) {
   return aiRoute(request, 'case', aiCaseSchema, async ({ kind, text }, { signal }) => {
     const asksDays = kind === 'entreno' && saysDays(text);
     // Lo que ayuda pero no es indispensable no hace esperar de más.
-    const limit = { timeoutMs: 12_000, signal, ...HOW.copy };
+    const limit = { ...HOW.copy, signal };
     const [chances, numbers, lists, days] = await Promise.allSettled([
-      decide(text, caseQuestions(kind, text), { timeoutMs: 20_000, signal, ...HOW.case }),
+      decide(text, caseQuestions(kind, text), { ...HOW.case, signal }),
       extractNumbers(text, caseNumbers(kind), limit),
       chat({ system: listPrompt(kind), user: text, maxTokens: 300 }, limit),
       asksDays ? chat({ system: DAYS_PROMPT, user: text, maxTokens: 200 }, limit) : null,

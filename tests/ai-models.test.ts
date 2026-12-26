@@ -149,6 +149,12 @@ describe('conforme se escribe', () => {
     expect(reply).toEqual({ text: 'Hola', cut: false });
   });
 
+  test('si Google termina sin escribir nada, también', async () => {
+    const { fetcher, asked } = net(written(chunk('', 'content_filter')), written(chunk('Hola', 'stop')));
+    expect((await read(chatStream(input, { fetcher, timeoutMs: 10_000 }))).reply.text).toBe('Hola');
+    expect(asked).toEqual(['google', 'cloudflare']);
+  });
+
   test('si ya había empezado, no vuelve a empezar con otro', async () => {
     const { fetcher, asked } = net(written(chunk('No entrenes si')), written(chunk('Otra cosa', 'stop')));
     await expect(read(chatStream(input, { fetcher, timeoutMs: 10_000 }))).rejects.toMatchObject({ code: 'ai_busy' });

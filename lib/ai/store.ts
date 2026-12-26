@@ -9,11 +9,14 @@ export type AiTask = keyof typeof AI_LIMITS;
 export const AI_HELPS = { food: 'food', label: 'food', ticket: 'ticket', case: 'case', ask: 'ask' } as const satisfies Record<string, AiTask>;
 export type AiHelp = keyof typeof AI_HELPS;
 
+/** El aviso que se enseña hoy. Va con cada permiso: una pestaña vieja enseña otro y no cuenta. */
+export const AI_NOTICE = 'google';
 /**
  * Desde ese día el aviso dice Google; antes decía Cloudflare. Quien aceptó antes aceptó
- * otra cosa y se le vuelve a preguntar. Si cambia a quién se manda, mueve esta fecha.
+ * otra cosa y se le vuelve a preguntar. Si cambia a quién se manda, mueve
+ * esta fecha y cambia `AI_NOTICE`.
  */
-const NOTICE_SINCE = Date.parse('2026-12-26T03:00:00Z');
+const NOTICE_SINCE = Date.parse('2026-12-26T04:06:00Z');
 
 export interface AiAccess {
   /** Aceptó el aviso de hoy. */

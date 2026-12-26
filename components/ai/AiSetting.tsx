@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { AI_NOTICE } from '../../lib/ai/store';
+import AiNotice from './AiNotice';
 import { forgetAiStatus, type AiStatus } from './useAi';
 
 const CHOICE_ON = 'h-12 min-w-0 flex-1 rounded-md bg-accent text-sm font-semibold text-on-accent';
@@ -12,6 +14,8 @@ export default function AiSetting() {
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  /** Tocó «Encendida»: antes de encenderla se le enseña el aviso. */
+  const [asking, setAsking] = useState(false);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -30,6 +34,7 @@ export default function AiSetting() {
 
   async function change(allowed: boolean) {
     if (!status || status.allowed === allowed) return;
+    setAsking(false);
     setSaving(true);
     setSaveError(false);
     setStatus({ ...status, allowed });
@@ -37,7 +42,7 @@ export default function AiSetting() {
       const res = await fetch('/api/ai', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ allowed }),
+        body: JSON.stringify(allowed ? { allowed, notice: AI_NOTICE } : { allowed }),
       });
       if (!res.ok) throw new Error('save_failed');
     } catch {
@@ -89,7 +94,7 @@ export default function AiSetting() {
                 type="button"
                 aria-pressed={status.allowed === value}
                 disabled={saving}
-                onClick={() => void change(value)}
+                onClick={() => (value && !status.allowed ? setAsking(true) : void change(value))}
                 className={status.allowed === value ? CHOICE_ON : CHOICE_OFF}
               >
                 {label}
@@ -98,6 +103,14 @@ export default function AiSetting() {
           </div>
         )}
       </div>
+      {asking && (
+        <AiNotice
+          focus
+          sending={saving}
+          onAccept={() => void change(true)}
+          onDecline={() => setAsking(false)}
+        />
+      )}
       {saveError && (
         <p role="alert" className="text-sm text-danger">
           No se pudo guardar. Inténtalo otra vez.

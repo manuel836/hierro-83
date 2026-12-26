@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   return aiRoute(request, 'ask', aiAskSchema, async ({ question, before }, context) => {
     const { client, userId, signal } = context;
     const [{ tema }, { facts, noNumbers }] = await Promise.all([
-      decide(filterText(question, before?.question), TOPIC_QUESTION, { timeoutMs: 12_000, signal, ...HOW.filter }),
+      decide(filterText(question, before?.question), TOPIC_QUESTION, { ...HOW.filter, signal }),
       loadFacts(client, userId),
     ]);
     // Sin saber de qué trata no se contesta: el filtro es lo que cuida lo delicado.
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
       : question;
     const writing = chatStream(
       { system: askPrompt(facts, noNumbers), user, maxTokens: 500 },
-      { timeoutMs: 40_000, signal, ...HOW.ask },
+      { ...HOW.ask, signal },
     );
     return (async function* () {
       try {

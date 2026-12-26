@@ -80,6 +80,8 @@ export async function aiRoute<T>(
     const control = new AbortController();
     const stop = () => control.abort();
     request.signal.addEventListener('abort', stop, { once: true });
+    // Si canceló mientras se consultaba la base, ese aviso ya pasó.
+    if (request.signal.aborted) stop();
     try {
       const result = await run(parsed.data, { client, userId, signal: control.signal });
       return Symbol.asyncIterator in result

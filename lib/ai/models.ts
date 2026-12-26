@@ -14,20 +14,24 @@ import {
   type RunOptions,
 } from './types';
 
-type How = Pick<RunOptions, 'careful' | 'plain'>;
+type How = Pick<RunOptions, 'timeoutMs' | 'careful' | 'plain'>;
 
-/** Cómo se le pide cada cosa a Google. Medido el 26 dic 2026 con `npm run eval:ai`. */
+/**
+ * Cómo se pide cada cosa, igual en las rutas que en las mediciones. Medido el 26 dic 2026
+ * con `npm run eval:ai`. Todo cabe en los 60 s que dura una función.
+ */
 export const HOW = {
   /** Con el modelo caro acierta lo mismo y tarda el cuádruple. */
-  food: {},
+  food: { timeoutMs: 25_000 },
   /** Pensando antes, a veces redondea un precio. */
-  ticket: { plain: true },
-  label: { careful: true },
-  case: { careful: true },
+  ticket: { timeoutMs: 50_000, plain: true },
+  label: { timeoutMs: 50_000, careful: true },
+  case: { timeoutMs: 20_000, careful: true },
   /** Números, listas y qué toca cada día de «Cuéntame»: copiar, no interpretar. */
-  copy: {},
-  filter: {},
-  ask: { careful: true },
+  copy: { timeoutMs: 12_000 },
+  /** Va antes de escribir la duda: entre los dos suman 52 s. */
+  filter: { timeoutMs: 12_000 },
+  ask: { timeoutMs: 40_000, careful: true },
 } as const satisfies Record<string, How>;
 
 /** Los que tienen clave, en el orden en que contestan. */

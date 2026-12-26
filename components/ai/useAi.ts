@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AI_HELPS, AI_LIMITS, type AiHelp } from '../../lib/ai/store';
+import { AI_HELPS, AI_LIMITS, AI_NOTICE, type AiHelp } from '../../lib/ai/store';
 
 export interface AiStatus {
   available: boolean;
@@ -146,7 +146,7 @@ export function useAi(task: AiHelp): Ai {
       const res = await fetch('/api/ai', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ allowed: true }),
+        body: JSON.stringify({ allowed: true, notice: AI_NOTICE }),
       });
       if (res.status === 401) {
         setState('expired');

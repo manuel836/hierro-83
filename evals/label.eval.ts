@@ -68,7 +68,7 @@ it('lee las etiquetas', async () => {
     for (let one = queue.shift(); one; one = queue.shift()) {
       const images = await photosOf(one);
       const start = Date.now();
-      const reply = await chat({ system: LABEL_PROMPT, user: LABEL_ASK, images, maxTokens: 900 }, { timeoutMs: 50_000, ...HOW.label });
+      const reply = await chat({ system: LABEL_PROMPT, user: LABEL_ASK, images, maxTokens: 900 }, HOW.label);
       const seconds = (Date.now() - start) / 1000;
       slowest = Math.max(slowest, seconds);
       const label = readLabel(reply.text);

@@ -12,8 +12,7 @@ export async function POST(request: Request) {
   return aiRoute(request, 'ticket', aiTicketSchema, async ({ photos }, { signal }) => {
     const reply = await chat(
       { system: TICKET_PROMPT, user: TICKET_ASK, images: photos, maxTokens: 3000 },
-      // Con la sesión y la base cabe en los 60 s de la función.
-      { timeoutMs: 50_000, signal, ...HOW.ticket },
+      { ...HOW.ticket, signal },
     );
     const { store, date, lines } = readTicket(reply.text, localDate());
     return {

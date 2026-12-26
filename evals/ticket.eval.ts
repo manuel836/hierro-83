@@ -40,7 +40,7 @@ it('lee los tickets', async () => {
           images: files.map((file) => `data:image/jpeg;base64,${readFileSync(file).toString('base64')}`),
           maxTokens: 3000,
         },
-        { timeoutMs: 50_000, ...HOW.ticket },
+        HOW.ticket,
       );
       const seconds = ((Date.now() - start) / 1000).toFixed(1);
       const ticket = readTicket(reply.text, '2026-12-24');
