@@ -1,19 +1,21 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AI_HELPS, AI_LIMITS, type AiHelp } from '../../lib/ai/store';
+import { AI_HELPS, AI_LIMITS, AI_NOTICE, type AiHelp } from '../../lib/ai/store';
 
-interface Status {
+export interface AiStatus {
   available: boolean;
   allowed: boolean;
+  /** Dijo que tiene menos de 18 años. */
+  minor?: boolean;
 }
 
 /**
  * `checking`: preguntando si hay permiso. `consent`: falta aceptar. `off`: la app
- * no tiene la ayuda activada. `expired`: la sesión caducó. `failed`: no se pudo
- * saber. `ready`: lista.
+ * no tiene la ayuda activada. `minor`: tiene menos de 18. `expired`: la sesión
+ * caducó. `failed`: no se pudo saber. `ready`: lista.
  */
-export type AiState = 'checking' | 'consent' | 'off' | 'expired' | 'failed' | 'ready';
+export type AiState = 'checking' | 'consent' | 'off' | 'minor' | 'expired' | 'failed' | 'ready';
 
 export interface Ai {
   state: AiState;
@@ -38,7 +40,7 @@ const WAIT_MS: Record<AiHelp, number> = { food: 65_000, case: 65_000, ask: 65_00
 const OFFLINE = 'Sin conexión. Esta ayuda necesita internet.';
 
 /** Lo que ya se sabe del permiso; dura lo que la página. */
-let known: Status | null = null;
+let known: AiStatus | null = null;
 export const forgetAiStatus = () => {
   known = null;
 };
@@ -83,8 +85,11 @@ async function gather(res: Response, onPartial?: (text: string) => void): Promis
   }
 }
 
-const stateOf = ({ available, allowed }: Status): AiState =>
-  available ? (allowed ? 'ready' : 'consent') : 'off';
+function stateOf({ available, allowed, minor }: AiStatus): AiState {
+  if (!available) return 'off';
+  if (minor) return 'minor';
+  return allowed ? 'ready' : 'consent';
+}
 
 function explain(code: string | undefined, task: AiHelp): string {
   if (code === 'ai_limit') {
@@ -92,7 +97,7 @@ function explain(code: string | undefined, task: AiHelp): string {
   }
   if (code === 'ai_quota') {
     // Cloudflare dice que a medianoche UTC, y no fue así: seguía agotado 18 horas después.
-    return 'Se acabó el cupo gratuito de la IA. Se libera en menos de un día.';
+    return 'Se acabó el cupo de la IA. Se libera en menos de un día.';
   }
   if (code === 'ai_busy') return 'Está tardando más de lo normal. Inténtalo otra vez.';
   if (code === 'ai_off') return 'Esta ayuda todavía no está activada.';
@@ -108,7 +113,7 @@ export function useAi(task: AiHelp): Ai {
   const [left, setLeft] = useState<number | null>(null);
   const running = useRef<AbortController | null>(null);
 
-  const settle = useCallback((status: Status) => {
+  const settle = useCallback((status: AiStatus) => {
     known = status;
     setState(stateOf(status));
   }, []);
@@ -123,7 +128,7 @@ export function useAi(task: AiHelp): Ai {
         return;
       }
       if (!res.ok) throw new Error('status_failed');
-      settle((await res.json()) as Status);
+      settle((await res.json()) as AiStatus);
     } catch {
       setState('failed');
     }
@@ -141,14 +146,14 @@ export function useAi(task: AiHelp): Ai {
       const res = await fetch('/api/ai', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ allowed: true }),
+        body: JSON.stringify({ allowed: true, notice: AI_NOTICE }),
       });
       if (res.status === 401) {
         setState('expired');
         return;
       }
       if (!res.ok) throw new Error('allow_failed');
-      settle((await res.json()) as Status);
+      settle((await res.json()) as AiStatus);
     } catch {
       setProblem(navigator.onLine ? 'No se pudo activar. Inténtalo otra vez.' : OFFLINE);
     } finally {
@@ -180,7 +185,9 @@ export function useAi(task: AiHelp): Ai {
           ? await gather(res, onPartial)
           : ((await res.json().catch(() => ({}))) as Step);
         if (!res.ok || answer.error) {
-          if (answer.error === 'ai_not_allowed') settle({ available: true, allowed: false });
+          if (answer.error === 'ai_not_allowed' || answer.error === 'ai_minor') {
+            settle({ available: true, allowed: false, minor: answer.error === 'ai_minor' });
+          }
           else setProblem(explain(answer.error, task));
           return null;
         }

@@ -87,7 +87,7 @@ export default function LabelReader({ onRead, onClose }: LabelReaderProps) {
                   <p className="text-base text-text">
                     Acércate hasta que la tabla nutrimental llene la foto, derecha, con buena luz y sin reflejos.
                   </p>
-                  <p className="text-sm text-muted">La foto se manda a Cloudflare, que corre la IA, y no se guarda.</p>
+                  <p className="text-sm text-muted">La foto se manda a Google, que corre la IA. No entrena con ella y la borra a los 55 días.</p>
                 </>
               )}
               {failed && <p role="alert" className="text-base text-danger">{failed}</p>}

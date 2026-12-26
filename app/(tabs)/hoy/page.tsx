@@ -21,10 +21,13 @@ import { useOpenWorkout } from '../../../components/session/useOpenWorkout';
 import { useToday } from '../../../components/useToday';
 import { useWithCopy } from '../../../components/useWithCopy';
 import ReviewBanner from '../../../components/weekly/ReviewBanner';
+import { WEEKDAY_NAMES } from '../../../lib/planner/focus';
+import { facing, weekdayOf } from '../../../lib/programs/next';
 import { sessionHref } from '../../../lib/sessions/link';
 import { hasDay, refreshReady } from '../../../lib/sessions/ready-copy';
 import { startWorkout, StartError } from '../../../lib/sessions/start';
 import { isPortions, rememberPortions } from '../../../lib/nutriplan/portions';
+import { addDays } from '../../../lib/stats/calendar';
 import type { TodaySummary } from '../../../lib/today/store';
 
 const WEEKDAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
@@ -73,12 +76,19 @@ export default function HoyPage() {
     if (!copy && typeof today?.silent === 'boolean') rememberPortions(today.silent);
   }, [copy, today?.silent]);
 
-  // Programa nuevo, día siguiente o uno que se reabrió: se guarda para poder empezarlo sin señal.
-  const dayId = copy ? undefined : today?.program?.nextDay?.id;
-  const reopened = dayId !== undefined && finishedDay(dayId);
+  // Con cada sesión en su día, la de hoy: una copia puede ser de hace días.
+  const program = today?.program
+    ? facing(today.program, localDate || today.date, finishedDay)
+    : null;
+
+  // Programa nuevo, lo que sigue o un día que se reabrió: se guarda para poder empezarlo sin señal.
+  const ahead = today?.program?.coming?.map(({ day }) => day) ?? [today?.program?.nextDay];
+  const dayIds = copy ? [] : ahead.flatMap((day) => (day ? [day.id] : []));
+  const wanted = dayIds.join();
+  const reopened = dayIds.some(finishedDay);
   useEffect(() => {
-    if (dayId && (reopened || !hasDay(dayId))) void refreshReady(true);
-  }, [dayId, reopened]);
+    if (wanted && (reopened || !wanted.split(',').every(hasDay))) void refreshReady(true);
+  }, [wanted, reopened]);
 
   useEffect(() => {
     // Al volver a la app puede ser otro día.
@@ -90,7 +100,6 @@ export default function HoyPage() {
   }, [load]);
 
   async function startProgramDay() {
-    const program = today?.program;
     if (!program?.nextDay) return;
     setStartError('');
     setBusy(true);
@@ -143,7 +152,7 @@ export default function HoyPage() {
     );
   }
 
-  const { program, nutrition, weight } = today;
+  const { nutrition, weight } = today;
   const week = today.week.map((d) => ({ ...d, trained: d.trained || trainedOn(d.date) }));
   const next = program?.nextDay ?? null;
   // Terminado aquí: esto que se ve es de antes de que el servidor lo supiera.
@@ -152,6 +161,17 @@ export default function HoyPage() {
   const outdated = copy && localDate !== '' && localDate !== today.date;
   const done = week.filter((d) => d.trained).length;
   const trainedToday = week.some((d) => d.date === today.date && d.trained);
+  // Con la semana repartida, dice qué día le toca; si va por orden, solo lo que sigue.
+  const day = localDate || today.date;
+  const on = program?.nextOn;
+  const when =
+    on === day || (!on && !trainedToday)
+      ? ''
+      : on === addDays(day, 1)
+        ? 'Mañana: '
+        : on && on > day
+          ? `El ${WEEKDAY_NAMES[weekdayOf(on)]}: `
+          : 'Lo siguiente: ';
   const left = Math.round(nutrition.target.kcal - nutrition.totals.kcal);
   const macros = [
     { label: 'Proteína', value: nutrition.totals.proteinG, goal: nutrition.target.proteinG },
@@ -200,7 +220,7 @@ export default function HoyPage() {
                 {program.name} · Semana {next.week} de {program.weeks}
               </p>
               <h2 className="break-words text-2xl font-bold text-text">
-                {trainedToday ? 'Lo siguiente: ' : ''}
+                {when}
                 {next.title}
               </h2>
               <p className="mt-1 text-sm text-muted">

@@ -6,16 +6,13 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { amountOf, foodPrompt, listedFoods, readFoodLines } from '../lib/ai/food';
-import { chat } from '../lib/ai/cloudflare';
+import { chat, HOW } from '../lib/ai/models';
 import type { FoodRow } from '../lib/foods/search';
 
-const foods = listedFoods(
-  (JSON.parse(readFileSync('data/foods-usda.json', 'utf8')) as FoodRow[]).map((food) => ({
-    ...food,
-    user_id: null,
-  })),
-  '',
-);
+const library = (JSON.parse(readFileSync('data/foods-usda.json', 'utf8')) as FoodRow[]).map((food) => ({
+  ...food,
+  user_id: null,
+}));
 
 /** Qué alimento (cualquiera de esos) y entre cuántos gramos. */
 type Want = [slugs: RegExp, low: number, high: number];
@@ -52,7 +49,6 @@ const CASES: [string, Want[]][] = [
 ];
 
 it('entiende lo que comió', async () => {
-  const system = foodPrompt(foods);
   const chosen = CASES.filter(([text]) => new RegExp(process.env.CASO ?? '').test(text));
   const report: string[] = [];
   let right = 0;
@@ -64,8 +60,9 @@ it('entiende lo que comió', async () => {
     Array.from({ length: 7 }, async () => {
       for (let next = work.shift(); next; next = work.shift()) {
         const [text, wants] = next;
+        const foods = listedFoods(library, text);
         const start = Date.now();
-        const reply = await chat({ system, user: text, maxTokens: 500 }, { timeoutMs: 40_000 });
+        const reply = await chat({ system: foodPrompt(foods), user: text, maxTokens: 500 }, HOW.food);
         slowest = Math.max(slowest, Date.now() - start);
         const got = readFoodLines(reply.text, foods.length).map((item) => {
           const food = item.index === null ? null : foods[item.index];
@@ -86,6 +83,6 @@ it('entiende lo que comió', async () => {
       }
     }),
   );
-  console.log(`${report.join('\n')}\n\nComida: ${right}/${total} bien, ${extra} de más o fuera de rango · la más lenta ${(slowest / 1000).toFixed(1)} s · instrucciones ${system.length} letras`);
+  console.log(`${report.join('\n')}\n\nComida: ${right}/${total} bien, ${extra} de más o fuera de rango · la más lenta ${(slowest / 1000).toFixed(1)} s`);
   expect(right / Math.max(1, total)).toBeGreaterThanOrEqual(0.9);
 });

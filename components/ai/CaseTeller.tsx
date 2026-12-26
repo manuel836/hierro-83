@@ -4,6 +4,7 @@ import { MessageSquareText, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CaseKind, Understood } from '../../lib/ai/understood';
 import { count } from '../../lib/format';
+import { listOf } from '../../lib/planner/focus';
 import BottomSheet from '../BottomSheet';
 import AiGate from './AiGate';
 import { useAi } from './useAi';
@@ -17,30 +18,47 @@ const PLACEHOLDERS: Record<CaseKind, string> = {
   comida:
     'Quiero bajar de 90 a 83 kilos. Tengo 27 años y mido 1.74. Entreno 5 días en la tarde y trabajo de pie. Casi no cocino y no me gusta el brócoli.',
   entreno:
-    'Llevo dos años entrenando, 4 días por semana, una hora. Quiero más espalda y hombros. En mi gimnasio no hay prensa. Prefiero las mancuernas.',
+    'Llevo dos años entrenando, una hora de lunes a viernes. El lunes hago pecho, el martes espalda y el jueves pierna; los otros días elígelos tú. En mi gimnasio no hay prensa.',
 };
+
+const INVITES: Record<CaseKind, string> = {
+  comida: 'Escribe tu caso y me salto lo que ya dijiste.',
+  entreno: 'Dime cómo te gusta entrenar y armo tu rutina con eso.',
+};
+
+interface Answer {
+  items: Understood[];
+  /** Dijo qué toca cada día, pero no se pudo leer. */
+  missedDays?: boolean;
+}
 
 interface CaseTellerProps {
   kind: CaseKind;
   /** Aplica lo que la persona aceptó. */
   onAccept: (items: Understood[]) => void;
+  /** Qué faltaría preguntarle con esas respuestas, si después va directo al resultado. */
+  missing?: (items: Understood[]) => string[];
+  /** Ya contó su caso y puede contarlo de otra forma. */
+  again?: boolean;
 }
 
 interface PanelProps extends CaseTellerProps {
   text: string;
   onText: (text: string) => void;
   /** Lo que se entendió; null mientras escribe. */
-  items: Understood[] | null;
-  onItems: (items: Understood[] | null) => void;
+  answer: Answer | null;
+  onAnswer: (answer: Answer | null) => void;
   onClose: () => void;
 }
 
 /** Contenido del panel; solo existe abierto, para no preguntar el permiso antes. */
-function Panel({ kind, text, onText, items, onItems, onAccept, onClose }: PanelProps) {
+function Panel({ kind, text, onText, answer, onAnswer, missing, onAccept, onClose }: PanelProps) {
   const ai = useAi('case');
   const [editing, setEditing] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
+  const items = answer?.items ?? null;
   const reviewing = items !== null;
+  const ask = missing && items?.length ? missing(items) : [];
 
   useEffect(() => {
     if (reviewing) title.current?.focus();
@@ -48,12 +66,12 @@ function Panel({ kind, text, onText, items, onItems, onAccept, onClose }: PanelP
 
   const send = async (event: React.FormEvent) => {
     event.preventDefault();
-    const answer = await ai.ask<{ items: Understood[] }>({ kind, text });
-    if (answer) onItems(answer.items);
+    const got = await ai.ask<Answer>({ kind, text });
+    if (got) onAnswer(got);
   };
 
   const remove = (field: string) => {
-    onItems((items ?? []).filter((item) => item.field !== field));
+    onAnswer({ ...answer, items: (items ?? []).filter((item) => item.field !== field) });
     // El botón desaparece: el foco no debe quedarse sin lugar.
     title.current?.focus({ preventScroll: true });
   };
@@ -111,7 +129,10 @@ function Panel({ kind, text, onText, items, onItems, onAccept, onClose }: PanelP
             </p>
           ) : (
             <>
-              <p className="text-base text-muted">Quita lo que no sea cierto y te lo pregunto.</p>
+              <p className="text-base text-muted">
+                Quita lo que no sea cierto{!missing && ' y te lo pregunto'}. Lo que no esté aquí, no
+                lo entendí.
+              </p>
               <ul className="flex flex-col gap-2">
                 {items.map(({ field, label, said, always }) => (
                   <li
@@ -121,14 +142,14 @@ function Panel({ kind, text, onText, items, onItems, onAccept, onClose }: PanelP
                     <div className="min-w-0 flex-1 break-words">
                       <p className="text-sm text-muted">
                         {label}
-                        {always && ' · lo confirmas después'}
+                        {always && !missing && ' · lo confirmas después'}
                       </p>
-                      <p className="text-base text-text">{said}</p>
+                      <p className="whitespace-pre-line text-base text-text">{said}</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => remove(field)}
-                      aria-label={`Quitar ${label}: ${said}`}
+                      aria-label={`Quitar ${label}: ${said.replaceAll('\n', '. ')}`}
                       className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-surface-muted text-text"
                     >
                       <X aria-hidden="true" className="h-5 w-5" />
@@ -137,6 +158,19 @@ function Panel({ kind, text, onText, items, onItems, onAccept, onClose }: PanelP
                 ))}
               </ul>
             </>
+          )}
+          {answer?.missedDays && (
+            <p role="alert" className="text-base text-text">
+              No alcancé a entender qué toca cada día. Escríbelo de otra forma, como «lunes pecho,
+              martes espalda», o elígelo al ver tu rutina.
+            </p>
+          )}
+          {missing && items.length > 0 && (
+            <p className="text-base text-text">
+              {ask.length > 0
+                ? `Para armar tu rutina solo te preguntaré ${listOf(ask)}, y lo de tu salud.`
+                : 'Con esto armo tu rutina. Antes, solo una pregunta de salud.'}
+            </p>
           )}
           <div className="sticky bottom-0 bg-bg py-2">
             <button
@@ -148,14 +182,14 @@ function Panel({ kind, text, onText, items, onItems, onAccept, onClose }: PanelP
               }}
               className={PRIMARY}
             >
-              Usar estas respuestas
+              {missing ? 'Armar mi rutina' : 'Usar estas respuestas'}
             </button>
           </div>
           <button
             type="button"
             onClick={() => {
               setEditing(true);
-              onItems(null);
+              onAnswer(null);
             }}
             className={SECONDARY}
           >
@@ -168,11 +202,11 @@ function Panel({ kind, text, onText, items, onItems, onAccept, onClose }: PanelP
 }
 
 /** «Cuéntame tu caso»: contar con sus palabras en vez de contestar una por una. */
-export default function CaseTeller({ kind, onAccept }: CaseTellerProps) {
+export default function CaseTeller({ kind, onAccept, missing, again }: CaseTellerProps) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   // Aquí y no en el panel: cerrarlo sin querer no debe gastar otro uso.
-  const [items, setItems] = useState<Understood[] | null>(null);
+  const [answer, setAnswer] = useState<Answer | null>(null);
   const close = () => setOpen(false);
 
   return (
@@ -184,10 +218,10 @@ export default function CaseTeller({ kind, onAccept }: CaseTellerProps) {
       >
         <MessageSquareText aria-hidden="true" className="h-6 w-6 shrink-0 text-accent" />
         <span className="min-w-0 flex-1">
-          <span className="block text-base font-semibold text-text">¿Prefieres contármelo?</span>
-          <span className="block text-sm text-muted">
-            Escribe tu caso y me salto lo que ya dijiste.
+          <span className="block text-base font-semibold text-text">
+            {again ? '¿Me lo cuentas de otra forma?' : '¿Prefieres contármelo?'}
           </span>
+          <span className="block text-sm text-muted">{INVITES[kind]}</span>
         </span>
       </button>
       <BottomSheet open={open} tall title="Cuéntame tu caso" onClose={close}>
@@ -196,10 +230,11 @@ export default function CaseTeller({ kind, onAccept }: CaseTellerProps) {
             kind={kind}
             text={text}
             onText={setText}
-            items={items}
-            onItems={setItems}
+            answer={answer}
+            onAnswer={setAnswer}
+            missing={missing}
             onAccept={(accepted) => {
-              setItems(null);
+              setAnswer(null);
               onAccept(accepted);
             }}
             onClose={close}

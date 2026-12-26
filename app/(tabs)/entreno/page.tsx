@@ -19,7 +19,10 @@ import AskLink from '../../../components/ai/AskLink';
 import ProgramCard from '../../../components/ProgramCard';
 import TemplateCard from '../../../components/TemplateCard';
 import CopyNote from '../../../components/session/CopyNote';
+import { useOpenWorkout } from '../../../components/session/useOpenWorkout';
+import { useToday } from '../../../components/useToday';
 import { useWithCopy } from '../../../components/useWithCopy';
+import { facing } from '../../../lib/programs/next';
 import type { ActiveProgram } from '../../../lib/programs/store';
 import { sessionHref } from '../../../lib/sessions/link';
 import { refreshReady } from '../../../lib/sessions/ready-copy';
@@ -62,7 +65,11 @@ export default function EntrenoPage() {
   const templates = body?.templates ?? NO_TEMPLATES;
   const folders = body?.folders ?? [];
   const programs = useWithCopy<{ active?: ActiveProgram | null }>('/api/programs');
-  const program = programs.body?.active ?? null;
+  const { finishedDay } = useOpenWorkout();
+  const localDate = useToday();
+  const running = programs.body?.active ?? null;
+  // Con cada sesión en su día, la de hoy: una copia puede ser de hace días.
+  const program = running && facing(running, localDate, finishedDay);
   const [folder, setFolder] = useState('');
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);

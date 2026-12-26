@@ -12,6 +12,9 @@ espera la autorización de la persona para empezar la siguiente.
 | 5 | Cocina del domingo: cuánto cocinar, en qué orden y cuántos recipientes | Hay menú y lista del súper, sin pasos | Publicada; falta usarla en el iPhone. [Diseño](superpowers/specs/2026-12-25-cocina-design.md) |
 | 6 | Foto a la etiqueta nutrimental; corregir y borrar alimentos propios | Se escribe a mano; corregir y borrar solo existe en la API | Publicada; falta usarla en el iPhone. [Diseño](superpowers/specs/2026-12-25-etiqueta-design.md) |
 | 7 | «Hoy comí fuera»: reacomodar lo que falta del día | El menú compensa, pero no hay cómo decirlo | Publicada; falta usarla en el iPhone. [Diseño](superpowers/specs/2026-12-25-comi-fuera-design.md) |
-| 8 | Una sola revisión semanal | Son dos cuestionarios; el del entreno no mira comida, peso ni videos | Hecha; falta publicarla y usarla en el iPhone. [Diseño](superpowers/specs/2026-12-25-revision-unica-design.md) |
+| 8 | Una sola revisión semanal | Son dos cuestionarios; el del entreno no mira comida, peso ni videos | Publicada; falta usarla en el iPhone. [Diseño](superpowers/specs/2026-12-25-revision-unica-design.md) |
 | 9 | Respaldo automático | Solo exportando a mano; Neon regresa 6 horas como máximo | Espera |
 | 10 | Anotar sueño y agua | La base los guarda, pero no hay pantalla | Espera |
+
+Fuera de la lista, a petición suya: que la rutina salga como la contó, con lo que toca cada día
+([diseño](superpowers/specs/2026-12-26-rutina-contada-design.md)).

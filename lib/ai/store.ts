@@ -9,10 +9,41 @@ export type AiTask = keyof typeof AI_LIMITS;
 export const AI_HELPS = { food: 'food', label: 'food', ticket: 'ticket', case: 'case', ask: 'ask' } as const satisfies Record<string, AiTask>;
 export type AiHelp = keyof typeof AI_HELPS;
 
-export async function hasAiAccess(client: DbClient, userId: string): Promise<boolean> {
-  const { data, error } = await client.from('ai_access').select('user_id').eq('user_id', userId);
-  if (error) throw new NutritionError(500, 'server_error');
-  return ((data ?? []) as unknown[]).length > 0;
+/** El aviso que se enseña hoy. Va con cada permiso: una pestaña vieja enseña otro y no cuenta. */
+export const AI_NOTICE = 'google';
+/**
+ * Desde ese día el aviso dice Google; antes decía Cloudflare. Quien aceptó antes aceptó
+ * otra cosa y se le vuelve a preguntar. Si cambia a quién se manda, mueve
+ * esta fecha y cambia `AI_NOTICE`.
+ */
+const NOTICE_SINCE = Date.parse('2026-12-26T04:06:00Z');
+
+export interface AiAccess {
+  /** Aceptó el aviso de hoy. */
+  allowed: boolean;
+  /** Dijo en su última rutina que tiene menos de 18: Google no permite que use la IA. */
+  minor: boolean;
+}
+
+export async function getAiAccess(client: DbClient, userId: string): Promise<AiAccess> {
+  const [access, programs] = await Promise.all([
+    client.from('ai_access').select('allowed_at').eq('user_id', userId),
+    client
+      .from('programs')
+      .select('config')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false }),
+  ]);
+  if (access.error || programs.error) throw new NutritionError(500, 'server_error');
+  const accepted = (access.data ?? []) as { allowed_at: string }[];
+  const ages = ((programs.data ?? []) as { config: { planner?: { age?: string } } | null }[]).flatMap(
+    ({ config }) => config?.planner?.age ?? [],
+  );
+  const minor = ages[0] === 'under-18';
+  return {
+    allowed: !minor && accepted.some((row) => Date.parse(row.allowed_at) >= NOTICE_SINCE),
+    minor,
+  };
 }
 
 export async function setAiAccess(
@@ -20,12 +51,17 @@ export async function setAiAccess(
   userId: string,
   allowed: boolean,
 ): Promise<void> {
-  const { error } = allowed
-    ? await client
-        .from('ai_access')
-        .upsert({ user_id: userId }, { onConflict: 'user_id', ignoreDuplicates: true })
-    : await client.from('ai_access').delete().eq('user_id', userId);
+  // Un permiso no se corrige: se quita y se da otra vez, con la fecha de hoy.
+  const { error } = await client.from('ai_access').delete().eq('user_id', userId);
   if (error) throw new NutritionError(500, 'server_error');
+  if (!allowed) return;
+  const { error: failed } = await client
+    .from('ai_access')
+    .upsert(
+      { user_id: userId, allowed_at: new Date().toISOString() },
+      { onConflict: 'user_id', ignoreDuplicates: true },
+    );
+  if (failed) throw new NutritionError(500, 'server_error');
 }
 
 /** Aparta un uso y dice cuántos quedan hoy. Sin permiso o sin usos, lanza. */

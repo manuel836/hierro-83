@@ -183,7 +183,7 @@ export default function DudasPage() {
               {ai.left === 1 ? 'Te queda' : 'Te quedan'} {count(ai.left, 'duda', 'dudas')} hoy.
             </p>
           )}
-          <p className="text-sm text-muted">No es consejo médico. La conversación no se guarda.</p>
+          <p className="text-sm text-muted">No es consejo médico. La app no guarda la conversación.</p>
 
           <form
             onSubmit={(event) => {

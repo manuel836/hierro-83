@@ -1,4 +1,6 @@
 /** Borrador del cuestionario: qué se pregunta y cómo se vuelve un perfil. Puro. */
+import { addDays } from '../stats/calendar';
+import { focusFor } from './focus';
 import type { CompLift, PlannerAnswers, Recovery, StickingPoint } from './types';
 
 export const COMP_LIFTS: CompLift[] = ['squat', 'bench-press', 'deadlift'];
@@ -95,6 +97,37 @@ export function stepsFor(draft: Draft): { id: StepId; section: SectionId }[] {
   return list.filter(([, , on]) => on).map(([section, id]) => ({ id, section }));
 }
 
+export const maxesReady = (draft: Draft) =>
+  COMP_LIFTS.every((lift) => {
+    const kg = Number(draft.maxes?.[lift]);
+    return kg >= 20 && kg <= 600;
+  });
+
+/**
+ * Lo indispensable para una rutina que le sirva y que todavía no se sabe. Lo demás
+ * tiene una respuesta razonable, que se le enseña para que la cambie si quiere.
+ */
+export function missingSteps(draft: Draft): StepId[] {
+  const { goal, daysPerWeek: days, weekdays = [], dayFocus = [], equipment } = draft;
+  const missing: Partial<Record<StepId, boolean>> = {
+    goal: !goal,
+    experience: !draft.experience,
+    maxes: !maxesReady(draft),
+    days: !days,
+    // Fijó o repartió algunos y no cuadran con cuántos son, o falta uno que repartió.
+    weekdays:
+      weekdays.length + dayFocus.length > 0 &&
+      (weekdays.length !== days || dayFocus.some((f) => !weekdays.includes(f.day))),
+    minutes: !draft.minutes,
+    // Powerlifting necesita barra, rack y banco.
+    equipment:
+      !equipment || (goal === 'powerlifting' && equipment !== 'gym' && equipment !== 'home-barbell'),
+    sore: !draft.soreAreas,
+    age: !draft.age,
+  };
+  return stepsFor(draft).flatMap(({ id }) => (missing[id] ? [id] : []));
+}
+
 /** Sueño y estrés juntos; el peor manda. */
 export function recoveryOf(sleep?: SleepHours, stress?: StressLevel): Recovery {
   if (sleep === 'less-6' || (stress === 'high' && sleep !== '7-plus')) return 'poor';
@@ -109,6 +142,7 @@ export function toAnswers(draft: Draft): PlannerAnswers {
   const powerlifting = draft.goal === 'powerlifting';
   const days = draft.daysPerWeek ?? 3;
   const weekdays = [...new Set(draft.weekdays ?? [])].sort((a, b) => a - b);
+  const dayFocus = focusFor(draft.dayFocus, weekdays.length === days ? weekdays : []);
   const method = draft.method ?? 'auto';
   const kg = (lift: CompLift) => Number(draft.maxes?.[lift] ?? 0);
   return {
@@ -130,6 +164,7 @@ export function toAnswers(draft: Draft): PlannerAnswers {
     ),
     weekdays: weekdays.length === days ? weekdays : [],
     split: powerlifting ? 'auto' : (draft.split ?? 'auto'),
+    ...(dayFocus.length > 0 && { dayFocus }),
     // Al cambiar de objetivo, la metodología del otro deja de valer.
     method:
       method !== 'auto' && HYPERTROPHY.includes(method) === powerlifting ? 'auto' : method,
@@ -155,8 +190,11 @@ export function toAnswers(draft: Draft): PlannerAnswers {
   };
 }
 
+/** Lo menos que falta para que valga la pena prepararse para una competencia. */
+export const MEET_DAYS = 14;
+
 /** Respuestas guardadas de vuelta a borrador, para el bloque siguiente. */
-export function fromAnswers(answers: PlannerAnswers): Draft {
+export function fromAnswers(answers: PlannerAnswers, today: string): Draft {
   const { powerlifting, recovery, ...rest } = answers;
   return {
     ...rest,
@@ -169,6 +207,9 @@ export function fromAnswers(answers: PlannerAnswers): Draft {
       focus: powerlifting.focus,
       stickingPoint: powerlifting.stickingPoint,
       deadliftStyle: powerlifting.deadliftStyle,
+      // La competencia de antes, solo si todavía no pasa y da tiempo.
+      ...(powerlifting.meetDate &&
+        powerlifting.meetDate >= addDays(today, MEET_DAYS) && { meetDate: powerlifting.meetDate }),
     }),
   };
 }

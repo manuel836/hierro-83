@@ -3,13 +3,17 @@
 import { Shuffle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { count } from '../../lib/format';
+import { listOf, WEEKDAY_NAMES } from '../../lib/planner/focus';
 import { TIER_LABELS } from '../../lib/planner/labels';
 import { buildPlan } from '../../lib/planner/plan';
 import { alternativesFor } from '../../lib/planner/pool';
 import type { Draft } from '../../lib/planner/draft';
+import type { MuscleGroup } from '../../lib/exercises/muscles';
 import type { PlannerAnswers } from '../../lib/planner/types';
 import { LIFT_LABELS } from '../../lib/programs/catalog';
 import { formatSets } from '../../lib/programs/format';
+import DayFocusSheet from './DayFocusSheet';
+import { WEEKDAYS } from './options';
 import ReasonList from './ReasonList';
 
 const PRIMARY =
@@ -17,7 +21,6 @@ const PRIMARY =
 const SECONDARY =
   'flex h-12 w-full items-center justify-center rounded-md bg-surface-muted px-5 text-sm font-semibold text-text';
 const CARD = 'rounded-lg border border-border bg-surface p-4';
-const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 
 const EXPERIENCE = {
   new: 'Principiante',
@@ -32,6 +35,8 @@ interface ProposalProps {
   heading: (text: string, help?: string) => React.ReactNode;
   onChange: (patch: Draft) => void;
   onDone: (programId: string) => void;
+  /** Lo que se supuso, bajo la semana. */
+  assumed?: React.ReactNode;
 }
 
 const START_ERRORS: Record<string, string> = {
@@ -41,13 +46,22 @@ const START_ERRORS: Record<string, string> = {
 };
 
 /** Perfil, rutina propuesta y sus porqués. */
-export default function Proposal({ answers, today, heading, onChange, onDone }: ProposalProps) {
+export default function Proposal({
+  answers,
+  today,
+  heading,
+  onChange,
+  onDone,
+  assumed,
+}: ProposalProps) {
   const [saving, setSaving] = useState(false);
   /** El mismo id al reintentar: si la primera sí se guardó, no crea otra. */
   const requestId = useRef(crypto.randomUUID());
   const [error, setError] = useState('');
   const [replacing, setReplacing] = useState(false);
   const [swapping, setSwapping] = useState<string | null>(null);
+  /** Sesión a la que se le cambia qué toca. */
+  const [asking, setAsking] = useState<number | null>(null);
 
   const key = JSON.stringify(answers);
   const plan = useMemo(() => {
@@ -77,6 +91,18 @@ export default function Proposal({ answers, today, heading, onChange, onDone }: 
   // La semana 1 es más ligera; la 2 muestra el plan normal.
   const shown = days.filter((d) => d.week === Math.min(2, summary.weeks));
   const top = Math.max(1, ...summary.muscles.map((m) => m.sets));
+
+  const { weekdays, dayFocus } = answers;
+  const focus = weekdays.length > 0 ? summary.focus : undefined;
+  /** Cambia un día; `null` se lo deja a la app. */
+  const setDay = (position: number, groups: MuscleGroup[] | null) => {
+    const day = weekdays[position];
+    // Si la semana la repartió la app, los otros días se quedan como se ven.
+    const week = dayFocus ?? weekdays.map((other, i) => ({ day: other, groups: focus![i] }));
+    const rest = week.filter((f) => f.day !== day);
+    onChange({ dayFocus: groups ? [...rest, { day, groups }] : rest });
+    setAsking(null);
+  };
 
   async function start(replace: boolean) {
     setError('');
@@ -111,7 +137,7 @@ export default function Proposal({ answers, today, heading, onChange, onDone }: 
           <p className="text-sm font-semibold text-accent">
             Tu perfil: {EXPERIENCE[answers.experience].toLowerCase()},{' '}
             {answers.goal === 'powerlifting' ? 'powerlifting' : 'hipertrofia'}
-            {answers.priorities.length > 0 && `, con prioridad en ${answers.priorities.join(' y ')}`}
+            {answers.priorities.length > 0 && `, con prioridad en ${listOf(answers.priorities)}`}
           </p>
           <h2 className="text-xl font-bold text-text">{summary.name}</h2>
           <p className="text-sm text-muted">
@@ -139,6 +165,106 @@ export default function Proposal({ answers, today, heading, onChange, onDone }: 
           ))}
         </ul>
       )}
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-bold text-text">Una semana normal</h2>
+        {shown.map((day) => (
+          <details key={day.day} open={day.day === 1} className={CARD}>
+            <summary className="min-h-11 cursor-pointer text-base font-bold text-text">
+              {weekdays[day.day - 1] === undefined
+                ? `Día ${day.day}`
+                : WEEKDAYS[weekdays[day.day - 1]]}{' '}
+              · {day.title}
+              <span className="block text-sm font-normal text-muted">
+                {count(day.exercises.length, 'ejercicio', 'ejercicios')}
+                {dayFocus && focus && !dayFocus.some((f) => f.day === weekdays[day.day - 1]) &&
+                  ' · lo elegí yo'}
+              </span>
+            </summary>
+            <ul className="mt-2 flex flex-col">
+              {day.exercises.map((exercise) => {
+                const id = `${day.day}:${exercise.slug}`;
+                return (
+                  <li key={exercise.slug} className="border-t border-border py-3">
+                    <div className="flex items-start gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-base font-semibold text-text">{exercise.name}</p>
+                        <p className="text-sm text-muted">
+                          {formatSets(exercise.sets).join(', ')}
+                        </p>
+                        {exercise.notes && (
+                          <p className="text-sm text-muted">{exercise.notes}</p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        aria-label={`Cambiar ${exercise.name}`}
+                        aria-expanded={swapping === id}
+                        onClick={() => setSwapping(swapping === id ? null : id)}
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-surface-muted text-text"
+                      >
+                        <Shuffle aria-hidden="true" className="h-4 w-4" />
+                      </button>
+                    </div>
+                    {swapping === id && (
+                      <SwapOptions
+                        slug={exercise.slug}
+                        answers={answers}
+                        inUse={day.exercises.map((e) => e.slug)}
+                        onPick={(reason, toSlug) => {
+                          setSwapping(null);
+                          onChange({
+                            ...(reason === 'unavailable'
+                              ? { unavailable: [...answers.unavailable, exercise.slug] }
+                              : { excluded: [...answers.excluded, exercise.slug] }),
+                            favorites: [
+                              ...answers.favorites.filter((f) => f !== exercise.slug),
+                              ...(toSlug ? [toSlug] : []),
+                            ],
+                          });
+                        }}
+                      />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            {focus && (
+              <button
+                type="button"
+                onClick={() => setAsking(day.day - 1)}
+                className="mt-1 flex min-h-12 w-full items-center justify-center rounded-md bg-surface-muted px-5 text-sm font-semibold text-text"
+              >
+                Cambiar qué toca el {WEEKDAY_NAMES[weekdays[day.day - 1]]}
+              </button>
+            )}
+          </details>
+        ))}
+        {focus && asking !== null && (
+          <DayFocusSheet
+            day={weekdays[asking]}
+            groups={focus[asking]}
+            onSave={(groups) => setDay(asking, groups)}
+            onAuto={
+              dayFocus?.some((f) => f.day === weekdays[asking])
+                ? () => setDay(asking, null)
+                : undefined
+            }
+            onClose={() => setAsking(null)}
+          />
+        )}
+        {answers.excluded.length + answers.unavailable.length > 0 && (
+          <button
+            type="button"
+            onClick={() => onChange({ excluded: [], unavailable: [] })}
+            className="h-12 text-sm font-semibold text-accent"
+          >
+            Recuperar los ejercicios que quité
+          </button>
+        )}
+      </section>
+
+      {assumed}
 
       {summary.lifts.length > 0 && (
         <section className={`${CARD} flex flex-col gap-3`}>
@@ -212,80 +338,6 @@ export default function Proposal({ answers, today, heading, onChange, onDone }: 
             ))}
           </div>
         </div>
-      </section>
-
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-bold text-text">Una semana normal</h2>
-        {shown.map((day) => (
-          <details key={day.day} open={day.day === 1} className={CARD}>
-            <summary className="min-h-11 cursor-pointer text-base font-bold text-text">
-              {answers.weekdays[day.day - 1] === undefined
-                ? `Día ${day.day}`
-                : WEEKDAYS[answers.weekdays[day.day - 1]]}{' '}
-              · {day.title}
-              <span className="block text-sm font-normal text-muted">
-                {count(day.exercises.length, 'ejercicio', 'ejercicios')}
-              </span>
-            </summary>
-            <ul className="mt-2 flex flex-col">
-              {day.exercises.map((exercise) => {
-                const id = `${day.day}:${exercise.slug}`;
-                return (
-                  <li key={exercise.slug} className="border-t border-border py-3">
-                    <div className="flex items-start gap-2">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-base font-semibold text-text">{exercise.name}</p>
-                        <p className="text-sm text-muted">
-                          {formatSets(exercise.sets).join(', ')}
-                        </p>
-                        {exercise.notes && (
-                          <p className="text-sm text-muted">{exercise.notes}</p>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        aria-label={`Cambiar ${exercise.name}`}
-                        aria-expanded={swapping === id}
-                        onClick={() => setSwapping(swapping === id ? null : id)}
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-surface-muted text-text"
-                      >
-                        <Shuffle aria-hidden="true" className="h-4 w-4" />
-                      </button>
-                    </div>
-                    {swapping === id && (
-                      <SwapOptions
-                        slug={exercise.slug}
-                        answers={answers}
-                        inUse={day.exercises.map((e) => e.slug)}
-                        onPick={(reason, toSlug) => {
-                          setSwapping(null);
-                          onChange({
-                            ...(reason === 'unavailable'
-                              ? { unavailable: [...answers.unavailable, exercise.slug] }
-                              : { excluded: [...answers.excluded, exercise.slug] }),
-                            favorites: [
-                              ...answers.favorites.filter((f) => f !== exercise.slug),
-                              ...(toSlug ? [toSlug] : []),
-                            ],
-                          });
-                        }}
-                      />
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </details>
-        ))}
-        {answers.excluded.length + answers.unavailable.length > 0 && (
-          <button
-            type="button"
-            onClick={() => onChange({ excluded: [], unavailable: [] })}
-            className="h-12 text-sm font-semibold text-accent"
-          >
-            Recuperar los ejercicios que quité
-          </button>
-        )}
       </section>
 
       <section className={CARD}>

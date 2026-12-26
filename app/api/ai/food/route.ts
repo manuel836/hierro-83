@@ -1,5 +1,5 @@
-import { chat } from '../../../../lib/ai/cloudflare';
 import { amountOf, foodPrompt, listedFoods, readFoodLines } from '../../../../lib/ai/food';
+import { chat, HOW } from '../../../../lib/ai/models';
 import { aiRoute } from '../../../../lib/ai/route';
 import { listFoods } from '../../../../lib/foods/store';
 import { aiFoodSchema } from '../../../../lib/validation/ai';
@@ -12,7 +12,7 @@ export async function POST(request: Request) {
     const foods = listedFoods(await listFoods(client, userId), text);
     const reply = await chat(
       { system: foodPrompt(foods), user: text, maxTokens: 700 },
-      { timeoutMs: 25_000, signal },
+      { ...HOW.food, signal },
     );
     const items = readFoodLines(reply.text, foods.length).map(({ index, quantity, unit, said }) => {
       const food = index === null ? null : foods[index];

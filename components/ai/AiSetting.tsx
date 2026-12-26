@@ -1,29 +1,28 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { forgetAiStatus } from './useAi';
+import { AI_NOTICE } from '../../lib/ai/store';
+import AiNotice from './AiNotice';
+import { forgetAiStatus, type AiStatus } from './useAi';
 
 const CHOICE_ON = 'h-12 min-w-0 flex-1 rounded-md bg-accent text-sm font-semibold text-on-accent';
 const CHOICE_OFF = 'h-12 min-w-0 flex-1 rounded-md bg-surface-muted text-sm font-semibold text-text';
 
-interface Status {
-  available: boolean;
-  allowed: boolean;
-}
-
 /** Encender o apagar la IA desde Ajustes. */
 export default function AiSetting() {
-  const [status, setStatus] = useState<Status | null>(null);
+  const [status, setStatus] = useState<AiStatus | null>(null);
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  /** Tocó «Encendida»: antes de encenderla se le enseña el aviso. */
+  const [asking, setAsking] = useState(false);
 
   const load = useCallback(async () => {
     setFailed(false);
     try {
       const res = await fetch('/api/ai');
       if (!res.ok) throw new Error('status_failed');
-      setStatus((await res.json()) as Status);
+      setStatus((await res.json()) as AiStatus);
     } catch {
       setFailed(true);
     }
@@ -35,6 +34,7 @@ export default function AiSetting() {
 
   async function change(allowed: boolean) {
     if (!status || status.allowed === allowed) return;
+    setAsking(false);
     setSaving(true);
     setSaveError(false);
     setStatus({ ...status, allowed });
@@ -42,7 +42,7 @@ export default function AiSetting() {
       const res = await fetch('/api/ai', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ allowed }),
+        body: JSON.stringify(allowed ? { allowed, notice: AI_NOTICE } : { allowed }),
       });
       if (!res.ok) throw new Error('save_failed');
     } catch {
@@ -61,8 +61,9 @@ export default function AiSetting() {
     >
       <h2 className="text-lg font-semibold text-text">Ayuda con IA</h2>
       <p className="text-sm text-muted">
-        Escribe tu comida, lee tickets, cuenta tu caso y resuelve dudas. Corre en Cloudflare, que
-        no guarda lo que mandas.
+        Escribe tu comida, lee tickets, cuenta tu caso y resuelve dudas. Corre en Google y, si
+        falla, en Cloudflare. Ninguna entrena con lo que mandas, y Google lo borra a los 55 días.
+        Es solo para mayores de 18 años.
       </p>
       {/* Alto reservado y claves propias: si React reusa el hueco para los botones, brincan. */}
       <div className="flex min-h-12 items-center">
@@ -80,6 +81,8 @@ export default function AiSetting() {
           </div>
         ) : !status.available ? (
           <p className="text-base text-text">Todavía no está activada en esta app.</p>
+        ) : status.minor ? (
+          <p className="text-base text-text">En tu rutina dijiste que tienes menos de 18 años.</p>
         ) : (
           <div key="choice" role="group" aria-label="Ayuda con IA" className="flex w-full gap-2">
             {[
@@ -91,7 +94,7 @@ export default function AiSetting() {
                 type="button"
                 aria-pressed={status.allowed === value}
                 disabled={saving}
-                onClick={() => void change(value)}
+                onClick={() => (value && !status.allowed ? setAsking(true) : void change(value))}
                 className={status.allowed === value ? CHOICE_ON : CHOICE_OFF}
               >
                 {label}
@@ -100,6 +103,14 @@ export default function AiSetting() {
           </div>
         )}
       </div>
+      {asking && (
+        <AiNotice
+          focus
+          sending={saving}
+          onAccept={() => void change(true)}
+          onDecline={() => setAsking(false)}
+        />
+      )}
       {saveError && (
         <p role="alert" className="text-sm text-danger">
           No se pudo guardar. Inténtalo otra vez.

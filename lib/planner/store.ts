@@ -4,6 +4,7 @@
  * sin que la persona lo acepte.
  */
 import type { DbClient } from '../db/client';
+import { orderFrom } from '../programs/next';
 import type { MainLift, PlannedSet, PrescribedExercise } from '../programs/types';
 import {
   batches,
@@ -174,6 +175,9 @@ export async function createPersonalProgram(
   if (active && !replace) {
     throw new ApiError(409, 'active_program_exists', undefined, { programId: active.id });
   }
+  // Con su semana repartida, empieza en el primer día que le toque: el lunes no espera a nadie.
+  const order = answers.dayFocus?.length ? orderFrom(answers.weekdays, startedOn) : null;
+  const inWeek = [...answers.weekdays].sort((a, b) => a - b);
   const before = active ? await listDays(client, userId, active.id) : [];
   const finished = before.length > 0 && before.every((d) => d.status === 'done');
   const { error } = await client.rpc('create_program', {
@@ -187,11 +191,12 @@ export async function createPersonalProgram(
       trainingMax: answers.powerlifting?.maxes ?? {},
       roundTo,
       cycle: 1,
+      ...(order && { weekdays: order }),
       planner: answers,
     },
     p_days: plan.days.map((day) => ({
       week: day.week,
-      day: day.day,
+      day: order ? order.indexOf(inWeek[day.day - 1]) + 1 : day.day,
       title: day.title,
       prescription: day.exercises,
     })),

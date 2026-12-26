@@ -128,9 +128,28 @@ describe('lo que ve el modelo', () => {
   test('la biblioteca y hasta 80 propios; no los compartidos repetidos', () => {
     const old = { ...own(0), user_id: null, slug: null, name: 'Atún viejo' };
     const mine = Array.from({ length: 90 }, (_, i) => own(i + 1));
-    const listed = listedFoods([old, ...library, ...mine], 'dos recetas y atún');
-    expect(listed).toHaveLength(library.length + 80);
+    const said = 'dos recetas y atún';
+    const listed = listedFoods([old, ...library, ...mine], said);
+    expect(listed).toHaveLength(listedFoods(library, said).length + 80);
     expect(listed.some((f) => f.name === 'Atún viejo')).toBe(false);
+  });
+
+  test('lo que se come cocido no se ofrece crudo, salvo que lo diga', () => {
+    const slugs = (said: string) => new Set(listedFoods(library, said).map((food) => food.slug));
+    const usual = slugs('150 g de salmón con arroz y una papa');
+    for (const raw of ['salmon-atlantico-crudo', 'arroz-blanco-crudo', 'papa-cruda', 'res-sirloin-crudo', 'pollo-ala-cruda']) {
+      expect(usual.has(raw), raw).toBe(false);
+      expect(slugs('200 g de arroz crudo').has(raw), raw).toBe(true);
+    }
+    expect(slugs('sashimi de salmón').has('salmon-atlantico-crudo')).toBe(true);
+    // Lo pesó antes de cocerlo: con el cocido se anotaría la tercera parte de las calorías.
+    for (const said of ['100 g de arroz en seco', '80 g de pasta sin cocer', '200 g de pollo antes de cocinar']) {
+      expect(slugs(said).has('arroz-blanco-crudo'), said).toBe(true);
+    }
+    // Lo que se come crudo, o solo está crudo, sigue.
+    for (const kept of ['espinaca-cruda', 'platano', 'clara-huevo-cruda', 'calamar-crudo', 'salmon-silvestre-cocido']) {
+      expect(usual.has(kept), kept).toBe(true);
+    }
   });
 
   test('de los propios solo viajan los que se parecen a lo que escribió', () => {

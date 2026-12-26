@@ -58,6 +58,14 @@ export type Station =
   | 'preacher'
   | 'hip-machine';
 
+/** Lo que la persona quiere entrenar un día. */
+export interface DayFocus {
+  /** 0 = lunes; siempre uno de sus días fijos. */
+  day: number;
+  /** Del más importante al menos. */
+  groups: MuscleGroup[];
+}
+
 export interface PlannerAnswers {
   goal: Goal;
   experience: Experience;
@@ -82,6 +90,8 @@ export interface PlannerAnswers {
   /** Días de entreno, 0 = lunes. Su cantidad es daysPerWeek; vacío = sin fijar. */
   weekdays: number[];
   split: SplitPreference;
+  /** Días que ella misma repartió; manda sobre `split` y los demás los elige la app. */
+  dayFocus?: DayFocus[];
   /** auto = la app elige según el perfil. */
   method: 'auto' | HypertrophyMethod | PowerliftingMethod;
   reps: RepPreference;
@@ -189,6 +199,8 @@ export interface PlanSummary {
   muscles: MuscleVolume[];
   /** Solo powerlifting. */
   lifts: LiftVolume[];
+  /** Lo principal de cada sesión, en su orden. Solo hipertrofia. */
+  focus?: MuscleGroup[][];
   reasons: Reason[];
   /** Avisos que la persona debe leer antes de empezar. */
   warnings: string[];

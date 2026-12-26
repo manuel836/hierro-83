@@ -72,6 +72,15 @@ export const plannerAnswersSchema = z
     favorites: slugs,
     weekdays: z.array(z.number().int().min(0).max(6)).max(6),
     split: z.enum(['auto', 'full-body', 'upper-lower', 'push-pull-legs', 'body-part']),
+    dayFocus: z
+      .array(
+        z.object({
+          day: z.number().int().min(0).max(6),
+          groups: z.array(group).min(1).max(MUSCLE_GROUPS.length),
+        }),
+      )
+      .max(6)
+      .optional(),
     method: z.enum(['auto', ...HYPERTROPHY_METHODS, ...POWERLIFTING_METHODS]),
     reps: z.enum(['mixed', 'low', 'high']),
     tools: z.enum(['mixed', 'free-weights', 'machines']),
@@ -97,6 +106,12 @@ export const plannerAnswersSchema = z
     path: ['weekdays'],
     message: 'Los días elegidos no coinciden',
   })
+  .refine(
+    ({ dayFocus = [], weekdays }) =>
+      new Set(dayFocus.map((f) => f.day)).size === dayFocus.length &&
+      dayFocus.every((f) => weekdays.includes(f.day)),
+    { path: ['dayFocus'], message: 'Lo que toca cada día no coincide con tus días' },
+  )
   .refine(
     (v) =>
       v.method === 'auto' ||

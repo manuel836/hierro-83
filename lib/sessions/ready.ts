@@ -1,12 +1,14 @@
 /**
- * Lo que se puede empezar sin señal: el siguiente día del programa y las
- * rutinas, con los mismos ejercicios que copiaría el servidor.
+ * Lo que se puede empezar sin señal: el siguiente día del programa (o los de
+ * la semana, si cada uno tiene el suyo) y las rutinas, con los mismos
+ * ejercicios que copiaría el servidor.
  */
 import type { DbClient } from '../db/client';
 import {
   libraryIds,
   listPrograms,
   toSessionExercises,
+  type ProgramDayView,
 } from '../programs/store';
 import type { Draft, Ready } from './contract';
 import { describeExercises, listTemplateExerciseRows } from './exercises';
@@ -37,10 +39,16 @@ async function templateDrafts(client: DbClient, userId: string): Promise<Draft[]
   );
 }
 
-/** El siguiente día del programa activo, si todavía no se empieza. */
-async function dayDraft(client: DbClient, userId: string): Promise<Draft | null> {
-  const day = (await listPrograms(client, userId)).active?.nextDay;
-  if (!day || day.status !== 'pending') return null;
+/** Lo que sigue del programa activo, si todavía no se empieza. */
+async function dayDrafts(client: DbClient, userId: string): Promise<Draft[]> {
+  const { active } = await listPrograms(client, userId);
+  const days = active?.coming?.map(({ day }) => day) ?? [active?.nextDay];
+  const drafts = await Promise.all(days.map((day) => (day ? dayDraft(client, day) : null)));
+  return drafts.filter((draft) => draft !== null);
+}
+
+async function dayDraft(client: DbClient, day: ProgramDayView): Promise<Draft | null> {
+  if (day.status !== 'pending') return null;
   const prescription = day.prescription.filter((e) => e.sets.length > 0);
   if (prescription.length === 0) return null;
   const ids = await libraryIds(client, [
@@ -60,13 +68,13 @@ async function dayDraft(client: DbClient, userId: string): Promise<Draft | null>
 }
 
 export async function getReady(client: DbClient, userId: string): Promise<Ready> {
-  const [day, templates, coachNote] = await Promise.all([
+  const [days, templates, coachNote] = await Promise.all([
     // Si el programa falla, quedan las rutinas.
-    dayDraft(client, userId).catch(() => null),
+    dayDrafts(client, userId).catch(() => []),
     templateDrafts(client, userId),
     coachNoteFor(client, userId),
   ]);
-  const drafts = day ? [day, ...templates] : templates;
+  const drafts = [...days, ...templates];
   const exerciseIds = [
     ...new Set(drafts.flatMap((d) => d.exercises.map((e) => e.exercise_id))),
   ];

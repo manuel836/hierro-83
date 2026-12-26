@@ -122,7 +122,7 @@ const values = async (page: Page) =>
 test('foto a la etiqueta: llena los valores, se revisan junto a la foto y se guarda', async ({ page }) => {
   const server = await diary(page);
   await page.getByRole('button', { name: 'Foto a la etiqueta' }).click();
-  await expect(page.getByText('La foto se manda a Cloudflare', { exact: false })).toBeVisible();
+  await expect(page.getByText('La foto se manda a Google', { exact: false })).toBeVisible();
   await take(page);
   await expect(page.getByRole('heading', { name: 'Crear alimento propio' })).toBeFocused();
   await expect(page.getByAltText('Tu foto de la etiqueta')).toBeVisible();
@@ -204,9 +204,17 @@ test('sin permiso, primero lo pide', async ({ page }) => {
   await diary(page, { allowed: false });
   await page.getByRole('button', { name: 'Foto a la etiqueta' }).click();
   await expect(page.getByText('la foto de tu ticket o de una etiqueta', { exact: false })).toBeVisible();
-  await page.getByRole('button', { name: 'Aceptar y usarla' }).click();
+  await page.getByRole('button', { name: 'Tengo 18 años o más y acepto' }).click();
   await take(page);
   await expect(value(page, 'Porción (g)')).toHaveValue('100');
+});
+
+test('a menores de 18 no se les ofrece, y se dice por qué', async ({ page }) => {
+  await diary(page, { allowed: false });
+  await page.route('**/api/ai', (route) => route.fulfill({ json: { available: true, allowed: false, minor: true } }));
+  await page.getByRole('button', { name: 'Foto a la etiqueta' }).click();
+  await expect(page.getByText('Esta ayuda es solo para mayores de 18 años. Lo demás funciona igual.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /acepto/ })).toHaveCount(0);
 });
 
 test('corregir uno propio: por otra porción se convierte, y su tamaño no cambia', async ({ page }) => {

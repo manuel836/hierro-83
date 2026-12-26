@@ -35,6 +35,11 @@ export interface ProgramConfig {
   /** Incremento mínimo de carga, en kg. */
   roundTo: number;
   cycle: number;
+  /**
+   * Día de la semana de cada sesión, en su orden (0 = lunes). Solo si la persona repartió
+   * su semana: entonces toca la del día, no la siguiente.
+   */
+  weekdays?: number[];
   /** Respuestas del cuestionario, en las rutinas personalizadas. */
   planner?: PlannerAnswers;
 }

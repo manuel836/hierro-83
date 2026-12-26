@@ -122,7 +122,7 @@ CLOUDFLARE_ACCOUNT_ID=local
 CLOUDFLARE_AI_TOKEN=local
 
 Los correos con el código llegan a ${MAIL}
-Las pantallas de IA se ven, pero para que conteste pon tus claves de Cloudflare.
+Las pantallas de IA se ven, pero para que conteste pon GEMINI_API_KEY o tus claves de Cloudflare.
 `);
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

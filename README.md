@@ -98,11 +98,12 @@ npm run contrast   # contraste AA de la paleta
   un día; diario con totales en tiempo real frente a los objetivos
   2,600 kcal / 200 g proteína / 270 g carbohidratos / 80 g grasas
   (día de descanso: 2,335 / 200 / 215 / 75).
-- **Ayuda con IA** (opcional y gratuita, con Cloudflare Workers AI): escribir la
+- **Ayuda con IA** (opcional, con Gemini y Cloudflare Workers AI de respaldo): escribir la
   comida en una frase, leer el ticket del súper con una foto, contar tu caso en vez
   de contestar los cuestionarios y resolver dudas con los estudios de la app. Pide
   permiso antes, y nada se guarda sin que lo confirmes. Cómo y por qué, en
-  [docs/superpowers/specs/2026-12-24-ia-design.md](docs/superpowers/specs/2026-12-24-ia-design.md).
+  [docs/superpowers/specs/2026-12-24-ia-design.md](docs/superpowers/specs/2026-12-24-ia-design.md)
+  y [el cambio a Google](docs/superpowers/specs/2026-12-26-ia-google-design.md).
 - **Progreso:** tendencia de peso 90 → 83 kg con medias que excluyen los
   días sin registro (un día sin registros no es un cero), fotos y medidas.
 - **Coach:** panel para programar, revisar sesiones, check-ins y

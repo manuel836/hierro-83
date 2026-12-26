@@ -6,11 +6,12 @@
 import { normalize } from '../foods/search';
 import { num } from '../format';
 import { POOL as FOODS } from '../nutriplan/pool';
+import { focusName, listOf, WEEKDAY_NAMES } from '../planner/focus';
 import { SPLITS } from '../planner/methods';
 import { POOL as EXERCISES } from '../planner/pool';
-import type { SplitPreference } from '../planner/types';
+import type { DayFocus, SplitPreference } from '../planner/types';
 import { EATING_CASE, TRAINING_CASE, type CaseQuestion, type Figure } from './case-questions';
-import type { NumberField, Question } from './cloudflare';
+import type { NumberField, Question } from './types';
 import type { CaseKind, Understood } from './understood';
 import { wordsOf } from './words';
 
@@ -160,8 +161,19 @@ export function readLists(kind: CaseKind, reply: string, said: string): CaseList
   };
 }
 
+/** Lo que dijo de sus días, leído aparte (`days.ts`). */
+export interface CaseDays {
+  /** Qué entrena cada día. */
+  focus?: DayFocus[];
+  /** Los de «de lunes a viernes». */
+  range?: number[];
+}
+
 const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** De un sí con esta seguridad para abajo, ese día no entrena. */
+const NOT_THAT_DAY = 0.2;
 
 const inLimits = (value: number | null | undefined, { low, high }: Figure): value is number =>
   value !== null && value !== undefined && value >= low && value <= high;
@@ -175,6 +187,7 @@ export function understand(
   chances: Record<string, Record<string, number>>,
   numbers: Record<string, number | null> = {},
   lists: CaseLists = { excluded: [], favorites: [] },
+  { focus: asked = [], range = [] }: CaseDays = {},
 ): Understood[] {
   const found = CASES[kind].flatMap((question): Understood[] => {
     const { field, step, label } = question;
@@ -190,8 +203,18 @@ export function understand(
     if (question.kind === 'any') {
       const picked = question.options
         .map((option, i) => ({ ...option, chance: chances[`${field}-${i}`]?.si ?? 0 }))
-        .filter(({ chance }) => chance >= SURE_ANY)
+        // Un día en medio de «de lunes a viernes» no hace falta que lo haya nombrado.
+        .filter(({ value, chance }) =>
+          field === 'weekdays' && range.includes(value as number)
+            ? chance > NOT_THAT_DAY
+            : chance >= SURE_ANY,
+        )
         .sort((a, b) => b.chance - a.chance)
+        // «Las piernas» son varios músculos.
+        .flatMap(({ value, label: name, all }): { value: string | number; label: string }[] =>
+          all ?? [{ value, label: name }],
+        )
+        .filter((option, i, all) => all.findIndex((o) => o.value === option.value) === i)
         .slice(0, question.max);
       if (picked.length === 0) return [];
       return [
@@ -230,8 +253,24 @@ export function understand(
             always: true,
           },
         ];
+  // Un día que descansa no se vuelve de entreno por una frase mal leída.
+  const focus = asked
+    .filter(({ day }) => (chances[`weekdays-${day}`]?.si ?? 1) > NOT_THAT_DAY)
+    .sort((a, b) => a.day - b.day);
   return tidy(kind, [
     ...found,
+    ...(focus.length > 0
+      ? [
+          {
+            field: 'dayFocus',
+            step: 'split',
+            label: 'Qué toca cada día',
+            said: '',
+            value: focus,
+            always: false,
+          },
+        ]
+      : []),
     ...listed('excluded', kind === 'comida' ? 'No comes' : 'No quieres hacer'),
     ...listed('favorites', kind === 'comida' ? 'Te gusta' : 'Te gusta hacer'),
   ]);
@@ -247,32 +286,65 @@ function tidy(kind: CaseKind, items: Understood[]): Understood[] {
     if (get('trainingDays') === 0) without('trainingMinutes', 'trainTime');
     return items;
   }
-  const weekdays = get('weekdays') as number[] | undefined;
-  if (weekdays) {
-    const days = get('daysPerWeek') as number | undefined;
-    if (days === undefined && weekdays.length >= 2 && weekdays.length <= 6) {
-      items = [
-        ...items,
-        {
-          field: 'daysPerWeek',
-          step: 'days',
-          label: 'Días por semana',
-          said: `${weekdays.length} días`,
-          value: weekdays.length,
-          always: false,
-        },
-      ];
-    } else if (days !== weekdays.length) {
+  const put = (item: Understood) => {
+    const at = items.findIndex(({ field }) => field === item.field);
+    items = at < 0 ? [...items, item] : items.map((old, i) => (i === at ? item : old));
+  };
+  const focus = get('dayFocus') as DayFocus[] | undefined;
+  const named = (focus ?? []).map((f) => f.day);
+  let weekdays = [
+    ...new Set([...((get('weekdays') as number[] | undefined) ?? []), ...named]),
+  ].sort((a, b) => a - b);
+  const said = get('daysPerWeek') as number | undefined;
+  // Entendió más días de los que dijo: los que repartió son los seguros.
+  if (focus && said !== undefined && weekdays.length > said) weekdays = named;
+  // Repartió más días de los que contó: los nombró uno por uno, así que esos son.
+  const total = focus && said !== undefined && said < weekdays.length ? undefined : said;
+  if (weekdays.length > 0) {
+    const names = capital(listOf(weekdays.map((day) => WEEKDAY_NAMES[day])));
+    const item = { field: 'weekdays', step: 'weekdays', label: 'Qué días', said: names, value: weekdays };
+    if (total === undefined && weekdays.length >= 2 && weekdays.length <= 6) {
+      put({ ...item, always: false });
+      put({
+        field: 'daysPerWeek',
+        step: 'days',
+        label: 'Días por semana',
+        said: `${weekdays.length} días`,
+        value: weekdays.length,
+        always: false,
+      });
+    } else if (total === weekdays.length) {
+      put({ ...item, always: false });
+    } else if (focus && total !== undefined && total > weekdays.length) {
+      // Dijo cuántos y solo repartió algunos: los demás se le preguntan.
+      put({ ...item, always: true });
+    } else {
       without('weekdays');
     }
   }
+  if (focus) {
+    const all = (get('weekdays') as number[] | undefined) ?? [];
+    const free = get('daysPerWeek') === all.length ? all.filter((day) => !focus.some((f) => f.day === day)) : [];
+    put({
+      ...items.find(({ field }) => field === 'dayFocus')!,
+      said: [
+        ...focus.map(({ day, groups }) => `${capital(WEEKDAY_NAMES[day])}: ${focusName(groups)}`),
+        ...(free.length > 0
+          ? [`${capital(listOf(free.map((day) => WEEKDAY_NAMES[day])))}: ${free.length === 1 ? 'lo' : 'los'} elijo yo`]
+          : []),
+      ].join('\n'),
+    });
+  }
   const days = get('daysPerWeek') as number | undefined;
   const split = get('split') as SplitPreference | undefined;
-  if (split && (days === undefined || !SPLITS[split].days.includes(days))) without('split');
+  // Sus días mandan sobre un reparto con nombre.
+  if (split && (focus || days === undefined || !SPLITS[split].days.includes(days))) without('split');
   // Powerlifting necesita barra, rack y banco.
   const place = get('equipment');
   if (get('goal') === 'powerlifting' && place !== 'gym' && place !== 'home-barbell') {
     without('equipment');
   }
-  return items;
+  const order = TRAINING_CASE.flatMap(({ field }) => (field === 'weekdays' ? [field, 'dayFocus'] : [field]));
+  const rank = (field: string) => (order.includes(field) ? order.indexOf(field) : order.length);
+  return [...items].sort((a, b) => rank(a.field) - rank(b.field));
 }

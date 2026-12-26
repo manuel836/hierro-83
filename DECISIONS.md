@@ -193,11 +193,15 @@ aquí para no reabrirlas sin motivo.
 - **La IA entiende; la app decide.** El modelo dice «3, huevo, pieza»; los gramos, las
   calorías, los precios y el plan salen de los catálogos y motores de siempre. Así un error
   suyo se ve en la pantalla de revisión en vez de esconderse en una cifra.
-- **Cloudflare Workers AI, plan gratuito**: no guarda lo que se le manda ni entrena con
-  ello, y al agotarse da error en vez de cobrar. El plan gratuito de Google usa los datos.
-- **Un modelo para cada cosa, según lo medido** (`npm run eval:ai`). Para los cuestionarios
-  uno que solo puede elegir entre opciones y dice qué tan seguro está: el que escribe puso
-  una bebida donde la persona dijo dos.
+- **Contesta Google y, si falla, Cloudflare** (26 dic 2026). Con las mismas pruebas Google acierta
+  igual o más y es más rápido, y lo paga el crédito de la suscripción de la persona. Se usa con
+  facturación: el plan gratuito de Google usa los datos. Cloudflare gratis no guarda nada y al
+  agotarse da error en vez de cobrar.
+- **Si cambia a quién se manda, se pide permiso otra vez.** Quien aceptó Cloudflare no aceptó Google.
+- **La IA no se ofrece a menores de 18**: lo prohíben las condiciones de Google.
+- **Un modelo para cada cosa, según lo medido** (`npm run eval:ai`): el ligero copia, y el que acierta
+  más lee etiquetas, el cuestionario y las dudas. Las opciones del cuestionario son cerradas: el
+  modelo no puede contestar otra cosa.
 - **Al modelo se le pide copiar, no interpretar.** El ticket se copia renglón por renglón y
   la app saca contenido, kilos y fecha; pedírselo ya interpretado falló casi todo.
 - **Las dudas pasan antes por un filtro.** Urgencia, crisis, problema con la comida, dolor,
@@ -214,9 +218,10 @@ aquí para no reabrirlas sin motivo.
 - **El tope diario vive en la base**, no en la app: el cupo gratuito es de todos, y una
   cuenta no debe poder gastarlo. El uso se cuenta al empezar, para que muchas peticiones a
   la vez no lo pasen; si la IA falla, ese uso se pierde. Quien borre su perfil o abra otra
-  cuenta empieza de cero: el límite que nadie se salta es el de Cloudflare, que no cobra.
-- **La respuesta se ve conforme se escribe**: empieza en un segundo y medio, y un pico del
-  servicio llegó a 20. Con el plan por porciones se espera al final, porque antes no se
+  cuenta empieza de cero: el límite que nadie se salta es el saldo prepagado de Google, sin
+  recarga automática, y el cupo de Cloudflare, que no cobra.
+- **La respuesta se ve conforme se escribe**: con Google empieza en unos 3 segundos y acaba uno
+  después; con un pico del servicio, en 10. Con el plan por porciones se espera al final, porque antes no se
   sabe si trae calorías.
 - **Permiso y uso van en tablas propias**: el coach lee el perfil, y esto no es asunto suyo.
 
@@ -458,6 +463,18 @@ aquí para no reabrirlas sin motivo.
 - **La fuerza se compara semana contra semana**: quien hace un ejercicio dos veces por semana suele llevar un día ligero, y
   entre esos dos días la app veía caídas que no eran y callaba las que sí.
 - **Dormir va antes que comer menos o sumar series**, salvo que tenga que dar el peso para competir.
+
+## La rutina como la contó (2026-12-26)
+
+- **Lo que la persona reparte manda sobre lo que la app cree mejor**: a igual volumen la división importa poco, así que su
+  gusto decide. Lo que la app llena se marca «lo elegí yo», y lo que se queda sin trabajo se avisa en vez de meterlo a escondidas.
+- **Contar su caso lleva a la rutina, no al cuestionario.** Solo se pregunta lo indispensable que no se sepa; lo demás se supone
+  y se enseña para cambiarlo. Preguntar todo «por si acaso» era lo que hacía sentir que no la habían escuchado.
+- **Con la semana repartida, toca la sesión del día y no la que sigue.** Si faltó el martes, el miércoles es el del miércoles.
+  Donde nadie repartió se queda por orden: ahí da igual qué día cae cada una, y así no se pierde ninguna.
+- **El programa empieza en el día que se crea**, no en lunes: si no, empezar en domingo quemaba casi toda la primera semana.
+- **Los días libres se eligen probándolos con el generador**, no con una tabla de repartos: así respeta su equipo, su tiempo y sus
+  molestias sin otra lógica que mantener.
 
 ## Aprendizajes
 

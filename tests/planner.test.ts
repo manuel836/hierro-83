@@ -14,7 +14,8 @@ import {
   liftOf,
   tierOf,
 } from '../lib/planner/plan';
-import { findExercise, POOL } from '../lib/planner/pool';
+import { FOCUS_GROUPS, focusName, WEEKDAY_NAMES } from '../lib/planner/focus';
+import { findExercise, POOL, soreLoad } from '../lib/planner/pool';
 import { requirementsFor, targetsFor } from '../lib/planner/hypertrophy';
 import { schedule } from '../lib/planner/powerlifting';
 import type { PlannerAnswers } from '../lib/planner/types';
@@ -154,11 +155,15 @@ function hypertrophyQuality(a: PlannerAnswers, days: ProgramDayPlan[], warned: s
   // Trabajo directo de hombro lateral, brazos y, si es prioridad, posterior y press.
   for (const r of requirementsFor(a)) {
     const sets = setsOf(days, (slug) => r.counts(findExercise(slug)!));
-    if (r.hard && sets < r.min && !warned.includes(r.label)) out.push(`directo ${r.label} ${sets}/${r.min}`);
+    // En un reparto propio puede no tener día: entonces se avisa del músculo.
+    const told = warned.includes(r.label) || Boolean(a.dayFocus && warned.includes(r.group));
+    if (r.hard && sets < r.min && !told) out.push(`directo ${r.label} ${sets}/${r.min}`);
   }
+  /** Días que ella pidió con ese músculo: ahí lo chico crece. */
+  const askedFor = (g: MuscleGroup) => a.dayFocus?.filter((f) => f.groups.includes(g)).length ?? 0;
   for (const g of ['core', 'pantorrillas'] as const) {
     const sets = setsOf(days, (slug) => findExercise(slug)!.direct.includes(g));
-    if (!priority(g) && sets > 6) out.push(`${g} directo ${sets}`);
+    if (!priority(g) && sets > Math.max(6, 6 * askedFor(g))) out.push(`${g} directo ${sets}`);
   }
   for (const day of days) {
     for (const e of day.exercises) {
@@ -166,7 +171,7 @@ function hypertrophyQuality(a: PlannerAnswers, days: ProgramDayPlan[], warned: s
       if (e.sets.length > top) out.push(`${e.slug} ${e.sets.length} series`);
     }
     const core = day.exercises.filter((e) => findExercise(e.slug)!.direct.includes('core'));
-    if (!priority('core') && core.length > 1) out.push('dos de core');
+    if (!priority('core') && !askedFor('core') && core.length > 1) out.push('dos de core');
   }
   return out;
 }
@@ -232,6 +237,7 @@ function problems(a: PlannerAnswers): string[] {
   for (const day of days) {
     const where = `S${day.week}D${day.day}`;
     if (seconds(day) > a.minutes * 60 * 1.05) out.push(`${where} tiempo ${seconds(day)}`);
+    if (a.dayFocus && !day.exercises.length) out.push(`${where} vacío`);
     const slugs = day.exercises.map((e) => e.slug);
     if (new Set(slugs).size !== slugs.length) out.push(`${where} repetido`);
     for (const e of day.exercises) {
@@ -243,6 +249,10 @@ function problems(a: PlannerAnswers): string[] {
       }
       if (x?.station?.some((st) => a.missingStations.includes(st))) {
         out.push(`${where} sin equipo ${e.slug}`);
+      }
+      // Lo que carga una zona con molestias solo entra si no hay otra cosa, y se avisa.
+      if (a.goal === 'hypertrophy' && x && soreLoad(x, a.soreAreas) && !warned.includes('no hay opción que evite')) {
+        out.push(`${where} molestia callada ${e.slug}`);
       }
       if (!a.supersets && e.notes?.includes('superserie')) out.push(`${where} superserie`);
       if (!e.sets.length) out.push(`${where} sin series ${e.slug}`);
@@ -281,7 +291,8 @@ function problems(a: PlannerAnswers): string[] {
       const sets = weekVolume(days, 2, g);
       if (sets < 4 && !warned.includes(g)) out.push(`mínimo ${g} ${sets}`);
       const times = inWeek(days, 2).filter((d) => dayVolume(d, g) > 0).length;
-      if (times < 2 && !warned.includes(g)) out.push(`frecuencia ${g} ${times}`);
+      // A quien repartió su semana no se le avisa de lo que pidió.
+      if (times < 2 && !a.dayFocus && !warned.includes(g)) out.push(`frecuencia ${g} ${times}`);
       const listed = summary.muscles.find((m) => m.group === g)?.sets ?? 0;
       if (listed !== sets) out.push(`resumen ${g} ${listed}/${sets}`);
     }
@@ -719,4 +730,303 @@ describe('la prioridad se nota', () => {
       }
     },
   );
+});
+
+describe('los días que reparte la persona', () => {
+  const LEGS: MuscleGroup[] = ['cuádriceps', 'isquiotibiales', 'glúteos', 'pantorrillas'];
+  const on = (days: Record<number, MuscleGroup[]>) =>
+    Object.entries(days).map(([day, groups]) => ({ day: Number(day), groups }));
+  const week = (a: PlannerAnswers) => inWeek(build(a).days, 2);
+  const directSets = (day: ProgramDayPlan, groups: readonly MuscleGroup[]) =>
+    day.exercises.reduce(
+      (n, e) => n + (findExercise(e.slug)!.direct.some((g) => groups.includes(g)) ? e.sets.length : 0),
+      0,
+    );
+  const setsIn = (day: ProgramDayPlan) => day.exercises.reduce((n, e) => n + e.sets.length, 0);
+  /** Pecho, espalda, cuádriceps y femoral en su día; miércoles y sábado no los dijo. */
+  const asked = answers({
+    daysPerWeek: 6,
+    weekdays: [0, 1, 2, 3, 4, 5],
+    dayFocus: on({ 0: ['espalda'], 1: ['cuádriceps'], 3: ['pecho'], 4: ['isquiotibiales', 'glúteos'] }),
+  });
+
+  test('cada día trae lo que pidió, como un entreno completo', () => {
+    const days = week(asked);
+    expect([0, 1, 3, 4].map((i) => days[i].title)).toEqual([
+      'Espalda',
+      'Cuádriceps',
+      'Pecho',
+      'Femoral y glúteo',
+    ]);
+    for (const [i, groups] of [[0, ['espalda']], [1, ['cuádriceps']], [3, ['pecho']], [4, ['isquiotibiales', 'glúteos']]] as [number, MuscleGroup[]][]) {
+      expect(directSets(days[i], groups), days[i].title).toBeGreaterThanOrEqual(8);
+      expect(findExercise(days[i].exercises[0].slug)!.direct.some((g) => groups.includes(g))).toBe(true);
+    }
+    // El peso muerto va primero el día de femoral.
+    expect(findExercise(days[4].exercises[0].slug)!.pattern).toBe('hinge');
+    // Y nada de banca el día de espalda, ni sentadilla el de pecho.
+    expect(directSets(days[0], ['pecho', ...LEGS.slice(0, 3)])).toBe(0);
+    expect(directSets(days[3], ['espalda', ...LEGS.slice(0, 3)])).toBe(0);
+  });
+
+  test('lo que no dijo lo llena la app con lo que faltaba, y lo cuenta', () => {
+    const { days, summary } = build(asked);
+    const free = [2, 5].map((i) => inWeek(days, 2)[i]);
+    expect(free.map((d) => d.title)).toContain('Hombros y brazos');
+    for (const day of free) expect(setsIn(day)).toBeGreaterThanOrEqual(8);
+    const why = summary.reasons.find((r) => r.title === 'Días y división')!.text;
+    expect(why).toContain('tu propio reparto');
+    for (const day of free) expect(why).toContain(day.title.toLowerCase());
+    expect(why).toContain('miércoles');
+    expect(why).toContain('sábado');
+    expect(why).not.toContain('jueves');
+  });
+
+  test('si la pierna es su prioridad, un día libre que no la repite seguida es de pierna', () => {
+    const a = answers({
+      daysPerWeek: 6,
+      weekdays: [0, 2, 3, 4, 5, 6],
+      dayFocus: on({ 2: ['isquiotibiales', 'glúteos'], 3: ['pecho'], 4: ['espalda'], 5: ['cuádriceps'] }),
+      priorities: ['cuádriceps', 'isquiotibiales', 'glúteos'],
+    });
+    const days = week(a);
+    expect(directSets(days[0], LEGS)).toBeGreaterThanOrEqual(6);
+    // Y el otro no deja sin trabajo a los hombros, que nadie nombró.
+    expect(directSets(days[5], ['hombros'])).toBeGreaterThanOrEqual(3);
+  });
+
+  test('lo que se quedó sin día va con su pareja; lo que nadie quiso, se avisa', () => {
+    const { days, summary } = build(
+      answers({ daysPerWeek: 3, weekdays: [0, 2, 4], dayFocus: on({ 0: ['pecho'], 2: ['espalda'], 4: ['bíceps', 'tríceps'] }) }),
+    );
+    const [chest, back, arms] = inWeek(days, 2);
+    expect([chest.title, back.title, arms.title]).toEqual(['Pecho', 'Espalda', 'Brazos']);
+    expect(chest.exercises.map((e) => findExercise(e.slug)!.pattern)).toContain('lateral-raise');
+    expect(summary.reasons.find((r) => r.title === 'Días y división')!.text).toContain('hombros, el lunes');
+    // No inventa un día de pierna, pero lo dice sin culpar al equipo.
+    const warned = summary.warnings.join(' ');
+    expect(warned).toContain('Con el reparto que pediste');
+    for (const g of ['cuádriceps', 'glúteos', 'isquiotibiales']) expect(warned).toContain(g);
+    expect(warned).not.toContain('revisa tu equipo');
+  });
+
+  test('un solo día de cuádriceps también lleva femoral y glúteo, después', () => {
+    const [, legs] = week(
+      answers({ daysPerWeek: 2, weekdays: [0, 3], dayFocus: on({ 0: ['pecho', 'espalda'], 3: ['cuádriceps'] }) }),
+    );
+    expect(legs.title).toBe('Cuádriceps');
+    expect(directSets(legs, ['isquiotibiales'])).toBeGreaterThanOrEqual(2);
+    expect(findExercise(legs.exercises[0].slug)!.direct).toContain('cuádriceps');
+  });
+
+  test('abdomen o pantorrilla en varios días: ninguno queda vacío', () => {
+    const days = week(
+      answers({
+        daysPerWeek: 4,
+        weekdays: [0, 1, 2, 5],
+        dayFocus: on({ 0: ['pecho', 'core'], 1: ['espalda', 'core'], 2: ['cuádriceps', 'core'], 5: ['core'] }),
+      }),
+    );
+    for (const day of days) expect(directSets(day, ['core']), day.title).toBeGreaterThanOrEqual(3);
+    // El día entero de abdomen lleva dos ejercicios.
+    expect(days[3].exercises).toHaveLength(2);
+    // El glúteo al tope de la semana no deja sin nada al día de cuádriceps.
+    const legs = week(
+      answers({
+        daysPerWeek: 5,
+        weekdays: [1, 2, 3, 4, 6],
+        soreAreas: ['knee'],
+        dayFocus: on({
+          1: ['isquiotibiales', 'glúteos'], 2: ['isquiotibiales', 'glúteos'], 3: ['isquiotibiales', 'glúteos'],
+          4: ['pantorrillas'], 6: ['cuádriceps'],
+        }),
+      }),
+    );
+    expect(directSets(legs[4], ['cuádriceps'])).toBeGreaterThanOrEqual(4);
+  });
+
+  test('con pocas series y muchos días libres, la app los llena todos', () => {
+    const days = week(
+      answers({
+        daysPerWeek: 6,
+        minutes: 30,
+        age: '60-plus',
+        recovery: 'fair',
+        currentVolume: 'none',
+        soreAreas: ['shoulder'],
+        weekdays: [0, 1, 3, 4, 5, 6],
+        method: 'low-volume-hard',
+        otherSport: 'hard',
+        dayFocus: on({ 4: [...LEGS, 'hombros'] }),
+      }),
+    );
+    for (const day of days) {
+      expect(day.title.trim().length).toBeGreaterThan(3);
+      expect(day.exercises.length).toBeGreaterThan(0);
+    }
+  });
+
+  test('la molestia se avisa aunque el día lo haya pedido ella', () => {
+    const { days, summary } = build(
+      answers({
+        experience: 'new',
+        minutes: 45,
+        soreAreas: ['elbow'],
+        weekdays: [0, 1, 3, 4],
+        dayFocus: on({ 0: ['pecho', 'bíceps'], 1: ['cuádriceps'], 3: ['espalda', 'bíceps'], 4: ['isquiotibiales', 'glúteos'] }),
+      }),
+    );
+    const loads = inWeek(days, 2).flatMap((d) => d.exercises).filter((e) => findExercise(e.slug)!.loads.includes('elbow'));
+    expect(loads.length).toBeGreaterThan(0);
+    expect(summary.warnings.join(' ')).toContain('Para bíceps no hay opción que evite tus molestias');
+  });
+
+  test('si con su equipo no hay con qué, ese día lo llena la app y lo dice', () => {
+    const { days, summary } = build(
+      answers({
+        equipment: 'bodyweight',
+        excluded: ['pike-push-ups', 'bodyweight-lateral-raise'],
+        daysPerWeek: 3,
+        weekdays: [0, 2, 4],
+        dayFocus: on({ 0: ['hombros'], 2: ['pecho'], 4: LEGS }),
+      }),
+    );
+    expect(inWeek(days, 2)[0].exercises.length).toBeGreaterThanOrEqual(3);
+    expect(summary.warnings.join(' ')).toContain('no hay ejercicios para: hombros, el lunes');
+  });
+
+  test('en una semana normal nadie hace una serie suelta', () => {
+    for (const minutes of [45, 60, 90] as const) {
+      const sets = week({ ...asked, minutes }).flatMap((d) => d.exercises.map((e) => `${d.title} ${e.slug} ${e.sets.length}`));
+      expect(sets.filter((text) => text.endsWith(' 1'))).toEqual([]);
+    }
+  });
+
+  test('sin días fijos, o con días que ya no entrena, no cambia nada', () => {
+    const plain = answers({ daysPerWeek: 4, weekdays: [0, 1, 3, 4] });
+    expect(build({ ...plain, dayFocus: on({ 6: ['pecho'] }) })).toEqual(build(plain));
+    expect(build({ ...plain, weekdays: [], dayFocus: on({ 0: ['pecho'] }) })).toEqual(
+      build({ ...plain, weekdays: [] }),
+    );
+    expect(build({ ...plain, dayFocus: [] })).toEqual(build(plain));
+  });
+
+  test('repetir un día le pone letra; los demás van sin ella', () => {
+    const days = week(
+      answers({ daysPerWeek: 4, weekdays: [0, 1, 3, 4], dayFocus: on({ 0: LEGS, 1: ['pecho', 'bíceps'], 3: LEGS, 4: ['espalda', 'hombros'] }) }),
+    );
+    expect(days.map((d) => d.title)).toEqual(['Pierna A', 'Pecho y bíceps', 'Pierna B', 'Espalda y hombros']);
+  });
+
+  test('en powerlifting, el levantamiento cae en el día que pidió para su músculo', () => {
+    const a = meet({
+      daysPerWeek: 4,
+      weekdays: [0, 2, 4, 6],
+      dayFocus: on({ 0: ['pecho'], 2: ['isquiotibiales'], 6: ['cuádriceps'] }),
+    });
+    const { days, summary } = build(a);
+    const [mon, wed, , sun] = inWeek(days, 1).map((d) => d.title);
+    expect(mon).toContain('Press de banca');
+    expect(wed).toContain('Peso muerto');
+    expect(sun).toContain('Sentadilla');
+    expect(summary.warnings.join(' ')).toContain('se arma por levantamiento');
+    expect(build({ ...a, dayFocus: undefined }).summary.warnings.join(' ')).not.toContain('se arma por');
+  });
+
+  /** Repartos inventados: de los comunes en un gimnasio y otros al azar. */
+  function shared(count: number, start: number): PlannerAnswers[] {
+    let seed = start;
+    const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const one = <T,>(list: readonly T[]): T => list[next(list.length)];
+    const some = <T,>(list: readonly T[], max: number): T[] => [
+      ...new Set(Array.from({ length: next(max + 1) }, () => one(list))),
+    ];
+    const common: MuscleGroup[][] = [
+      ['pecho'], ['espalda'], ['hombros'], LEGS, ['cuádriceps'], ['isquiotibiales', 'glúteos'], ['glúteos'],
+      ['pecho', 'tríceps'], ['espalda', 'bíceps'], ['pecho', 'bíceps'], ['bíceps', 'tríceps'],
+      ['hombros', 'bíceps', 'tríceps'], ['pecho', 'espalda'], [...LEGS, 'hombros'], ['core', 'pantorrillas'],
+    ];
+    return Array.from({ length: count }, () => {
+      const daysPerWeek = one(DAYS);
+      const weekdays = [0, 1, 2, 3, 4, 5, 6]
+        .map((day) => ({ day, at: next(1000) }))
+        .sort((a, b) => a.at - b.at)
+        .slice(0, daysPerWeek)
+        .map(({ day }) => day);
+      return answers({
+        experience: one(EXPERIENCE),
+        daysPerWeek,
+        minutes: one(MINUTES),
+        equipment: next(2) ? 'gym' : one(EQUIPMENT),
+        age: one(['under-18', '18-39', '60-plus'] as const),
+        recovery: one(['good', 'fair', 'poor'] as const),
+        currentVolume: one(['none', '5-10', null] as const),
+        priorities: some(FOCUS_GROUPS, 3),
+        soreAreas: some(['shoulder', 'elbow', 'lower-back', 'knee'] as const, 1),
+        excluded: some([...SLUGS], 4),
+        favorites: some([...SLUGS], 2),
+        weekdays,
+        supersets: next(2) === 0,
+        method: one(['auto', 'high-volume', 'low-volume-hard', 'top-set-backoff'] as const),
+        volumePreference: one(['less', 'normal', 'more'] as const),
+        otherSport: one(['none', 'hard'] as const),
+        dayFocus: weekdays.slice(0, 1 + next(daysPerWeek)).map((day) => ({
+          day,
+          groups: next(4) ? one(common) : [one(FOCUS_GROUPS), ...some(FOCUS_GROUPS, 2)],
+        })),
+      });
+    });
+  }
+
+  test.each([11, 12, 13])('reparto inventado %i: límites de siempre y el día manda', (seed) => {
+    const list = shared(70, seed);
+    expect(failures(list)).toEqual([]);
+    const wrong: string[] = [];
+    for (const a of list) {
+      const { days: all, summary } = build(a);
+      const days = inWeek(all, 2);
+      const warned = summary.warnings.join(' ');
+      const order = [...a.weekdays].sort((x, y) => x - y);
+      for (const g of MUSCLE_GROUPS) {
+        const sets = days.reduce((n, day) => n + directSets(day, [g]), 0);
+        // El tope de 20 solo cede si pidió la zona en tres días o más: a ninguno le toca vacío.
+        const times = a.dayFocus!.filter(({ day }) => directSets(days[order.indexOf(day)], [g]) > 0);
+        if (sets > (times.length >= 3 ? 26 : 20)) {
+          wrong.push(`${g} ${sets} por semana ${JSON.stringify(a)}`);
+        }
+      }
+      for (const { day, groups } of a.dayFocus!) {
+        const plan = days[order.indexOf(day)];
+        const where = `${JSON.stringify({ groups, minutes: a.minutes, equipment: a.equipment, sore: a.soreAreas })} ${plan.title}: ${plan.exercises.map((e) => `${e.slug}×${e.sets.length}`).join(' ')}`;
+        // Si con su equipo no hay con qué, el título no lo promete y se avisa.
+        const named = [...new Set(groups)];
+        const here = named.filter((g) => directSets(plan, [g]) > 0);
+        const title = plan.title.toLowerCase();
+        const honest =
+          title.startsWith(focusName(named)) ||
+          (title.startsWith(focusName(here)) &&
+            named.every((g) => here.includes(g) || warned.includes(g) || warned.includes(focusName([g]))));
+        if (!honest) wrong.push(`título ${where}`);
+        const mine = directSets(plan, groups);
+        const large = groups.some((g) => LARGE.includes(g));
+        // Cada músculo grande que nombró lleva algo ese día; si no se pudo, se avisa.
+        for (const g of here.length ? named : []) {
+          const told =
+            warned.includes(`de ${focusName([g])} el ${WEEKDAY_NAMES[day]}`) ||
+            new RegExp(`no hay ejercicio directo para: [^.]*${g}`).test(warned);
+          if (LARGE.includes(g) && !here.includes(g) && !told) wrong.push(`sin ${g} ${where}`);
+        }
+        if (large && mine * 2 < setsIn(plan)) wrong.push(`menos de la mitad ${where}`);
+        const trains = plan.exercises.map(({ slug }) => {
+          const { direct, compound } = findExercise(slug)!;
+          return { mine: direct.some((g) => groups.includes(g)), compound };
+        });
+        // Lo pesado de lo que pidió abre el día.
+        if (trains.some((e) => e.mine && e.compound) && !trains[0].mine) {
+          wrong.push(`empieza con otra cosa ${where}`);
+        }
+      }
+    }
+    expect(wrong.slice(0, 6)).toEqual([]);
+  }, 60_000);
 });

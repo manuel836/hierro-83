@@ -1,11 +1,11 @@
 /** Permiso y uso de la IA, y guardar un ticket, contra una base falsa. */
 import { describe, expect, test, vi } from 'vitest';
-import { AI_LIMITS, hasAiAccess, setAiAccess, takeAiUse } from '../lib/ai/store';
+import { AI_LIMITS, AI_NOTICE, getAiAccess, setAiAccess, takeAiUse } from '../lib/ai/store';
 import type { DbClient } from '../lib/db/client';
 import { addTicket, getShopping } from '../lib/market/store';
 import { addDays, toLocalDate } from '../lib/stats/calendar';
 import { MAX_BAND_CHARS, MAX_BANDS } from '../lib/ai/photo';
-import { aiAskSchema, aiCaseSchema, aiFoodSchema, aiTicketSchema } from '../lib/validation/ai';
+import { aiAccessSchema, aiAskSchema, aiCaseSchema, aiFoodSchema, aiTicketSchema } from '../lib/validation/ai';
 import { shopTicketSchema } from '../lib/validation/market';
 import { logBatchSchema } from '../lib/validation/nutrition';
 import { readFileSync } from 'node:fs';
@@ -17,16 +17,46 @@ const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0
 
 describe('permiso', () => {
   test('se da, se repite sin duplicar y se apaga; el de otra persona no se toca', async () => {
-    const { client, tables } = fakeDb({ ai_access: [{ user_id: OTHER }] }, USER);
+    const { client, tables } = fakeDb({ ai_access: [{ user_id: OTHER }], programs: [] }, USER);
     const db = client as unknown as DbClient;
-    expect(await hasAiAccess(db, USER)).toBe(false);
+    const allowed = async () => (await getAiAccess(db, USER)).allowed;
+    expect(await allowed()).toBe(false);
     await setAiAccess(db, USER, true);
     await setAiAccess(db, USER, true);
-    expect(await hasAiAccess(db, USER)).toBe(true);
+    expect(await allowed()).toBe(true);
     expect(tables.ai_access).toHaveLength(2);
     await setAiAccess(db, USER, false);
-    expect(await hasAiAccess(db, USER)).toBe(false);
+    expect(await allowed()).toBe(false);
     expect(tables.ai_access).toEqual([{ user_id: OTHER }]);
+  });
+
+  test('quien aceptó cuando el aviso decía Cloudflare tiene que aceptar el de Google', async () => {
+    const { client, tables } = fakeDb(
+      { ai_access: [{ user_id: USER, allowed_at: '2026-12-25T18:00:00+00:00' }], programs: [] },
+      USER,
+    );
+    const db = client as unknown as DbClient;
+    expect(await getAiAccess(db, USER)).toEqual({ allowed: false, minor: false });
+    await setAiAccess(db, USER, true);
+    expect(await getAiAccess(db, USER)).toEqual({ allowed: true, minor: false });
+    expect(tables.ai_access).toHaveLength(1);
+  });
+
+  test('si en su última rutina dijo que tiene menos de 18, no se usa aunque haya aceptado', async () => {
+    const routine = (created_at: string, age?: string) => ({
+      user_id: USER, created_at, config: age ? { planner: { age } } : { trainingMax: {} },
+    });
+    const access = async (...programs: object[]) => {
+      const { client } = fakeDb(
+        { ai_access: [{ user_id: USER, allowed_at: new Date().toISOString() }], programs: programs as never[] },
+        USER,
+      );
+      return getAiAccess(client as unknown as DbClient, USER);
+    };
+    expect(await access(routine('2026-12-01', 'under-18'))).toEqual({ allowed: false, minor: true });
+    // Un programa de fuerza no pregunta la edad: vale lo último que dijo.
+    expect(await access(routine('2026-12-01', 'under-18'), routine('2026-12-20'))).toMatchObject({ minor: true });
+    expect(await access(routine('2026-01-01', 'under-18'), routine('2026-12-20', '18-39'))).toEqual({ allowed: true, minor: false });
   });
 });
 
@@ -117,6 +147,14 @@ describe('guardar un ticket', () => {
 });
 
 describe('lo que se acepta', () => {
+  test('para dar permiso hay que decir qué aviso se vio; una pestaña vieja enseña otro', () => {
+    const ok = (body: object) => aiAccessSchema.safeParse(body).success;
+    expect(ok({ allowed: true, notice: AI_NOTICE })).toBe(true);
+    expect(ok({ allowed: true })).toBe(false);
+    expect(ok({ allowed: true, notice: 'cloudflare' })).toBe(false);
+    expect(ok({ allowed: false })).toBe(true);
+  });
+
   test('textos con tope y sin campos de más', () => {
     expect(aiFoodSchema.safeParse({ text: '  dos tacos ' }).data).toEqual({ text: 'dos tacos' });
     expect(aiFoodSchema.safeParse({ text: 'x'.repeat(501) }).success).toBe(false);

@@ -58,7 +58,7 @@ export async function getToday(
           .is('deleted_at', null)
           .order('id'),
       ),
-      listPrograms(db, userId).then(async (programs) => ({
+      listPrograms(db, userId, now).then(async (programs) => ({
         programs,
         brief: await briefWeek(db, userId, programs.active, now),
       })),

@@ -6,6 +6,7 @@
 import type { DbClient } from '../db/client';
 import { estimateOneRepMax } from '../prs/brzycki';
 import { ApiError } from '../sessions/store';
+import { toLocalDate } from '../stats/calendar';
 import type { ProgramCreateInput } from '../validation/program';
 import {
   findProgram,
@@ -15,6 +16,7 @@ import {
   type ProgramDayPlan,
   type ProgramDefinition,
 } from './catalog';
+import { comingUp, nextUp } from './next';
 import {
   finalMaxes,
   nextMaxes,
@@ -53,12 +55,18 @@ export interface ProgramDayView {
   status: DayStatus;
   /** Sesión abierta o terminada de este día. */
   sessionId: string | null;
+  /** Fecha local en que se hizo. */
+  doneOn?: string | null;
 }
 
 export interface ActiveProgram extends ProgramInfo {
   totalDays: number;
   doneDays: number;
   nextDay: ProgramDayView | null;
+  /** Fecha local en que toca `nextDay`; null si va por orden y no por día. */
+  nextOn: string | null;
+  /** Lo de los próximos siete días, si va por día: para elegir sin señal. */
+  coming?: { day: ProgramDayView; on: string }[];
 }
 
 export type CatalogEntry = Pick<
@@ -143,7 +151,7 @@ export async function listDays(
   for (const batch of batches(rows.map((row) => row.id as string))) {
     const { data: found, error: sessionsError } = await client
       .from('workout_sessions')
-      .select('id,program_day_id,status')
+      .select('id,program_day_id,status,started_at')
       .eq('user_id', userId)
       .in('program_day_id', batch);
     if (sessionsError) throw new ApiError(500, 'server_error');
@@ -162,6 +170,7 @@ export async function listDays(
         prescription: toPrescription(row.prescription),
         status: done ? 'done' : open ? 'in_progress' : 'pending',
         sessionId: ((done ?? open)?.id as string | undefined) ?? null,
+        doneOn: done?.started_at ? toLocalDate(String(done.started_at)) : null,
       };
     })
     .sort((a, b) => a.week - b.week || a.day - b.day);
@@ -187,6 +196,7 @@ export function activeOf(programs: ProgramInfo[]): ProgramInfo | null {
 export async function listPrograms(
   client: DbClient,
   userId: string,
+  now: Date = new Date(),
 ): Promise<{
   active: ActiveProgram | null;
   catalog: CatalogEntry[];
@@ -197,11 +207,16 @@ export async function listPrograms(
   let active: ActiveProgram | null = null;
   if (current) {
     const days = await listDays(client, userId, current.id);
+    const today = toLocalDate(now);
+    const next = nextUp(days, current.config?.weekdays, today);
+    const coming = comingUp(days, current.config?.weekdays, today);
     active = {
       ...current,
       totalDays: days.length,
       doneDays: days.filter((d) => d.status === 'done').length,
-      nextDay: days.find((d) => d.status !== 'done') ?? null,
+      nextDay: next?.day ?? null,
+      nextOn: next?.on ?? null,
+      ...(coming.length > 0 && { coming }),
     };
   }
   return {
@@ -215,9 +230,12 @@ export async function getProgram(
   client: DbClient,
   userId: string,
   id: string,
-): Promise<{ program: ProgramInfo; days: ProgramDayView[] }> {
+  now: Date = new Date(),
+): Promise<{ program: ProgramInfo; days: ProgramDayView[]; nextDayId: string | null }> {
   const program = await loadProgram(client, userId, id);
-  return { program, days: await listDays(client, userId, id) };
+  const days = await listDays(client, userId, id);
+  const next = nextUp(days, program.config?.weekdays, toLocalDate(now));
+  return { program, days, nextDayId: next?.day.id ?? null };
 }
 
 /** Ids de la biblioteca compartida por slug. */

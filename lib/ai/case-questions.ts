@@ -7,6 +7,8 @@ import * as Nutri from '../../components/nutriplan/options';
 import * as Plan from '../../components/planner/options';
 import type { Option } from '../../components/planner/OptionList';
 import { METHOD_ORDER, METHODS as EATING } from '../nutriplan/methods';
+import type { MuscleGroup } from '../exercises/muscles';
+import { ARMS } from '../planner/focus';
 import { AREA_OPTIONS } from '../planner/labels';
 import { SPLITS } from '../planner/methods';
 import { STATIONS } from '../planner/pool';
@@ -39,7 +41,8 @@ export interface AnyOf extends Base {
   kind: 'any';
   /** «Dice que le cuesta…»; se completa con la opción. */
   ask: string;
-  options: { value: string | number; label: string }[];
+  /** `all`: un nombre que junta varias, como «las piernas». */
+  options: { value: string | number; label: string; all?: { value: string; label: string }[] }[];
   max?: number;
   always?: boolean;
 }
@@ -60,6 +63,8 @@ const plain = <T extends string | number>(options: readonly Option<T>[], skip: r
   options
     .filter(({ value }) => !skip.includes(value))
     .map(({ value, label, hint }) => ({ value, label, ...(hint && { hint }) }));
+
+const together = (groups: MuscleGroup[]) => groups.map((value) => ({ value, label: value }));
 
 const one = (
   field: string,
@@ -292,8 +297,12 @@ export const TRAINING_CASE: CaseQuestion[] = [
     'priorities',
     'priorities',
     'Músculos primero',
-    'Dice que quiere hacer crecer más',
-    Plan.PRIORITIES.map((value) => ({ value, label: value })),
+    'Dice que quiere hacer crecer más, o que es lo que más le gusta entrenar',
+    [
+      ...Plan.PRIORITIES.map((value) => ({ value, label: value })),
+      { value: 'pierna', label: 'las piernas', all: together(['cuádriceps', 'isquiotibiales', 'glúteos']) },
+      { value: 'brazos', label: 'los brazos', all: together(ARMS) },
+    ],
     { max: 3 },
   ),
   one(

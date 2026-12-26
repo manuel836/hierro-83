@@ -11,6 +11,8 @@ interface ProgramDayProps {
     prescription: PrescribedExercise[];
     status?: DayStatus;
   };
+  /** «Domingo», si cada sesión tiene su día de la semana; si no, va por número. */
+  weekday?: string;
   /** Sin esto el día es solo de lectura. */
   onStart?: () => void;
   busy?: boolean;
@@ -24,8 +26,9 @@ const STATUS = {
 };
 
 /** Un día del programa: plegado, con sus series y pesos al abrirlo. */
-export default function ProgramDay({ day, onStart, busy, defaultOpen }: ProgramDayProps) {
-  const name = `Semana ${day.week} · Día ${day.day}`;
+export default function ProgramDay({ day, weekday, onStart, busy, defaultOpen }: ProgramDayProps) {
+  const label = weekday ?? `Día ${day.day}`;
+  const name = `Semana ${day.week} · ${label}`;
   const status = day.status ? STATUS[day.status] : null;
   const count = day.prescription.length;
   return (
@@ -37,7 +40,7 @@ export default function ProgramDay({ day, onStart, busy, defaultOpen }: ProgramD
         <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 py-3 [&::-webkit-details-marker]:hidden">
           <div className="min-w-0 flex-1">
             <h3 className="break-words text-base font-bold text-text">
-              Día {day.day} — {day.title}
+              {label} — {day.title}
             </h3>
             <span className="flex flex-wrap items-center gap-x-2 text-sm text-muted">
               {status && (

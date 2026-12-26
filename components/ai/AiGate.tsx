@@ -1,21 +1,12 @@
 'use client';
 
-import { ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import AiNotice from './AiNotice';
 import type { Ai } from './useAi';
 
 const PRIMARY =
   'flex min-h-14 w-full items-center justify-center rounded-md bg-accent px-5 text-base font-semibold text-on-accent disabled:opacity-50';
-const SECONDARY =
-  'flex min-h-12 w-full items-center justify-center rounded-md bg-surface-muted px-5 text-sm font-semibold text-text';
-
-const PROMISES = [
-  'Lo que escribas aquí, o la foto de tu ticket o de una etiqueta, se manda a Cloudflare, la empresa que corre la IA.',
-  'No van tu nombre ni tu correo. En las dudas sí van tu meta, tu plan y tu rutina; en la comida, los alimentos que tú creaste y se parezcan a lo que escribes.',
-  'Cloudflare no lo guarda ni entrena con ello, y la app tampoco lo guarda.',
-  'Puede equivocarse: nada se anota sin que tú lo revises.',
-];
 
 interface AiGateProps {
   ai: Ai;
@@ -46,6 +37,13 @@ export default function AiGate({ ai, onDecline, children }: AiGateProps) {
       </div>
     );
   }
+  if (ai.state === 'minor') {
+    return (
+      <p role="alert" className="mt-2 rounded-lg bg-surface-muted p-4 text-base text-text">
+        Esta ayuda es solo para mayores de 18 años. Lo demás funciona igual.
+      </p>
+    );
+  }
   if (ai.state === 'off' || ai.state === 'failed') {
     return (
       <div role="alert" className="flex flex-col gap-3 rounded-lg bg-surface-muted p-4">
@@ -63,37 +61,13 @@ export default function AiGate({ ai, onDecline, children }: AiGateProps) {
     );
   }
   return (
-    <section aria-labelledby="ai-consent" className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
-        <ShieldCheck aria-hidden="true" className="h-7 w-7 shrink-0 text-accent" />
-        <h3 id="ai-consent" className="text-xl font-bold text-text">
-          Antes de usar la IA
-        </h3>
-      </div>
-      <ul className="flex list-disc flex-col gap-2 pl-5 text-base text-text">
-        {PROMISES.map((text) => (
-          <li key={text}>{text}</li>
-        ))}
-      </ul>
+    <AiNotice sending={ai.sending} onAccept={() => void ai.allow()} onDecline={onDecline}>
       <p className="text-sm text-muted">La apagas cuando quieras en Ajustes.</p>
       {ai.problem && (
         <p role="alert" className="text-sm text-danger">
           {ai.problem}
         </p>
       )}
-      <button
-        type="button"
-        disabled={ai.sending}
-        onClick={() => void ai.allow()}
-        className={PRIMARY}
-      >
-        Aceptar y usarla
-      </button>
-      {onDecline && (
-        <button type="button" onClick={onDecline} className={SECONDARY}>
-          Ahora no
-        </button>
-      )}
-    </section>
+    </AiNotice>
   );
 }

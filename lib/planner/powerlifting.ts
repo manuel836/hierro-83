@@ -6,6 +6,7 @@
 import type { MuscleGroup } from '../exercises/muscles';
 import { BAR_KG, LIFT_LABELS, roundLoad, type ProgramDayPlan } from '../programs/catalog';
 import type { PlannedSet, PrescribedExercise } from '../programs/types';
+import { focusFor } from './focus';
 import {
   COMPOUND_REST,
   contextReasons,
@@ -64,6 +65,12 @@ const LAYOUTS: Record<PlannerAnswers['daysPerWeek'], string[]> = {
   4: ['SB', 'DB', 'SB', 'D'],
   5: ['SB', 'DB', 'SB', 'DB', 'S'],
   6: ['SB', 'D', 'B', 'SB', 'D', 'SB'],
+};
+/** Qué levantamiento toca cuando se pide un día por músculo. */
+const TRAINS: Record<CompLift, MuscleGroup[]> = {
+  squat: ['cuádriceps'],
+  'bench-press': ['pecho'],
+  deadlift: ['isquiotibiales', 'glúteos', 'espalda'],
 };
 const CODE: Record<string, CompLift> = { S: 'squat', B: 'bench-press', D: 'deadlift' };
 
@@ -798,13 +805,33 @@ export function buildPowerlifting(
   // Qué sesión cae en cada día elegido: sin repetir lo pesado en días seguidos.
   const heavy = sample.map((items) => items.filter((i) => i.role === 'heavy').map((i) => i.lift!));
   const legs = (d: number) => heavy[d].some((lift) => lift !== 'bench-press');
-  const arrangement = dayOrder(none.length, answers.weekdays, (a, b) => {
-    const shared = heavy[a].filter((lift) => heavy[b].includes(lift)).length;
-    const both = legs(a) && legs(b) ? (answers.otherSport === 'hard' ? 10 : 1) : 0;
-    return shared * 2 + both;
-  });
-  const startDay = (new Date(`${options.startDate}T00:00:00Z`).getUTCDay() + 6) % 7;
   const weekdays = [...answers.weekdays].sort((a, b) => a - b);
+  // Los días que repartió por músculo se cumplen con el levantamiento que lo trabaja.
+  const focus = weekdays.length === none.length ? focusFor(answers.dayFocus, weekdays) : [];
+  const asked = weekdays.map((day) => {
+    const groups = focus.find((f) => f.day === day)?.groups ?? [];
+    return LIFTS.filter((lift) => TRAINS[lift].some((g) => groups.includes(g)));
+  });
+  const arrangement = dayOrder(
+    none.length,
+    answers.weekdays,
+    (a, b) => {
+      const shared = heavy[a].filter((lift) => heavy[b].includes(lift)).length;
+      const both = legs(a) && legs(b) ? (answers.otherSport === 'hard' ? 10 : 1) : 0;
+      return shared * 2 + both;
+    },
+    (session, position) => {
+      const wanted = asked[position] ?? [];
+      if (!wanted.length || wanted.some((lift) => heavy[session].includes(lift))) return 0;
+      return wanted.some((lift) => sample[session].some((i) => i.lift === lift)) ? 3 : 9;
+    },
+  );
+  if (asked.some((lifts) => lifts.length)) {
+    warnings.push(
+      'En powerlifting cada sesión se arma por levantamiento: acomodamos sentadilla, banca y peso muerto lo más cerca que se pudo de los días que pediste. Si prefieres un músculo por día, elige ganar músculo.',
+    );
+  }
+  const startDay = (new Date(`${options.startDate}T00:00:00Z`).getUTCDay() + 6) % 7;
   // Sin días fijos, las sesiones se suponen repartidas parejo en la semana.
   const offsetAt = (position: number) =>
     weekdays.length === none.length

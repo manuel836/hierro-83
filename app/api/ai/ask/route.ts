@@ -1,6 +1,6 @@
 import { askPrompt, previewAnswer, readAnswer } from '../../../../lib/ai/ask';
-import { AiError, chatStream, decide } from '../../../../lib/ai/cloudflare';
 import { loadFacts } from '../../../../lib/ai/facts';
+import { chatStream, decide, HOW } from '../../../../lib/ai/models';
 import { aiRoute } from '../../../../lib/ai/route';
 import {
   filterText,
@@ -10,6 +10,7 @@ import {
   topicOf,
   TOPIC_QUESTION,
 } from '../../../../lib/ai/topics';
+import { AiError } from '../../../../lib/ai/types';
 import { aiAskSchema } from '../../../../lib/validation/ai';
 
 export const maxDuration = 60;
@@ -24,7 +25,7 @@ export async function POST(request: Request) {
   return aiRoute(request, 'ask', aiAskSchema, async ({ question, before }, context) => {
     const { client, userId, signal } = context;
     const [{ tema }, { facts, noNumbers }] = await Promise.all([
-      decide(filterText(question, before?.question), TOPIC_QUESTION, { timeoutMs: 12_000, signal }),
+      decide(filterText(question, before?.question), TOPIC_QUESTION, { ...HOW.filter, signal }),
       loadFacts(client, userId),
     ]);
     // Sin saber de qué trata no se contesta: el filtro es lo que cuida lo delicado.
@@ -39,7 +40,7 @@ export async function POST(request: Request) {
       : question;
     const writing = chatStream(
       { system: askPrompt(facts, noNumbers), user, maxTokens: 500 },
-      { timeoutMs: 40_000, signal },
+      { ...HOW.ask, signal },
     );
     return (async function* () {
       try {
