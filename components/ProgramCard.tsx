@@ -2,6 +2,7 @@
 
 import { Play } from 'lucide-react';
 import Link from 'next/link';
+import { WEEKDAY_NAMES } from '../lib/planner/focus';
 import type { ActiveProgram } from '../lib/programs/store';
 import { useOpenWorkout } from './session/useOpenWorkout';
 
@@ -20,6 +21,7 @@ export default function ProgramCard({ program, onStart, busy, plain }: ProgramCa
   // Terminado aquí: esto que se ve es de antes de que el servidor lo supiera.
   const finished = next !== null && finishedDay(next.id);
   const week = next?.week ?? program.weeks;
+  const weekday = next && program.config?.weekdays?.[next.day - 1];
   return (
     <section
       aria-label={`Programa activo: ${program.name}`}
@@ -36,7 +38,7 @@ export default function ProgramCard({ program, onStart, busy, plain }: ProgramCa
         </h2>
         <p className="text-sm text-muted">
           Semana {week} de {program.weeks}
-          {next && ` · Día ${next.day}`} · {program.doneDays} de {program.totalDays}{' '}
+          {next && ` · ${typeof weekday === 'number' ? WEEKDAY_NAMES[weekday] : `Día ${next.day}`}`} · {program.doneDays} de {program.totalDays}{' '}
           {program.totalDays === 1 ? 'día' : 'días'}
         </p>
       </div>

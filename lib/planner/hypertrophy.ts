@@ -738,6 +738,8 @@ function trimExcess(
 // ------------------------------------------------ Días que repartió la persona
 
 const NOTHING: DayShape = { title: '', focus: [] };
+const principal = (focus: readonly MuscleGroup[]) =>
+  focus.filter((g) => LARGE.includes(g) || ARMS.includes(g));
 /** Con lo que se llenan los días que no dijo; si empatan, gana el primero. */
 const FREE_DAYS: DayShape[] = (
   [
@@ -754,7 +756,7 @@ const FREE_DAYS: DayShape[] = (
   ] satisfies DayShape[]
 ).map((shape: DayShape) => ({
   ...shape,
-  main: shape.focus.filter((g) => LARGE.includes(g) || ARMS.includes(g)),
+  main: principal(shape.focus),
 }));
 
 /** Lo chico que suele acompañar a cada músculo. */
@@ -1795,6 +1797,7 @@ export function buildHypertrophy(answers: PlannerAnswers): {
       longestSessionMin: longest,
       muscles,
       lifts: [],
+      focus: shapes.map(({ main, focus }) => [...(main ?? principal(focus))]),
       reasons: reasonsFor(answers, blocks, muscles, longest, split),
       warnings,
     },

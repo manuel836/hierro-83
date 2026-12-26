@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import CaseTeller from '../../../../components/ai/CaseTeller';
+import Assumed from '../../../../components/planner/Assumed';
 import ExercisePicks from '../../../../components/planner/ExercisePicks';
 import OptionList from '../../../../components/planner/OptionList';
 import {
@@ -29,20 +30,24 @@ import {
   WEEKDAYS,
 } from '../../../../components/planner/options';
 import Proposal from '../../../../components/planner/Proposal';
-import { answeredSteps, applyCase, type Understood } from '../../../../lib/ai/understood';
+import type { Understood } from '../../../../lib/ai/understood';
 import {
   COMP_LIFTS,
   fromAnswers,
+  maxesReady,
+  missingSteps,
   SECTION_LABELS,
   stepsFor,
   toAnswers,
   type Draft,
   type StepId,
 } from '../../../../lib/planner/draft';
+import { focusFor, focusName, listOf, WEEKDAY_NAMES } from '../../../../lib/planner/focus';
 import { AREA_OPTIONS } from '../../../../lib/planner/labels';
 import { METHODS, SPLITS } from '../../../../lib/planner/methods';
 import { stationsFor } from '../../../../lib/planner/pool';
 import type { PlannerStart } from '../../../../lib/planner/store';
+import { STEP_ASKS, tellDraft, weekdaysFor } from '../../../../lib/planner/told';
 import type { CompLift, PlannerAnswers } from '../../../../lib/planner/types';
 import { LIFT_LABELS } from '../../../../lib/programs/catalog';
 import { todayLocal } from '../../../../lib/programs/format';
@@ -79,23 +84,20 @@ const addDays = (date: string, days: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-/** De lo contado, quita los pasos cuya respuesta dejó de valer con un cambio posterior. */
-function stillTold(draft: Draft, told: StepId[]): StepId[] {
-  const { daysPerWeek: days, split } = draft;
-  return told.filter((id) => {
-    if (id === 'equipment') return Boolean(draft.equipment);
-    if (id === 'weekdays') return !days || draft.weekdays?.length === days;
-    if (id === 'split') return !days || !split || split === 'auto' || SPLITS[split].days.includes(days);
-    return true;
-  });
-}
-
-/** Cuestionario por secciones y propuesta de rutina a la medida. */
+/**
+ * Cuestionario por secciones y propuesta de rutina a la medida. Quien cuenta su caso va
+ * por la ruta corta: solo lo indispensable que falte y, enseguida, su rutina.
+ */
 export default function PersonalPlanPage() {
   const router = useRouter();
   const [draft, setDraft] = useState<Draft>({});
   const [step, setStep] = useState<StepId>('goal');
+  /** Lo que contestó al contar su caso; con algo aquí se va por la ruta corta. */
   const [told, setTold] = useState<StepId[]>([]);
+  /** Por dónde ha pasado en la ruta corta, para regresar por ahí. */
+  const [trail, setTrail] = useState<StepId[]>([]);
+  /** Ya contestó lo de seguridad en esta visita. Nunca se guarda. */
+  const [safe, setSafe] = useState(false);
   const [concern, setConcern] = useState(false);
   const [estimated, setEstimated] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
@@ -113,7 +115,13 @@ export default function PersonalPlanPage() {
     if (saved && !again) {
       setDraft(saved);
       try {
-        setTold((JSON.parse(localStorage.getItem(TOLD_KEY) ?? 'null') as StepId[] | null) ?? []);
+        const before = (JSON.parse(localStorage.getItem(TOLD_KEY) ?? 'null') as StepId[] | null) ?? [];
+        if (before.length > 0) {
+          const first = missingSteps(saved)[0] ?? 'safety';
+          setTold(before);
+          setTrail(first === 'goal' ? [] : ['goal']);
+          setStep(first);
+        }
       } catch {
         // Sin lo contado se pregunta todo.
       }
@@ -166,44 +174,69 @@ export default function PersonalPlanPage() {
 
   const steps = stepsFor(draft);
   const index = Math.max(0, steps.findIndex((s) => s.id === step));
-  const go = (delta: number, next: Draft = draft, skip: StepId[] = told) => {
+  const short = told.length > 0;
+  /** Lo que falta en la ruta corta; al final siempre está la rutina. */
+  const ahead = (now: Draft, isSafe = safe): StepId[] => [
+    ...missingSteps(now),
+    ...(isSafe ? [] : (['safety'] as const)),
+    'plan',
+  ];
+  const go = (delta: number, next: Draft = draft, isSafe = safe) => {
     moved.current = true;
-    const list = stepsFor(next);
-    const at = list.findIndex((s) => s.id === step);
-    let to = Math.min(list.length - 1, Math.max(0, at + delta));
-    // Solo al avanzar: hacia atrás se ven todos para poder corregirlos.
-    while (delta > 0 && to < list.length - 1 && skip.includes(list[to].id)) to += 1;
-    setStep(list[to].id);
+    if (!short) {
+      const list = stepsFor(next);
+      const to = list.findIndex((s) => s.id === step) + delta;
+      setStep(list[Math.min(list.length - 1, Math.max(0, to))].id);
+      return;
+    }
+    if (delta < 0) {
+      setStep(trail.at(-1) ?? 'goal');
+      setTrail(trail.slice(0, -1));
+      return;
+    }
+    const [to] = ahead(next, isSafe);
+    const seen = [...trail, step];
+    // Al volver de corregir algo, el camino sigue siendo el de antes.
+    setTrail(to === 'plan' && seen.includes('plan') ? seen.slice(0, seen.indexOf('plan')) : seen);
+    setStep(to);
   };
   /** Respuesta única: guarda y avanza. */
   const answer = (patch: Draft) => {
     const next = { ...draft, ...patch };
-    const skip = stillTold(next, told);
     setDraft(next);
-    setTold(skip);
-    go(1, next, skip);
+    go(1, next);
   };
-  /** Lo que aceptó de su caso: se anota y se salta lo ya contestado. */
+  /** Lo que aceptó de su caso: se anota y se pregunta solo lo indispensable que falte. */
   const accept = (items: Understood[]) => {
-    const next = applyCase(draft, items);
-    // Powerlifting necesita barra.
-    if (
-      next.goal === 'powerlifting' &&
-      next.equipment !== 'gym' &&
-      next.equipment !== 'home-barbell'
-    ) {
-      next.equipment = undefined;
-    }
-    // Los días marcados antes ya no cuadran con el número nuevo.
-    if (next.daysPerWeek && next.weekdays?.length && next.weekdays.length !== next.daysPerWeek) {
-      next.weekdays = [];
-    }
-    const skip = stillTold(next, answeredSteps(items) as StepId[]);
+    const next = tellDraft(draft, items);
+    const [first] = ahead(next, false);
+    moved.current = true;
     setDraft(next);
-    setTold(skip);
-    // Si quitó el objetivo, se queda aquí para elegirlo.
-    if (skip.includes('goal')) go(1, next, skip);
+    // La primera pantalla solo cuenta como pregunta si le falta decir el objetivo.
+    const steps = items.map((item) => item.step as StepId);
+    setTold([...new Set([...steps, ...(first === 'goal' ? [] : (['goal'] as const))])]);
+    setSafe(false);
+    setTrail(first === 'goal' ? [] : ['goal']);
+    setStep(first);
   };
+  const passSafety = () => {
+    setSafe(true);
+    go(1, draft, true);
+  };
+  /** Cambia algo que se supuso y regresa a la rutina. */
+  const edit = (id: StepId) => {
+    moved.current = true;
+    setTrail([...trail, 'plan']);
+    setStep(id);
+  };
+  const left = short ? ahead(draft).filter((id) => id !== step).length : 0;
+  const place = trail.filter((id) => id !== 'goal' || !told.includes('goal')).length + 1;
+  const correcting = trail.includes('plan');
+  const [now, total] = correcting
+    ? [1, 1]
+    : short
+      ? [place, place + left]
+      : [index + 1, steps.length];
 
   const heading = (text: string, help?: string) => (
     <div className="flex flex-col gap-1">
@@ -223,19 +256,23 @@ export default function PersonalPlanPage() {
     </button>
   );
 
-  const maxesReady = COMP_LIFTS.every((lift) => {
-    const kg = Number(draft.maxes?.[lift]);
-    return kg >= 20 && kg <= 600;
-  });
   const meetSoon = Boolean(draft.meetDate) && draft.meetDate! < addDays(today, 14);
   const powerlifting = draft.goal === 'powerlifting';
   const days = draft.daysPerWeek ?? 3;
   const stations = stationsFor(draft.equipment ?? 'gym');
+  /** «Lunes pecho y martes espalda», si ya repartió su semana. */
+  const own = capital(
+    listOf(
+      focusFor(draft.dayFocus, draft.weekdays ?? []).map(
+        ({ day, groups }) => `${WEEKDAY_NAMES[day]} ${focusName(groups)}`,
+      ),
+    ),
+  );
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-5 bg-bg p-4">
       <div className="flex items-center gap-3">
-        {index === 0 ? (
+        {(short ? trail.length === 0 && step === 'goal' : index === 0) ? (
           <Link href="/programas" aria-label="Volver a programas" className={ROUND}>
             <ArrowLeft aria-hidden="true" className="h-5 w-5" />
           </Link>
@@ -252,31 +289,40 @@ export default function PersonalPlanPage() {
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <p className="flex justify-between text-sm font-semibold text-muted">
             <span>{SECTION_LABELS[steps[index].section]}</span>
-            <span className="tabular-nums">
-              {index + 1} de {steps.length}
-            </span>
+            {!correcting && (
+              <span className="tabular-nums">
+                {now} de {total}
+              </span>
+            )}
           </p>
           <div
             role="progressbar"
             aria-label="Avance del cuestionario"
             aria-valuemin={1}
-            aria-valuemax={steps.length}
-            aria-valuenow={index + 1}
+            aria-valuemax={total}
+            aria-valuenow={now}
             className="h-2 overflow-hidden rounded-full bg-surface-muted"
           >
             <div
               className="h-full rounded-full bg-accent transition-[width] duration-300"
-              style={{ width: `${((index + 1) / steps.length) * 100}%` }}
+              style={{ width: `${(now / total) * 100}%` }}
             />
           </div>
         </div>
       </div>
 
+      {short && !correcting && step !== 'plan' && (
+        <p role="status" className="rounded-lg bg-accent-soft p-4 text-base text-text">
+          Ya anoté lo que me contaste. {left > 1 ? 'Solo me falta esto' : 'Esto es lo último'} para
+          armar tu rutina.
+        </p>
+      )}
+
       {step === 'goal' && (
         <>
           {heading(
             '¿Qué quieres lograr?',
-            'Son unas 25 preguntas de un toque. Puedes salir y seguir después.',
+            short ? undefined : 'Son unas 25 preguntas de un toque. Puedes salir y seguir después.',
           )}
           <OptionList
             label="Objetivo"
@@ -292,7 +338,14 @@ export default function PersonalPlanPage() {
               })
             }
           />
-          <CaseTeller kind="entreno" onAccept={accept} />
+          <CaseTeller
+            kind="entreno"
+            again={short}
+            onAccept={accept}
+            missing={(items) =>
+              missingSteps(tellDraft(draft, items)).flatMap((id) => STEP_ASKS[id] ?? [])
+            }
+          />
         </>
       )}
 
@@ -340,7 +393,7 @@ export default function PersonalPlanPage() {
           <p className="text-sm text-muted">
             ¿No lo sabes? Pon un peso que hagas 5 veces y súmale 15 %.
           </p>
-          {nextButton('Siguiente', !maxesReady)}
+          {nextButton('Siguiente', !maxesReady(draft))}
         </>
       )}
 
@@ -491,10 +544,7 @@ export default function PersonalPlanPage() {
             options={DAYS}
             selected={draft.daysPerWeek ?? null}
             onSelect={(daysPerWeek) =>
-              answer({
-                daysPerWeek,
-                ...(draft.weekdays?.length !== daysPerWeek && { weekdays: [] }),
-              })
+              answer({ daysPerWeek, weekdays: weekdaysFor(draft, daysPerWeek) })
             }
           />
         </>
@@ -519,7 +569,12 @@ export default function PersonalPlanPage() {
               : `Llevas ${draft.weekdays?.length ?? 0} de ${days}`,
             draft.weekdays?.length !== days,
           )}
-          <button type="button" onClick={() => answer({ weekdays: [] })} className={SECONDARY}>
+          <button
+            type="button"
+            // Sin días fijos no hay a cuál ponerle lo que pidió.
+            onClick={() => answer({ weekdays: [], dayFocus: undefined })}
+            className={SECONDARY}
+          >
             Cambian cada semana
           </button>
         </>
@@ -635,11 +690,12 @@ export default function PersonalPlanPage() {
         <>
           {heading(
             '¿Cómo repartimos la semana?',
-            'Con el mismo número de series, el resultado es parecido.',
+            'Con el mismo número de series, el resultado es parecido. Al ver tu rutina puedes cambiar qué toca cada día.',
           )}
           <OptionList
             label="División de la semana"
             options={[
+              ...(own ? [{ value: 'own' as const, label: 'Como la repartí', hint: own }] : []),
               { value: 'auto' as const, label: 'Elige por mí', Icon: Sparkles },
               ...SPLIT_IDS.filter((id) => SPLITS[id].days.includes(days)).map((id) => ({
                 value: id,
@@ -647,8 +703,8 @@ export default function PersonalPlanPage() {
                 hint: SPLITS[id].pitch,
               })),
             ]}
-            selected={draft.split ?? null}
-            onSelect={(split) => answer({ split })}
+            selected={own ? 'own' : (draft.split ?? null)}
+            onSelect={(split) => answer(split === 'own' ? {} : { split, dayFocus: undefined })}
           />
         </>
       )}
@@ -750,7 +806,13 @@ export default function PersonalPlanPage() {
             selected={draft.soreAreas ?? []}
             onSelect={(a) => setDraft({ ...draft, soreAreas: toggle(draft.soreAreas ?? [], a) })}
           />
-          {nextButton(draft.soreAreas?.length ? 'Siguiente' : 'Ninguna')}
+          <button
+            type="button"
+            onClick={() => answer({ soreAreas: draft.soreAreas ?? [] })}
+            className={PRIMARY}
+          >
+            {draft.soreAreas?.length ? 'Siguiente' : 'Ninguna'}
+          </button>
         </>
       )}
 
@@ -790,11 +852,15 @@ export default function PersonalPlanPage() {
                 </a>
                 .
               </p>
-              {nextButton('Ya tengo su visto bueno')}
+              <button type="button" onClick={passSafety} className={PRIMARY}>
+                Ya tengo su visto bueno
+              </button>
             </div>
           ) : (
             <>
-              {nextButton('Nada de esto')}
+              <button type="button" onClick={passSafety} className={PRIMARY}>
+                Nada de esto
+              </button>
               <button type="button" onClick={() => setConcern(true)} className={SECONDARY}>
                 Sí, algo de la lista
               </button>
@@ -808,6 +874,22 @@ export default function PersonalPlanPage() {
           answers={toAnswers(draft)}
           today={today}
           heading={heading}
+          assumed={
+            short && (
+              <Assumed
+                draft={draft}
+                answers={toAnswers(draft)}
+                known={[...told, ...trail]}
+                onEdit={edit}
+                onAll={() => {
+                  moved.current = true;
+                  setTold([]);
+                  setTrail([]);
+                  setStep('goal');
+                }}
+              />
+            )
+          }
           onChange={(patch) => setDraft({ ...draft, ...patch })}
           onDone={(id) => {
             try {

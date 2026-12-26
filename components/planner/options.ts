@@ -2,6 +2,7 @@
 import { Building2, Dumbbell, House, PersonStanding, Trophy } from 'lucide-react';
 import type { MuscleGroup } from '../../lib/exercises/muscles';
 import type { SleepHours, StressLevel } from '../../lib/planner/draft';
+export { WEEKDAY_LABELS as WEEKDAYS } from '../../lib/planner/focus';
 import type { PlannerAnswers } from '../../lib/planner/types';
 import type { Option } from './OptionList';
 
@@ -57,7 +58,6 @@ export const PHASES: Option<PlannerAnswers['phase']>[] = [
 export const DAYS: Option<PlannerAnswers['daysPerWeek']>[] = ([2, 3, 4, 5, 6] as const).map(
   (value) => ({ value, label: `${value} días` }),
 );
-export const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 export const MINUTES: Option<PlannerAnswers['minutes']>[] = ([30, 45, 60, 75, 90] as const).map(
   (value) => ({ value, label: value === 90 ? '90 min o más' : `${value} min` }),
 );

@@ -2,7 +2,9 @@
 import type { MuscleGroup } from '../exercises/muscles';
 import type { DayFocus } from './types';
 
+/** 0 = lunes. */
 export const WEEKDAY_NAMES = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+export const WEEKDAY_LABELS = WEEKDAY_NAMES.map((name) => name.charAt(0).toUpperCase() + name.slice(1));
 
 export const LEG_DAY: MuscleGroup[] = ['cuádriceps', 'isquiotibiales', 'glúteos', 'pantorrillas'];
 export const ARMS: MuscleGroup[] = ['bíceps', 'tríceps'];

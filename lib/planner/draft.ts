@@ -113,8 +113,8 @@ export function missingSteps(draft: Draft): StepId[] {
     experience: !draft.experience,
     maxes: !maxesReady(draft),
     days: !days,
-    // Sin saber qué días entrena no hay a cuál ponerle lo que pidió.
-    weekdays: Boolean(draft.dayFocus?.length) && weekdays.length !== days,
+    // Fijó o repartió algunos y no cuadran con cuántos son: falta decir los demás.
+    weekdays: weekdays.length + (draft.dayFocus?.length ?? 0) > 0 && weekdays.length !== days,
     minutes: !draft.minutes,
     // Powerlifting necesita barra, rack y banco.
     equipment:

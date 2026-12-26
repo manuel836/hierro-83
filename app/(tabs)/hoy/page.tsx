@@ -21,10 +21,13 @@ import { useOpenWorkout } from '../../../components/session/useOpenWorkout';
 import { useToday } from '../../../components/useToday';
 import { useWithCopy } from '../../../components/useWithCopy';
 import ReviewBanner from '../../../components/weekly/ReviewBanner';
+import { WEEKDAY_NAMES } from '../../../lib/planner/focus';
+import { weekdayOf } from '../../../lib/programs/next';
 import { sessionHref } from '../../../lib/sessions/link';
 import { hasDay, refreshReady } from '../../../lib/sessions/ready-copy';
 import { startWorkout, StartError } from '../../../lib/sessions/start';
 import { isPortions, rememberPortions } from '../../../lib/nutriplan/portions';
+import { addDays } from '../../../lib/stats/calendar';
 import type { TodaySummary } from '../../../lib/today/store';
 
 const WEEKDAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
@@ -152,6 +155,17 @@ export default function HoyPage() {
   const outdated = copy && localDate !== '' && localDate !== today.date;
   const done = week.filter((d) => d.trained).length;
   const trainedToday = week.some((d) => d.date === today.date && d.trained);
+  // Con la semana repartida, dice qué día le toca; si va por orden, solo lo que sigue.
+  const day = localDate || today.date;
+  const on = program?.nextOn;
+  const when =
+    on === day || (!on && !trainedToday)
+      ? ''
+      : on === addDays(day, 1)
+        ? 'Mañana: '
+        : on && on > day
+          ? `El ${WEEKDAY_NAMES[weekdayOf(on)]}: `
+          : 'Lo siguiente: ';
   const left = Math.round(nutrition.target.kcal - nutrition.totals.kcal);
   const macros = [
     { label: 'Proteína', value: nutrition.totals.proteinG, goal: nutrition.target.proteinG },
@@ -200,7 +214,7 @@ export default function HoyPage() {
                 {program.name} · Semana {next.week} de {program.weeks}
               </p>
               <h2 className="break-words text-2xl font-bold text-text">
-                {trainedToday ? 'Lo siguiente: ' : ''}
+                {when}
                 {next.title}
               </h2>
               <p className="mt-1 text-sm text-muted">

@@ -15,6 +15,7 @@ import {
 } from '../../../../lib/programs/catalog';
 import { sessionHref } from '../../../../lib/sessions/link';
 import { startWorkout } from '../../../../lib/sessions/start';
+import { WEEKDAY_LABELS } from '../../../../lib/planner/focus';
 import { todayLocal } from '../../../../lib/programs/format';
 import type { MaxProposal } from '../../../../lib/programs/progression';
 import type {
@@ -23,6 +24,12 @@ import type {
 } from '../../../../lib/programs/store';
 import type { MainLift } from '../../../../lib/programs/types';
 import type { WeekBrief } from '../../../../lib/weekly/types';
+
+interface ProgramView {
+  program: ProgramInfo;
+  days: ProgramDayView[];
+  nextDayId?: string | null;
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PRIMARY =
@@ -275,7 +282,7 @@ function StartProgram({ definition }: { definition: ProgramDefinition }) {
 
 function CurrentProgram({ id }: { id: string }) {
   const router = useRouter();
-  const [data, setData] = useState<{ program: ProgramInfo; days: ProgramDayView[] } | null>(null);
+  const [data, setData] = useState<ProgramView | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -288,7 +295,7 @@ function CurrentProgram({ id }: { id: string }) {
     try {
       const res = await fetch(`/api/programs/${id}`);
       if (!res.ok) throw new Error('program_load_failed');
-      const body = (await res.json()) as { program: ProgramInfo; days: ProgramDayView[] };
+      const body = (await res.json()) as ProgramView;
       setData(body);
       if (body.program.config?.planner) {
         // La revisión es un extra: si falla, el programa se ve igual.
@@ -312,8 +319,13 @@ function CurrentProgram({ id }: { id: string }) {
   const { program, days } = data;
   const active = program.status === 'active';
   const done = days.filter((d) => d.status === 'done').length;
-  const nextDay = days.find((d) => d.status !== 'done');
+  const nextDay = days.find((d) => d.id === data.nextDayId) ?? days.find((d) => d.status !== 'done');
   const currentWeek = nextDay?.week;
+  /** «Domingo», si repartió su semana; si no, va por número. */
+  const weekdayAt = (day: number) => {
+    const weekday = program.config?.weekdays?.[day - 1];
+    return weekday === undefined ? undefined : WEEKDAY_LABELS[weekday];
+  };
   const weeks = [...new Set(days.map((d) => d.week))];
   const finished = !active || (days.length > 0 && done === days.length);
 
@@ -439,6 +451,7 @@ function CurrentProgram({ id }: { id: string }) {
                 <ProgramDay
                   key={day.id}
                   day={day}
+                  weekday={weekdayAt(day.day)}
                   busy={busy}
                   defaultOpen={active && day.id === nextDay?.id}
                   onStart={active ? () => void start(day) : undefined}

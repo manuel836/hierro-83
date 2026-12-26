@@ -199,6 +199,8 @@ export interface PlanSummary {
   muscles: MuscleVolume[];
   /** Solo powerlifting. */
   lifts: LiftVolume[];
+  /** Lo principal de cada sesión, en su orden. Solo hipertrofia. */
+  focus?: MuscleGroup[][];
   reasons: Reason[];
   /** Avisos que la persona debe leer antes de empezar. */
   warnings: string[];
