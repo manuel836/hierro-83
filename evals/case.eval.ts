@@ -48,6 +48,7 @@ const SHARED: [string, string[]][] = [
   ['Lunes y jueves pecho con tríceps, martes y viernes espalda y bíceps, y el miércoles pierna. Una hora cada día.', ['pecho y tríceps', 'espalda y bíceps', 'pierna', 'pecho y tríceps', 'espalda y bíceps', '', '']],
   ['pecho el lunes, espalda el martes, el jueves pierna y los viernes hombro y brazo. Fines de semana descanso', ['pecho', 'espalda', '', 'pierna', 'hombros y brazos', '', '']],
   ['Antes hacía lunes pecho y martes espalda, pero ahora solo puedo tres días: lunes, miércoles y viernes. Quiero más pierna.', ['', '', '', '', '', '', '']],
+  ['Lunes torso sin hombro, miércoles pierna pero sin glúteo, y el viernes hombro y brazo. Trabajo de lunes a viernes.', ['pecho, espalda y brazos', '', 'cuádriceps, femoral y pantorrilla', '', 'hombros y brazos', '', '']],
   ['El sábado es mi día de pierna y no lo cambio. Entre semana puedo martes y jueves, ahí ponme lo que quieras.', ['', '', '', '', '', 'pierna', '']],
   ['Quiero que me crezca la espalda. Los domingos corro 10 km y entre semana voy lunes, miércoles y viernes.', ['', '', '', '', '', '', '']],
 ];

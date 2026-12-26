@@ -14,7 +14,7 @@ import {
   liftOf,
   tierOf,
 } from '../lib/planner/plan';
-import { FOCUS_GROUPS, focusName } from '../lib/planner/focus';
+import { FOCUS_GROUPS, focusName, WEEKDAY_NAMES } from '../lib/planner/focus';
 import { findExercise, POOL, soreLoad } from '../lib/planner/pool';
 import { requirementsFor, targetsFor } from '../lib/planner/hypertrophy';
 import { schedule } from '../lib/planner/powerlifting';
@@ -845,6 +845,27 @@ describe('los días que reparte la persona', () => {
     expect(directSets(legs[4], ['cuádriceps'])).toBeGreaterThanOrEqual(4);
   });
 
+  test('con pocas series y muchos días libres, la app los llena todos', () => {
+    const days = week(
+      answers({
+        daysPerWeek: 6,
+        minutes: 30,
+        age: '60-plus',
+        recovery: 'fair',
+        currentVolume: 'none',
+        soreAreas: ['shoulder'],
+        weekdays: [0, 1, 3, 4, 5, 6],
+        method: 'low-volume-hard',
+        otherSport: 'hard',
+        dayFocus: on({ 4: [...LEGS, 'hombros'] }),
+      }),
+    );
+    for (const day of days) {
+      expect(day.title.trim().length).toBeGreaterThan(3);
+      expect(day.exercises.length).toBeGreaterThan(0);
+    }
+  });
+
   test('la molestia se avisa aunque el día lo haya pedido ella', () => {
     const { days, summary } = build(
       answers({
@@ -965,12 +986,15 @@ describe('los días que reparte la persona', () => {
       const { days: all, summary } = build(a);
       const days = inWeek(all, 2);
       const warned = summary.warnings.join(' ');
+      const order = [...a.weekdays].sort((x, y) => x - y);
       for (const g of MUSCLE_GROUPS) {
         const sets = days.reduce((n, day) => n + directSets(day, [g]), 0);
-        // Hasta cuatro más, si un día que pidió se quedaba vacío.
-        if (sets > 24) wrong.push(`${g} ${sets} por semana ${JSON.stringify(a)}`);
+        // El tope de 20 solo cede si pidió la zona en tres días o más: a ninguno le toca vacío.
+        const times = a.dayFocus!.filter(({ day }) => directSets(days[order.indexOf(day)], [g]) > 0);
+        if (sets > (times.length >= 3 ? 26 : 20)) {
+          wrong.push(`${g} ${sets} por semana ${JSON.stringify(a)}`);
+        }
       }
-      const order = [...a.weekdays].sort((x, y) => x - y);
       for (const { day, groups } of a.dayFocus!) {
         const plan = days[order.indexOf(day)];
         const where = `${JSON.stringify({ groups, minutes: a.minutes, equipment: a.equipment, sore: a.soreAreas })} ${plan.title}: ${plan.exercises.map((e) => `${e.slug}×${e.sets.length}`).join(' ')}`;
@@ -985,6 +1009,13 @@ describe('los días que reparte la persona', () => {
         if (!honest) wrong.push(`título ${where}`);
         const mine = directSets(plan, groups);
         const large = groups.some((g) => LARGE.includes(g));
+        // Cada músculo grande que nombró lleva algo ese día; si no se pudo, se avisa.
+        for (const g of here.length ? named : []) {
+          const told =
+            warned.includes(`de ${focusName([g])} el ${WEEKDAY_NAMES[day]}`) ||
+            new RegExp(`no hay ejercicio directo para: [^.]*${g}`).test(warned);
+          if (LARGE.includes(g) && !here.includes(g) && !told) wrong.push(`sin ${g} ${where}`);
+        }
         if (large && mine * 2 < setsIn(plan)) wrong.push(`menos de la mitad ${where}`);
         const trains = plan.exercises.map(({ slug }) => {
           const { direct, compound } = findExercise(slug)!;

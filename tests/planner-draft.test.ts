@@ -105,6 +105,8 @@ describe('lo que falta preguntar', () => {
     const shared: Draft = { ...full, dayFocus: [{ day: 0, groups: ['pecho'] }] };
     expect(missingSteps(shared)).toEqual(['weekdays']);
     expect(missingSteps({ ...shared, weekdays: [0, 1, 3, 4] })).toEqual([]);
+    // Son cuatro, pero falta justo el que repartió.
+    expect(missingSteps({ ...shared, weekdays: [1, 2, 3, 4] })).toEqual(['weekdays']);
     // Días a medias también se terminan de elegir; «cambian cada semana» es respuesta.
     expect(missingSteps({ ...full, weekdays: [0, 1] })).toEqual(['weekdays']);
     expect(missingSteps({ ...full, weekdays: [] })).toEqual([]);

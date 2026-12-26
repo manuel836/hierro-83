@@ -596,7 +596,7 @@ function canAdd(limits: Limits, days: Days, d: number, exercise: PoolExercise): 
   if (
     limits.shapes.some((shape) => shape.asked) &&
     exercise.direct.some((g) => weekVolume(days, g) + 1 > WEEK_CAP) &&
-    !(isMain(limits, d, exercise) && mainSets(limits, days, d) < DAY_FLOOR)
+    !(limits.shapes[d].asked && isMain(limits, d, exercise) && mainSets(limits, days, d) < DAY_FLOOR)
   ) {
     return false;
   }
@@ -837,19 +837,21 @@ function mainRequirements(
       const goal = targets[group] ?? 4;
       const min = Math.min(
         picks.length * EXERCISE_CAP,
-        Math.round((room * weight(group)) / total),
+        // Aunque sean muchos y haya poco tiempo, lo que pidió lleva algo.
+        Math.max(asked && LARGE.includes(group) ? 2 : 0, Math.round((room * weight(group)) / total)),
         LARGE.includes(group) ? 8 : SMALL.includes(group) ? smallSets(shapes[day]) : alone ? 6 : 4,
-        // Si repite el músculo, se reparte; un día entero para uno solo no baja de seis.
+        // Si repite el músculo, se reparte, sin que a un día le toque nada; uno entero para un
+        // solo músculo no baja de seis.
         SMALL.includes(group)
           ? Infinity
-          : Math.round(Math.max(goal / times, main.length === 1 ? Math.min(6, goal) : 0)),
+          : Math.round(Math.max(goal / times, main.length === 1 ? Math.min(6, goal) : 2)),
       );
       if (min < 2 || !picks.length) return [];
       return [{
         label: `${focusName([group])} el ${WEEKDAY_NAMES[order[day]]}`,
         group,
         min,
-        hard: answers.minutes >= 45,
+        hard: Boolean(asked) || answers.minutes >= 45,
         counts: (e) => e.direct.includes(group),
         picks: varied(picks),
         day,
@@ -988,7 +990,11 @@ function fillFree(
     }
     return best.value > before;
   };
-  for (const d of free) improve([d]);
+  for (const d of free) {
+    // Con pocas series un día vacío «gana»: primero se llenan todos y luego se compara.
+    best = { ...best, value: -Infinity };
+    improve([d]);
+  }
   const pairs = free.flatMap((a, i) => free.slice(i + 1).map((b) => [a, b]));
   // Con muchos días libres una vuelta basta y no hace esperar al teléfono.
   for (let round = 0; round < (free.length > 3 ? 1 : 3); round++) {
