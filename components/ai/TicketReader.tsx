@@ -101,6 +101,8 @@ export default function TicketReader({ stores, today, onClose, onSaved, start }:
     const files = [...(input.files ?? [])];
     // Vacío, para poder elegir la misma foto otra vez.
     input.value = '';
+    // Las que elige aquí las manda la persona: puede faltarle otra parte.
+    unread.current = false;
     await openPhotos(files);
   }
 

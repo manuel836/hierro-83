@@ -30,6 +30,9 @@ biblioteca, no del modelo: en un estudio (DietAI24, 2025) eso bajó el error 63 
   al pastor, chilaquiles, milanesa y caldo) reconoció todo; ahí no hay peso real con que comparar.
 - Lo que no se ve (aceite, azúcar de una bebida) es lo que más falla: hay un campo para agregarlo escrito.
 
+- Una comida puede ser de varias fotos (el plato y la bebida): se suman en la misma revisión.
+- Si Google falla, la foto la ve Cloudflare. Sin medir: su cupo gratuito estaba agotado ese día.
+
 La misma cámara sirve para todo: si la foto es una etiqueta o un ticket, la app lo dice y ofrece llevarla ahí.
 
 ## 2. Precios con una foto
@@ -41,7 +44,8 @@ PROFECO no vigila (quinoa, tofu, camote, salmón…) y los precios de la tienda 
   que encuentra; solo se puede enseñar tal cual a quien preguntó. Una lista que hace cuentas no cabe ahí. Tampoco se
   leen las páginas de las tiendas con un programa: no lo permiten.
 - **Sí se lee cualquier foto de la persona con precios**: ticket, etiqueta del anaquel, folleto o captura de la app
-  de su tienda. Es la lectura de tickets que ya existía, con la instrucción ampliada.
+  de su tienda. Es la lectura de tickets que ya existía, con la instrucción ampliada:
+  74 de 74 productos con su precio en 9 fotos inventadas, con precios tachados, «2 x $45» y precio por 100 gramos.
 - A lo que no tiene precio se le pone un enlace para buscarlo; la persona lo anota o manda la captura.
 - La lista dice de qué días son los precios.
 
@@ -58,6 +62,9 @@ rehicieron 17. No hay marcas ni letreros, y la pantalla dice que son de referenc
 
 - Hoy tiene una entrada para preguntar, contar o mandar una foto.
 - En Dudas, «me comí tres tacos» ya no se contesta como duda: ofrece anotarlo. Lo de precios lleva a la lista.
+  El filtro acertó 88 de 88 mensajes, cuatro veces seguidas.
+- Una duda que sigue a algo delicado («¿entonces sigo con la sentadilla pesada?», tras «me duele la rodilla») se le
+  escapó al filtro una de cada pocas veces. Se le aclaró, y a quien redacta se le advierte, sin decirle qué contó.
 - Una foto o un texto pasan de una pantalla a otra en memoria (`lib/ai/handoff.ts`), nunca en la dirección.
 
 ## Privacidad

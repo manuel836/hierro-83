@@ -54,12 +54,14 @@ export function readPlate(text: string, listed: number): { sight: Sight; seen: S
   for (const line of text.split('\n')) {
     const [at, weight, ...rest] = line.split('|').map((part) => part.trim());
     const said = rest.join(' ').slice(0, 80);
-    const grams = Math.round(Number(/^\d+(?:[.,]\d+)?/.exec(weight ?? '')?.[0].replace(',', '.')));
+    // «1,200» son mil doscientos; «1,5», uno y medio.
+    const number = (weight ?? '').replace(/,(?=\d{3}\b)/g, '').replace(',', '.');
+    const grams = Math.round(Number(/^\d+(?:\.\d+)?/.exec(number)?.[0]));
     if (!/^\d+$/.test(at) || !said || !(grams > 0 && grams <= MAX_GRAMS)) continue;
     const index = Number(at) >= 1 && Number(at) <= listed ? Number(at) - 1 : null;
     // Dos pedazos del mismo alimento son uno solo.
     const same = index === null ? undefined : seen.find((item) => item.index === index);
-    if (same) same.grams += grams;
+    if (same) same.grams = Math.min(MAX_GRAMS, same.grams + grams);
     else if (seen.length < MAX_ITEMS) seen.push({ index, grams, said });
   }
   if (seen.length > 0) return { sight: 'comida', seen };

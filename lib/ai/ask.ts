@@ -6,7 +6,7 @@
 import { COMPOUND_REST, ISOLATION_REST } from '../planner/hypertrophy';
 import { HEAVY_REST } from '../planner/powerlifting';
 import { SOURCES, STUDIES, type Source } from './studies';
-import { isFixedAnswer } from './topics';
+import { isCarefulAnswer, isFixedAnswer } from './topics';
 
 const minutes = (seconds: number) => `${seconds / 60} min`;
 
@@ -50,8 +50,8 @@ const WARY =
 
 /** Lo que lee el modelo que escribe. Lo delicado de antes no se le enseña, solo se le advierte. */
 export function askedBy(question: string, before?: { question: string; answer: string }): string {
-  if (!before) return question;
-  if (isFixedAnswer(before.answer)) return `${WARY}\n\nPregunta: ${question}`;
+  if (before && isCarefulAnswer(before.answer)) return `${WARY}\n\nPregunta: ${question}`;
+  if (!before || isFixedAnswer(before.answer)) return question;
   return `Antes preguntó: ${before.question}\nSe le contestó: ${before.answer}\n\nAhora pregunta: ${question}`;
 }
 

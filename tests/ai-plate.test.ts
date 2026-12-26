@@ -36,6 +36,11 @@ describe('lo que contesta', () => {
     expect(seen.map(({ index, grams }) => [index, grams])).toEqual([[2, 150], [null, 10], [null, 20]]);
   });
 
+  test('«1,200» son mil doscientos, y sumando pedazos tampoco pasa del tope', () => {
+    expect(readPlate('3 | 1,200 | caldo\n4 | 1,5 | aceite', 5).seen.map(({ grams }) => grams)).toEqual([1200, 2]);
+    expect(readPlate('3 | 3000 | arroz\n3 | 3000 | arroz', 5).seen).toEqual([{ index: 2, grams: 3000, said: 'arroz' }]);
+  });
+
   test('un número fuera de la lista no apunta a cualquier alimento', () => {
     expect(readPlate('99 | 100 | pozole', 5).seen).toEqual([{ index: null, grams: 100, said: 'pozole' }]);
   });

@@ -200,6 +200,8 @@ export default function NutricionPage() {
   const [given, setGiven] = useState<Pick<Handed, 'photo' | 'text'> | null>(null);
   const [labelPhoto, setLabelPhoto] = useState<File | null>(null);
   const handed = useRef<Handed | null>(null);
+  const lastGiven = useRef(given);
+  lastGiven.current = given;
   const searchPane = useRef<HTMLDivElement>(null);
   /** Registro abierto en el panel de corrección. */
   const [openLog, setOpenLog] = useState('');
@@ -383,13 +385,15 @@ export default function NutricionPage() {
     items: { foodId: string; servings: number }[],
     requestId: string,
   ): Promise<boolean> {
+    const before = lastGiven.current;
     const res = await send('/api/nutrition/logs', 'POST', { logDate: date, meal, items, requestId });
     if (!res) {
       // FoodWriter ya avisa. Si cerró la hoja, el aviso de la página es el único que ve.
       if (addingNow.current) setActionError('');
       return false;
     }
-    setAdding(false);
+    // Si mientras tanto tomó otra foto, la hoja ya es de esa.
+    if (lastGiven.current === before) setAdding(false);
     void refresh();
     return true;
   }

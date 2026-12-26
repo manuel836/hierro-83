@@ -325,6 +325,8 @@ export default function AteSheet({
             onSave={saveWritten}
             onSearch={(text) => {
               setQuery(text);
+              // El buscador se vuelve a montar: con la foto puesta, la leería otra vez.
+              setLabelPhoto(null);
               setTab('buscar');
             }}
             onLabel={(photo) => {

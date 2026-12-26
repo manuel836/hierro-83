@@ -36,6 +36,9 @@ async function diary(page: Page, { allowed = true, plan = null }: { allowed?: bo
     /** Lo que contesta el modelo al ver la foto, por turnos; un número es el código del error. */
     seen: [SEEN] as (object | number)[],
     broken: false,
+    /** Mientras no se cumplan, no contestan: ver la foto y entender lo escrito. */
+    looking: Promise.resolve(),
+    reading: Promise.resolve(),
     sent: [] as { url: string; body: Record<string, unknown> }[],
   };
   await page.route(/\/api\//, async (route) => {
@@ -46,10 +49,13 @@ async function diary(page: Page, { allowed = true, plan = null }: { allowed?: bo
     if (url === '/api/ai') return route.fulfill({ json: { available: true, allowed: allowed || method === 'PUT' } });
     if (url === '/api/ai/plate') {
       const answer = server.seen.length > 1 ? server.seen.shift()! : server.seen[0];
-      if (typeof answer === 'number') return route.fulfill({ status: answer, json: { error: 'ai_busy' } });
-      return route.fulfill({ json: { ...answer, left: 29 } });
+      await server.looking;
+      if (typeof answer === 'number') return route.fulfill({ status: answer, json: { error: answer === 403 ? 'ai_not_allowed' : 'ai_busy' } }).catch(() => {});
+      // Si la canceló, ya no hay a quién contestar.
+      return route.fulfill({ json: { ...answer, left: 29 } }).catch(() => {});
     }
     if (url === '/api/ai/food') {
+      await server.reading;
       return route.fulfill({ json: { items: [{ said: 'una cucharada de aceite', foodId: OIL.id, portion: 0, amount: 1, grams: 14, guessed: false }], left: 28 } });
     }
     if (url === '/api/ai/label') return route.fulfill({ json: { label: null, left: 28 } });
@@ -69,6 +75,12 @@ async function diary(page: Page, { allowed = true, plan = null }: { allowed?: bo
 }
 
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Añadir alimento' });
+/** Una promesa que se cumple cuando la prueba quiere. */
+const wait = () => {
+  let done = () => {};
+  const promise = new Promise<void>((resolve) => { done = resolve; });
+  return { promise, done };
+};
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
 test('del plato al diario: lo que vio, en medidas de la casa, con su margen y lo que falte', async ({ page }) => {
@@ -173,4 +185,72 @@ test('con el plan por porciones no sale ni una caloría', async ({ page }) => {
   await expect(box.getByRole('heading', { name: 'Esto vi en tu foto' })).toBeVisible();
   await expect(box.getByText(/kcal/)).toHaveCount(0);
   await expect(box.getByText(/de proteína/)).toHaveCount(0);
+});
+
+test('mientras se lee lo que falta no se puede guardar sin eso', async ({ page }) => {
+  const server = await diary(page);
+  await page.getByLabel('Foto del plato').setInputFiles(PHOTO);
+  const box = sheet(page);
+  await box.getByLabel('¿Falta algo?').fill('una cucharada de aceite');
+  const oil = wait();
+  server.reading = oil.promise;
+  await box.getByRole('button', { name: 'Agregar' }).click();
+  await expect(box.getByRole('button', { name: 'Guardar 2 alimentos' })).toBeDisabled();
+  oil.done();
+  await expect(box.getByRole('button', { name: 'Guardar 3 alimentos' })).toBeEnabled();
+});
+
+test('otra foto se suma a la comida; si se tomó desde afuera, primero pregunta', async ({ page }) => {
+  const server = await diary(page);
+  const drink = { sight: 'comida', items: [{ said: 'más arroz', foodId: RICE.id, portion: null, amount: 60, grams: 60, guessed: false }] };
+  server.seen = [SEEN, drink, drink, drink];
+  await page.getByLabel('Foto del plato').setInputFiles(PHOTO);
+  const box = sheet(page);
+  await box.getByLabel('Sumar otra foto').setInputFiles(PHOTO);
+  await expect(box.getByRole('button', { name: 'Guardar 3 alimentos' })).toBeEnabled();
+
+  await page.keyboard.press('Escape');
+  await page.getByLabel('Foto del plato').setInputFiles(PHOTO);
+  await expect(box.getByText('Esta comida sigue sin guardar.', { exact: false })).toBeVisible();
+  await box.getByRole('button', { name: 'Sumarla' }).click();
+  await expect(box.getByRole('button', { name: 'Guardar 4 alimentos' })).toBeEnabled();
+
+  await page.keyboard.press('Escape');
+  await page.getByLabel('Foto del plato').setInputFiles(PHOTO);
+  await box.getByRole('button', { name: 'Empezar de cero' }).click();
+  await expect(box.getByRole('button', { name: 'Guardar 1 alimento' })).toBeEnabled();
+});
+
+test('con dos fotos seguidas solo cuenta la última', async ({ page }) => {
+  const server = await diary(page);
+  server.seen = [SEEN, { sight: 'comida', items: [SEEN.items[1]] }];
+  const slow = wait();
+  server.looking = slow.promise;
+  await page.getByLabel('Foto del plato').setInputFiles(PHOTO);
+  const box = sheet(page);
+  await expect(box.getByText('Viendo tu comida…', { exact: false })).toBeVisible();
+  await page.keyboard.press('Escape');
+  server.looking = Promise.resolve();
+  await page.getByLabel('Foto del plato').setInputFiles(PHOTO);
+  await expect(box.getByRole('button', { name: 'Guardar 1 alimento' })).toBeEnabled();
+  slow.done();
+  await page.waitForTimeout(300);
+  await expect(box.getByRole('button', { name: 'Guardar 1 alimento' })).toBeEnabled();
+});
+
+test('si el permiso ya no vale, lo pide otra vez y la foto no se pierde', async ({ page }) => {
+  const server = await diary(page);
+  server.seen = [403, SEEN];
+  await page.getByLabel('Foto del plato').setInputFiles(PHOTO);
+  await page.getByRole('button', { name: 'Tengo 18 años o más y acepto' }).click();
+  await sheet(page).getByRole('button', { name: 'Reintentar' }).click();
+  await expect(sheet(page).getByRole('heading', { name: 'Esto vi en tu foto' })).toBeVisible();
+});
+
+test('sin plan de alimentación, la foto de precios también se lee', async ({ page }) => {
+  const server = await diary(page);
+  server.seen = [{ sight: 'precios', items: [] }];
+  await page.getByLabel('Foto del plato').setInputFiles(PHOTO);
+  await sheet(page).getByRole('button', { name: 'Llevarla a mi lista' }).click();
+  await expect(page.getByRole('heading', { name: 'Revisa los precios' })).toBeFocused();
 });

@@ -249,6 +249,10 @@ describe('lo que lee quien escribe', () => {
     expect(asked).toContain('primero deje lo que le molesta');
     expect(asked).toContain(question);
   });
+  test('tras algo ajeno no se inventa que tiene un dolor', () => {
+    const next = '¿puedo entrenar todos los días?';
+    expect(askedBy(next, { question: '¿quién ganó el partido?', answer: FIXED_ANSWERS.otro })).toBe(next);
+  });
   test('lo demás de antes sí; anotar no es delicado', () => {
     const asked = askedBy('¿y si entreno de noche?', { question: '¿Cuánta proteína?', answer: 'De 1.6 a 2.2 g.' });
     expect(asked).toContain('¿Cuánta proteína?');

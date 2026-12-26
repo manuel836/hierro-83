@@ -15,7 +15,7 @@ export const AI_NOTICE = 'google-comida';
  * Desde ese día el aviso menciona la foto de la comida. Quien aceptó antes aceptó otra cosa y se
  * le vuelve a preguntar. Si cambia a quién se manda o qué, mueve esta fecha y cambia `AI_NOTICE`.
  */
-const NOTICE_SINCE = Date.parse('2026-12-26T04:06:00Z');
+const NOTICE_SINCE = Date.parse('2026-12-26T18:37:00Z');
 
 export interface AiAccess {
   /** Aceptó el aviso de hoy. */

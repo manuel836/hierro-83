@@ -455,24 +455,6 @@ export default function ShoppingPage(props: { searchParams: Promise<{ desde?: st
             />
           )}
 
-          {reading && (
-            <TicketReader
-              stores={STORE_ORDER.filter((s) => data.prefs.stores.includes(s))}
-              today={now}
-              start={handed ? [handed] : undefined}
-              onClose={() => {
-                setReading(false);
-                setHanded(null);
-              }}
-              onSaved={(saved) =>
-                setData((prev) => {
-                  const added = new Set(saved.map((p) => p.id));
-                  return prev && { ...prev, prices: [...saved, ...prev.prices.filter((p) => !added.has(p.id))] };
-                })
-              }
-            />
-          )}
-
           {choosing && (
             <StorePrefsSheet
               prefs={data.prefs}
@@ -487,6 +469,25 @@ export default function ShoppingPage(props: { searchParams: Promise<{ desde?: st
             />
           )}
         </>
+      )}
+
+      {/* También sin plan: los precios que lea se quedan guardados para cuando lo arme. */}
+      {data && reading && (
+        <TicketReader
+          stores={STORE_ORDER.filter((s) => data.prefs.stores.includes(s))}
+          today={now}
+          start={handed ? [handed] : undefined}
+          onClose={() => {
+            setReading(false);
+            setHanded(null);
+          }}
+          onSaved={(saved) =>
+            setData((prev) => {
+              const added = new Set(saved.map((p) => p.id));
+              return prev && { ...prev, prices: [...saved, ...prev.prices.filter((p) => !added.has(p.id))] };
+            })
+          }
+        />
       )}
     </main>
   );

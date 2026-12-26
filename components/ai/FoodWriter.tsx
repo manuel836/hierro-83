@@ -42,6 +42,7 @@ const PRIMARY =
   'flex min-h-14 w-full items-center justify-center gap-2 rounded-md bg-accent px-5 text-base font-semibold text-on-accent disabled:opacity-50';
 const SECONDARY =
   'flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-surface-muted px-5 text-sm font-semibold text-text disabled:opacity-50';
+const CHOICE = 'min-h-12 rounded-md bg-surface px-2 text-sm font-semibold text-text';
 const UNREADABLE = 'No pude abrir esa foto. Prueba con otra.';
 const NO_FOOD = 'No vi comida en esa foto. Prueba con otra, o escríbelo.';
 
@@ -95,6 +96,8 @@ export default function FoodWriter({
   const [photo, setPhoto] = useState('');
   const [opening, setOpening] = useState(false);
   const [photoProblem, setPhotoProblem] = useState('');
+  /** Llegó una foto y esta comida sigue sin guardar: la persona dice qué hacer. */
+  const [doubling, setDoubling] = useState(false);
   /** La foto no era de comida, sino de algo que va en otra parte. */
   const [other, setOther] = useState<keyof typeof ELSEWHERE | null>(null);
   const [saving, setSaving] = useState(false);
@@ -103,6 +106,9 @@ export default function FoodWriter({
   /** Reintentar lo mismo conserva su id; si cambió, estrena uno. */
   const attempt = useRef<{ key: string; id: string } | null>(null);
   const file = useRef<File | null>(null);
+  const next = useRef<File | null>(null);
+  /** De qué foto va la cuenta: lo que llegue de una anterior ya no vale. */
+  const turn = useRef(0);
   const taken = useRef<FoodWriterProps['given']>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -130,7 +136,11 @@ export default function FoodWriter({
     { kcal: 0, proteinG: 0 },
   );
   const [low, high] = plateRange(total.kcal);
-  const left = eye.left ?? ai.left;
+  const byPhoto = (rows ?? []).some((row) => row.seen);
+  // Las dos ayudas gastan del mismo tope: el menor es el último dato.
+  const lefts = [ai.left, eye.left].filter((n) => n !== null);
+  const left = lefts.length > 0 ? Math.min(...lefts) : null;
+  const reading = ai.sending || eye.sending || opening;
 
   /** Pone lo reconocido en la revisión, después de lo que ya tenga. */
   const review = (items: Item[], seen: boolean) =>
@@ -171,10 +181,18 @@ export default function FoodWriter({
     else review(answer.items, true);
   }
 
-  async function look(chosen: File) {
+  /** `keep`: lo que vea se suma a lo que ya se está revisando. */
+  async function look(chosen: File, keep = false) {
+    const mine = (turn.current += 1);
     ai.cancel();
+    eye.cancel();
     file.current = chosen;
-    setRows(null);
+    next.current = null;
+    setDoubling(false);
+    if (!keep) {
+      setRows(null);
+      setMore('');
+    }
     setOther(null);
     setPhoto('');
     setPhotoProblem('');
@@ -183,18 +201,23 @@ export default function FoodWriter({
     try {
       image = await platePhoto(chosen);
     } catch {
-      setPhotoProblem(UNREADABLE);
+      // Se dice abajo, si esta foto sigue siendo la que va.
     }
+    if (mine !== turn.current) return;
     setPhoto(image);
     setOpening(false);
     if (image) await see(image);
+    else setPhotoProblem(UNREADABLE);
   }
 
   const ready = ai.state === 'ready';
   useEffect(() => {
     if (!given || !ready || taken.current === given) return;
     taken.current = given;
-    if (given.photo) void look(given.photo);
+    if (given.photo && (rows ?? []).length > 0) {
+      next.current = given.photo;
+      setDoubling(true);
+    } else if (given.photo) void look(given.photo);
     else if (given.text) {
       setText(given.text);
       setRows(null);
@@ -209,7 +232,8 @@ export default function FoodWriter({
     const chosen = input.files?.[0];
     // Vacío, para poder elegir la misma foto otra vez.
     input.value = '';
-    if (chosen) void look(chosen);
+    // Con una revisión abierta, es el otro plato o la bebida.
+    if (chosen) void look(chosen, reviewing);
   }
 
   function takeElsewhere() {
@@ -238,8 +262,16 @@ export default function FoodWriter({
   }
 
   function restart() {
+    turn.current += 1;
+    ai.cancel();
+    eye.cancel();
+    next.current = null;
     setFailed(false);
     setMore('');
+    setOther(null);
+    setPhotoProblem('');
+    setOpening(false);
+    setDoubling(false);
     flushSync(() => {
       setRows(null);
       setPhoto('');
@@ -248,7 +280,8 @@ export default function FoodWriter({
   }
 
   async function save() {
-    if (busy.current || !valid) return;
+    // A media lectura no: lo que falta por llegar se quedaría fuera.
+    if (busy.current || !valid || reading) return;
     busy.current = true;
     setSaving(true);
     setFailed(false);
@@ -262,6 +295,8 @@ export default function FoodWriter({
       setMore('');
       setPhoto('');
       setRows(null);
+      // La foto que esperaba empieza su propia comida.
+      if (next.current) void look(next.current);
     } else {
       setFailed(true);
     }
@@ -270,6 +305,36 @@ export default function FoodWriter({
   }
 
   const problem = photoProblem || eye.problem;
+  /** Cómo va la foto; vacío si no hay nada que decir. */
+  const looking = eye.sending ? (
+    <>
+      <p role="status" className="text-base text-text">Viendo tu comida… tarda unos segundos.</p>
+      <div aria-hidden="true" className="h-2 animate-pulse rounded-full bg-accent motion-reduce:animate-none" />
+      <button type="button" onClick={eye.cancel} className={SECONDARY}>
+        Cancelar
+      </button>
+    </>
+  ) : other ? (
+    <>
+      <p role="alert" className="text-base text-text">{ELSEWHERE[other].text}</p>
+      {/* Irse a la lista tiraría la comida que está revisando. */}
+      {!(reviewing && other === 'precios') && (
+        <button type="button" onClick={takeElsewhere} className={reviewing ? SECONDARY : PRIMARY}>
+          {ELSEWHERE[other].label}
+        </button>
+      )}
+    </>
+  ) : (
+    <>
+      {problem && <p role="alert" className="text-base text-danger">{problem}</p>}
+      {opening && <p role="status" className="text-sm text-muted">Abriendo la foto…</p>}
+      {photo && !photoProblem && (!reviewing || eye.problem) && (
+        <button type="button" onClick={() => void see(photo)} className={reviewing ? SECONDARY : PRIMARY}>
+          Reintentar
+        </button>
+      )}
+    </>
+  );
   const picture = photo && (
     // eslint-disable-next-line @next/next/no-img-element -- es un data: local
     <img
@@ -293,32 +358,10 @@ export default function FoodWriter({
       {rows === null ? (
         <div className="flex flex-col gap-3">
           {picture}
-          {eye.sending ? (
+          {looking}
+          {!ai.sending && !eye.sending && picker(photo ? 'Usar otra foto' : 'Foto de tu comida', !photo)}
+          {!eye.sending && !other && (
             <>
-              <p role="status" className="text-base text-text">Viendo tu comida… tarda unos segundos.</p>
-              <div aria-hidden="true" className="h-2 animate-pulse rounded-full bg-accent motion-reduce:animate-none" />
-              <button type="button" onClick={eye.cancel} className={SECONDARY}>
-                Cancelar
-              </button>
-            </>
-          ) : other ? (
-            <>
-              <p role="alert" className="text-base text-text">{ELSEWHERE[other].text}</p>
-              <button type="button" onClick={takeElsewhere} className={PRIMARY}>
-                {ELSEWHERE[other].label}
-              </button>
-              {picker('Usar otra foto', false)}
-            </>
-          ) : (
-            <>
-              {problem && <p role="alert" className="text-base text-danger">{problem}</p>}
-              {opening && <p role="status" className="text-sm text-muted">Abriendo la foto…</p>}
-              {photo && eye.problem && (
-                <button type="button" onClick={() => void see(photo)} className={PRIMARY}>
-                  Reintentar
-                </button>
-              )}
-              {!ai.sending && picker(photo ? 'Usar otra foto' : 'Foto de tu comida', !photo)}
               <label className="flex flex-col gap-2">
                 <span className="text-sm font-semibold text-text">O escribe qué comiste</span>
                 <textarea
@@ -361,10 +404,24 @@ export default function FoodWriter({
       ) : (
         <div className="flex min-w-0 flex-col gap-3">
           <h3 ref={heading} tabIndex={-1} className="text-lg font-semibold text-text outline-none">
-            {photo ? 'Esto vi en tu foto' : 'Esto entendí'}
+            {byPhoto ? 'Esto vi en tu foto' : 'Esto entendí'}
           </h3>
+          {doubling && (
+            <div role="alert" className="flex flex-col gap-2 rounded-lg bg-accent-soft p-3">
+              <p className="text-base text-text">Esta comida sigue sin guardar. ¿Qué hago con la foto nueva?</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => next.current && void look(next.current, true)} className={CHOICE}>
+                  Sumarla
+                </button>
+                <button type="button" onClick={() => next.current && void look(next.current)} className={CHOICE}>
+                  Empezar de cero
+                </button>
+              </div>
+            </div>
+          )}
           {picture}
-          {photo && found.length > 0 && (
+          {looking}
+          {byPhoto && found.length > 0 && (
             <p className="text-sm text-muted">Las cantidades son un cálculo. Corrige lo que no cuadre.</p>
           )}
           {found.length === 0 && missing.length === 0 && (
@@ -412,27 +469,28 @@ export default function FoodWriter({
                     readOnly={ai.sending}
                     onChange={(e) => setMore(e.target.value)}
                     placeholder="una cucharada de aceite"
-                    aria-describedby={photo ? 'food-writer-hidden' : undefined}
+                    aria-describedby={byPhoto ? 'food-writer-hidden' : undefined}
                     className="h-12 w-full min-w-0 rounded-md border border-border-input bg-surface px-3 text-base font-normal text-text"
                   />
                 </label>
                 <button
                   type="submit"
-                  disabled={ai.sending || more.trim().length < 2}
+                  disabled={reading || more.trim().length < 2}
                   className="h-12 shrink-0 rounded-md bg-surface-muted px-4 text-sm font-semibold text-text disabled:opacity-50"
                 >
                   {ai.sending ? 'Leyendo…' : 'Agregar'}
                 </button>
               </div>
-              {photo && (
+              {byPhoto && (
                 <p id="food-writer-hidden" className="text-sm text-muted">
                   En la foto no se ve el aceite, el azúcar ni lo que quedó debajo.
                 </p>
               )}
               {ai.problem && <p role="alert" className="text-sm text-danger">{ai.problem}</p>}
             </form>
+            {!reading && picker(byPhoto ? 'Sumar otra foto' : 'Sumar una foto', false)}
             <button type="button" onClick={restart} className={SECONDARY}>
-              {photo ? 'Empezar de nuevo' : 'Cambiar lo que escribí'}
+              {byPhoto ? 'Empezar de nuevo' : 'Cambiar lo que escribí'}
             </button>
           </fieldset>
           {/* Guardar se queda a la vista; tapa también el margen de abajo de la hoja. */}
@@ -442,7 +500,7 @@ export default function FoodWriter({
                 <p className="text-base font-semibold text-text">
                   Total: {num(total.kcal, 0)} kcal · {num(total.proteinG, 0)} g de proteína
                 </p>
-                {photo && (
+                {byPhoto && (
                   <p className="text-sm text-muted">
                     Por foto, lo real suele andar entre {num(low, 0)} y {num(high, 0)} kcal.
                   </p>
@@ -454,7 +512,7 @@ export default function FoodWriter({
                 No se pudo guardar. Inténtalo otra vez.
               </p>
             )}
-            <button type="button" disabled={!valid || saving} onClick={() => void save()} className={PRIMARY}>
+            <button type="button" disabled={!valid || saving || reading} onClick={() => void save()} className={PRIMARY}>
               {saving
                 ? 'Guardando…'
                 : found.length === 0

@@ -109,7 +109,10 @@ export function topicOf(chances: Partial<Record<string, number>>): AskTopic | nu
 export const isFixed = (topic: AskTopic): topic is Fixed => topic in FIXED_ANSWERS;
 /** De lo fijo, lo que no debe llegar al modelo que escribe. */
 export const isDelicate = (topic: AskTopic): boolean => isFixed(topic) && !(topic in ACTIONS);
-/** Si una respuesta fue uno de esos textos: lo que preguntó era delicado. */
+/** Si una respuesta fue el texto de un tema de salud o de riesgo. */
+export const isCarefulAnswer = (text: string): boolean =>
+  CAREFUL.some((topic) => FIXED_ANSWERS[topic as Fixed] === text.trim());
+/** Si una respuesta fue uno de esos textos: el modelo que escribe no la ve. */
 export const isFixedAnswer = (text: string): boolean =>
   Object.entries(FIXED_ANSWERS).some(
     ([topic, fixed]) => fixed === text.trim() && isDelicate(topic as AskTopic),
