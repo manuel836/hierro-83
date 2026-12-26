@@ -2,6 +2,7 @@
  * ¿Entiende un caso contado con palabras de aquí? Con los modelos de verdad.
  *   npm run eval:ai -- case -t comida
  *   npm run eval:ai -- case -t entreno
+ *   npm run eval:ai -- case -t reparto
  */
 import { expect, it } from 'vitest';
 import {
@@ -12,7 +13,9 @@ import {
   understand,
 } from '../lib/ai/case';
 import { chat, decide, extractNumbers } from '../lib/ai/cloudflare';
+import { DAYS_PROMPT, rangeOf, readDays, saysDays } from '../lib/ai/days';
 import type { CaseKind } from '../lib/ai/understood';
+import { focusName } from '../lib/planner/focus';
 
 /** Campo → valor esperado (undefined: que no salga); en las listas, lo que al menos debe traer. */
 type Want = Record<string, unknown>;
@@ -39,6 +42,16 @@ const TRAINING: [string, Want][] = [
   ['quiero ponerme mamado', { goal: 'hypertrophy' }],
 ];
 
+/** Qué entrena cada día, de lunes a domingo; vacío: no lo dijo. */
+const SHARED: [string, string[]][] = [
+  ['llevo tres años me gusta entrenar de martes a domingo menos el jueves también me gusta mucho el hombro pero hago martes espalda miércoles pecho viernes pierna enfocada en glúteo y domingo pierna enfocada en sentadilla', ['', 'espalda', 'pecho', '', 'glúteo', '', 'cuádriceps']],
+  ['Lunes y jueves pecho con tríceps, martes y viernes espalda y bíceps, y el miércoles pierna. Una hora cada día.', ['pecho y tríceps', 'espalda y bíceps', 'pierna', 'pecho y tríceps', 'espalda y bíceps', '', '']],
+  ['pecho el lunes, espalda el martes, el jueves pierna y los viernes hombro y brazo. Fines de semana descanso', ['pecho', 'espalda', '', 'pierna', 'hombros y brazos', '', '']],
+  ['Antes hacía lunes pecho y martes espalda, pero ahora solo puedo tres días: lunes, miércoles y viernes. Quiero más pierna.', ['', '', '', '', '', '', '']],
+  ['El sábado es mi día de pierna y no lo cambio. Entre semana puedo martes y jueves, ahí ponme lo que quieras.', ['', '', '', '', '', 'pierna', '']],
+  ['Quiero que me crezca la espalda. Los domingos corro 10 km y entre semana voy lunes, miércoles y viernes.', ['', '', '', '', '', '', '']],
+];
+
 const LIVE = { timeoutMs: 40_000 };
 
 async function measure(kind: CaseKind, cases: [string, Want][]) {
@@ -52,7 +65,9 @@ async function measure(kind: CaseKind, cases: [string, Want][]) {
         extractNumbers(text, caseNumbers(kind), LIVE),
         chat({ system: listPrompt(kind), user: text, maxTokens: 300 }, LIVE),
       ]);
-      const got = understand(kind, chances, numbers, readLists(kind, lists.text, text));
+      const got = understand(kind, chances, numbers, readLists(kind, lists.text, text), {
+        range: rangeOf(text),
+      });
       const fits = (field: string, value: unknown) => {
         const seen = got.find((item) => item.field === field)?.value;
         return Array.isArray(value)
@@ -75,3 +90,18 @@ async function measure(kind: CaseKind, cases: [string, Want][]) {
 
 it('comida', () => measure('comida', EATING));
 it('entreno', () => measure('entreno', TRAINING));
+it('reparto', async () => {
+  const wrong = await Promise.all(
+    SHARED.map(async ([text, want]) => {
+      expect(saysDays(text)).toBe(true);
+      const reply = await chat({ system: DAYS_PROMPT, user: text, maxTokens: 200 }, LIVE);
+      const got = want.map((_, day) => {
+        const found = readDays(reply.text, text).find((f) => f.day === day);
+        return found ? focusName(found.groups) : '';
+      });
+      return got.join('|') === want.join('|') ? '' : `■ ${text.slice(0, 80)}\n   ${got.join(' | ')}\n   ${reply.text}`;
+    }),
+  );
+  console.log(`${wrong.filter(Boolean).join('\n')}\nreparto: ${wrong.filter((w) => !w).length}/${SHARED.length} bien`);
+  expect(wrong.filter(Boolean)).toEqual([]);
+});
