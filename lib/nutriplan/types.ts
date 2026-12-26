@@ -418,6 +418,10 @@ export interface NutriWeekAnswers {
   /** Algo movió la báscula sin ser grasa: creatina nueva, regla, viaje, mucha sal. */
   waterShift: boolean;
   signs: WarningSign[];
+  /** La misma en la rutina y la comida cuando se contestaron juntas (lib/weekly/store.ts). */
+  pair?: string;
+  /** Fecha local en que contestó: al contestar de nuevo, la de la fila no cambia. */
+  on?: string;
 }
 
 export interface IntakeDay {
@@ -440,6 +444,8 @@ export interface NutriWeekData {
   /** Pesajes de los últimos 35 días. */
   weights: { logDate: string; weightKg: number }[];
   previous: NutriWeekAnswers | null;
+  /** Fecha de la revisión anterior; null en la primera. */
+  lastOn: string | null;
 }
 
 /** Cambio propuesto; nada se aplica sin que la persona lo acepte. */

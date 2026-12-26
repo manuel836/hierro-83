@@ -105,8 +105,8 @@ test('terminado sin señal, Hoy lo cuenta y no ofrece repetir ese día', async (
             id: 'p', name: 'Mi programa', weeks: 4, status: 'active', totalDays: 12, doneDays: 0,
             nextDay: { ...day, prescription: [{ slug: 's', name: 'Sentadilla', sets: [{ reps: 5, weightKg: 100 }], restS: 180 }] },
           },
-          review: null,
-          nutritionReview: null,
+          weekReview: { status: 'none', areas: [] },
+          silent: false,
           week: [{ date, trained: false }],
           streakWeeks: 0,
           nutrition: {

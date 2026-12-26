@@ -17,13 +17,15 @@ import {
 import { ApiError } from '../sessions/store';
 import { addDays, toLocalDate } from '../stats/calendar';
 import type { PlannerCreateInput, ProgramSwapInput } from '../validation/planner';
+import type { ReviewStatus } from '../weekly/types';
 import { seenOf } from '../reviews';
 import { applySuggestions } from './apply';
 import { buildPlan } from './plan';
 import { alternativesFor, findExercise, liftOf } from './pool';
-import { reviewWeek, type NextExercise } from './review';
+import { isTaper, reviewWeek, type NextExercise } from './review';
 import { buildTrends, type TrendSet } from './trends';
 import type {
+  ExerciseTrend,
   Goal,
   PlannerAnswers,
   SessionFeedback,
@@ -39,21 +41,6 @@ export const PERSONAL_SLUGS: Record<Goal, string> = {
 };
 
 type Row = Record<string, unknown>;
-
-export interface ReviewState {
-  /**
-   * none: aún no toca; questions: falta responder; suggestions: falta
-   * decidir; done: ya se decidió la última semana cerrada.
-   */
-  status: 'none' | 'questions' | 'suggestions' | 'done';
-  week: number | null;
-  suggestions: Suggestion[];
-  accepted: string[];
-  /** Huella de las sugerencias: decidir la devuelve. */
-  seen: string;
-  /** Molestias que ya contó al terminar sus entrenos de esa semana. */
-  reported: { area: SoreArea; level: number }[];
-}
 
 export interface GymProfile {
   unavailable: string[];
@@ -301,59 +288,42 @@ export function weekToReview(
   return found;
 }
 
-async function load(client: DbClient, userId: string, programId: string, now: Date) {
-  const program = await loadProgram(client, userId, programId);
-  const plan = program.config?.planner;
-  if (!program.config || !plan) return null;
-  const days = await listDays(client, userId, programId);
-  const [done, reviews] = await Promise.all([
-    listDone(client, userId, days),
-    listReviews(client, programId),
-  ]);
-  const week =
-    program.status === 'active' ? weekToReview(days, done, toLocalDate(now)) : null;
-  return { program, config: program.config, plan, days, done, reviews, week };
-}
-
-type Loaded = NonNullable<Awaited<ReturnType<typeof load>>>;
-
-const NOTHING: ReviewState = {
-  status: 'none',
-  week: null,
-  suggestions: [],
-  accepted: [],
-  seen: '',
-  reported: [],
-};
-
-function stateOf({ week, reviews }: Loaded): ReviewState {
-  const saved = reviews.find((r) => r.week === week);
-  if (week === null) return NOTHING;
-  return {
-    status: !saved ? 'questions' : saved.decided ? 'done' : 'suggestions',
-    week,
-    suggestions: saved?.suggestions ?? [],
-    accepted: saved?.accepted ?? [],
-    seen: seenOf(saved?.suggestions ?? []),
-    reported: [],
-  };
-}
-
-export async function getReview(
+/** La rutina a la medida en curso, con lo que hace falta para revisarla; null sin una. */
+export async function openReview(
   client: DbClient,
   userId: string,
-  programId: string,
+  program: ProgramInfo | null,
   now: Date = new Date(),
-): Promise<ReviewState> {
-  const loaded = await load(client, userId, programId, now);
-  if (!loaded) return NOTHING;
-  const state = stateOf(loaded);
-  if (state.status !== 'questions') return state;
-  const ids = loaded.done.filter((s) => s.week === state.week).map((s) => s.id);
+) {
+  const plan = program?.config?.planner;
+  if (!program?.config || !plan || program.status !== 'active') return null;
+  const days = await listDays(client, userId, program.id);
+  const [done, reviews] = await Promise.all([
+    listDone(client, userId, days),
+    listReviews(client, program.id),
+  ]);
+  const today = toLocalDate(now);
+  const week = weekToReview(days, done, today);
+  const saved = week === null ? undefined : reviews.find((r) => r.week === week);
+  const last = Math.max(0, ...days.map((d) => d.week));
+  /** Le quedan semanas por revisar: la última no se revisa. */
+  const more = days.some((d) => d.week > (week ?? 0) && d.week < last);
+  const status: ReviewStatus =
+    week === null ? 'none' : !saved ? 'questions' : saved.decided ? 'done' : 'suggestions';
+  return { program, config: program.config, plan, days, done, reviews, week, saved, status, more, today };
+}
+
+export type OpenReview = NonNullable<Awaited<ReturnType<typeof openReview>>>;
+
+/** Molestias que ya contó al terminar los entrenos de esa semana: la peor de cada zona. */
+export async function reportedPain(
+  client: DbClient,
+  open: OpenReview,
+): Promise<WeeklyAnswers['pain']> {
   const { data, error } = await client
     .from('session_feedback')
     .select('feedback')
-    .in('session_id', ids);
+    .in('session_id', open.done.filter((s) => s.week === open.week).map((s) => s.id));
   if (error) throw new ApiError(500, 'server_error');
   const worst = new Map<SoreArea, number>();
   for (const row of (data ?? []) as { feedback: SessionFeedback }[]) {
@@ -362,7 +332,7 @@ export async function getReview(
       worst.set(pain.area, Math.max(worst.get(pain.area) ?? 0, pain.level));
     }
   }
-  return { ...state, reported: [...worst].map(([area, level]) => ({ area, level })) };
+  return [...worst].map(([area, level]) => ({ area, level }));
 }
 
 /** Series de los entrenos del programa, con lo que estaba previsto. */
@@ -453,6 +423,10 @@ async function listTrendSets(
   };
 }
 
+export async function readTrends(client: DbClient, userId: string, open: OpenReview) {
+  return buildTrends(await listTrendSets(client, userId, open.done));
+}
+
 const setCount = (days: ProgramDayView[], week: number) =>
   days
     .filter((d) => d.week === week)
@@ -500,52 +474,87 @@ function deloadWeeks(reviews: ReviewRow[]): number[] {
     .map((r) => r.week + 1);
 }
 
-export async function submitReview(
-  client: DbClient,
-  userId: string,
-  programId: string,
-  input: { week: number; answers: WeeklyAnswers },
-  now: Date = new Date(),
-): Promise<ReviewState> {
-  const loaded = await load(client, userId, programId, now);
-  if (!loaded || loaded.week !== input.week) throw new ApiError(409, 'review_not_due');
-  const { program, config, plan, days, done, reviews, week } = loaded;
-  const saved = reviews.find((r) => r.week === week);
-  if (saved?.decided) return stateOf(loaded);
+/** Días hechos y previstos de una semana del programa. */
+export const daysOf = ({ days }: OpenReview, week: number) => ({
+  done: days.filter((d) => d.week === week && d.status === 'done').length,
+  planned: days.filter((d) => d.week === week).length,
+});
 
-  const { sets, exercises } = await listTrendSets(client, userId, done);
-  const count = (w: number) => ({
-    done: days.filter((d) => d.week === w && d.status === 'done').length,
-    planned: days.filter((d) => d.week === w).length,
-  });
-  const current = count(input.week);
-  const previous = reviews.find((r) => r.week === input.week - 1);
-  const lastDeload = Math.max(0, ...deloadWeeks(reviews).filter((w) => w <= input.week));
-  const busiest = Math.max(...days.map((d) => setCount(days, d.week)));
-  const suggestions = reviewWeek({
+/** El programa ya trae ligera esa semana. */
+const isReduced = (days: ProgramDayView[], week: number) =>
+  setCount(days, week) < Math.max(0, ...days.map((d) => setCount(days, d.week))) * 0.75;
+
+/** Lo que trae la semana que sigue a la última que cerró. Si la acabó o dejó de entrenar, nada. */
+export function comingWeek({ program, plan, days, done, reviews, saved, week: closed, today }: OpenReview) {
+  const week = closed ?? 0;
+  const going =
+    days.some((d) => d.week > week && d.status !== 'done') &&
+    done.some((s) => s.date > addDays(today, -7));
+  return {
+    light: going && (isReduced(days, week + 1) || deloadWeeks(reviews).includes(week + 1)),
+    /** Aceptó sumar series en ella. */
+    more:
+      going &&
+      (saved?.suggestions ?? []).some(
+        (s) => s.kind === 'sets' && s.delta > 0 && saved!.accepted.includes(s.id),
+      ),
+    // La fecha de su competencia cuenta aunque esta semana descanse.
+    taper: isTaper({
+      goal: plan.goal,
+      plan,
+      today,
+      data: { week: going ? week : -Infinity, weeksTotal: program.weeks },
+    }),
+  };
+}
+
+export interface TrainingInput {
+  answers: WeeklyAnswers;
+  trends: ExerciseTrend[];
+  /** Levantamientos cuya barra subió más lento en los videos de la semana. */
+  slower: MainLift[];
+}
+
+/** Lo que propone el motor para la semana que se revisa. */
+export function proposeReview(
+  open: OpenReview,
+  { answers, trends, slower }: TrainingInput,
+): Suggestion[] {
+  const { program, config, plan, days, reviews, today } = open;
+  const week = open.week!;
+  const lastDeload = Math.max(0, ...deloadWeeks(reviews).filter((w) => w <= week));
+  const { done: doneDays, planned: plannedDays } = daysOf(open, week);
+  return reviewWeek({
     goal: plan.goal,
-    answers: input.answers,
+    answers,
     plan,
     data: {
-      week: input.week,
+      week,
       weeksTotal: program.weeks,
-      doneDays: current.done,
-      plannedDays: current.planned,
-      weeksSinceDeload: input.week - lastDeload,
-      trends: buildTrends({ exercises, sets }),
-      previous: previous?.answers ?? null,
+      doneDays,
+      plannedDays,
+      weeksSinceDeload: week - lastDeload,
+      trends,
+      previous: reviews.find((r) => r.week === week - 1)?.answers ?? null,
     },
-    nextWeek: nextExercises(days, input.week + 1, plan),
+    nextWeek: nextExercises(days, week + 1, plan),
     trainingMax: config.trainingMax,
     roundTo: config.roundTo,
-    nextWeekReduced: setCount(days, input.week + 1) < busiest * 0.75,
-    today: toLocalDate(now),
+    nextWeekReduced: isReduced(days, week + 1),
+    today,
     lastAdjusted: lastAdjusted(reviews),
-    ...(input.week > 1 && { previousDays: count(input.week - 1) }),
+    slower,
+    ...(week > 1 && { previousDays: daysOf(open, week - 1) }),
   });
+}
 
-  // Responder otra vez antes de decidir sustituye las sugerencias.
-  const row = { answers: input.answers, suggestions };
+/** Guarda respuestas y sugerencias. Responder otra vez antes de decidir las sustituye. */
+export async function saveReview(
+  client: DbClient,
+  userId: string,
+  { program, saved, week }: OpenReview,
+  row: { answers: WeeklyAnswers; suggestions: Suggestion[] },
+): Promise<void> {
   const { data: rows, error } = saved
     ? await client
         .from('program_reviews')
@@ -555,45 +564,29 @@ export async function submitReview(
         .select('id')
     : await client
         .from('program_reviews')
-        .insert({ user_id: userId, program_id: programId, week: input.week, ...row })
+        .insert({ user_id: userId, program_id: program.id, week, ...row })
         .select('id');
   if (error && error.code !== '23505') throw new ApiError(500, 'server_error');
   // Otra pantalla contestó al mismo tiempo, o ya la decidió.
   if (error || !rows?.length) throw new ApiError(409, 'review_changed');
-  return {
-    status: 'suggestions',
-    week: input.week,
-    suggestions,
-    accepted: [],
-    seen: seenOf(suggestions),
-    reported: [],
-  };
 }
 
+/** Aplica lo aceptado, todo o nada. Ya decidida, no hace nada: reintentar es seguro. */
 export async function decideReview(
   client: DbClient,
-  userId: string,
-  programId: string,
-  input: { week: number; accepted: string[]; seen?: string },
-  now: Date = new Date(),
-): Promise<ReviewState> {
-  const loaded = await load(client, userId, programId, now);
-  const saved = loaded?.reviews.find((r) => r.week === input.week);
-  if (!loaded || !saved) throw new ApiError(404, 'review_not_found');
-  // Una pestaña vieja no aplica en la semana 3 lo que era para la 2.
-  if (loaded.week !== input.week) throw new ApiError(409, 'review_not_due');
-  if (saved.decided) return stateOf(loaded);
+  { config, plan, days, saved, week }: OpenReview,
+  input: { accepted: string[]; seen: string },
+): Promise<void> {
+  if (!saved || week === null) throw new ApiError(409, 'review_changed');
+  if (saved.decided) return;
   // Se contestó otra vez en otra pantalla: lo que se acepta ya no es lo que se vio.
-  if (input.seen !== undefined && input.seen !== seenOf(saved.suggestions)) {
-    throw new ApiError(409, 'review_changed');
-  }
+  if (input.seen !== seenOf(saved.suggestions)) throw new ApiError(409, 'review_changed');
 
-  const { config, plan, days } = loaded;
   const accepted = saved.suggestions.filter((s) => input.accepted.includes(s.id));
   const trainingMax: Partial<Record<MainLift, number>> = { ...config.trainingMax };
   for (const s of accepted) if (s.kind === 'max') trainingMax[s.lift] = s.toKg;
 
-  const future = days.filter((d) => d.week > input.week && d.status === 'pending');
+  const future = days.filter((d) => d.week > week && d.status === 'pending');
   const slugs = new Set(future.flatMap((d) => d.prescription.map((e) => e.slug)));
   const changed = applySuggestions(
     future.map((d) => ({ week: d.week, day: d.day, exercises: d.prescription })),
@@ -624,7 +617,8 @@ export async function decideReview(
       },
     }),
   };
-  const { data: applied, error } = await client.rpc('apply_program_review', {
+  // false: otra petición decidió antes, y vale lo que quedó.
+  const { error } = await client.rpc('apply_program_review', {
     p_review: saved.id,
     p_accepted: accepted.map((s) => s.id),
     p_days: future.map((d) => ({
@@ -636,14 +630,4 @@ export async function decideReview(
     p_planner: planner,
   });
   if (error) throw rpcError(error);
-  // Otra petición decidió antes: se muestra lo que quedó, no lo de esta.
-  if (applied === false) return getReview(client, userId, programId, now);
-  return {
-    status: 'done',
-    week: input.week,
-    suggestions: saved.suggestions,
-    accepted: accepted.map((s) => s.id),
-    seen: seenOf(saved.suggestions),
-    reported: [],
-  };
 }

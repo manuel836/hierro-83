@@ -34,7 +34,7 @@ function portionsPlan() {
     trainTime: 'evening', meals: 4, method: 'mexican', cooking: 'cook', tracking: 'portions',
   } as Parameters<typeof toAnswers>[0])!;
   const today = new Date().toISOString().slice(0, 10);
-  return { id: 'plan', startedOn: today, updatedAt: `${today}T00:00:00Z`, answers, state: {}, review: null, targets: buildNutriPlan(answers, { today }).targets };
+  return { id: 'plan', startedOn: today, updatedAt: `${today}T00:00:00Z`, answers, state: {}, targets: buildNutriPlan(answers, { today }).targets };
 }
 
 async function diary(page: Page, { allowed = true, plan = null }: { allowed?: boolean; plan?: object | null } = {}) {

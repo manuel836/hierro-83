@@ -38,6 +38,9 @@ const LIST: Evidence[] = [
   ref('grgic-2022', 'Grgic et al., 2022', 'Effects of resistance training performed to repetition failure or non-failure on muscular strength and hypertrophy: A systematic review and meta-analysis', '10.1016/j.jshs.2021.01.007', 'A'),
   ref('schumann-2022', 'Schumann et al., 2022', 'Compatibility of Concurrent Aerobic and Strength Training for Skeletal Muscle Size and Function: An Updated Systematic Review and Meta-Analysis', '10.1007/s40279-021-01587-7', 'A'),
   ref('machines-2022', 'Heidel et al., 2022', 'Machines and free weight exercises: a systematic review and meta-analysis comparing changes in muscle size, strength, and power', '10.23736/S0022-4707.21.12929-9', 'A'),
+  ref('saw-2016', 'Saw et al., 2016', 'Monitoring the athlete training response: subjective self-reported measures trump commonly used objective measures: a systematic review', '10.1136/bjsports-2015-094758', 'A'),
+  ref('craven-2022', 'Craven et al., 2022', 'Effects of Acute Sleep Loss on Physical Performance: A Systematic and Meta-Analytical Review', '10.1007/s40279-022-01706-y', 'A'),
+  ref('dejong-2025', 'DeJong Lempke et al., 2025', 'Impaired neuromusculoskeletal response to training stimuli associated with low energy availability: a systematic review', '10.1136/bjsports-2025-110096', 'A'),
 ];
 
 export const EVIDENCE = Object.fromEntries(

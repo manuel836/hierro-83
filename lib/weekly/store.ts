@@ -1,0 +1,330 @@
+/**
+ * La revisión de la semana contra la base: junta la rutina a la medida y el plan de comida.
+ * Cada parte se guarda en su tabla y se aplica entera o nada; si una falla, la otra queda
+ * hecha y la siguiente lectura enseña lo que falta. RLS: cada quien lo suyo.
+ */
+import type { DbClient } from '../db/client';
+import { NutritionError } from '../nutrition/errors';
+import { reviewNutrition } from '../nutriplan/review';
+import {
+  decideNutriReview,
+  nutriWeekData,
+  openNutriReview,
+  saveNutriReview,
+  type OpenNutriReview,
+} from '../nutriplan/store';
+import {
+  comingWeek,
+  daysOf,
+  decideReview,
+  openReview,
+  proposeReview,
+  readTrends,
+  reportedPain,
+  saveReview,
+  type OpenReview,
+} from '../planner/store';
+import { changesOf } from '../planner/trends';
+import { activeOf, listRows, type ProgramInfo } from '../programs/store';
+import { seenOf } from '../reviews';
+import { ApiError } from '../sessions/store';
+import { addDays, daysBetween, toLocalDate } from '../stats/calendar';
+import { LIFT_SLUGS } from '../stats/powerlifting';
+import { listTechnique } from '../technique/store';
+import type { WeekDecideInput, WeekSubmitInput } from '../validation/weekly';
+import { missing, questionsFor, toNutrition, toTraining } from './ask';
+import { EVERY_DAYS, isOpen, joinStatus, nutritionState, WAIT_DAYS } from './due';
+import { factLines, foodOf, strengthOf, videosOf } from './facts';
+import { cuts, joinReviews, orderOf, type JoinInput } from './join';
+import type { Half, ReviewStatus, WeekBrief, WeekReview } from './types';
+
+type OpenFood = OpenNutriReview &
+  ReturnType<typeof nutritionState> & { saved?: OpenNutriReview['reviews'][number] };
+
+/** Las dos partes, toque o no revisarlas; null la que no tiene. */
+interface Halves {
+  today: string;
+  training: OpenReview | null;
+  nutrition: OpenFood | null;
+  /** Las dos por decidir, pero no se contestaron juntas: nadie comprobó que no se estorben. */
+  apart: boolean;
+}
+
+function halvesOf(today: string, training: OpenReview | null, food: OpenNutriReview | null): Halves {
+  const due = !!training && isOpen(training.status);
+  // Una rutina sin semanas por revisar ya no marca el paso.
+  const pace = training && (due || training.more) && {
+    due,
+    lastDay: training.done.map((s) => s.date).sort().at(-1) ?? null,
+  };
+  const state =
+    food && nutritionState(food.plan.startedOn, food.reviews, pace || null, today);
+  const nutrition = food &&
+    state && { ...food, ...state, saved: food.reviews.find((r) => r.week === state.week) };
+  const pair = training?.saved?.answers.pair;
+  return {
+    today,
+    training,
+    nutrition,
+    apart:
+      training?.status === 'suggestions' &&
+      nutrition?.status === 'suggestions' &&
+      (!pair || pair !== nutrition.saved?.answers.pair),
+  };
+}
+
+async function loadHalves(client: DbClient, userId: string, now: Date): Promise<Halves> {
+  const [training, food] = await Promise.all([
+    listRows(client, userId).then((rows) => openReview(client, userId, activeOf(rows), now)),
+    openNutriReview(client, userId),
+  ]);
+  return halvesOf(toLocalDate(now), training, food);
+}
+
+/** En qué va, y de qué partes: las abiertas o, si todo está decidido, las decididas. */
+function briefOf({ training, nutrition, apart }: Halves): WeekBrief {
+  const parts = [
+    { area: 'training' as const, status: training?.status ?? 'none' },
+    { area: 'nutrition' as const, status: nutrition?.status ?? 'none' },
+  ];
+  const status = apart ? 'questions' : joinStatus(parts.map((part) => part.status));
+  const shown = (one: ReviewStatus) => (isOpen(status) ? isOpen(one) : one === 'done');
+  return { status, areas: parts.filter((part) => shown(part.status)).map(({ area }) => area) };
+}
+
+/**
+ * Para los avisos de Hoy, Nutrición y la rutina: la parte que falle no sale y la pantalla
+ * sigue. `silent` es null si no se pudo saber.
+ */
+export async function briefWeek(
+  client: DbClient,
+  userId: string,
+  program: ProgramInfo | null,
+  now: Date = new Date(),
+): Promise<{ review: WeekBrief; silent: boolean | null }> {
+  const [training, food] = await Promise.all([
+    openReview(client, userId, program, now).catch(() => null),
+    openNutriReview(client, userId).catch(() => undefined),
+  ]);
+  return {
+    review: briefOf(halvesOf(toLocalDate(now), training, food ?? null)),
+    silent: food === undefined ? null : food?.plan.answers.tracking === 'portions',
+  };
+}
+
+const partOf = <T extends { reason: unknown }>(
+  id: string,
+  { week, saved }: { week: number | null; saved?: { suggestions: T[]; accepted: string[] } },
+): Half => ({
+  id,
+  week: week!,
+  accepted: saved?.accepted ?? [],
+  seen: seenOf(saved?.suggestions ?? []),
+});
+
+/** Lo guardado, sin lo que hace falta para preguntar. */
+function viewOf(halves: Halves): WeekReview {
+  const brief = briefOf(halves);
+  const ours = brief.areas.includes('training') ? halves.training : null;
+  const food = brief.areas.includes('nutrition') ? halves.nutrition : null;
+  return {
+    ...brief,
+    training: ours && partOf(ours.program.id, ours),
+    nutrition: food && partOf(food.plan.id, food),
+    suggestions:
+      brief.status === 'questions'
+        ? []
+        : orderOf({
+            training: ours?.saved?.suggestions ?? [],
+            nutrition: food?.saved?.suggestions ?? [],
+          }),
+    ask: [],
+    reported: [],
+    facts: [],
+    periods: halves.nutrition !== null && halves.nutrition.plan.answers.sex !== 'male',
+    silent: halves.nutrition?.plan.answers.tracking === 'portions',
+    next: { routine: halves.training?.more ?? false, date: halves.nutrition?.next ?? null },
+  };
+}
+
+/** Lo que dejó la última revisión de comida: al entreno le toca respetarlo hasta la siguiente. */
+function latelyOf({ nutrition, today }: Halves): JoinInput['lately'] {
+  const last = nutrition?.reviews.filter((r) => r.answered).at(-1);
+  const ago = last ? daysBetween(last.on, today) : Infinity;
+  return {
+    consult: ago < EVERY_DAYS + WAIT_DAYS && last!.suggestions.some((s) => s.kind === 'consult'),
+    less: ago < EVERY_DAYS && last!.suggestions.some((s) => cuts(s) && last!.accepted.includes(s.id)),
+  };
+}
+
+/** Lo que ya se sabe de la semana: sirve para preguntar menos y para proponer. */
+async function gather(client: DbClient, userId: string, halves: Halves) {
+  const { today, training, nutrition } = halves;
+  /** La semana de entreno que se revisa; null si solo toca la comida. */
+  const week = training && isOpen(training.status) ? training.week : null;
+  const foodWeek = nutrition && isOpen(nutrition.status) ? nutrition.week : null;
+  const [trends, food, log] = await Promise.all([
+    training ? readTrends(client, userId, training) : [],
+    nutrition && foodWeek !== null
+      ? nutriWeekData(client, userId, nutrition, foodWeek, today)
+      : null,
+    // Un extra: si fallan sus videos, la revisión sale igual.
+    week === null ? [] : listTechnique(client, userId).catch(() => []),
+  ]);
+
+  const trained = (training?.done ?? []).filter((s) =>
+    week === null ? s.date > addDays(today, -7) : s.week >= week,
+  );
+  const known =
+    trained.length > 0 ? strengthOf(trends, Math.min(...trained.map((s) => s.week))) : null;
+  const strength =
+    known ?? (nutrition?.plan.answers.trainingDays === 0 ? ('no-training' as const) : null);
+  const videos =
+    training && week !== null
+      ? videosOf(log, trained.map((s) => s.date).sort()[0], training.config.trainingMax)
+      : null;
+  return {
+    trends,
+    food,
+    strength,
+    slower: (videos?.slower ?? []).map((lift) => LIFT_SLUGS[lift]),
+    coming: training ? comingWeek(training) : { light: false, more: false, taper: false },
+    lately: food ? { consult: false, less: false } : latelyOf(halves),
+    ask: questionsFor({
+      training: week !== null,
+      nutrition: food && { weighs: food.weights.length > 0 },
+      strength,
+    }),
+    facts: factLines(
+      {
+        training:
+          training && week !== null
+            ? { ...daysOf(training, week), ...changesOf(trends, week) }
+            : null,
+        ...(food ? foodOf(food) : { food: null, weight: null }),
+        videos,
+      },
+      nutrition?.plan.answers.tracking === 'portions',
+    ),
+  };
+}
+
+export async function getWeek(
+  client: DbClient,
+  userId: string,
+  now: Date = new Date(),
+): Promise<WeekReview> {
+  const halves = await loadHalves(client, userId, now);
+  const view = viewOf(halves);
+  if (view.status !== 'questions') return view;
+  const [{ ask, facts }, reported] = await Promise.all([
+    gather(client, userId, halves),
+    view.training && halves.training ? reportedPain(client, halves.training) : [],
+  ]);
+  return { ...view, ask, facts, reported };
+}
+
+const changed = () => new ApiError(409, 'review_changed');
+type Sent = { id: string; week: number } | null;
+const matches = (sent: Sent, part: Half | null) =>
+  sent === null ? part === null : sent.id === part?.id && sent.week === part.week;
+
+/** Espera a las dos aunque una falle: ninguna se queda a medias al contestar. */
+async function both<A, B>(a: Promise<A> | null, b: Promise<B> | null): Promise<[A | null, B | null]> {
+  const [first, second] = await Promise.allSettled([a, b]);
+  for (const one of [first, second]) {
+    if (one.status === 'fulfilled') continue;
+    const { reason } = one;
+    throw reason instanceof NutritionError ? new ApiError(reason.status, reason.code) : reason;
+  }
+  return [
+    (first as PromiseFulfilledResult<A | null>).value,
+    (second as PromiseFulfilledResult<B | null>).value,
+  ];
+}
+
+/** Guarda las respuestas y propone. Contestar otra vez antes de decidir sustituye lo anterior. */
+export async function submitWeek(
+  client: DbClient,
+  userId: string,
+  { answers, ...sent }: WeekSubmitInput,
+  now: Date = new Date(),
+): Promise<WeekReview> {
+  const halves = await loadHalves(client, userId, now);
+  const view = viewOf(halves);
+  if (!isOpen(view.status) || !matches(sent.training, view.training) || !matches(sent.nutrition, view.nutrition)) {
+    throw changed();
+  }
+  const known = await gather(client, userId, halves);
+  // Ya se sabe menos que cuando se preguntó, p. ej. si borró una serie.
+  if (missing(known.ask, answers).length > 0) throw changed();
+
+  const training = view.training && halves.training;
+  const nutrition = view.nutrition && halves.nutrition;
+  const { food } = known;
+  const forTraining = toTraining(answers);
+  const forFood = toNutrition(answers, known.strength);
+  const joined = joinReviews({
+    answers,
+    training:
+      training &&
+      proposeReview(training, { answers: forTraining, trends: known.trends, slower: known.slower }),
+    nutrition: food && {
+      suggestions: reviewNutrition({ ...food, current: forFood }),
+      deficit: food.targets.default.kcal <= food.state.maintenance - 100,
+      knowsMeet: food.answers.meet !== null && food.answers.meet.date >= halves.today,
+    },
+    coming: known.coming,
+    lately: known.lately,
+  });
+  // Solo se deciden juntas las que salieron juntas: si una no se guarda, se vuelve a preguntar.
+  const mark = { pair: crypto.randomUUID(), on: halves.today };
+
+  const [, kept] = await both(
+    training &&
+      saveReview(client, userId, training, {
+        answers: { ...forTraining, ...mark },
+        suggestions: joined.training,
+      }),
+    nutrition &&
+      food &&
+      saveNutriReview(client, userId, nutrition, food, {
+        answers: { ...forFood, ...mark },
+        suggestions: joined.nutrition,
+      }),
+  );
+  return {
+    ...view,
+    status: 'suggestions',
+    // Tal como salieron: lo guardado no dice cuál fue la señal de salud.
+    suggestions: orderOf(joined),
+    training: view.training && { ...view.training, accepted: [], seen: seenOf(joined.training) },
+    nutrition: view.nutrition && kept && { ...view.nutrition, ...kept },
+  };
+}
+
+/** Aplica solo lo aceptado de cada parte. La que ya estaba decidida no se toca: reintentar es seguro. */
+export async function decideWeek(
+  client: DbClient,
+  userId: string,
+  { training, nutrition }: WeekDecideInput,
+  now: Date = new Date(),
+): Promise<WeekReview> {
+  const halves = await loadHalves(client, userId, now);
+  const ours = halves.training;
+  const eats = halves.nutrition;
+  // Algo quedó sin contestar mientras la pantalla estaba abierta: primero, las dos juntas.
+  if (briefOf(halves).status === 'questions') throw changed();
+  // Una pestaña vieja no aplica en la semana 3 lo que era para la 2.
+  if (training && !matches(training, ours && partOf(ours.program.id, ours))) throw changed();
+  if (nutrition && !matches(nutrition, eats && partOf(eats.plan.id, eats))) throw changed();
+  await both(
+    training && ours && decideReview(client, ours, training),
+    nutrition &&
+      eats &&
+      nutriWeekData(client, userId, eats, nutrition.week, halves.today).then((data) =>
+        decideNutriReview(client, eats, data, nutrition),
+      ),
+  );
+  return getWeek(client, userId, now);
+}

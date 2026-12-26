@@ -18,7 +18,7 @@ const clock = (page: Page, day: string, hour = '10:00') => page.clock.setFixedTi
 async function kitchen(page: Page, day: string, over: object | null = {}) {
   const answers = over && toAnswers({ ...DRAFT, ...over } as Parameters<typeof toAnswers>[0])!;
   const plan = answers && {
-    id: 'plan', startedOn: '2026-12-01', updatedAt: '2026-12-01T00:00:00Z', answers, state: {}, review: null,
+    id: 'plan', startedOn: '2026-12-01', updatedAt: '2026-12-01T00:00:00Z', answers, state: {},
     targets: buildNutriPlan(answers, { today: FRIDAY }).targets,
   };
   const server = { works: true };

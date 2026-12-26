@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { applyNutriSuggestions } from '../lib/nutriplan/apply';
 import { toAnswers } from '../lib/nutriplan/draft';
 import { caloriesFor, KCAL_FLOOR, targetsFor, weeklyChange } from '../lib/nutriplan/plan';
+import { planTips } from '../lib/nutriplan/reasons';
 import { reviewNutrition, type NutriReviewData } from '../lib/nutriplan/review';
 import type {
   NutriAnswers,
@@ -46,6 +47,8 @@ interface Setup {
   age?: number;
   /** Días desde el último cambio de calorías. */
   since?: number;
+  /** Hace cuántos días fue la revisión anterior; por omisión, una semana. */
+  lastAgo?: number;
   /** Kilos por semana que marca la báscula. */
   rate?: number;
   /** Peso de hoy. */
@@ -92,6 +95,7 @@ function week(setup: Setup = {}): NutriReviewData {
     })),
     current: { ...calm, ...setup.current },
     previous: setup.previous ? { ...calm, ...setup.previous } : null,
+    lastOn: age > (setup.lastAgo ?? 7) ? addDays(TODAY, -(setup.lastAgo ?? 7)) : null,
   };
 }
 
@@ -263,6 +267,19 @@ describe('reglas', () => {
     expect(changes(reviewNutrition(notHungry))).toEqual([]);
   });
 
+  test('el descanso no se salta si pasaron más de siete días entre dos revisiones', () => {
+    const breaks = (age: number, lastAgo: number, over: Setup = {}) =>
+      reviewNutrition(week({ age, lastAgo, since: 10, ...over })).some((s) => s.kind === 'break');
+    // La anterior fue el día 82, en la semana 11; esta, el 91, ya en la 13.
+    expect(breaks(91, 9)).toBe(true);
+    // Si la anterior ya fue en la 12, no insiste hasta la 16.
+    expect(breaks(91, 7)).toBe(false);
+    expect(breaks(117, 11)).toBe(true);
+    // En la primera cuenta lo que ya traía: con 12 al empezar, espera a la 16.
+    expect(breaks(7, 7, { answers: { dietedWeeks: 12 } })).toBe(false);
+    expect(breaks(12, 12, { answers: { dietedWeeks: 12 } })).toBe(false);
+  });
+
   test('si rechaza el descanso no insiste cada semana, y tras descansar la cuenta empieza de nuevo', () => {
     const at = (weeks: number) => week({ age: weeks * 7, rate: -0.45 });
     const kinds = [12, 13, 14, 15, 16].map((w) => change(reviewNutrition(at(w)))?.kind === 'break');
@@ -303,6 +320,33 @@ describe('reglas', () => {
     for (const s of reviewNutrition(week({ rate: 0, current: { signs: ['anxiety'] } }))) {
       expect(text(s)).not.toMatch(/kcal/);
     }
+  });
+
+  test.each(['hunger', 'cravings', 'weekends', 'time', 'eating-out', 'protein', 'money'] as const)(
+    'sin números, el consejo para «%s» no habla de calorías ni pide anotar',
+    (obstacle) => {
+      const quiet: Setup[] = [
+        { answers: { tracking: 'portions' }, current: { obstacle } },
+        { answers: { tracking: 'portions' }, current: { obstacle, adherence: 'little' } },
+        { current: { obstacle, signs: ['binge'] } },
+        { current: { obstacle, adherence: 'little', signs: ['anxiety'] } },
+      ];
+      for (const setup of quiet) {
+        const all = reviewNutrition(week({ ...setup, rate: -0.4, eats: 0 })).map(text).join(' ');
+        expect(all).not.toMatch(/kcal|calor|registra|diario/i);
+      }
+    },
+  );
+
+  test('el plan por porciones tampoco las menciona en sus consejos', () => {
+    const tips = planTips(
+      person({
+        tracking: 'portions', obstacles: ['hunger', 'cravings', 'weekends', 'eating-out'], eatingOut: 'often', alcohol: 'many',
+        sugaryDrinks: 'many',
+      }),
+    );
+    expect(tips.map((t) => t.text).join(' ')).not.toMatch(/kcal|calor|registra/i);
+    expect(planTips(person({ alcohol: 'many' })).map((t) => t.text).join(' ')).toMatch(/suma calorías/);
   });
 
   test('8 semanas con hambre alta dos veces: descanso', () => {
@@ -620,6 +664,7 @@ function simulate(seed: number, tracking: NutriAnswers['tracking']) {
       weights: weights.filter((w) => w.logDate >= since),
       current: { ...calm, hunger: 'low' },
       previous: null,
+      lastOn: day > 6 ? addDays(today, -7) : null,
     };
     const list = reviewNutrition(data);
     changed += changes(list).length;

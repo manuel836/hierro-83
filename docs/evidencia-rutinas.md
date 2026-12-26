@@ -124,6 +124,18 @@ y esfuerzo parecido, ninguna gana claramente en hipertrofia: se elige por gusto.
 - **RIR.** Halperin et al. 2022 (doi 10.1007/s40279-021-01559-x, A): solemos
   quedarnos cortos en casi una repetición; se acierta más cerca del fallo, con
   12 repeticiones o menos. Por eso las sugerencias piden más de una serie.
+- **Preguntar cómo te sientes.** Saw et al. 2016
+  (doi 10.1136/bjsports-2015-094758, A): lo que la persona dice sentir refleja la
+  carga de entreno mejor que muchas mediciones. Por eso la revisión pregunta por
+  energía, sueño y ganas, y lo junta con las series, los pesajes y los videos.
+- **Dormir poco.** Craven et al. 2022 (doi 10.1007/s40279-022-01706-y, A): baja
+  el rendimiento en fuerza, potencia y resistencia. Si duerme mal y trae cansancio
+  o hambre, la revisión pide dormir más antes de sumar series o comer menos.
+- **Comer muy poco.** DeJong Lempke et al. 2025
+  (doi 10.1136/bjsports-2025-110096, A): de 21 estudios con poca energía
+  disponible, 10 vieron una peor respuesta de la masa magra, 10 casi sin cambio y
+  6, peor rendimiento. Por eso la semana que baja la comida no se suman series, y
+  en semana de descarga no se baja la comida.
 - **Dolor.** Smith et al. 2017 (doi 10.1136/bjsports-2016-097383): en dolor
   musculoesquelético crónico, algo de molestia no impide mejorar. La app no
   diagnostica: evita los ejercicios que la persona marque y recomienda consultar.
@@ -138,4 +150,5 @@ y esfuerzo parecido, ninguna gana claramente en hipertrofia: se elige por gusto.
 
 Punto de partida por experiencia, ajuste por sueño y estrés, no empezar más de un
 30 % por encima del volumen actual, cuándo proponer la descarga, umbrales de las
-revisiones periódicas y duración del bloque.
+revisiones periódicas, qué ajustes de entreno y comida se estorban en la misma
+semana y duración del bloque.

@@ -107,6 +107,9 @@ export interface PlannerAnswers {
 
 /** De dónde sale una decisión. */
 export type EvidenceId =
+  | 'saw-2016'
+  | 'craven-2022'
+  | 'dejong-2025'
   | 'pelland-2026'
   | 'remmert-2026'
   | 'acsm-2026'
@@ -205,13 +208,18 @@ export interface SessionFeedback {
 export interface WeeklyAnswers {
   recovery: Recovery;
   sleep: Recovery;
-  stress: 'low' | 'medium' | 'high';
+  /** Ya no se pregunta: ninguna regla la usaba. Queda en revisiones viejas. */
+  stress?: 'low' | 'medium' | 'high';
   motivation: 'low' | 'medium' | 'high';
   /** Músculos que llegaron todavía adoloridos a su siguiente sesión. */
   stillSore: MuscleGroup[];
   pain: { area: SoreArea; level: number }[];
   /** ¿Le alcanzó el tiempo? */
   timeOk: boolean;
+  /** La misma en la rutina y la comida cuando se contestaron juntas (lib/weekly/store.ts). */
+  pair?: string;
+  /** Fecha local en que contestó: al contestar de nuevo, la de la fila no cambia. */
+  on?: string;
 }
 
 /** Lo que la app ya sabe por las series registradas. */
@@ -227,6 +235,14 @@ export interface ExerciseTrend {
     rirGap: number | null;
     completedSets: number;
     plannedSets: number;
+    /** Semana del programa. */
+    week: number;
+    /** Alguna serie con menos repeticiones que las previstas. */
+    repsShort: boolean;
+    /** Alguna serie con menos peso que el previsto. */
+    lighter: boolean;
+    /** Kilos que faltaron en la serie que más lejos quedó de su peso. */
+    kgShort: number;
   }>;
 }
 

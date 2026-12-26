@@ -6,10 +6,10 @@ import type { GoalBrief } from '../goals/types';
 import { fetchAll } from '../history/store';
 import { listDayLogs, suggestDayType } from '../nutrition/store';
 import { dayStatus, sumDayTotals, type DayStatus, type MacroTotals } from '../nutrition/totals';
-import { getNutriReviewSummary, type NutriToday } from '../nutriplan/store';
-import { getReview, type ReviewState } from '../planner/store';
 import { listPrograms, type ActiveProgram } from '../programs/store';
 import { addDays, toLocalDate, weekStartOf, weekStreak } from '../stats/calendar';
+import { briefWeek } from '../weekly/store';
+import type { WeekBrief } from '../weekly/types';
 import { listWeightPoints } from '../weight/store';
 
 export interface TodaySummary {
@@ -17,10 +17,10 @@ export interface TodaySummary {
   name: string;
   openSession: { id: string; startedAt: string; paused: boolean } | null;
   program: ActiveProgram | null;
-  /** Revisión semanal de una rutina personalizada. */
-  review: Pick<ReviewState, 'status' | 'week'> | null;
-  /** Revisión semanal del plan de alimentación; null sin plan o si falla. */
-  nutritionReview: NutriToday | null;
+  /** Revisión de la semana, de la rutina y del plan de alimentación. */
+  weekReview: WeekBrief;
+  /** Come por porciones: Hoy no enseña ni una caloría. null si no se pudo saber. */
+  silent: boolean | null;
   /** Metas con fecha y cómo van; vacío sin metas o si fallan. */
   goals: GoalBrief[];
   /** Lunes a domingo de la semana en curso. */
@@ -41,7 +41,7 @@ export async function getToday(
   now: Date = new Date(),
 ): Promise<TodaySummary> {
   const date = toLocalDate(now);
-  const [profile, open, dates, programs, logs, targets, dayType, weights, nutritionReview, goals] =
+  const [profile, open, dates, { programs, brief }, logs, targets, dayType, weights, goals] =
     await Promise.all([
       db.from('profiles').select('name,email').eq('id', userId),
       db
@@ -58,21 +58,18 @@ export async function getToday(
           .is('deleted_at', null)
           .order('id'),
       ),
-      listPrograms(db, userId),
+      listPrograms(db, userId).then(async (programs) => ({
+        programs,
+        brief: await briefWeek(db, userId, programs.active, now),
+      })),
       listDayLogs(db, userId, date),
       getTargets(db, userId),
       suggestDayType(db, userId, date),
       listWeightPoints(db, userId, { from: addDays(date, -60), to: date }),
       // Es un aviso: si falla (p. ej. sin la tabla), Hoy sigue.
-      getNutriReviewSummary(db, userId, now).catch(() => null),
       briefGoals(db, userId, now).catch(() => []),
     ]);
   if (profile.error || open.error) throw new Error('today_failed');
-
-  const active = programs.active;
-  const review = active?.config?.planner
-    ? await getReview(db, userId, active.id, now)
-    : null;
 
   const me = (profile.data?.[0] ?? {}) as { name?: string; email?: string };
   const trained = dates.map((row) => toLocalDate(String(row.started_at)));
@@ -97,9 +94,9 @@ export async function getToday(
           paused: running.status === 'paused',
         }
       : null,
-    program: active,
-    review: review && { status: review.status, week: review.week },
-    nutritionReview,
+    program: programs.active,
+    weekReview: brief.review,
+    silent: brief.silent,
     goals,
     week: Array.from({ length: 7 }, (_, i) => {
       const day = addDays(monday, i);

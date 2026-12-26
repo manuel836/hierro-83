@@ -123,7 +123,7 @@ test('cumplida, abajo del camino y por confirmar se dicen distinto, y Hoy las re
     route.fulfill({
       json: {
         today: {
-          date: TODAY, name: '', openSession: null, program: null, review: null, nutritionReview: null, goals: views,
+          date: TODAY, name: '', openSession: null, program: null, weekReview: { status: 'none', areas: [] }, silent: false, goals: views,
           week: [{ date: TODAY, trained: false }], streakWeeks: 0, weight: null,
           nutrition: {
             totals: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 }, target: { kcal: 2600, proteinG: 200, carbsG: 250, fatG: 80 }, status: 'empty',

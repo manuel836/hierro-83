@@ -7,10 +7,11 @@ import { count, num } from '../format';
 import { addDays } from '../stats/calendar';
 import { activityOf, blend, formulaMaintenance, KCAL_PER_KG, measureMaintenance, MIN_DAYS } from './energy';
 import { bmiOf, caloriesFor, KCAL_FLOOR, safePace, shiftTargets, weeklyChange } from './plan';
-import { OBSTACLE_TIPS } from './reasons';
+import { obstacleTip } from './reasons';
 import type {
   Allergen,
   Diet,
+  IntakeDay,
   NutriEvidenceId,
   NutriSuggestion,
   NutriWeekAnswers,
@@ -74,6 +75,13 @@ function trendOf(data: NutriWeekData, from: string): number | null {
   return (points.reduce((sum, p) => sum + (p.x - meanX) * (p.y - meanY), 0) / spread) * 7;
 }
 
+/** Semanas que llevaba a dieta ese día, sin contar un descanso en curso. */
+function dietedOn({ answers, state }: NutriWeekData, day: string): number {
+  const losing = answers.goal === 'lose' || answers.goal === 'recomp';
+  const weeks = Math.floor(Math.max(0, daysBetween(state.dietSince, day)) / 7);
+  return answers.dietedWeeks + (losing && !state.break ? weeks : 0);
+}
+
 /** Lo que se calcula una vez y usan las reglas. */
 function factsOf(data: NutriReviewData) {
   const { today, startedOn, answers, state, targets } = data;
@@ -115,9 +123,7 @@ function factsOf(data: NutriReviewData) {
     measured,
     rate: measured?.weeklyChangeKg ?? trendOf(data, from),
     from_kcal: targets.default.kcal,
-    dieted:
-      answers.dietedWeeks +
-      (losing && !state.break ? Math.floor(daysBetween(state.dietSince, today) / 7) : 0),
+    dieted: dietedOn(data, today),
   };
 }
 type Facts = ReturnType<typeof factsOf>;
@@ -194,11 +200,13 @@ function consultOf(data: NutriReviewData, f: Facts): NutriSuggestion | null {
   };
 }
 
+/** Solo se dice en pantalla: guardado, delataría cuál fue la señal. */
+export const REQUIRED_TEXT = 'La app no te ayuda a bajar de peso en esta situación. ';
+
 /**
  * Con una señal o ya en bajo peso, se acaba el recorte: para volver a bajar hay
  * que rehacer el plan y pasar otra vez por las preguntas de salud. Lo que al
- * inicio impide el plan (sin regla, bajo peso) no queda a elección. El texto se
- * guarda: no dice cuál fue la señal.
+ * inicio impide el plan (sin regla, bajo peso) no queda a elección.
  */
 function stopRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
   const { signs } = data.current;
@@ -214,7 +222,7 @@ function stopRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
     title: `Pausa la dieta: ${kcal(to)}`,
     reason: why(
       'Come lo que gastas',
-      `${required ? 'La app no te ayuda a bajar de peso en esta situación. ' : ''}Son ${kcal(to)}, hasta que lo consultes. Cuando quieras volver a bajar, haz tu plan de nuevo.`,
+      `${required ? REQUIRED_TEXT : ''}Son ${kcal(to)}, hasta que lo consultes. Cuando quieras volver a bajar, haz tu plan de nuevo.`,
       ['reds-2023'],
     ),
   };
@@ -286,7 +294,7 @@ function raiseRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
   const to = moveBy(data, Math.min(MAX_STEP, gap));
   if (to === null || to - f.from_kcal < 50 || to > state.maintenance + 5) return null;
   const cause = weak
-    ? `Marcaste que bajó tu fuerza${current.energy === 'poor' ? ' y que andas con poca energía' : ' dos semanas seguidas'}.`
+    ? `Bajó tu fuerza${current.energy === 'poor' ? ' y que andas con poca energía' : ' dos semanas seguidas'}.`
     : `Estás bajando ${kilos(f.rate!)} por semana y lo previsto eran ${kilos(f.expected)}.`;
   return calories(
     data,
@@ -303,8 +311,13 @@ function breakRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
   const { current, previous, state } = data;
   if (!f.losing) return null;
   const twice = current.hunger === 'high' && previous?.hunger === 'high';
+  // A las 12 semanas y luego cada 4, si se cumplieron desde la revisión anterior: pueden pasar
+  // hasta trece días entre dos.
+  const turn = (weeks: number) => Math.floor((weeks - BREAK_WEEKS) / 4);
   const due =
-    f.dieted >= BREAK_WEEKS && (f.dieted - BREAK_WEEKS) % 4 === 0 && current.hunger !== 'low';
+    f.dieted >= BREAK_WEEKS &&
+    turn(f.dieted) > turn(dietedOn(data, data.lastOn ?? data.startedOn)) &&
+    current.hunger !== 'low';
   if (!due && !(f.dieted >= 8 && twice)) return null;
   const to = round10(state.maintenance);
   if (to <= f.from_kcal) return null;
@@ -422,12 +435,16 @@ const PROTEIN_FOODS: { slug: string; text: string; diet: Diet; allergens: Allerg
 ];
 const DIETS: Diet[] = ['vegan', 'vegetarian', 'pescatarian', 'omnivore'];
 
-function proteinTip(data: NutriReviewData): NutriSuggestion | null {
-  const { answers, targets, today } = data;
-  const goal = targets.default.proteinG;
-  const days = data.intake.filter(
+/** Los días de la última semana anotados completos: uno muy bajo está a medias. Hoy no cuenta. */
+export const loggedDays = ({ intake, targets, today }: NutriWeekData): IntakeDay[] =>
+  intake.filter(
     (d) => d.date >= addDays(today, -7) && d.date < today && d.kcal >= 0.6 * targets.default.kcal,
   );
+
+function proteinTip(data: NutriReviewData): NutriSuggestion | null {
+  const { answers, targets } = data;
+  const goal = targets.default.proteinG;
+  const days = loggedDays(data);
   if (days.length < 4) return null;
   const average = mean(days.map((d) => d.proteinG));
   if (average >= 0.85 * goal) return null;
@@ -483,13 +500,16 @@ function habitsOf(data: NutriReviewData, f: Facts): NutriSuggestion[] {
   const stopCounting = current.signs.some((s) => s === 'binge' || s === 'anxiety');
   const obstacle = current.obstacle === 'none' ? null : current.obstacle;
   const simplify = current.adherence === 'little';
+  const quiet = stopCounting || answers.tracking === 'portions';
 
   if (simplify) {
     const main = obstacle ?? answers.obstacles[0];
-    const tip = main
-      ? `${OBSTACLE_TIPS[main].title}. ${OBSTACLE_TIPS[main].text}`
-      : 'Elige dos o tres comidas fáciles y repítelas esta semana.';
-    const reason = why('Hazlo más fácil', tip, main ? OBSTACLE_TIPS[main].evidence : []);
+    const tip = main && obstacleTip(main, quiet);
+    const reason = why(
+      'Hazlo más fácil',
+      tip ? `${tip.title}. ${tip.text}` : 'Elige dos o tres comidas fáciles y repítelas esta semana.',
+      tip?.evidence ?? [],
+    );
     list.push(
       answers.tracking === 'macros' && !stopCounting
         ? {
@@ -525,7 +545,7 @@ function habitsOf(data: NutriReviewData, f: Facts): NutriSuggestion[] {
     for (const tip of [proteinTip(data), dataTip(data, f)]) if (tip) list.push(tip);
   }
   if (obstacle && !simplify) {
-    const { title, text, evidence } = OBSTACLE_TIPS[obstacle];
+    const { title, text, evidence } = obstacleTip(obstacle, quiet);
     list.push({ id: 'obstacle', kind: 'tip', title, reason: why(title, text, evidence) });
   }
   return list;

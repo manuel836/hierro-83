@@ -5,15 +5,14 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import ActionMenu from '../../../../components/ActionMenu';
-import ReviewBanner from '../../../../components/planner/ReviewBanner';
 import ProgramDay from '../../../../components/ProgramDay';
+import ReviewBanner from '../../../../components/weekly/ReviewBanner';
 import {
   findProgram,
   LIFT_LABELS,
   toTrainingMax,
   type ProgramDefinition,
 } from '../../../../lib/programs/catalog';
-import type { ReviewState } from '../../../../lib/planner/store';
 import { sessionHref } from '../../../../lib/sessions/link';
 import { startWorkout } from '../../../../lib/sessions/start';
 import { todayLocal } from '../../../../lib/programs/format';
@@ -23,6 +22,7 @@ import type {
   ProgramInfo,
 } from '../../../../lib/programs/store';
 import type { MainLift } from '../../../../lib/programs/types';
+import type { WeekBrief } from '../../../../lib/weekly/types';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PRIMARY =
@@ -281,7 +281,7 @@ function CurrentProgram({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState<'completed' | 'archived' | null>(null);
 
-  const [review, setReview] = useState<ReviewState | null>(null);
+  const [review, setReview] = useState<WeekBrief | null>(null);
 
   const load = useCallback(async () => {
     setLoadError(false);
@@ -292,9 +292,9 @@ function CurrentProgram({ id }: { id: string }) {
       setData(body);
       if (body.program.config?.planner) {
         // La revisión es un extra: si falla, el programa se ve igual.
-        const reviewRes = await fetch(`/api/programs/${id}/review`).catch(() => null);
+        const reviewRes = await fetch('/api/review?brief').catch(() => null);
         if (reviewRes?.ok) {
-          setReview(((await reviewRes.json()) as { review: ReviewState }).review);
+          setReview(((await reviewRes.json()) as { review: WeekBrief }).review);
         }
       }
     } catch {
@@ -414,7 +414,7 @@ function CurrentProgram({ id }: { id: string }) {
         </p>
       )}
 
-      {active && <ReviewBanner programId={id} review={review} />}
+      {active && <ReviewBanner review={review} area="training" />}
 
       {days.length === 0 && (
         <p className="text-base text-muted">Este programa todavía no tiene días.</p>

@@ -12,8 +12,6 @@ import {
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { NutriReviewBanner } from '../../../components/nutriplan/PlanCard';
-import ReviewBanner from '../../../components/planner/ReviewBanner';
 import ProgressRing from '../../../components/ProgressRing';
 import { count, num } from '../../../lib/format';
 import GoalsToday from '../../../components/goals/GoalsToday';
@@ -22,9 +20,11 @@ import CopyNote from '../../../components/session/CopyNote';
 import { useOpenWorkout } from '../../../components/session/useOpenWorkout';
 import { useToday } from '../../../components/useToday';
 import { useWithCopy } from '../../../components/useWithCopy';
+import ReviewBanner from '../../../components/weekly/ReviewBanner';
 import { sessionHref } from '../../../lib/sessions/link';
 import { hasDay, refreshReady } from '../../../lib/sessions/ready-copy';
 import { startWorkout, StartError } from '../../../lib/sessions/start';
+import { isPortions, rememberPortions } from '../../../lib/nutriplan/portions';
 import type { TodaySummary } from '../../../lib/today/store';
 
 const WEEKDAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
@@ -66,6 +66,12 @@ export default function HoyPage() {
   const [startError, setStartError] = useState('');
   const { open: openSession, finishedDay, trainedOn } = useOpenWorkout(today?.openSession);
   const localDate = useToday();
+
+  // Si apenas dejó de contar, una copia todavía no lo sabe: basta con que lo recuerde el teléfono.
+  const silent = copy ? today?.silent || isPortions() : (today?.silent ?? isPortions());
+  useEffect(() => {
+    if (!copy && typeof today?.silent === 'boolean') rememberPortions(today.silent);
+  }, [copy, today?.silent]);
 
   // Programa nuevo, día siguiente o uno que se reabrió: se guarda para poder empezarlo sin señal.
   const dayId = copy ? undefined : today?.program?.nextDay?.id;
@@ -266,11 +272,7 @@ export default function HoyPage() {
 
       {!outdated && (
         <>
-          {/* Dos avisos van juntos y pegados; sin ninguno no ocupan espacio. */}
-          <div className="flex flex-col gap-2 empty:hidden">
-            {program && <ReviewBanner programId={program.id} review={today.review} />}
-            <NutriReviewBanner review={today.nutritionReview} />
-          </div>
+          <ReviewBanner review={today.weekReview} />
 
           <Link href="/historial" aria-label="Ver historial" className={`${CARD} flex flex-col gap-3`}>
             <div className="flex items-center justify-between gap-2">
@@ -324,7 +326,7 @@ export default function HoyPage() {
               </h2>
               <ChevronRight aria-hidden="true" className="h-5 w-5 text-muted" />
             </div>
-            {today.nutritionReview?.tracking === 'portions' ? (
+            {silent ? (
               <p className="text-base text-muted">Sigue tus porciones del día. Aquí está tu guía y tu menú.</p>
             ) : nutrition.status === 'empty' ? (
               <p className="text-base text-muted">

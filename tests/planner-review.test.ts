@@ -24,9 +24,7 @@ import type {
   WeeklyData,
 } from '../lib/planner/types';
 
-type Session = ExerciseTrend['sessions'][number];
-
-const session = (over: Partial<TrendSession> = {}): Session => ({
+const session = (over: Partial<TrendSession> = {}): TrendSession => ({
   estimatedMax: 100,
   reps: 8,
   rirGap: 0,
@@ -35,13 +33,16 @@ const session = (over: Partial<TrendSession> = {}): Session => ({
   week: 1,
   repsShort: false,
   lighter: false,
+  // Con menos peso del previsto siempre faltan kilos (summarize, en trends.ts).
+  kgShort: over.lighter ? 10 : 0,
   ...over,
-} as TrendSession);
+});
 
+/** Una sesión por semana; la última, en la que se revisa. */
 const trend = (slug: string, ...sessions: Partial<TrendSession>[]): ExerciseTrend => ({
   slug,
   name: slug,
-  sessions: sessions.map(session),
+  sessions: sessions.map((s, i) => session({ week: 4 - sessions.length + i, ...s })),
 });
 
 const exercise = (slug: string, over: Partial<NextExercise> = {}): NextExercise => ({
@@ -56,7 +57,6 @@ const exercise = (slug: string, over: Partial<NextExercise> = {}): NextExercise 
 const answers = (over: Partial<WeeklyAnswers> = {}): WeeklyAnswers => ({
   recovery: 'good',
   sleep: 'good',
-  stress: 'low',
   motivation: 'high',
   stillSore: [],
   pain: [],
@@ -312,7 +312,7 @@ describe('descarga', () => {
       data: data({ trends: [trend('press', { rirGap: 3 }, { rirGap: 3 }, { rirGap: 3 })] }),
     });
     expect(ids(result)).toEqual(['deload']);
-    expect(result[0].reason.evidence).toEqual(['coleman-2024', 'deload-2026']);
+    expect(result[0].reason.evidence).toEqual(['saw-2016', 'coleman-2024', 'deload-2026']);
   });
 });
 
@@ -334,6 +334,65 @@ describe('carga en hipertrofia', () => {
       data: data({ trends: [trend('press', { rirGap: null }, { rirGap: 3 })] }),
     });
     expect(ids(result)).toEqual(['keep']);
+  });
+});
+
+describe('la fuerza, semana contra semana', () => {
+  const press = (...sessions: [week: number, max: number][]) =>
+    trend('press', ...sessions.map(([week, estimatedMax]) => ({ week, estimatedMax })));
+
+  test('un día ligero en la misma semana no es una caída', () => {
+    const twice = press([2, 100], [2, 90], [3, 100], [3, 90]);
+    const worn = { answers: answers({ recovery: 'poor' }) };
+    expect(ids(review({ ...worn, data: data({ trends: [twice, { ...twice, slug: 'remo' }] }) }))).not.toContain('deload');
+    const fell = press([2, 100], [2, 90], [3, 96], [3, 90]);
+    expect(ids(review({ ...worn, data: data({ trends: [fell, { ...fell, slug: 'remo' }] }) }))).toContain('deload');
+    // Un solo ejercicio que baja no es señal de cansancio.
+    expect(ids(review({ ...worn, data: data({ trends: [fell] }) }))).not.toContain('deload');
+  });
+
+  test('si bajó y no hay nada que cambiar, lo dice en vez de callarlo', () => {
+    const fell = press([2, 100], [3, 95]);
+    const [keep] = review({ data: data({ trends: [fell] }) });
+    expect(keep).toMatchObject({ id: 'keep' });
+    expect(keep.reason.text).toMatch(/Bajó tu 1RM estimado en 1 ejercicio\. Una semana así es normal/);
+    const both = review({ data: data({ trends: [fell, { ...fell, slug: 'remo' }] }) })[0];
+    expect(both.reason.text).toMatch(/en 2 ejercicios\./);
+    expect(review({ data: data({ trends: [press([2, 100], [3, 100])] }) })[0].reason.text).toMatch(/no hace falta cambiar nada/);
+  });
+});
+
+describe('la barra más lenta en sus videos', () => {
+  test('cuenta como una señal de cansancio, y se dice cuál', () => {
+    const one = { answers: answers({ recovery: 'poor' }) };
+    expect(ids(review(one))).not.toContain('deload');
+    const [deload] = review({ ...one, slower: ['squat', 'deadlift'] });
+    expect(deload.kind).toBe('deload');
+    expect(deload.reason.text).toMatch(/en tus videos la barra subió más lento en sentadilla y peso muerto/);
+    // Dos levantamientos lentos siguen siendo una sola señal.
+    expect(ids(review({ slower: ['squat', 'deadlift'] }))).not.toContain('deload');
+  });
+
+  test('ese levantamiento no sube, aunque su RIR diga que le sobró; los demás sí', () => {
+    const easy = [{ rirGap: 1.5 }, { rirGap: 1.5 }];
+    const both = {
+      goal: 'powerlifting' as const,
+      nextWeek: [exercise('squat', { lift: 'squat' }), exercise('bench-press', { lift: 'bench-press' })],
+      trainingMax: { squat: 140, 'bench-press': 100 },
+      data: data({ trends: [trend('squat', ...easy), trend('bench-press', ...easy)] }),
+    };
+    expect(ids(review(both))).toEqual(expect.arrayContaining(['max:squat', 'max:bench-press']));
+    expect(ids(review({ ...both, slower: ['squat'] }))).not.toContain('max:squat');
+    expect(ids(review({ ...both, slower: ['squat'] }))).toContain('max:bench-press');
+    const load = {
+      nextWeek: [exercise('squat', { lift: 'squat' })],
+      data: data({ trends: [trend('squat', { rirGap: 3 }, { rirGap: 3 })] }),
+    };
+    expect(ids(review(load))).toContain('load:squat');
+    expect(ids(review({ ...load, slower: ['squat'] }))).not.toContain('load:squat');
+    // Bajar sí se puede.
+    const missed = { ...load, data: data({ trends: [trend('squat', { rirGap: -2 }, { rirGap: -2 })] }) };
+    expect(review({ ...missed, slower: ['squat'] })[0]).toMatchObject({ id: 'load:squat', percent: expect.any(Number) });
   });
 });
 

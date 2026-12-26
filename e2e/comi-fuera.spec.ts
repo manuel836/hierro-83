@@ -25,7 +25,7 @@ async function open(page: Page, { over = {}, hour = '15:30', day = '' }: { over?
   const answers = { ...toAnswers(DRAFT as Parameters<typeof toAnswers>[0])!, ...over };
   const built = buildNutriPlan(answers, { today: TODAY });
   const plan = {
-    id: 'plan', startedOn: TODAY, updatedAt: `${TODAY}T00:00:00Z`, answers, state: startState(built, TODAY), targets: built.targets, review: null,
+    id: 'plan', startedOn: TODAY, updatedAt: `${TODAY}T00:00:00Z`, answers, state: startState(built, TODAY), targets: built.targets,
   };
   /** `lost`: guarda, pero su respuesta no llega al teléfono; `deaf`: tampoco se puede leer el diario. */
   const server = { works: true, lost: false, deaf: false, answer: [] as object[], logs: [] as Log[], sent: [] as Sent[] };

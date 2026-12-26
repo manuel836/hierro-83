@@ -353,7 +353,7 @@ export function planReasons(a: NutriAnswers, facts: PlanFacts): NutriReason[] {
   return reasons;
 }
 
-export const OBSTACLE_TIPS: Record<Obstacle, NutriReason> = {
+const OBSTACLE_TIPS: Record<Obstacle, NutriReason> = {
   hunger: {
     title: 'Para el hambre: más volumen',
     text: 'Empieza con verdura, caldo o fruta entera, y mete frijol o lenteja: llenan más con menos calorías.',
@@ -391,18 +391,26 @@ export const OBSTACLE_TIPS: Record<Obstacle, NutriReason> = {
   },
 };
 
+/** Lo mismo para quien no cuenta: sin calorías y sin pedirle que anote. */
+const QUIET_TIPS: Partial<Record<Obstacle, string>> = {
+  hunger: 'Empieza con verdura, caldo o fruta entera, y mete frijol o lenteja: llenan más.',
+  cravings:
+    'Con comida ultraprocesada las personas comen de más sin darse cuenta. Compra porciones chicas y deja a la vista la fruta.',
+  weekends: 'Mantén las mismas comidas con proteína. Un día fuera de plan no borra la semana.',
+  'eating-out': 'Pide algo asado con verdura, salsas aparte y agua, y sigue con tu día.',
+};
+
+export function obstacleTip(id: Obstacle, quiet: boolean): NutriReason {
+  const tip = OBSTACLE_TIPS[id];
+  return { ...tip, text: (quiet && QUIET_TIPS[id]) || tip.text };
+}
+
 /** Consejos según lo que más le cuesta y sus hábitos. */
 export function planTips(a: NutriAnswers): NutriReason[] {
-  const tips = a.obstacles.map((id) =>
-    id === 'cravings' && a.tracking === 'portions'
-      ? {
-          ...OBSTACLE_TIPS.cravings,
-          text: 'Con comida ultraprocesada las personas comen de más sin darse cuenta. Compra porciones chicas y deja a la vista la fruta.',
-        }
-      : OBSTACLE_TIPS[id],
-  );
+  const quiet = a.tracking === 'portions';
+  const tips = a.obstacles.map((id) => obstacleTip(id, quiet));
   if (a.eatingOut === 'often' && !a.obstacles.includes('eating-out')) {
-    tips.push(OBSTACLE_TIPS['eating-out']);
+    tips.push(obstacleTip('eating-out', quiet));
   }
   if (a.sugaryDrinks !== 'none') {
     tips.push({
@@ -414,7 +422,9 @@ export function planTips(a: NutriAnswers): NutriReason[] {
   if (a.alcohol === 'some' || a.alcohol === 'many') {
     tips.push({
       title: 'Alcohol lejos del entreno',
-      text: 'Beber mucho después de entrenar frenó la formación de músculo en las horas siguientes, aun con proteína. Además suma calorías que casi nadie registra.',
+      text: `Beber mucho después de entrenar frenó la formación de músculo en las horas siguientes, aun con proteína. Además suma ${
+        quiet ? 'más de lo que parece' : 'calorías que casi nadie registra'
+      }.`,
       evidence: ['parr-2014'],
     });
   }

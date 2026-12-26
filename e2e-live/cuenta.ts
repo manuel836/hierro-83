@@ -63,6 +63,33 @@ export async function uploaded(page: Page) {
     .toBe(true);
 }
 
+/** Respuestas válidas para crear una rutina a la medida por la API. */
+export const ROUTINE_ANSWERS = {
+  goal: 'hypertrophy',
+  experience: 'intermediate',
+  daysPerWeek: 2,
+  minutes: 45,
+  equipment: 'gym',
+  age: '18-39',
+  recovery: 'good',
+  currentVolume: null,
+  priorities: ['pecho'],
+  soreAreas: [],
+  excluded: [],
+  unavailable: [],
+  missingStations: ['leg-press'],
+  favorites: [],
+  weekdays: [0, 3],
+  split: 'auto',
+  method: 'auto',
+  reps: 'mixed',
+  tools: 'mixed',
+  supersets: true,
+  phase: 'maintenance',
+  otherSport: 'none',
+  volumePreference: 'normal',
+};
+
 /** Respuestas válidas para crear un plan de alimentación por la API. */
 export const NUTRITION_ANSWERS = {
   goal: 'lose',
