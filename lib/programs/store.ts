@@ -16,7 +16,7 @@ import {
   type ProgramDayPlan,
   type ProgramDefinition,
 } from './catalog';
-import { nextUp } from './next';
+import { comingUp, nextUp } from './next';
 import {
   finalMaxes,
   nextMaxes,
@@ -65,6 +65,8 @@ export interface ActiveProgram extends ProgramInfo {
   nextDay: ProgramDayView | null;
   /** Fecha local en que toca `nextDay`; null si va por orden y no por día. */
   nextOn: string | null;
+  /** Lo de los próximos siete días, si va por día: para elegir sin señal. */
+  coming?: { day: ProgramDayView; on: string }[];
 }
 
 export type CatalogEntry = Pick<
@@ -205,13 +207,16 @@ export async function listPrograms(
   let active: ActiveProgram | null = null;
   if (current) {
     const days = await listDays(client, userId, current.id);
-    const next = nextUp(days, current.config?.weekdays, toLocalDate(now));
+    const today = toLocalDate(now);
+    const next = nextUp(days, current.config?.weekdays, today);
+    const coming = comingUp(days, current.config?.weekdays, today);
     active = {
       ...current,
       totalDays: days.length,
       doneDays: days.filter((d) => d.status === 'done').length,
       nextDay: next?.day ?? null,
       nextOn: next?.on ?? null,
+      ...(coming.length > 0 && { coming }),
     };
   }
   return {

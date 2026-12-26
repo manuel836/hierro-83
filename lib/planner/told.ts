@@ -8,8 +8,9 @@ import type { Draft, StepId } from './draft';
  */
 export function weekdaysFor(draft: Draft, days: number): number[] {
   const { weekdays = [], dayFocus = [] } = draft;
-  if (weekdays.length === days) return weekdays;
-  const kept = dayFocus.length > 0 ? dayFocus.map((f) => f.day) : weekdays;
+  const named = dayFocus.map((f) => f.day);
+  if (weekdays.length === days && named.every((day) => weekdays.includes(day))) return weekdays;
+  const kept = named.length > 0 ? named : weekdays;
   return kept.length <= days ? kept : [];
 }
 
@@ -27,10 +28,18 @@ export function tellDraft(draft: Draft, items: readonly Understood[]): Draft {
   // El reparto de una rutina anterior no manda sobre los días que acaba de decir.
   if (!said('dayFocus') && said('split', 'daysPerWeek', 'weekdays')) next.dayFocus = undefined;
   const { daysPerWeek: days, weekdays = [] } = next;
-  if (days && weekdays.length !== days) {
-    next.weekdays = said('weekdays') && weekdays.length < days ? weekdays : weekdaysFor(next, days);
-  }
+  if (days && !(said('weekdays') && weekdays.length < days)) next.weekdays = weekdaysFor(next, days);
   return next;
+}
+
+/**
+ * ¿Quedó algo de antes junto con lo que dijo? Las molestias, los aparatos y los ejercicios se
+ * suman a los de su rutina anterior; los máximos se pueden haber dicho a medias.
+ */
+export function mergedWithOld(draft: Draft, { field, step, value }: Understood): boolean {
+  if (step === 'maxes') return true;
+  const now = draft[field as 'soreAreas'];
+  return Array.isArray(now) && Array.isArray(value) && now.length > value.length;
 }
 
 /** Cómo se nombra lo que falta: «Solo me falta preguntarte…». */

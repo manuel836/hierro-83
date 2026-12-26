@@ -34,6 +34,8 @@ export const WORK_S = 40;
 const SESSION_CAP = 11;
 /** Series por semana y músculo en un reparto propio. */
 const WEEK_CAP = 20;
+/** Las que siempre tiene un día que pidió, aunque ese músculo ya vaya al tope. */
+const DAY_FLOOR = 4;
 export const COMPOUND_REST = 150;
 export const ISOLATION_REST = 90;
 const EXERCISE_CAP = 4;
@@ -275,6 +277,8 @@ interface Week {
   shapes: DayShape[];
   label: string;
   note: string;
+  /** Algo que pidió y no se pudo. */
+  warning?: string;
   /** Las sesiones ya van en el orden de sus días. */
   fixed?: boolean;
 }
@@ -476,7 +480,14 @@ export interface Requirement {
   day?: number;
 }
 
+const minimums = new WeakMap<PlannerAnswers, Requirement[]>();
 export function requirementsFor(answers: PlannerAnswers): Requirement[] {
+  const known = minimums.get(answers) ?? minimumsFor(answers);
+  minimums.set(answers, known);
+  return known;
+}
+
+function minimumsFor(answers: PlannerAnswers): Requirement[] {
   const hard = answers.minutes >= 45;
   const make = (
     label: string,
@@ -538,12 +549,14 @@ const isMain = (limits: Limits, d: number, e: PoolExercise) =>
 /** Lo último que se recorta: sus prioridades y lo que pidió para ese día. */
 const comesFirst = (limits: Limits, d: number, e: PoolExercise) =>
   isPriority(limits, e) || Boolean(limits.shapes[d].asked && isMain(limits, d, e));
+/** Series de lo principal de ese día. */
+const mainSets = (limits: Limits, days: Days, d: number) =>
+  days[d].reduce((n, b) => n + (isMain(limits, d, b.exercise) ? b.sets : 0), 0);
 /** ¿Ya hay tantas series de lo demás como de lo que pidió para ese día? */
 function crowded(limits: Limits, days: Days, d: number): boolean {
   const { asked, main } = limits.shapes[d];
   if (!asked || !main?.some((g) => LARGE.includes(g))) return false;
-  const mine = days[d].reduce((n, b) => n + (isMain(limits, d, b.exercise) ? b.sets : 0), 0);
-  return size(days[d]) >= 2 * mine;
+  return size(days[d]) >= 2 * mainSets(limits, days, d);
 }
 const exerciseCap = (limits: Limits, e: PoolExercise) =>
   isPriority(limits, e) ? PRIORITY_EXERCISE_CAP : EXERCISE_CAP;
@@ -558,30 +571,45 @@ const countOf = (days: Days, r: Requirement) =>
 const needed = (days: Days, r: Requirement, d: number, e: PoolExercise) =>
   (r.day === undefined || r.day === d) && r.counts(e) && countOf(days, r) <= r.min;
 
+/** Un día que pidió solo de abdomen o pantorrilla. */
+const onlySmall = ({ asked, main = [] }: DayShape) =>
+  Boolean(asked) && main.every((g) => SMALL.includes(g));
+/** Series de lo chico que lleva el día que lo pidió. */
+const smallSets = (shape: DayShape) => (onlySmall(shape) ? 6 : 3);
+/** El tope de lo chico en la semana crece si lo pidió en varios días: a ninguno le toca vacío. */
+const smallCap = (limits: Limits, group: MuscleGroup) =>
+  Math.max(
+    SMALL_CAP,
+    limits.shapes.reduce(
+      (n, shape) => n + (shape.asked && shape.main?.includes(group) ? smallSets(shape) : 0),
+      0,
+    ),
+  );
+
 /** ¿Cabe una serie más de este ejercicio ese día? (El tiempo se mira aparte.) */
 function canAdd(limits: Limits, days: Days, d: number, exercise: PoolExercise): boolean {
   const day = days[d];
   const found = day.find((b) => b.exercise === exercise);
   if ((found?.sets ?? 0) >= exerciseCap(limits, exercise)) return false;
   if (!isMain(limits, d, exercise) && crowded(limits, days, d)) return false;
-  // Con varios días de pierna, el glúteo suma en casi todo.
+  // Con varios días de pierna, el glúteo suma en casi todo; pero un día que pidió no se queda vacío.
   if (
     limits.shapes.some((shape) => shape.asked) &&
-    exercise.direct.some((g) => weekVolume(days, g) + 1 > WEEK_CAP)
+    exercise.direct.some((g) => weekVolume(days, g) + 1 > WEEK_CAP) &&
+    !(isMain(limits, d, exercise) && mainSets(limits, days, d) < DAY_FLOOR)
   ) {
     return false;
   }
   for (const group of SMALL) {
     if (limits.priorities.includes(group) || !exercise.direct.includes(group)) continue;
-    if (directSets(days, group) >= SMALL_CAP) return false;
+    if (directSets(days, group) >= smallCap(limits, group)) return false;
     const other = day.some(
       (b) => b.sets && b.exercise !== exercise && b.exercise.direct.includes(group),
     );
-    if (group === 'core' && other) return false;
+    if (group === 'core' && other && !onlySmall(limits.shapes[d])) return false;
   }
-  return MUSCLE_GROUPS.every(
-    (g) => dayVolume(day, g) + contribution(exercise, g) <= SESSION_CAP,
-  );
+  const fits = (g: MuscleGroup) => dayVolume(day, g) + contribution(exercise, g) <= SESSION_CAP;
+  return exercise.direct.every(fits) && exercise.indirect.every(fits);
 }
 
 function addSet(day: Block[], exercise: PoolExercise) {
@@ -810,9 +838,11 @@ function mainRequirements(
       const min = Math.min(
         picks.length * EXERCISE_CAP,
         Math.round((room * weight(group)) / total),
-        LARGE.includes(group) ? 8 : SMALL.includes(group) ? 3 : alone ? 6 : 4,
+        LARGE.includes(group) ? 8 : SMALL.includes(group) ? smallSets(shapes[day]) : alone ? 6 : 4,
         // Si repite el músculo, se reparte; un día entero para uno solo no baja de seis.
-        Math.round(Math.max(goal / times, main.length === 1 ? Math.min(6, goal) : 0)),
+        SMALL.includes(group)
+          ? Infinity
+          : Math.round(Math.max(goal / times, main.length === 1 ? Math.min(6, goal) : 0)),
       );
       if (min < 2 || !picks.length) return [];
       return [{
@@ -936,6 +966,14 @@ function fillFree(
   value: (shapes: DayShape[]) => number,
 ): DayShape[] {
   let best = { shapes, value: -Infinity };
+  /** Las parejas se cruzan: lo ya calificado no se repite. */
+  const known = new Map<string, number>();
+  const valueOf = (tried: DayShape[]) => {
+    const key = free.map((d) => tried[d].title).join();
+    const got = known.get(key) ?? value(tried);
+    known.set(key, got);
+    return got;
+  };
   const improve = (days: number[]): boolean => {
     let tries = [best.shapes];
     for (const d of days) {
@@ -945,7 +983,7 @@ function fillFree(
     }
     const before = best.value;
     for (const tried of tries) {
-      const got = value(tried);
+      const got = valueOf(tried);
       if (got > best.value + 1e-9) best = { shapes: tried, value: got };
     }
     return best.value > before;
@@ -968,9 +1006,13 @@ function weekFor(
   const focus = focusFor(answers.dayFocus, weekdays);
   if (!focus.length || weekdays.length !== answers.daysPerWeek) return null;
   const named = focus.flatMap((f) => f.groups);
+  /** Días que pidió y con su equipo no tienen ni un ejercicio: los llena la app y lo dice. */
+  const lost: string[] = [];
   let shapes = weekdays.map((day): DayShape => {
-    const main = focus.find((f) => f.day === day)?.groups;
-    if (!main) return NOTHING;
+    const asked = focus.find((f) => f.day === day)?.groups;
+    const main = asked?.filter((g) => choose(g, answers).picks.length > 0);
+    if (asked && !main?.length) lost.push(`${focusName(asked)}, el ${WEEKDAY_NAMES[day]}`);
+    if (!main?.length) return NOTHING;
     const helpers = main.flatMap((g) => HELPERS[g] ?? []).filter((g) => !named.includes(g));
     const title = focusName(main);
     return {
@@ -998,7 +1040,11 @@ function weekFor(
       ? ` Lo que no dijiste lo elegimos para completar la semana: ${chosen.join('; ')}.`
       : '') +
     (placed.length ? ` Lo que no tenía día va donde mejor queda: ${placed.join('; ')}.` : '');
-  return { shapes, label: 'Tu propio reparto', note, fixed: true };
+  const warning =
+    lost.length > 0
+      ? `Con tu equipo y exclusiones no hay ejercicios para: ${lost.join('; ')}. Ese día lo elegimos por ti.`
+      : undefined;
+  return { shapes, label: 'Tu propio reparto', note, warning, fixed: true };
 }
 
 // ---------------------------------------------------------------- Tiempo
@@ -1332,7 +1378,7 @@ function evenOut(limits: Limits, days: Days) {
       sessionSeconds(day) <= limit &&
       (!crowded(limits, days, d) || size(day) % 2 === 0) &&
       MUSCLE_GROUPS.every((g) => dayVolume(day, g) <= SESSION_CAP && directSets(days, g) <= WEEK_CAP) &&
-      SMALL.every((g) => limits.priorities.includes(g) || directSets(days, g) <= SMALL_CAP);
+      SMALL.every((g) => limits.priorities.includes(g) || directSets(days, g) <= smallCap(limits, g));
     for (const block of day) {
       if (block.sets !== 1 || block.superset) continue;
       const before = short();
@@ -1734,6 +1780,12 @@ export function buildHypertrophy(answers: PlannerAnswers): {
   const longest = Math.ceil(Math.max(...blocks.map(sessionSeconds)) / 60);
 
   const warnings = healthWarnings(answers);
+  if (split.warning) warnings.push(split.warning);
+  // No todo pasa por `allocate`: lo que quedó en la rutina dice si algo carga la molestia.
+  for (const group of MUSCLE_GROUPS) {
+    const choice = choose(group, answers);
+    if (choice.forced && blocks.flat().some((b) => b.exercise === choice.picks[0])) forced.add(group);
+  }
   const placed = (g: MuscleGroup) => split.shapes.some((shape) => shape.focus.includes(g));
   for (const r of limits.requirements) {
     if (r.hard && placed(r.group) && countOf(blocks, r) < r.min) {

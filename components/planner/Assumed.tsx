@@ -1,8 +1,8 @@
 'use client';
 
 import { ChevronRight } from 'lucide-react';
-import { count } from '../../lib/format';
-import { stepsFor, type Draft, type StepId } from '../../lib/planner/draft';
+import { count, num } from '../../lib/format';
+import { COMP_LIFTS, stepsFor, type Draft, type StepId } from '../../lib/planner/draft';
 import { listOf, WEEKDAY_NAMES } from '../../lib/planner/focus';
 import { AREA_OPTIONS } from '../../lib/planner/labels';
 import { METHODS, SPLITS } from '../../lib/planner/methods';
@@ -16,11 +16,23 @@ const labelOf = <T,>(options: readonly { value: T; label: string }[], value: T) 
 const several = <T,>(options: readonly { value: T; label: string }[], values: readonly T[]) =>
   listOf(values.map((value) => labelOf(options, value)));
 
-/** Pregunta → cómo se llama y qué se usó. Lo que no está aquí siempre se pregunta. */
+const STICKING = {
+  bottom: 'Al empezar a subir',
+  middle: 'A la mitad',
+  lockout: 'Al terminar',
+} as const;
+
+/** Pregunta → cómo se llama y qué se usó. Lo de salud no está: se pregunta siempre. */
 const ROWS: Partial<
   Record<StepId, [label: string, text: (answers: PlannerAnswers, draft: Draft) => string]>
 > = {
+  goal: ['Objetivo', (a) => labelOf(Options.GOALS, a.goal)],
   experience: ['Experiencia', (a) => labelOf(Options.EXPERIENCE, a.experience)],
+  maxes: [
+    'Tus máximos',
+    (a) =>
+      COMP_LIFTS.map((lift) => `${LIFT_LABELS[lift]} ${num(a.powerlifting?.maxes[lift] ?? 0)} kg`).join(', '),
+  ],
   'deadlift-style': [
     'Peso muerto',
     (a) => labelOf(Options.DEADLIFT_STYLES, a.powerlifting?.deadliftStyle ?? 'conventional'),
@@ -28,6 +40,10 @@ const ROWS: Partial<
   focus: [
     'El que más quieres subir',
     (a) => (a.powerlifting?.focus ? LIFT_LABELS[a.powerlifting.focus] : 'Los tres por igual'),
+  ],
+  sticking: [
+    'Dónde se te atora',
+    (a) => (a.powerlifting?.stickingPoint ? STICKING[a.powerlifting.stickingPoint] : 'No sabes'),
   ],
   meet: ['Competencia', (a) => a.powerlifting?.meetDate ?? 'No tienes'],
   priorities: [

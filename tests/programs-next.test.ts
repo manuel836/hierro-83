@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import type { DbClient } from '../lib/db/client';
 import { toAnswers } from '../lib/planner/draft';
 import { createPersonalProgram } from '../lib/planner/store';
-import { nextUp, orderFrom, weekdayOf } from '../lib/programs/next';
+import { comingUp, facing, nextUp, orderFrom, weekdayOf } from '../lib/programs/next';
 import { getProgram, listPrograms } from '../lib/programs/store';
 import { addDays } from '../lib/stats/calendar';
 import { fakeDb, type Row } from './fake-db';
@@ -89,6 +89,22 @@ describe('con la semana repartida, por día', () => {
     expect(says(nextUp(days, week, on(8)))).toBe(`1.4 ${on(9)}`);
   });
 
+  test('hacerla un día tarde no corre las demás, y la semana cambia a tiempo', () => {
+    const days = program(3, 6);
+    // El martes hizo la del lunes y el miércoles la del martes.
+    train(at(days, 1, 1), sunday);
+    train(at(days, 1, 2), on(8));
+    train(at(days, 1, 3), on(9));
+    expect(says(nextUp(days, week, on(9)))).toBe(`1.5 ${on(10)}`);
+    // Ya no entrenó: el domingo es otra semana y el lunes le sigue.
+    expect(says(nextUp(days, week, on(13)))).toBe(`2.1 ${on(13)}`);
+    train(at(days, 2, 1), on(13));
+    expect(says(nextUp(days, week, on(14)))).toBe(`2.2 ${on(14)}`);
+    train(at(days, 2, 2), on(15));
+    expect(says(nextUp(days, week, on(20)))).toBe(`3.1 ${on(20)}`);
+    expect(says(nextUp(days, week, on(21)))).toBe(`3.2 ${on(21)}`);
+  });
+
   test('una pausa larga no quema semanas', () => {
     const days = program(3, 6);
     train(at(days, 1, 1), sunday);
@@ -97,6 +113,52 @@ describe('con la semana repartida, por día', () => {
     expect(says(nextUp(days, week, on(30)))).toBe(`1.4 ${on(30)}`);
     // Y si vuelve en domingo, empieza la segunda.
     expect(says(nextUp(days, week, on(27)))).toBe(`2.1 ${on(27)}`);
+  });
+
+  test('una suelta de más adelante no mueve el programa', () => {
+    const days = program(5, 6);
+    train(at(days, 1, 1), sunday);
+    // Por curiosidad hizo una de la semana 5.
+    train(at(days, 5, 1), on(7));
+    expect(says(nextUp(days, week, on(8)))).toBe(`1.3 ${on(8)}`);
+    // Y cuando llega esa semana, ya no se la vuelve a pedir.
+    for (const d of days) if (d.week < 5) train(d, on(6 + (d.week - 1) * 7 + d.day - 1));
+    expect(says(nextUp(days, week, on(34)))).toBe(`5.2 ${on(35)}`);
+  });
+
+  test('adelantar la de la otra semana no se salta la que le sigue', () => {
+    // Entrena lunes y martes; el miércoles hizo la del otro lunes.
+    const days = program(3, 2);
+    train(at(days, 1, 1), MON);
+    train(at(days, 1, 2), on(1));
+    train(at(days, 2, 1), on(2));
+    expect(says(nextUp(days, [0, 1], on(7)))).toBe(`2.2 ${on(8)}`);
+    train(at(days, 2, 2), on(8));
+    expect(says(nextUp(days, [0, 1], on(14)))).toBe(`3.1 ${on(14)}`);
+  });
+
+  test('sin señal, el teléfono elige por la fecha de hoy', () => {
+    const days = program(3, 6).map((d) => ({ ...d, id: `${d.week}.${d.day}` }));
+    const coming = comingUp(days, week, sunday);
+    expect(coming.map(({ day, on: date }) => `${day.id} ${date}`)).toEqual(
+      [0, 1, 2, 3, 4, 5].map((i) => `1.${i + 1} ${on(6 + i)}`),
+    );
+    const copy = { nextDay: coming[0].day, nextOn: coming[0].on as string | null, coming };
+    const shown = (date: string, finished: string[] = []) => {
+      const { nextDay, nextOn } = facing(copy, date, (id) => finished.includes(id));
+      return `${nextDay!.id} ${nextOn}`;
+    };
+    expect(shown(sunday)).toBe(`1.1 ${sunday}`);
+    // La abrió el domingo, no entrenó y el martes no hay señal.
+    expect(shown(on(8))).toBe(`1.3 ${on(8)}`);
+    // Ya la hizo aquí y todavía no sube.
+    expect(shown(on(8), ['1.3'])).toBe(`1.4 ${on(9)}`);
+    // Una copia de hace más de una semana ya no sabe: se queda como estaba.
+    expect(shown(on(20))).toBe(`1.1 ${sunday}`);
+    // Por orden no hay fechas que elegir.
+    expect(comingUp(days, undefined, sunday)).toEqual([]);
+    const plain = { nextDay: days[0], nextOn: null };
+    expect(facing(plain, on(8), () => false)).toBe(plain);
   });
 
   test('con una abierta, esa', () => {

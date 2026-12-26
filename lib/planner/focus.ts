@@ -33,8 +33,9 @@ const TOGETHER: [name: string, groups: MuscleGroup[], also?: MuscleGroup[]][] = 
   ['brazos', ARMS],
 ];
 
+const list = new Intl.ListFormat('es');
 /** «a, b y c». */
-export const listOf = (items: Iterable<string>) => new Intl.ListFormat('es').format(items);
+export const listOf = (items: Iterable<string>) => list.format(items);
 
 /** «pecho y tríceps», «pierna y hombros», «cuádriceps». */
 export function focusName(groups: readonly MuscleGroup[]): string {

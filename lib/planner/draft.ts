@@ -107,14 +107,16 @@ export const maxesReady = (draft: Draft) =>
  * tiene una respuesta razonable, que se le enseña para que la cambie si quiere.
  */
 export function missingSteps(draft: Draft): StepId[] {
-  const { goal, daysPerWeek: days, weekdays = [], equipment } = draft;
+  const { goal, daysPerWeek: days, weekdays = [], dayFocus = [], equipment } = draft;
   const missing: Partial<Record<StepId, boolean>> = {
     goal: !goal,
     experience: !draft.experience,
     maxes: !maxesReady(draft),
     days: !days,
-    // Fijó o repartió algunos y no cuadran con cuántos son: falta decir los demás.
-    weekdays: weekdays.length + (draft.dayFocus?.length ?? 0) > 0 && weekdays.length !== days,
+    // Fijó o repartió algunos y no cuadran con cuántos son, o falta uno que repartió.
+    weekdays:
+      weekdays.length + dayFocus.length > 0 &&
+      (weekdays.length !== days || dayFocus.some((f) => !weekdays.includes(f.day))),
     minutes: !draft.minutes,
     // Powerlifting necesita barra, rack y banco.
     equipment:

@@ -291,14 +291,19 @@ function tidy(kind: CaseKind, items: Understood[]): Understood[] {
     items = at < 0 ? [...items, item] : items.map((old, i) => (i === at ? item : old));
   };
   const focus = get('dayFocus') as DayFocus[] | undefined;
-  const weekdays = [
-    ...new Set([...((get('weekdays') as number[] | undefined) ?? []), ...(focus ?? []).map((f) => f.day)]),
+  const named = (focus ?? []).map((f) => f.day);
+  let weekdays = [
+    ...new Set([...((get('weekdays') as number[] | undefined) ?? []), ...named]),
   ].sort((a, b) => a - b);
   const said = get('daysPerWeek') as number | undefined;
+  // Entendió más días de los que dijo: los que repartió son los seguros.
+  if (focus && said !== undefined && weekdays.length > said) weekdays = named;
+  // Repartió más días de los que contó: los nombró uno por uno, así que esos son.
+  const total = focus && said !== undefined && said < weekdays.length ? undefined : said;
   if (weekdays.length > 0) {
     const names = capital(listOf(weekdays.map((day) => WEEKDAY_NAMES[day])));
     const item = { field: 'weekdays', step: 'weekdays', label: 'Qué días', said: names, value: weekdays };
-    if (said === undefined && weekdays.length >= 2 && weekdays.length <= 6) {
+    if (total === undefined && weekdays.length >= 2 && weekdays.length <= 6) {
       put({ ...item, always: false });
       put({
         field: 'daysPerWeek',
@@ -308,14 +313,13 @@ function tidy(kind: CaseKind, items: Understood[]): Understood[] {
         value: weekdays.length,
         always: false,
       });
-    } else if (said === weekdays.length) {
+    } else if (total === weekdays.length) {
       put({ ...item, always: false });
-    } else if (focus && said !== undefined && said > weekdays.length) {
+    } else if (focus && total !== undefined && total > weekdays.length) {
       // Dijo cuántos y solo repartió algunos: los demás se le preguntan.
       put({ ...item, always: true });
     } else {
       without('weekdays');
-      if (focus) without('daysPerWeek');
     }
   }
   if (focus) {

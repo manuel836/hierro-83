@@ -257,6 +257,15 @@ test('al cambiar cuántos días entrena, solo elige los que faltan', async ({ pa
   await page.getByRole('button', { name: /Días por semana 4 días/ }).click();
   await page.getByRole('button', { name: '5 días' }).click();
   await title(page, '¿Qué días?');
+  // Si se arrepiente a la mitad, la rutina queda como estaba y no con respuestas a medias.
+  await page.getByRole('button', { name: 'Pregunta anterior' }).click();
+  await title(page, '¿Cuántos días por semana?');
+  await page.getByRole('button', { name: 'Pregunta anterior' }).click();
+  await title(page, 'Tu rutina está lista');
+  await expect(day(page, /Viernes · Pierna B/)).toBeVisible();
+  await day(page, /Lo que supuse/).locator('summary').click();
+  await page.getByRole('button', { name: /Días por semana 4 días/ }).click();
+  await page.getByRole('button', { name: '5 días' }).click();
   await expect(page.getByRole('button', { name: 'Llevas 4 de 5' })).toBeDisabled();
   await page.getByRole('button', { name: 'Sábado' }).click();
   await page.getByRole('button', { name: 'Siguiente' }).click();
@@ -276,4 +285,81 @@ test('el cuestionario completo sigue igual para quien no quiere contar', async (
   await title(page, '¿Cuántas series haces hoy?');
   await page.getByRole('button', { name: 'Pregunta anterior' }).click();
   await title(page, '¿Qué quieres hacer crecer más?');
+});
+
+test.describe('al entrenarla', () => {
+  /** Descansa los jueves; cada sesión tiene su día. */
+  const config = { trainingMax: {}, roundTo: 2.5, cycle: 1, weekdays: [6, 0, 1, 2, 4, 5] };
+  const session = (day: number, title: string) => ({
+    id: `d${day}`, week: 1, day, title, status: 'pending', sessionId: null,
+    prescription: [{ slug: 'squat', name: 'Sentadilla', sets: [{ reps: 6, repsMax: 10, weightKg: null, rir: 2 }], restS: 150 }],
+  });
+  async function hoy(page: Page, next: object, nextOn: string | null, trained = false) {
+    const today = '2026-12-27';
+    await page.clock.setFixedTime(new Date(`${today}T12:00:00-06:00`));
+    const program = {
+      id: '11111111-1111-4111-8111-111111111111', slug: 'personal-hipertrofia', name: 'Hipertrofia · 6 días', weeks: 6, status: 'active',
+      startedOn: '2026-12-26', config, totalDays: 36, doneDays: 0, nextDay: next, nextOn,
+    };
+    const days = [session(1, 'Femoral y glúteo'), session(2, 'Pecho'), session(3, 'Espalda')];
+    if (nextOn === today) {
+      Object.assign(program, { coming: days.map((day, i) => ({ day, on: `2026-12-${27 + i}` })) });
+    }
+    await page.route(/\/api\//, (route) => {
+      const url = new URL(route.request().url()).pathname;
+      if (url === '/api/today') {
+        return route.fulfill({
+          json: {
+            today: {
+              date: today, name: '', openSession: null, program, weekReview: { status: 'none', areas: [] }, silent: false, goals: [], streakWeeks: 0, weight: null,
+              week: Array.from({ length: 7 }, (_, i) => ({ date: `2026-12-${21 + i}`, trained: trained && i === 6 })),
+              nutrition: { totals: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 }, target: { kcal: 2500, proteinG: 160, carbsG: 300, fatG: 70 }, status: 'empty' },
+            },
+          },
+        });
+      }
+      if (url === `/api/programs/${program.id}`) return route.fulfill({ json: { program, days, nextDayId: 'd2' } });
+      if (url === '/api/programs') return route.fulfill({ json: { active: program, catalog: [], past: [] } });
+      return route.fulfill({ json: {} });
+    });
+    await page.goto('/hoy');
+    return program.id;
+  }
+  const title = (page: Page, name: string) => expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
+
+  test('Hoy dice lo de hoy, o qué día toca lo que sigue', async ({ page }) => {
+    await hoy(page, session(1, 'Femoral y glúteo'), '2026-12-27');
+    await title(page, 'Femoral y glúteo');
+    await page.unrouteAll();
+    await hoy(page, session(2, 'Pecho'), '2026-12-28', true);
+    await title(page, 'Mañana: Pecho');
+    await page.unrouteAll();
+    await hoy(page, session(3, 'Espalda'), '2026-12-29', true);
+    await title(page, 'El martes: Espalda');
+    // Por orden, como siempre.
+    await page.unrouteAll();
+    await hoy(page, session(2, 'Pecho'), null, true);
+    await title(page, 'Lo siguiente: Pecho');
+  });
+
+  test('sin señal, otro día: la del día y no la que traía la copia', async ({ page }) => {
+    await hoy(page, session(1, 'Femoral y glúteo'), '2026-12-27');
+    await title(page, 'Femoral y glúteo');
+    await page.unrouteAll();
+    await page.route(/\/api\//, (route) => route.abort());
+    // El martes, en el gimnasio.
+    await page.clock.setFixedTime(new Date('2026-12-29T18:00:00-06:00'));
+    await page.reload();
+    await title(page, 'Espalda');
+  });
+
+  test('el programa nombra los días y abre en el que toca', async ({ page }) => {
+    const id = await hoy(page, session(2, 'Pecho'), '2026-12-28');
+    await page.goto(`/programas/${id}`);
+    await expect(page.getByRole('article', { name: 'Semana 1 · Domingo — Femoral y glúteo' })).toBeVisible();
+    const monday = page.getByRole('article', { name: 'Semana 1 · Lunes — Pecho' });
+    await expect(monday.getByText('Sentadilla')).toBeVisible();
+    await page.goto('/programas');
+    await expect(page.getByRole('region', { name: /Programa activo/ })).toContainText('Semana 1 de 6 · lunes · 0 de 36 días');
+  });
 });

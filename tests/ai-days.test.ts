@@ -41,6 +41,15 @@ describe('de palabras a músculos', () => {
     ['banca', ['pecho']],
     ['sentadilla pesada', ['cuádriceps']],
     ['curl femoral', ['isquiotibiales']],
+    // Lo que no quiere se quita, y no se vuelve en lo que se enfoca el día.
+    ['pecho sin hombro', ['pecho']],
+    ['espalda pero no bíceps', ['espalda']],
+    ['pecho, nada de pierna', ['pecho']],
+    ['pierna sin glúteo', ['cuádriceps', 'isquiotibiales', 'pantorrillas']],
+    ['torso sin hombro ni brazo', ['pecho', 'espalda']],
+    ['torso menos hombro y pecho', ['espalda', 'bíceps', 'tríceps']],
+    ['pierna enfocada en cuádriceps, sin femoral', ['cuádriceps']],
+    ['no solo pecho, también hombro', ['pecho', 'hombros']],
     ['cardio', []],
     ['descanso', []],
   ])('«%s»', (words, groups) => expect(groupsIn(words)).toEqual(groups));
@@ -98,6 +107,14 @@ test.each<[string, number[]]>([
   ['de viernes a lunes', [0, 4, 5, 6]],
   ['lunes, miércoles y viernes', []],
   ['de lunes a que se pueda', []],
+  ['Entreno lunes a viernes', [0, 1, 2, 3, 4]],
+  ['voy del lunes al sábado', [0, 1, 2, 3, 4, 5]],
+  ['de lunes a viernes entreno y el sábado descanso', [0, 1, 2, 3, 4]],
+  ['salgo del trabajo y voy al gym de lunes a jueves', [0, 1, 2, 3]],
+  // Ese rango es de otra cosa.
+  ['trabajo de lunes a viernes y entreno sábado y domingo', []],
+  ['de lunes a viernes trabajo, entreno el fin de semana', []],
+  ['descanso de viernes a domingo', []],
 ])('rango de días: «%s»', (said, days) => expect(rangeOf(said)).toEqual(days));
 
 describe('junto a lo demás que contó', () => {
@@ -162,11 +179,16 @@ describe('junto a lo demás que contó', () => {
     expect(field(items, 'dayFocus')!.said).toBe('Lunes: espalda\nViernes: femoral y glúteo');
   });
 
-  test('si los números se contradicen, se le pregunta; lo repartido se conserva', () => {
-    const items = read([0, 2, 4], focus, 2);
-    expect(field(items, 'daysPerWeek')).toBeUndefined();
-    expect(field(items, 'weekdays')).toBeUndefined();
-    expect(field(items, 'dayFocus')).toBeDefined();
+  test('si los números se contradicen, manda lo que repartió día por día', () => {
+    // Dijo dos y se entendieron tres: son los dos que repartió.
+    const two = read([0, 2, 4], focus, 2);
+    expect(field(two, 'daysPerWeek')!.value).toBe(2);
+    expect(field(two, 'weekdays')!.value).toEqual([0, 4]);
+    // Dijo tres y repartió cuatro: los nombró uno por uno.
+    const four = [0, 1, 2, 6].map((day) => ({ day, groups: ['pecho'] })) as never[];
+    const items = read([0, 1, 2, 6], four, 3);
+    expect(field(items, 'daysPerWeek')).toMatchObject({ value: 4, said: '4 días' });
+    expect(field(items, 'weekdays')!.value).toEqual([0, 1, 2, 6]);
   });
 
   test('sus días mandan sobre un reparto con nombre', () => {

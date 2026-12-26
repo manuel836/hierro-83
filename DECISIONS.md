@@ -459,6 +459,18 @@ aquí para no reabrirlas sin motivo.
   entre esos dos días la app veía caídas que no eran y callaba las que sí.
 - **Dormir va antes que comer menos o sumar series**, salvo que tenga que dar el peso para competir.
 
+## La rutina como la contó (2026-12-26)
+
+- **Lo que la persona reparte manda sobre lo que la app cree mejor**: a igual volumen la división importa poco, así que su
+  gusto decide. Lo que la app llena se marca «lo elegí yo», y lo que se queda sin trabajo se avisa en vez de meterlo a escondidas.
+- **Contar su caso lleva a la rutina, no al cuestionario.** Solo se pregunta lo indispensable que no se sepa; lo demás se supone
+  y se enseña para cambiarlo. Preguntar todo «por si acaso» era lo que hacía sentir que no la habían escuchado.
+- **Con la semana repartida, toca la sesión del día y no la que sigue.** Si faltó el martes, el miércoles es el del miércoles.
+  Donde nadie repartió se queda por orden: ahí da igual qué día cae cada una, y así no se pierde ninguna.
+- **El programa empieza en el día que se crea**, no en lunes: si no, empezar en domingo quemaba casi toda la primera semana.
+- **Los días libres se eligen probándolos con el generador**, no con una tabla de repartos: así respeta su equipo, su tiempo y sus
+  molestias sin otra lógica que mantener.
+
 ## Aprendizajes
 
 - **Verificación antes de completar, siempre.** Ningún "hecho"

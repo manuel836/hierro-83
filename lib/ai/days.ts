@@ -44,41 +44,69 @@ const ANY = new RegExp(`\\b(?:${SAID.map(([pattern]) => `(${pattern})`).join('|'
 
 /** Lo que solo junta dos cosas: «pierna y glúteo». Otra cosa enfoca: «pierna, más glúteo». */
 const JOINS = /^\s*(?:,|\+|\/|-|y|e|con)\s*$/;
+/** Lo que sigue a una de estas es lo que no quiere: «pecho sin hombro». */
+const NOT = /\b(?:sin|no(?! solo)|ni|nada de|menos|excepto|salvo|quitando)\b/;
 
 /** «pierna enfocada en cuádriceps» → cuádriceps; «pecho y bíceps» → los dos. */
 export function groupsIn(words: string): MuscleGroup[] {
   const plain = normalize(words);
+  let end = 0;
+  let out = false;
   const found = [...plain.matchAll(ANY)].map((match) => {
     const [, groups, whole] = SAID[match.slice(1).findIndex((part) => part !== undefined)];
-    return { groups, whole, from: match.index, to: match.index + match[0].length };
+    const before = plain.slice(end, match.index);
+    // «Sin hombro ni tríceps», «sin hombro y tríceps»: el no alcanza a los dos.
+    out = NOT.test(before) || (out && JOINS.test(before));
+    end = match.index + match[0].length;
+    return { groups, whole, out, before };
   });
-  const kept = found.filter((one, i) => {
+  const wanted = found.filter((one, i) => {
     const next = found[i + 1];
     // Un nombre general seguido de su parte: solo enfoca, no pide todo.
     const focuses =
       one.whole &&
-      next?.groups.every((g) => one.groups.includes(g)) &&
-      !JOINS.test(plain.slice(one.to, next.from));
-    return !focuses;
+      next &&
+      !next.out &&
+      next.groups.every((g) => one.groups.includes(g)) &&
+      !JOINS.test(next.before);
+    return !one.out && !focuses;
   });
-  return [...new Set(kept.flatMap(({ groups }) => groups))];
+  const unwanted = new Set(found.flatMap((one) => (one.out ? one.groups : [])));
+  return [...new Set(wanted.flatMap(({ groups }) => groups))].filter((g) => !unwanted.has(g));
 }
 
 const DAYS = WEEKDAY_NAMES.map((name) => normalize(name));
 const START = DAYS.map((name) => new RegExp(`\\b${name.slice(0, 3)}`));
 
 const DAY = `(${DAYS.join('|')})s?`;
-const RANGE = new RegExp(`\\b(?:de|desde)(?: el| los)? ${DAY} (?:a|al|hasta)(?: el| los)? ${DAY}\\b`, 'g');
+const RANGE = new RegExp(`\\b${DAY} (?:a|al|hasta)(?: el| los)? ${DAY}\\b`, 'g');
 const EXCEPT = new RegExp(
   `\\b(?:menos|excepto|exceptuando|salvo|quitando|sin)(?: el| los)? ${DAY}(?: (?:y|ni)(?: el| los)? ${DAY})?\\b`,
   'g',
 );
 
+const TRAINS = /\b(?:entren\w*|voy|gym|gimnasio|pesas|rutina)\b/g;
+const RESTS = /\b(?:trabaj\w*|descans\w*|escuela|clases?|estudi\w*|oficina|ocupad\w*|no (?:puedo|entreno|voy))\b/g;
+const lastAt = (text: string, words: RegExp) => [...text.matchAll(words)].at(-1)?.index ?? -1;
+const firstAt = (text: string, words: RegExp) => text.search(new RegExp(words.source));
+
+/** «Trabajo de lunes a viernes y entreno el sábado»: ese rango no es de entreno. */
+function restsOn(before: string, after: string): boolean {
+  const near = before.split(' ').slice(-6).join(' ');
+  const [trains, rests] = [lastAt(near, TRAINS), lastAt(near, RESTS)];
+  if (trains >= 0 || rests >= 0) return rests > trains;
+  const next = after.trim().split(' ').slice(0, 3).join(' ');
+  const [then, off] = [firstAt(next, TRAINS), firstAt(next, RESTS)];
+  return off >= 0 && (then < 0 || off < then);
+}
+
 /** «De domingo a viernes, menos el martes»: los días que quedan en medio también cuentan. */
 export function rangeOf(said: string): number[] {
   const plain = normalize(said).replace(/[^a-z0-9ñ]+/g, ' ');
   const days = new Set<number>();
-  for (const [, from, to] of plain.matchAll(RANGE)) {
+  for (const match of plain.matchAll(RANGE)) {
+    const [all, from, to] = match;
+    if (restsOn(plain.slice(0, match.index), plain.slice(match.index + all.length))) continue;
     for (let day = DAYS.indexOf(from); ; day = (day + 1) % 7) {
       days.add(day);
       if (day === DAYS.indexOf(to)) break;
@@ -92,7 +120,7 @@ export function rangeOf(said: string): number[] {
 
 /** ¿Dice qué entrena algún día? Sin eso no vale la pena preguntarle al modelo. */
 export const saysDays = (said: string): boolean =>
-  START.some((day) => day.test(normalize(said))) && groupsIn(said).length > 0;
+  START.some((day) => day.test(normalize(said))) && normalize(said).search(ANY) >= 0;
 
 export const DAYS_PROMPT = `Una persona en México cuenta cómo entrena. Copia qué parte del cuerpo o qué ejercicio entrena cada día.
 

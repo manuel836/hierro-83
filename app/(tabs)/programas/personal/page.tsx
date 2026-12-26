@@ -47,7 +47,7 @@ import { AREA_OPTIONS } from '../../../../lib/planner/labels';
 import { METHODS, SPLITS } from '../../../../lib/planner/methods';
 import { stationsFor } from '../../../../lib/planner/pool';
 import type { PlannerStart } from '../../../../lib/planner/store';
-import { STEP_ASKS, tellDraft, weekdaysFor } from '../../../../lib/planner/told';
+import { mergedWithOld, STEP_ASKS, tellDraft, weekdaysFor } from '../../../../lib/planner/told';
 import type { CompLift, PlannerAnswers } from '../../../../lib/planner/types';
 import { LIFT_LABELS } from '../../../../lib/programs/catalog';
 import { todayLocal } from '../../../../lib/programs/format';
@@ -98,6 +98,8 @@ export default function PersonalPlanPage() {
   const [trail, setTrail] = useState<StepId[]>([]);
   /** Ya contestó lo de seguridad en esta visita. Nunca se guarda. */
   const [safe, setSafe] = useState(false);
+  /** Cómo estaban las respuestas al ir a corregir una; regresar sin terminar las deja así. */
+  const [before, setBefore] = useState<Draft | null>(null);
   const [concern, setConcern] = useState(false);
   const [estimated, setEstimated] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
@@ -190,7 +192,9 @@ export default function PersonalPlanPage() {
       return;
     }
     if (delta < 0) {
-      setStep(trail.at(-1) ?? 'goal');
+      const back = trail.at(-1) ?? 'goal';
+      if (back === 'plan' && before) setDraft(before);
+      setStep(back);
       setTrail(trail.slice(0, -1));
       return;
     }
@@ -212,8 +216,11 @@ export default function PersonalPlanPage() {
     const [first] = ahead(next, false);
     moved.current = true;
     setDraft(next);
+    // Si algo suyo se juntó con lo de antes, no lo dijo todo: se le enseña con lo supuesto.
+    const steps = items
+      .filter((item) => !mergedWithOld(next, item))
+      .map((item) => item.step as StepId);
     // La primera pantalla solo cuenta como pregunta si le falta decir el objetivo.
-    const steps = items.map((item) => item.step as StepId);
     setTold([...new Set([...steps, ...(first === 'goal' ? [] : (['goal'] as const))])]);
     setSafe(false);
     setTrail(first === 'goal' ? [] : ['goal']);
@@ -226,6 +233,7 @@ export default function PersonalPlanPage() {
   /** Cambia algo que se supuso y regresa a la rutina. */
   const edit = (id: StepId) => {
     moved.current = true;
+    setBefore(draft);
     setTrail([...trail, 'plan']);
     setStep(id);
   };
@@ -563,12 +571,17 @@ export default function PersonalPlanPage() {
               if (next.length <= days) setDraft({ ...draft, weekdays: next });
             }}
           />
-          {nextButton(
-            draft.weekdays?.length === days
+          <button
+            type="button"
+            disabled={draft.weekdays?.length !== days}
+            // Si quitó un día que había repartido, lo de ese día se va con él.
+            onClick={() => answer({ dayFocus: focusFor(draft.dayFocus, draft.weekdays ?? []) })}
+            className={PRIMARY}
+          >
+            {draft.weekdays?.length === days
               ? 'Siguiente'
-              : `Llevas ${draft.weekdays?.length ?? 0} de ${days}`,
-            draft.weekdays?.length !== days,
-          )}
+              : `Llevas ${draft.weekdays?.length ?? 0} de ${days}`}
+          </button>
           <button
             type="button"
             // Sin días fijos no hay a cuál ponerle lo que pidió.

@@ -8,7 +8,8 @@ import {
   toAnswers,
   type Draft,
 } from '../lib/planner/draft';
-import { STEP_ASKS, tellDraft, weekdaysFor } from '../lib/planner/told';
+import { focusFor } from '../lib/planner/focus';
+import { mergedWithOld, STEP_ASKS, tellDraft, weekdaysFor } from '../lib/planner/told';
 import { plannerAnswersSchema } from '../lib/validation/planner';
 
 const ids = (draft: Draft) => stepsFor(draft).map((s) => s.id);
@@ -131,8 +132,14 @@ describe('de lo que contó al borrador', () => {
     expect(toAnswers(fromAnswers(answers)).dayFocus).toEqual([chest, legs]);
   });
 
+  test('un músculo repetido cuenta una vez, y los días van en orden', () => {
+    const focus = focusFor([legs, { day: 0, groups: ['pecho', 'pecho', 'tríceps'] }], [6, 0]);
+    expect(focus).toEqual([{ day: 0, groups: ['pecho', 'tríceps'] }, legs]);
+  });
+
   test('sin días fijos, o en uno que no entrena, no se manda nada a medias', () => {
     expect(toAnswers({ daysPerWeek: 3, dayFocus: [chest] })).not.toHaveProperty('dayFocus');
+    expect(toAnswers({ daysPerWeek: 3, weekdays: [0, 2], dayFocus: [chest] })).not.toHaveProperty('dayFocus');
     expect(toAnswers({ daysPerWeek: 2, weekdays: [1, 3], dayFocus: [chest] })).not.toHaveProperty('dayFocus');
     const bad = { ...toAnswers({ daysPerWeek: 2, weekdays: [1, 3] }), dayFocus: [chest] };
     expect(plannerAnswersSchema.safeParse(bad).success).toBe(false);
@@ -157,6 +164,30 @@ describe('de lo que contó al borrador', () => {
     expect(missingSteps(draft)).toContain('weekdays');
     const without = tellDraft({ weekdays: [1, 2] }, [said('daysPerWeek', 5), said('dayFocus', [chest, legs])]);
     expect(without.weekdays).toEqual([0, 6]);
+  });
+
+  test('un día que repartió no se pierde porque la rutina anterior no lo tenía', () => {
+    const old: Draft = { ...{ daysPerWeek: 4 as const }, weekdays: [0, 1, 2, 6] };
+    // «Los jueves pecho»: ese día queda puesto y se le preguntan los otros tres.
+    const draft = tellDraft(old, [said('dayFocus', [{ day: 3, groups: ['pecho'] }])]);
+    expect(draft.weekdays).toEqual([3]);
+    expect(missingSteps({ goal: 'hypertrophy', ...draft })).toContain('weekdays');
+    // Si los que ya tenía lo incluyen, no hay nada que preguntar.
+    const fits = tellDraft(old, [said('dayFocus', [{ day: 2, groups: ['pecho'] }])]);
+    expect(fits.weekdays).toEqual([0, 1, 2, 6]);
+    expect(missingSteps({ goal: 'hypertrophy', ...fits })).not.toContain('weekdays');
+  });
+
+  test('lo que se juntó con lo de antes se enseña', () => {
+    const old: Draft = { soreAreas: ['shoulder'] };
+    const knee = said('soreAreas', ['knee']);
+    const draft = tellDraft(old, [knee]);
+    expect(draft.soreAreas).toEqual(['shoulder', 'knee']);
+    expect(mergedWithOld(draft, knee)).toBe(true);
+    expect(mergedWithOld(tellDraft({}, [knee]), knee)).toBe(false);
+    // Un máximo dicho no son los tres.
+    const squat = { ...said('squat', '160'), step: 'maxes' };
+    expect(mergedWithOld(tellDraft({}, [squat]), squat)).toBe(true);
   });
 
   test('al elegir cuántos días se conservan los que caben', () => {
