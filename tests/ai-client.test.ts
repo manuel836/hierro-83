@@ -1,6 +1,7 @@
 /** Cliente de Cloudflare: errores, reintento y forma de las respuestas. */
 import { describe, expect, test, vi } from 'vitest';
-import { AiError, aiKeys, chat, chatStream, decide, extractNumbers, MODELS } from '../lib/ai/cloudflare';
+import { aiKeys, chat, chatStream, decide, extractNumbers, MODELS } from '../lib/ai/cloudflare';
+import { AiError } from '../lib/ai/types';
 
 const keys = { accountId: 'cuenta', token: 'clave-de-prueba' };
 const json = (body: object, status = 200) => new Response(JSON.stringify(body), { status });

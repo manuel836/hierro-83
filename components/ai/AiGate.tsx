@@ -11,9 +11,9 @@ const SECONDARY =
   'flex min-h-12 w-full items-center justify-center rounded-md bg-surface-muted px-5 text-sm font-semibold text-text';
 
 const PROMISES = [
-  'Lo que escribas aquí, o la foto de tu ticket o de una etiqueta, se manda a Cloudflare, la empresa que corre la IA.',
+  'Lo que escribas aquí, o la foto de tu ticket o de una etiqueta, se manda a Google, que corre la IA. Si Google falla, a Cloudflare.',
   'No van tu nombre ni tu correo. En las dudas sí van tu meta, tu plan y tu rutina; en la comida, los alimentos que tú creaste y se parezcan a lo que escribes.',
-  'Cloudflare no lo guarda ni entrena con ello, y la app tampoco lo guarda.',
+  'Ninguna entrena con ello. Google lo guarda 55 días, por si alguien abusa del servicio; Cloudflare y la app no lo guardan.',
   'Puede equivocarse: nada se anota sin que tú lo revises.',
 ];
 
@@ -44,6 +44,13 @@ export default function AiGate({ ai, onDecline, children }: AiGateProps) {
           Volver a entrar
         </Link>
       </div>
+    );
+  }
+  if (ai.state === 'minor') {
+    return (
+      <p role="alert" className="rounded-lg bg-surface-muted p-4 text-base text-text">
+        Esta ayuda es solo para mayores de 18 años. Lo demás funciona igual.
+      </p>
     );
   }
   if (ai.state === 'off' || ai.state === 'failed') {
@@ -87,7 +94,7 @@ export default function AiGate({ ai, onDecline, children }: AiGateProps) {
         onClick={() => void ai.allow()}
         className={PRIMARY}
       >
-        Aceptar y usarla
+        Tengo 18 años o más y acepto
       </button>
       {onDecline && (
         <button type="button" onClick={onDecline} className={SECONDARY}>

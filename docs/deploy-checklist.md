@@ -41,8 +41,11 @@ Producción y vista previa, como en `.env.local.example`:
 - [ ] `NEON_AUTH_BASE_URL`, `NEON_DATA_API_URL`
 - [ ] `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`
 - [ ] `NEXT_PUBLIC_APP_URL` = `https://hierro-83.vercel.app`
-- [ ] `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_AI_TOKEN`, solo si se quiere la
-      ayuda con IA. Salen del panel de Cloudflare: Workers AI → Use REST API →
+- [ ] `GEMINI_API_KEY`, solo si se quiere la ayuda con IA. Sale de AI Studio →
+      API keys, de un proyecto con facturación y saldo prepagado mayor que cero:
+      sin saldo no contesta, y sin facturación Google usa lo que se manda. Se
+      marca como «Sensitive». Tope mensual en AI Studio → Spend.
+- [ ] `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_AI_TOKEN`, su respaldo. Salen del panel de Cloudflare: Workers AI → Use REST API →
       Create a Workers AI API Token. El token se marca como «Sensitive». En el
       plan Workers Free, al agotarse el cupo da error; nunca cobra.
 - [ ] **No** poner `DATABASE_URL`: la app no la usa y se salta RLS.

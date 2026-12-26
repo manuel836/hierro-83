@@ -11,7 +11,7 @@ import { SPLITS } from '../planner/methods';
 import { POOL as EXERCISES } from '../planner/pool';
 import type { DayFocus, SplitPreference } from '../planner/types';
 import { EATING_CASE, TRAINING_CASE, type CaseQuestion, type Figure } from './case-questions';
-import type { NumberField, Question } from './cloudflare';
+import type { NumberField, Question } from './types';
 import type { CaseKind, Understood } from './understood';
 import { wordsOf } from './words';
 

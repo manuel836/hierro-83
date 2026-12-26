@@ -3,8 +3,9 @@ import type { z } from 'zod';
 import type { getServerClient } from '../db/server';
 import { NutritionError } from '../nutrition/errors';
 import { invalidInput, withUser } from '../nutrition/route';
-import { AiError, aiKeys, type AiErrorCode } from './cloudflare';
-import { takeAiUse, type AiTask } from './store';
+import { aiReady } from './models';
+import { getAiAccess, takeAiUse, type AiTask } from './store';
+import { AiError, type AiErrorCode } from './types';
 
 const STATUS: Record<AiErrorCode, number> = {
   ai_off: 503,
@@ -71,7 +72,10 @@ export async function aiRoute<T>(
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return invalidInput();
   return withUser(async (client, userId) => {
-    if (!aiKeys()) throw new NutritionError(STATUS.ai_off, 'ai_off');
+    if (!aiReady()) throw new NutritionError(STATUS.ai_off, 'ai_off');
+    const { allowed, minor } = await getAiAccess(client, userId);
+    if (minor) throw new NutritionError(403, 'ai_minor');
+    if (!allowed) throw new NutritionError(403, 'ai_not_allowed');
     const left = await takeAiUse(client, task);
     const control = new AbortController();
     const stop = () => control.abort();

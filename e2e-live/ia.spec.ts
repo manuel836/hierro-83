@@ -5,7 +5,8 @@
  */
 import pg from 'pg';
 import { expect, test, type Page } from '@playwright/test';
-import { newAccount, nutritionPlan } from './cuenta';
+import { randomUUID } from 'node:crypto';
+import { newAccount, nutritionPlan, ROUTINE_ANSWERS } from './cuenta';
 
 const TICKET = 'evals/tickets/walmart-largo.jpg';
 
@@ -14,7 +15,7 @@ async function allow(page: Page, allowed: boolean) {
   const res = await page.request.put('/api/ai', { data: { allowed } });
   expect(res.ok(), await res.text()).toBe(true);
   const { available } = await res.json();
-  test.skip(!available, 'faltan CLOUDFLARE_ACCOUNT_ID y CLOUDFLARE_AI_TOKEN: sirve cualquier valor');
+  test.skip(!available, 'faltan las claves de la IA: sirve cualquier valor en CLOUDFLARE_ACCOUNT_ID y CLOUDFLARE_AI_TOKEN');
 }
 
 const query = async (sql: string, values: unknown[]) => {
@@ -43,6 +44,14 @@ test('sin permiso o con el tope lleno, nada sale de la app', async ({ browser })
   expect(await ask('food', { text: 'dos tacos de pastor' })).toEqual([403, 'ai_not_allowed']);
   expect(await ask('ask', { question: '¿cuánto descanso?' })).toEqual([403, 'ai_not_allowed']);
   await allow(page, true);
+  // Quien aceptó cuando el aviso decía Cloudflare no ha aceptado el de Google.
+  await query(
+    `update ai_access set allowed_at = '2026-12-25' where user_id = (select id from profiles where email = $1)`,
+    [email],
+  );
+  expect(await ask('food', { text: 'dos tacos de pastor' })).toEqual([403, 'ai_not_allowed']);
+  expect(await (await page.request.get('/api/ai')).json()).toMatchObject({ available: true, allowed: false });
+  await allow(page, true);
   // Lo mal formado se rechaza sin gastar un uso.
   expect((await ask('food', { text: 'x' }))[0]).toBe(400);
   expect((await ask('ticket', { photos: ['https://ejemplo.com/ticket.jpg'] }))[0]).toBe(400);
@@ -60,6 +69,22 @@ test('sin permiso o con el tope lleno, nada sale de la app', async ({ browser })
   const dump = await (await page.request.get('/api/export')).json();
   expect(dump.aiAccess).toHaveLength(1);
   expect(dump.aiUse).toHaveLength(2);
+});
+
+test('quien dijo en su rutina que tiene menos de 18 no la puede usar', async ({ browser }) => {
+  const { page } = await newAccount(browser);
+  const { exercises } = await (await page.request.get('/api/exercises')).json();
+  test.skip(exercises.length < 100, 'falta npm run db:exercises');
+  await allow(page, true);
+  const made = await page.request.post('/api/planner', {
+    data: { id: randomUUID(), answers: { ...ROUTINE_ANSWERS, age: 'under-18' }, startedOn: today() },
+  });
+  expect(made.status(), await made.text()).toBe(201);
+  const res = await page.request.post('/api/ai/ask', { data: { question: '¿cuánto descanso?' } });
+  expect([res.status(), (await res.json()).error]).toEqual([403, 'ai_minor']);
+  expect((await page.request.put('/api/ai', { data: { allowed: true } })).status()).toBe(403);
+  await page.goto('/ajustes');
+  await expect(page.getByText('En tu rutina dijiste que tienes menos de 18 años.')).toBeVisible();
 });
 
 test('escribir la comida: permiso, revisión y guardar sin duplicar', async ({ browser }) => {
@@ -84,8 +109,8 @@ test('escribir la comida: permiso, revisión y guardar sin duplicar', async ({ b
   });
   await page.goto('/nutricion');
   await page.getByRole('button', { name: 'Escribe lo que comiste' }).click();
-  await expect(page.getByText('se manda a Cloudflare', { exact: false })).toBeVisible();
-  await page.getByRole('button', { name: 'Aceptar y usarla' }).click();
+  await expect(page.getByText('se manda a Google', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Tengo 18 años o más y acepto' }).click();
   await page.getByLabel('¿Qué comiste?').fill('3 huevos con frijoles y chapulines');
   await page.getByRole('button', { name: 'Entender' }).click();
 

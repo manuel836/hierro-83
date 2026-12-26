@@ -1,19 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { forgetAiStatus } from './useAi';
+import { forgetAiStatus, type AiStatus } from './useAi';
 
 const CHOICE_ON = 'h-12 min-w-0 flex-1 rounded-md bg-accent text-sm font-semibold text-on-accent';
 const CHOICE_OFF = 'h-12 min-w-0 flex-1 rounded-md bg-surface-muted text-sm font-semibold text-text';
 
-interface Status {
-  available: boolean;
-  allowed: boolean;
-}
-
 /** Encender o apagar la IA desde Ajustes. */
 export default function AiSetting() {
-  const [status, setStatus] = useState<Status | null>(null);
+  const [status, setStatus] = useState<AiStatus | null>(null);
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
@@ -23,7 +18,7 @@ export default function AiSetting() {
     try {
       const res = await fetch('/api/ai');
       if (!res.ok) throw new Error('status_failed');
-      setStatus((await res.json()) as Status);
+      setStatus((await res.json()) as AiStatus);
     } catch {
       setFailed(true);
     }
@@ -61,8 +56,9 @@ export default function AiSetting() {
     >
       <h2 className="text-lg font-semibold text-text">Ayuda con IA</h2>
       <p className="text-sm text-muted">
-        Escribe tu comida, lee tickets, cuenta tu caso y resuelve dudas. Corre en Cloudflare, que
-        no guarda lo que mandas.
+        Escribe tu comida, lee tickets, cuenta tu caso y resuelve dudas. Corre en Google y, si
+        falla, en Cloudflare. Ninguna entrena con lo que mandas, y Google lo borra a los 55 días.
+        Es solo para mayores de 18 años.
       </p>
       {/* Alto reservado y claves propias: si React reusa el hueco para los botones, brincan. */}
       <div className="flex min-h-12 items-center">
@@ -80,6 +76,8 @@ export default function AiSetting() {
           </div>
         ) : !status.available ? (
           <p className="text-base text-text">Todavía no está activada en esta app.</p>
+        ) : status.minor ? (
+          <p className="text-base text-text">En tu rutina dijiste que tienes menos de 18 años.</p>
         ) : (
           <div key="choice" role="group" aria-label="Ayuda con IA" className="flex w-full gap-2">
             {[

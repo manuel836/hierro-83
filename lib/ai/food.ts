@@ -10,14 +10,23 @@ import { singular, wordsOf } from './words';
 const OWN_LIMIT = 80;
 
 /**
+ * Lo que casi siempre se come cocido. Con el crudo en la lista, el modelo a veces lo
+ * elige aunque se le pida que no.
+ */
+const COOKED =
+  /^(?:res|cerdo|pollo|pavo|tilapia|salmon|camaron|huevo|lenteja|arroz|pasta|papa|nopal|chayote|brocoli|platano-macho)-.*crud[oa]$/;
+const RAW = /crud|sushi|sashimi|ceviche|aguachile|tartar|carpaccio/;
+
+/**
  * Los que conoce el modelo: la biblioteca y, de los propios, solo los que comparten
  * una palabra con lo que escribió; el nombre de los demás no tiene por qué salir de
  * la app. Los compartidos sin slug son repetidos viejos.
  */
 export function listedFoods(foods: readonly FoodRow[], said: string): FoodRow[] {
   const mentioned = new Set(wordsOf(said));
+  const raw = RAW.test(normalize(said));
   return [
-    ...foods.filter((food) => food.user_id === null && food.slug),
+    ...foods.filter((food) => food.user_id === null && food.slug && (raw || !COOKED.test(food.slug))),
     ...foods
       .filter((food) => food.user_id !== null && wordsOf(food.name).some((word) => mentioned.has(word)))
       .slice(0, OWN_LIMIT),

@@ -1,6 +1,6 @@
 import { caseNumbers, caseQuestions, listPrompt, readLists, understand } from '../../../../lib/ai/case';
-import { chat, decide, extractNumbers } from '../../../../lib/ai/cloudflare';
 import { DAYS_PROMPT, rangeOf, readDays, saysDays } from '../../../../lib/ai/days';
+import { chat, decide, extractNumbers, HOW } from '../../../../lib/ai/models';
 import { aiRoute } from '../../../../lib/ai/route';
 import { aiCaseSchema } from '../../../../lib/validation/ai';
 
@@ -11,9 +11,9 @@ export async function POST(request: Request) {
   return aiRoute(request, 'case', aiCaseSchema, async ({ kind, text }, { signal }) => {
     const asksDays = kind === 'entreno' && saysDays(text);
     // Lo que ayuda pero no es indispensable no hace esperar de más.
-    const limit = { timeoutMs: 12_000, signal };
+    const limit = { timeoutMs: 12_000, signal, ...HOW.copy };
     const [chances, numbers, lists, days] = await Promise.allSettled([
-      decide(text, caseQuestions(kind, text), { timeoutMs: 20_000, signal }),
+      decide(text, caseQuestions(kind, text), { timeoutMs: 20_000, signal, ...HOW.case }),
       extractNumbers(text, caseNumbers(kind), limit),
       chat({ system: listPrompt(kind), user: text, maxTokens: 300 }, limit),
       asksDays ? chat({ system: DAYS_PROMPT, user: text, maxTokens: 200 }, limit) : null,

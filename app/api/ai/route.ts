@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { aiKeys } from '../../../lib/ai/cloudflare';
-import { hasAiAccess, setAiAccess } from '../../../lib/ai/store';
+import { aiReady } from '../../../lib/ai/models';
+import { getAiAccess, setAiAccess } from '../../../lib/ai/store';
+import { NutritionError } from '../../../lib/nutrition/errors';
 import { invalidInput, withUser } from '../../../lib/nutrition/route';
 import { aiAccessSchema } from '../../../lib/validation/ai';
 
@@ -8,8 +9,8 @@ import { aiAccessSchema } from '../../../lib/validation/ai';
 export async function GET() {
   return withUser(async (client, userId) => {
     // Sin claves no se pregunta a la base: la app puede publicarse antes que su tabla.
-    const available = aiKeys() !== null;
-    return NextResponse.json({ available, allowed: available && (await hasAiAccess(client, userId)) });
+    if (!aiReady()) return NextResponse.json({ available: false, allowed: false, minor: false });
+    return NextResponse.json({ available: true, ...(await getAiAccess(client, userId)) });
   });
 }
 
@@ -18,7 +19,9 @@ export async function PUT(request: Request) {
   const parsed = aiAccessSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return invalidInput();
   return withUser(async (client, userId) => {
-    await setAiAccess(client, userId, parsed.data.allowed);
-    return NextResponse.json({ available: aiKeys() !== null, allowed: parsed.data.allowed });
+    const { allowed } = parsed.data;
+    if (allowed && (await getAiAccess(client, userId)).minor) throw new NutritionError(403, 'ai_minor');
+    await setAiAccess(client, userId, allowed);
+    return NextResponse.json({ available: aiReady(), allowed, minor: false });
   });
 }

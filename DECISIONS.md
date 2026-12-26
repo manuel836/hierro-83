@@ -193,11 +193,15 @@ aquí para no reabrirlas sin motivo.
 - **La IA entiende; la app decide.** El modelo dice «3, huevo, pieza»; los gramos, las
   calorías, los precios y el plan salen de los catálogos y motores de siempre. Así un error
   suyo se ve en la pantalla de revisión en vez de esconderse en una cifra.
-- **Cloudflare Workers AI, plan gratuito**: no guarda lo que se le manda ni entrena con
-  ello, y al agotarse da error en vez de cobrar. El plan gratuito de Google usa los datos.
-- **Un modelo para cada cosa, según lo medido** (`npm run eval:ai`). Para los cuestionarios
-  uno que solo puede elegir entre opciones y dice qué tan seguro está: el que escribe puso
-  una bebida donde la persona dijo dos.
+- **Contesta Google y, si falla, Cloudflare** (26 dic 2026). Con las mismas pruebas Google acierta
+  igual o más y es más rápido, y lo paga el crédito de la suscripción de la persona. Se usa con
+  facturación: el plan gratuito de Google usa los datos. Cloudflare gratis no guarda nada y al
+  agotarse da error en vez de cobrar.
+- **Si cambia a quién se manda, se pide permiso otra vez.** Quien aceptó Cloudflare no aceptó Google.
+- **La IA no se ofrece a menores de 18**: lo prohíben las condiciones de Google.
+- **Un modelo para cada cosa, según lo medido** (`npm run eval:ai`): el ligero copia, y el que acierta
+  más lee etiquetas, el cuestionario y las dudas. Las opciones del cuestionario son cerradas: el
+  modelo no puede contestar otra cosa.
 - **Al modelo se le pide copiar, no interpretar.** El ticket se copia renglón por renglón y
   la app saca contenido, kilos y fecha; pedírselo ya interpretado falló casi todo.
 - **Las dudas pasan antes por un filtro.** Urgencia, crisis, problema con la comida, dolor,
@@ -214,7 +218,8 @@ aquí para no reabrirlas sin motivo.
 - **El tope diario vive en la base**, no en la app: el cupo gratuito es de todos, y una
   cuenta no debe poder gastarlo. El uso se cuenta al empezar, para que muchas peticiones a
   la vez no lo pasen; si la IA falla, ese uso se pierde. Quien borre su perfil o abra otra
-  cuenta empieza de cero: el límite que nadie se salta es el de Cloudflare, que no cobra.
+  cuenta empieza de cero: el límite que nadie se salta es el saldo prepagado de Google, sin
+  recarga automática, y el cupo de Cloudflare, que no cobra.
 - **La respuesta se ve conforme se escribe**: empieza en un segundo y medio, y un pico del
   servicio llegó a 20. Con el plan por porciones se espera al final, porque antes no se
   sabe si trae calorías.

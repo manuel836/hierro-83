@@ -12,8 +12,8 @@ import {
   readLists,
   understand,
 } from '../lib/ai/case';
-import { chat, decide, extractNumbers } from '../lib/ai/cloudflare';
 import { DAYS_PROMPT, rangeOf, readDays, saysDays } from '../lib/ai/days';
+import { chat, decide, extractNumbers, HOW } from '../lib/ai/models';
 import type { CaseKind } from '../lib/ai/understood';
 import { focusName } from '../lib/planner/focus';
 
@@ -53,7 +53,7 @@ const SHARED: [string, string[]][] = [
   ['Quiero que me crezca la espalda. Los domingos corro 10 km y entre semana voy lunes, miércoles y viernes.', ['', '', '', '', '', '', '']],
 ];
 
-const LIVE = { timeoutMs: 40_000 };
+const LIVE = { timeoutMs: 40_000, ...HOW.copy };
 
 async function measure(kind: CaseKind, cases: [string, Want][]) {
   let right = 0;
@@ -62,7 +62,7 @@ async function measure(kind: CaseKind, cases: [string, Want][]) {
   const report = await Promise.all(
     cases.map(async ([text, want]) => {
       const [chances, numbers, lists] = await Promise.all([
-        decide(text, caseQuestions(kind, text), LIVE),
+        decide(text, caseQuestions(kind, text), { ...LIVE, ...HOW.case }),
         extractNumbers(text, caseNumbers(kind), LIVE),
         chat({ system: listPrompt(kind), user: text, maxTokens: 300 }, LIVE),
       ]);
