@@ -12,7 +12,7 @@ const TICKET = 'evals/tickets/walmart-largo.jpg';
 
 /** Apaga o enciende la ayuda; salta la prueba si el servidor no tiene las variables. */
 async function allow(page: Page, allowed: boolean) {
-  const res = await page.request.put('/api/ai', { data: allowed ? { allowed, notice: 'google' } : { allowed } });
+  const res = await page.request.put('/api/ai', { data: allowed ? { allowed, notice: 'google-comida' } : { allowed } });
   expect(res.ok(), await res.text()).toBe(true);
   const { available } = await res.json();
   test.skip(!available, 'faltan las claves de la IA: sirve cualquier valor en CLOUDFLARE_ACCOUNT_ID y CLOUDFLARE_AI_TOKEN');
@@ -43,8 +43,9 @@ test('sin permiso o con el tope lleno, nada sale de la app', async ({ browser })
 
   expect(await ask('food', { text: 'dos tacos de pastor' })).toEqual([403, 'ai_not_allowed']);
   expect(await ask('ask', { question: '¿cuánto descanso?' })).toEqual([403, 'ai_not_allowed']);
+  expect(await ask('plate', { photo: 'data:image/jpeg;base64,AAAA' })).toEqual([403, 'ai_not_allowed']);
   await allow(page, true);
-  // Quien aceptó cuando el aviso decía Cloudflare no ha aceptado el de Google.
+  // Quien aceptó un aviso de antes no ha aceptado el de hoy.
   await query(
     `update ai_access set allowed_at = '2026-12-25' where user_id = (select id from profiles where email = $1)`,
     [email],
@@ -54,6 +55,7 @@ test('sin permiso o con el tope lleno, nada sale de la app', async ({ browser })
   await allow(page, true);
   // Lo mal formado se rechaza sin gastar un uso.
   expect((await ask('food', { text: 'x' }))[0]).toBe(400);
+  expect((await ask('plate', { photo: 'https://ejemplo.com/plato.jpg' }))[0]).toBe(400);
   expect((await ask('ticket', { photos: ['https://ejemplo.com/ticket.jpg'] }))[0]).toBe(400);
   expect(await uses()).toEqual([]);
 
@@ -102,7 +104,7 @@ test('quien dijo en su rutina que tiene menos de 18 no la puede usar', async ({ 
   expect(made.status(), await made.text()).toBe(201);
   const res = await page.request.post('/api/ai/ask', { data: { question: '¿cuánto descanso?' } });
   expect([res.status(), (await res.json()).error]).toEqual([403, 'ai_minor']);
-  expect((await page.request.put('/api/ai', { data: { allowed: true, notice: 'google' } })).status()).toBe(403);
+  expect((await page.request.put('/api/ai', { data: { allowed: true, notice: 'google-comida' } })).status()).toBe(403);
   await page.goto('/ajustes');
   await expect(page.getByText('En tu rutina dijiste que tienes menos de 18 años.')).toBeVisible();
 });
@@ -128,10 +130,10 @@ test('escribir la comida: permiso, revisión y guardar sin duplicar', async ({ b
     });
   });
   await page.goto('/nutricion');
-  await page.getByRole('button', { name: 'Escribe lo que comiste' }).click();
+  await page.getByRole('button', { name: 'Escribirlo' }).click();
   await expect(page.getByText('se manda a Google', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Tengo 18 años o más y acepto' }).click();
-  await page.getByLabel('¿Qué comiste?').fill('3 huevos con frijoles y chapulines');
+  await page.getByLabel('O escribe qué comiste').fill('3 huevos con frijoles y chapulines');
   await page.getByRole('button', { name: 'Entender' }).click();
 
   await expect(page.getByRole('heading', { name: 'Esto entendí' })).toBeFocused();
@@ -162,13 +164,13 @@ test('escribir la comida: permiso, revisión y guardar sin duplicar', async ({ b
   expect(asked).toBe(1);
 
   // Cambiar de día no tira una revisión a medias.
-  await page.getByRole('button', { name: 'Escribe lo que comiste' }).click();
-  await page.getByLabel('¿Qué comiste?').fill('3 huevos con frijoles y chapulines');
+  await page.getByRole('button', { name: 'Escribirlo' }).click();
+  await page.getByLabel('O escribe qué comiste').fill('3 huevos con frijoles y chapulines');
   await page.getByRole('button', { name: 'Entender' }).click();
   await expect(page.getByRole('heading', { name: 'Esto entendí' })).toBeVisible();
   await page.getByRole('button', { name: 'Cerrar' }).click();
   await page.getByRole('button', { name: 'Día anterior' }).click();
-  await page.getByRole('button', { name: 'Escribe lo que comiste' }).click();
+  await page.getByRole('button', { name: 'Escribirlo' }).click();
   await expect(page.getByRole('heading', { name: 'Esto entendí' })).toBeVisible();
   expect(asked).toBe(2);
 });
@@ -204,10 +206,10 @@ test('leer un ticket: solo se guarda lo que la persona revisó', async ({ browse
     });
   });
   await page.goto('/nutricion/super');
-  await page.getByRole('button', { name: 'Leer un ticket' }).click();
+  await page.getByRole('button', { name: 'Actualizar precios' }).click();
   // Tres fotos largas del mismo ticket caben en una consulta.
   await page.locator('input[type=file]').setInputFiles([TICKET, TICKET, TICKET]);
-  await page.getByRole('button', { name: 'Leer ticket', exact: true }).click();
+  await page.getByRole('button', { name: 'Leer precios', exact: true }).click();
   await expect(page.getByText('Revisa los precios')).toBeVisible();
   expect(photos.length).toBeGreaterThan(3);
   expect(photos.length).toBeLessThanOrEqual(10);
@@ -325,4 +327,27 @@ test('una duda enseña sus estudios; una delicada, a quién llamar', async ({ br
   // La conversación no se guarda.
   await page.reload();
   await expect(page.getByText('¿Cuántas series hago?')).toHaveCount(0);
+});
+
+test('desde Hoy se llega a Dudas, y lo que comió se ofrece anotar', async ({ browser }) => {
+  const { page } = await newAccount(browser);
+  await allow(page, true);
+  await page.route('**/api/ai/ask', (route) => {
+    const text = 'Eso va en tu diario de comida. Lo paso para allá, revisas las cantidades y lo guardas.';
+    return route.fulfill({
+      json: { left: 24, answer: { topic: 'anotar', text, sources: [], practical: false } },
+    });
+  });
+  await page.goto('/hoy');
+  await expect(page.getByLabel('Foto de tu comida')).toBeAttached();
+  await page.getByRole('link', { name: 'Pregunta o cuenta qué comiste' }).click();
+  await expect(page).toHaveURL(/\/dudas$/);
+  await expect(page.getByLabel('Mandar una foto')).toBeAttached();
+  const field = page.getByLabel('Tu duda');
+  await field.fill('me comí tres tacos');
+  await field.press('Enter');
+  await page.getByRole('button', { name: 'Anotarlo' }).click();
+  await expect(page).toHaveURL(/\/nutricion$/);
+  // Llega escrito y se manda solo; sin modelo que conteste, no se pierde.
+  await expect(page.getByLabel('O escribe qué comiste')).toHaveValue('me comí tres tacos');
 });

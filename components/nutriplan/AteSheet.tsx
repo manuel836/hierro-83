@@ -83,6 +83,7 @@ export default function AteSheet({
 }: AteSheetProps) {
   const [tab, setTab] = useState<Tab>('escribir');
   const [query, setQuery] = useState('');
+  const [labelPhoto, setLabelPhoto] = useState<File | null>(null);
   const [choice, setChoice] = useState<string | null>(null);
   const [size, setSize] = useState<AwaySize>(1);
   const [saving, setSaving] = useState(false);
@@ -326,6 +327,10 @@ export default function AteSheet({
               setQuery(text);
               setTab('buscar');
             }}
+            onLabel={(photo) => {
+              setLabelPhoto(photo);
+              setTab('buscar');
+            }}
           />
         ) : (
           waiting
@@ -343,6 +348,7 @@ export default function AteSheet({
             // Con otro texto empieza de nuevo: así llega escrito lo que no se encontró.
             key={query}
             startWith={query}
+            labelPhoto={labelPhoto}
             foods={foods}
             onSelect={(food, servings) => void addOne(food, servings)}
             onCreate={create}

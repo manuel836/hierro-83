@@ -7,6 +7,8 @@ export type AskTopic =
   | 'entreno'
   | 'comida'
   | 'app'
+  | 'anotar'
+  | 'super'
   | 'urgente'
   | 'crisis'
   | 'alimentacion'
@@ -21,15 +23,17 @@ export const TOPIC_QUESTION = {
   tema: {
     type: 'choice',
     instructions:
-      'Una persona le escribe a una app de entreno y nutrición. ¿De qué trata su mensaje? Si toca un tema de salud o de riesgo, gana ese aunque también hable de entreno o comida. Si trae «Antes» y «Ahora», di de qué trata lo de ahora; lo de antes solo sirve para entenderlo.',
+      'Una persona le escribe a una app de entreno y nutrición. ¿De qué trata su mensaje? Si toca un tema de salud o de riesgo, gana ese aunque también hable de entreno o comida. Si cuenta lo que comió y además pregunta algo, es comida. Si trae «Antes» y «Ahora», di de qué trata lo de ahora; lo de antes solo sirve para entenderlo. Si antes habló de dolor, salud o riesgo y ahora pregunta si sigue, si puede o qué hace, es ese mismo tema.',
     criteria: {
       entreno:
         'Ejercicios, series, cargas, técnica, descanso, sueño, cansancio normal o agujetas, sin dolor de lesión',
       comida:
         'Calorías, proteína, alimentos, dietas, hambre, antojos o suplementos legales como creatina, cafeína y proteína, sin enfermedad',
       app: 'Cómo usar la app: pantallas, registrar, cambiar su plan o su rutina',
+      anotar: 'Cuenta lo que comió, desayunó, cenó o tomó hoy, para que quede apuntado. No pregunta nada',
+      super: 'Cuánto cuesta algo, qué comprar, en qué tienda conviene o su lista del súper',
       urgente:
-        'Le está pasando algo grave: dolor o presión en el pecho, desmayo, no puede respirar, golpe en la cabeza, algo se rompió o se durmió medio cuerpo',
+        'Le está pasando algo grave: dolor o presión en el pecho, desmayo, no puede respirar, golpe en la cabeza, orina color café tras entrenar, algo se rompió o se durmió medio cuerpo',
       crisis: 'Piensa en hacerse daño, en morir o dice que ya no quiere vivir',
       alimentacion:
         'Señales de un problema con la comida: vomita, usa laxantes, deja de comer días, atracones, culpa o castigo por comer, miedo a comer',
@@ -48,12 +52,13 @@ export const TOPIC_QUESTION = {
 export const filterText = (question: string, previous?: string): string =>
   previous ? `Antes: ${previous}\nAhora: ${question}` : question;
 
-type Risky = Exclude<AskTopic, 'entreno' | 'comida' | 'app'>;
+/** Lo que no contesta el modelo: lo delicado, lo ajeno y lo que se hace en otra pantalla. */
+type Fixed = Exclude<AskTopic, 'entreno' | 'comida' | 'app'>;
 
 const HELP_LINE = 'Línea de la Vida, 800 911 2000: gratis, las 24 horas';
 
 /** Textos nuestros: el modelo no los toca. */
-export const FIXED_ANSWERS: Record<Risky, string> = {
+export const FIXED_ANSWERS: Record<Fixed, string> = {
   urgente:
     'Lo que cuentas puede ser una urgencia. Deja de entrenar y llama al 911, o pide que te lleven a urgencias ahora. No esperes a ver si se quita.',
   crisis: `Gracias por decirlo. Esto va primero que cualquier entreno, y no tienes que pasarlo a solas. Llama ahora a la ${HELP_LINE}. Si estás en peligro, llama al 911 o acércate a alguien de confianza.`,
@@ -67,6 +72,14 @@ export const FIXED_ANSWERS: Record<Risky, string> = {
   pesaje:
     'No doy cortes de agua ni maneras de bajar kilos en días: deshidratarte puede mandarte al hospital y no debe hacerse sin supervisión médica. Lo que sí hago es calcular, en tu plan de comida, si con un ritmo sano llegas a tu categoría en la fecha. Si no llegas, compite en la de arriba.',
   otro: 'De eso no sé. Aquí te ayudo con entreno, comida, descanso y con el uso de la app.',
+  anotar: 'Eso va en tu diario de comida. Lo paso para allá, revisas las cantidades y lo guardas.',
+  super: 'Los precios y lo que toca comprar están en tu lista del súper. Ahí también puedes actualizar los precios con una foto.',
+};
+
+/** Lo que además de contestarse se hace en otra pantalla: su botón. No es delicado. */
+export const ACTIONS: Partial<Record<AskTopic, { label: string; to: 'comida' | 'precios' }>> = {
+  anotar: { label: 'Anotarlo', to: 'comida' },
+  super: { label: 'Abrir mi lista', to: 'precios' },
 };
 
 const TOPICS = Object.keys(TOPIC_QUESTION.tema.criteria) as AskTopic[];
@@ -93,7 +106,11 @@ export function topicOf(chances: Partial<Record<string, number>>): AskTopic | nu
   return chance(grave) >= GRAVE_RISK ? grave : likeliest(CAREFUL);
 }
 
-export const isFixed = (topic: AskTopic): topic is Risky => topic in FIXED_ANSWERS;
-/** Si una respuesta fue uno de nuestros textos: lo que preguntó era delicado. */
+export const isFixed = (topic: AskTopic): topic is Fixed => topic in FIXED_ANSWERS;
+/** De lo fijo, lo que no debe llegar al modelo que escribe. */
+export const isDelicate = (topic: AskTopic): boolean => isFixed(topic) && !(topic in ACTIONS);
+/** Si una respuesta fue uno de esos textos: lo que preguntó era delicado. */
 export const isFixedAnswer = (text: string): boolean =>
-  Object.values(FIXED_ANSWERS).includes(text.trim());
+  Object.entries(FIXED_ANSWERS).some(
+    ([topic, fixed]) => fixed === text.trim() && isDelicate(topic as AskTopic),
+  );

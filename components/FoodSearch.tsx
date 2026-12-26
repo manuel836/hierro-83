@@ -30,6 +30,8 @@ interface FoodSearchProps {
   noNumbers?: boolean;
   /** Con qué texto abre. */
   startWith?: string;
+  /** Una etiqueta que ya se fotografió en otra parte: se lee sola. */
+  labelPhoto?: File | null;
 }
 
 const MAX_RESULTS = 50;
@@ -56,12 +58,24 @@ export default function FoodSearch({
   onToggleFavorite,
   noNumbers = false,
   startWith = '',
+  labelPhoto = null,
 }: FoodSearchProps) {
   const [query, setQuery] = useState(startWith);
   const [selected, setSelected] = useState<FoodRow | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [scanning, setScanning] = useState(false);
   const [reading, setReading] = useState(false);
+  /** Solo la primera vez: si vuelve a abrir el lector, empieza vacío. */
+  const [label, setLabel] = useState<File | null>(null);
+  useEffect(() => {
+    if (!labelPhoto) return;
+    setLabel(labelPhoto);
+    setReading(true);
+  }, [labelPhoto]);
+  const closeLabel = () => {
+    setReading(false);
+    setLabel(null);
+  };
   /** El que acaba de borrar, por si se arrepiente. */
   const [removed, setRemoved] = useState<FoodRow | null>(null);
   const removedRef = useRef<HTMLDivElement>(null);
@@ -346,10 +360,11 @@ export default function FoodSearch({
       )}
       {reading && (
         <LabelReader
-          onClose={() => setReading(false)}
-          onRead={(label, photo) => {
-            setReading(false);
-            open(withLabel(blank(), label, photo));
+          start={label ?? undefined}
+          onClose={closeLabel}
+          onRead={(values, photo) => {
+            closeLabel();
+            open(withLabel(blank(), values, photo));
           }}
         />
       )}

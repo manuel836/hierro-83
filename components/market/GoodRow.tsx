@@ -5,6 +5,7 @@ import type { Good } from '../../lib/market/goods';
 import { amountText } from '../../lib/market/needs';
 import type { Choice, Need } from '../../lib/market/types';
 import { offerLine, pesos } from '../../lib/market/week';
+import GoodPhoto from './GoodPhoto';
 
 interface GoodRowProps {
   good: Good;
@@ -16,28 +17,31 @@ interface GoodRowProps {
   onOpen: () => void;
 }
 
-/** Renglón de la lista: casilla del carrito, qué y cuánto, y cuánto cuesta. */
+/** Renglón de la lista: la foto, que es la casilla del carrito, qué y cuánto, y cuánto cuesta. */
 export default function GoodRow({ good, need, choice, done, onDone, onOpen }: GoodRowProps) {
   const detail = choice && offerLine(choice);
   const struck = done ? 'line-through' : '';
 
   return (
-    <li className="flex items-stretch gap-1">
+    <li className="flex items-stretch gap-2">
       <button
         type="button"
         role="checkbox"
         aria-checked={done}
         aria-label={`${good.name} en el carrito`}
         onClick={onDone}
-        className="flex min-h-14 w-12 shrink-0 items-center justify-center"
+        className="flex w-14 shrink-0 items-center justify-center py-1"
       >
-        <span
-          aria-hidden="true"
-          className={`flex h-7 w-7 items-center justify-center rounded-sm border-2 ${
-            done ? 'border-accent bg-accent text-on-accent' : 'border-border-input'
-          }`}
-        >
-          {done && <Check className="h-5 w-5" />}
+        <span aria-hidden="true" className="relative block h-14 w-14">
+          <GoodPhoto id={good.id} className={`h-14 w-14 ${done ? 'opacity-50' : ''}`} />
+          {/* Encima de la foto y sin atenuarse: es lo que dice si ya está. */}
+          <span
+            className={`absolute bottom-0 right-0 flex h-6 w-6 items-center justify-center rounded-sm border-2 ${
+              done ? 'border-accent bg-accent text-on-accent' : 'border-border-input bg-surface'
+            }`}
+          >
+            {done && <Check className="h-4 w-4" />}
+          </span>
         </span>
       </button>
       <button

@@ -155,7 +155,7 @@ test('con sus palabras; lo que no se encontró, en el buscador', async ({ page }
   ];
   await ask(page, 'Comida');
   await expect(sheet(page).getByText('Cuenta también la bebida, las salsas y lo que picaste.')).toBeVisible();
-  await sheet(page).getByRole('textbox', { name: '¿Qué comiste?' }).fill('3 quesadillas y un mazapán');
+  await sheet(page).getByRole('textbox', { name: 'O escribe qué comiste' }).fill('3 quesadillas y un mazapán');
   await sheet(page).getByRole('button', { name: 'Entender' }).click();
   await expect(sheet(page).getByText('No encontré «un mazapán».')).toBeVisible();
   expect(await fits(page)).toBe(true);
@@ -332,7 +332,7 @@ test('si lo de antes sí se guardó, no anota otra cosa encima', async ({ page }
 test('lo escrito no se pierde al cerrar la hoja', async ({ page }) => {
   await open(page);
   await ask(page, 'Comida');
-  const text = sheet(page).getByRole('textbox', { name: '¿Qué comiste?' });
+  const text = sheet(page).getByRole('textbox', { name: 'O escribe qué comiste' });
   await text.fill('dos tortas y un agua de jamaica');
   await page.keyboard.press('Escape');
   await expect(sheet(page)).toBeHidden();

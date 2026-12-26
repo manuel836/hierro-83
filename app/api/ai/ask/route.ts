@@ -1,4 +1,4 @@
-import { askPrompt, previewAnswer, readAnswer } from '../../../../lib/ai/ask';
+import { askedBy, askPrompt, previewAnswer, readAnswer } from '../../../../lib/ai/ask';
 import { loadFacts } from '../../../../lib/ai/facts';
 import { chatStream, decide, HOW } from '../../../../lib/ai/models';
 import { aiRoute } from '../../../../lib/ai/route';
@@ -6,7 +6,6 @@ import {
   filterText,
   FIXED_ANSWERS,
   isFixed,
-  isFixedAnswer,
   topicOf,
   TOPIC_QUESTION,
 } from '../../../../lib/ai/topics';
@@ -34,10 +33,7 @@ export async function POST(request: Request) {
     if (isFixed(topic)) {
       return { answer: { topic, text: FIXED_ANSWERS[topic], sources: [], practical: false } };
     }
-    // Lo delicado de antes tampoco lo ve el modelo que escribe.
-    const user = before && !isFixedAnswer(before.answer)
-      ? `Antes preguntó: ${before.question}\nSe le contestó: ${before.answer}\n\nAhora pregunta: ${question}`
-      : question;
+    const user = askedBy(question, before);
     const writing = chatStream(
       { system: askPrompt(facts, noNumbers), user, maxTokens: 500 },
       { ...HOW.ask, signal },

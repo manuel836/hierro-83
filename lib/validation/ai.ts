@@ -24,6 +24,9 @@ const photo = z
 
 export const aiTicketSchema = z.strictObject({ photos: z.array(photo).min(1).max(MAX_BANDS) });
 
+/** Una sola foto, entera: con acercamientos se pierde el tamaño del plato. */
+export const aiPlateSchema = z.strictObject({ photo });
+
 export const aiLabelSchema = z.strictObject({ photos: z.array(photo).min(1).max(LABEL_PARTS.length) });
 
 export const aiCaseSchema = z.strictObject({

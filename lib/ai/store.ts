@@ -5,16 +5,15 @@ import { NutritionError } from '../nutrition/errors';
 /** Topes por persona y día; los mismos que `take_ai_use` (0010). */
 export const AI_LIMITS = { food: 30, ticket: 8, case: 6, ask: 25 } as const;
 export type AiTask = keyof typeof AI_LIMITS;
-/** Cada ayuda y en qué tope cuenta: leer una etiqueta es otra forma de escribir la comida. */
-export const AI_HELPS = { food: 'food', label: 'food', ticket: 'ticket', case: 'case', ask: 'ask' } as const satisfies Record<string, AiTask>;
+/** Cada ayuda y en qué tope cuenta: una foto o una etiqueta son otra forma de escribir la comida. */
+export const AI_HELPS = { food: 'food', plate: 'food', label: 'food', ticket: 'ticket', case: 'case', ask: 'ask' } as const satisfies Record<string, AiTask>;
 export type AiHelp = keyof typeof AI_HELPS;
 
 /** El aviso que se enseña hoy. Va con cada permiso: una pestaña vieja enseña otro y no cuenta. */
-export const AI_NOTICE = 'google';
+export const AI_NOTICE = 'google-comida';
 /**
- * Desde ese día el aviso dice Google; antes decía Cloudflare. Quien aceptó antes aceptó
- * otra cosa y se le vuelve a preguntar. Si cambia a quién se manda, mueve
- * esta fecha y cambia `AI_NOTICE`.
+ * Desde ese día el aviso menciona la foto de la comida. Quien aceptó antes aceptó otra cosa y se
+ * le vuelve a preguntar. Si cambia a quién se manda o qué, mueve esta fecha y cambia `AI_NOTICE`.
  */
 const NOTICE_SINCE = Date.parse('2026-12-26T04:06:00Z');
 

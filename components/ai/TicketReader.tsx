@@ -18,6 +18,8 @@ interface TicketReaderProps {
   today: string;
   onClose: () => void;
   onSaved: (prices: OwnPrice[]) => void;
+  /** Fotos que ya vienen de otra pantalla: se leen solas en cuanto hay permiso. */
+  start?: File[];
 }
 
 interface Answer {
@@ -43,8 +45,8 @@ const PRIMARY =
 const SECONDARY =
   'flex min-h-12 w-full items-center justify-center rounded-md bg-surface-muted px-5 text-base font-semibold text-text';
 
-/** Foto del ticket → la persona revisa lo leído → se guarda como sus precios. */
-export default function TicketReader({ stores, today, onClose, onSaved }: TicketReaderProps) {
+/** Foto con precios → la persona revisa lo leído → se guarda como sus precios. */
+export default function TicketReader({ stores, today, onClose, onSaved, start }: TicketReaderProps) {
   const ai = useAi('ticket');
   const [photos, setPhotos] = useState<{ file: File; bands: string[] }[]>([]);
   const [opening, setOpening] = useState(false);
@@ -64,6 +66,9 @@ export default function TicketReader({ stores, today, onClose, onSaved }: Ticket
   const busy = useRef(false);
   /** Reintentar lo mismo conserva su id; si cambió, estrena uno. */
   const ids = useRef(new Map<string, string>());
+  /** Lo de `start`: se abre una sola vez y se lee solo una vez. */
+  const opened = useRef(false);
+  const unread = useRef(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const doneRef = useRef<HTMLButtonElement>(null);
   const reviewing = rows !== null;
@@ -96,6 +101,10 @@ export default function TicketReader({ stores, today, onClose, onSaved }: Ticket
     const files = [...(input.files ?? [])];
     // Vacío, para poder elegir la misma foto otra vez.
     input.value = '';
+    await openPhotos(files);
+  }
+
+  async function openPhotos(files: File[]) {
     if (files.length === 0) return;
     setOpening(true);
     setPhotoError('');
@@ -136,6 +145,23 @@ export default function TicketReader({ stores, today, onClose, onSaved }: Ticket
       answer.lines.map((line, id) => ({ id, line, checked: !!line.good && !line.doubt && line.grams !== null })),
     );
   }
+
+  useEffect(() => {
+    if (opened.current || !start?.length) return;
+    opened.current = true;
+    unread.current = true;
+    void openPhotos(start);
+    // Solo al montar: lo que cambie después ya no se abre otra vez.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!unread.current || opening || ai.state !== 'ready' || photos.length === 0) return;
+    unread.current = false;
+    if (!tooMany) void read();
+    // `read` cambia en cada pintada.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opening, ai.state, photos.length]);
 
   function restart() {
     setLeaving(false);
@@ -227,7 +253,7 @@ export default function TicketReader({ stores, today, onClose, onSaved }: Ticket
           </h3>
           {cut && (
             <p className="text-sm text-warning">
-              El ticket era muy largo y faltó leer el final. Toma otra foto de esa parte.
+              Había mucho que leer y faltó el final. Toma otra foto de esa parte.
             </p>
           )}
           {rows.length === 0 ? (
@@ -307,7 +333,7 @@ export default function TicketReader({ stores, today, onClose, onSaved }: Ticket
     if (ai.sending) {
       return (
         <div className="flex flex-col gap-3">
-          <p role="status" className="text-base text-text">Leyendo tu ticket… puede tardar medio minuto.</p>
+          <p role="status" className="text-base text-text">Leyendo los precios… puede tardar medio minuto.</p>
           <div aria-hidden="true" className="h-2 animate-pulse rounded-full bg-accent motion-reduce:animate-none" />
           <button type="button" onClick={ai.cancel} className={SECONDARY}>
             Cancelar
@@ -318,8 +344,8 @@ export default function TicketReader({ stores, today, onClose, onSaved }: Ticket
     return (
       <div className="flex flex-col gap-3">
         <p className="text-base text-text">
-          Toma la foto de cerca, con buena luz y el ticket estirado. Si es largo, toma dos o tres partes, de arriba a
-          abajo.
+          Sirve tu ticket, la etiqueta del anaquel, un folleto o una captura de la app de tu tienda. De cerca y con buena
+          luz. Si el ticket es largo, toma dos o tres partes, de arriba a abajo.
         </p>
         <p className="text-sm text-muted">Tapa tu nombre y los números de tu tarjeta si salen.</p>
         {ai.problem && <p role="alert" className="text-sm text-danger">{ai.problem}</p>}
@@ -331,13 +357,13 @@ export default function TicketReader({ stores, today, onClose, onSaved }: Ticket
                 {/* eslint-disable-next-line @next/next/no-img-element -- es un data: local */}
                 <img
                   src={bands[0]}
-                  alt={`Parte ${i + 1} del ticket`}
+                  alt={`Foto ${i + 1}`}
                   className="h-28 w-full rounded-md border border-border object-cover object-top"
                 />
                 <button
                   type="button"
                   disabled={opening}
-                  aria-label={`Quitar la parte ${i + 1}`}
+                  aria-label={`Quitar la foto ${i + 1}`}
                   onClick={() => {
                     setPhotos((prev) => prev.filter((_, at) => at !== i));
                     setPhotoError('');
@@ -358,14 +384,14 @@ export default function TicketReader({ stores, today, onClose, onSaved }: Ticket
 
         {photos.length > 0 && !tooMany && (
           <button type="button" disabled={opening} onClick={() => void read()} className={PRIMARY}>
-            Leer ticket
+            Leer precios
           </button>
         )}
         {photos.length < MAX_PHOTOS && (
           <label
             className={`${photos.length > 0 ? SECONDARY : PRIMARY} cursor-pointer text-center focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent`}
           >
-            {photos.length > 0 ? 'Añadir otra parte' : 'Tomar o elegir foto'}
+            {photos.length > 0 ? 'Añadir otra foto' : 'Tomar o elegir foto'}
             <input
               type="file"
               accept="image/*"
@@ -381,7 +407,7 @@ export default function TicketReader({ stores, today, onClose, onSaved }: Ticket
   }
 
   return (
-    <BottomSheet open tall title="Leer un ticket" onClose={close}>
+    <BottomSheet open tall title="Precios con una foto" onClose={close}>
       <div className="pt-3">
         <AiGate ai={ai} onDecline={close}>
           {body()}

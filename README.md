@@ -64,7 +64,7 @@ npx playwright test  # tests E2E (API simulada)
 npx playwright test -c playwright.live.config.ts  # E2E contra el backend local
 npm run db:migrate # aplica las migraciones que falten
 npm run db:foods   # carga los alimentos comunes de USDA
-npm run eval:ai -- food  # mide la IA con los modelos reales (food, ticket, case, ask)
+npm run eval:ai -- food  # mide la IA con los modelos reales (food, plate, ticket, label, case, ask)
 npm run db:exercises -- <carpeta>  # carga la biblioteca de RepDB (clónala aparte)
 npm run contrast   # contraste AA de la paleta
 ```
@@ -98,12 +98,13 @@ npm run contrast   # contraste AA de la paleta
   un día; diario con totales en tiempo real frente a los objetivos
   2,600 kcal / 200 g proteína / 270 g carbohidratos / 80 g grasas
   (día de descanso: 2,335 / 200 / 215 / 75).
-- **Ayuda con IA** (opcional, con Gemini y Cloudflare Workers AI de respaldo): escribir la
-  comida en una frase, leer el ticket del súper con una foto, contar tu caso en vez
+- **Ayuda con IA** (opcional, con Gemini y Cloudflare Workers AI de respaldo): reconocer tu
+  comida en una foto o escrita, leer precios de un ticket, un anaquel o la app de tu tienda, contar tu caso en vez
   de contestar los cuestionarios y resolver dudas con los estudios de la app. Pide
   permiso antes, y nada se guarda sin que lo confirmes. Cómo y por qué, en
-  [docs/superpowers/specs/2026-12-24-ia-design.md](docs/superpowers/specs/2026-12-24-ia-design.md)
-  y [el cambio a Google](docs/superpowers/specs/2026-12-26-ia-google-design.md).
+  [docs/superpowers/specs/2026-12-24-ia-design.md](docs/superpowers/specs/2026-12-24-ia-design.md),
+  [el cambio a Google](docs/superpowers/specs/2026-12-26-ia-google-design.md) y
+  [las fotos](docs/superpowers/specs/2026-12-26-ia-fotos-design.md).
 - **Progreso:** tendencia de peso 90 → 83 kg con medias que excluyen los
   días sin registro (un día sin registros no es un cero), fotos y medidas.
 - **Coach:** panel para programar, revisar sesiones, check-ins y

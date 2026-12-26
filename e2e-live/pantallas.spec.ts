@@ -250,7 +250,7 @@ test('con datos larguísimos nada se sale ni se corta', async ({ browser }) => {
       going,
       [going, 'Calculadoras'],
       ['/nutricion', 'Añadir comida'],
-      ['/nutricion', 'Escribe lo que comiste'],
+      ['/nutricion', 'Escribirlo'],
       ['/nutricion', 'Objetivo: Normal'],
       `/historial/${session}`,
       `/ejercicios/${exercise}`,

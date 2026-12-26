@@ -1,5 +1,6 @@
 /**
- * Foto de un ticket → precios de los productos de la lista del súper. El modelo
+ * Foto de un ticket, un anaquel, un folleto o la app de una tienda → precios de los
+ * productos de la lista del súper. El modelo
  * copia lo impreso y dice a qué producto se parece; la app saca de ahí el
  * contenido, los kilos, la fecha y el precio. Puro.
  */
@@ -30,25 +31,29 @@ export interface Ticket {
   lines: TicketLine[];
 }
 
-export const TICKET_PROMPT = `Lees fotos de un ticket de súper de México y lo copias a renglones. Si hay varias fotos, son partes seguidas del mismo ticket, de arriba a abajo, y se traslapan un poco: no repitas un producto que sale en dos fotos.
+export const TICKET_PROMPT = `Lees fotos con precios de tiendas de México y las copias a renglones. Casi siempre es un ticket de súper; también puede ser la etiqueta de un anaquel, un folleto, un letrero de mercado o la pantalla de una tienda en línea. Si hay varias fotos, son partes seguidas de lo mismo, de arriba a abajo, y se traslapan un poco: no repitas un producto que sale en dos fotos.
 
 Primer renglón: tienda | fecha
-- tienda: ${Object.keys(STORES).join(', ')} u otra. Bodega Aurrerá es aurrera.
-- fecha: tal como está impresa. Si no se ve, ?
+- tienda: ${Object.keys(STORES).join(', ')} u otra. Bodega Aurrerá es aurrera; un puesto o letrero a mano, mercado. Si no dice cuál es, ?
+- fecha: la del ticket, tal como está impresa. Si no se ve o no es un ticket, ?
 
-Después, un renglón por cada producto comprado, en el orden del ticket, sin omitir ninguno y sin inventar:
+Después, un renglón por cada producto, en el orden en que salen, sin omitir ninguno y sin inventar:
 número | producto | detalle | total
 - número: el del producto de la LISTA que corresponde. Si no es ninguno (limpieza, refrescos, higiene, comida preparada), 0.
 - producto: lo impreso, tal cual, con su contenido (18PZ, 400G, 1K), sin el código de barras.
 - detalle: la línea de abajo si dice cuánto pesó o cuántos fueron («0.980 KG @ 169.00/KG», «2 X 29.50»). Si no hay, -
 - total: lo que se pagó por ese producto. Con «2 X 29.50   59.00», 59.00.
 
-No copies descuentos, impuestos, totales, cambio ni datos de la tarjeta. Si no es un ticket, escribe: nada
+Si no es un ticket, cambian el detalle y el total:
+- detalle: si el precio es por kilo, «1.000 KG @ 24.90/KG»; si es por varios («2 x $50»), «2 X 25.00»; si no, -
+- total: el precio de hoy. No el tachado, ni el de antes, ni lo que sale por 100 gramos, ni el que pide tarjeta.
+
+No copies descuentos, impuestos, totales, cambio ni datos de la tarjeta. Si no hay precios, escribe: nada
 
 LISTA:
 ${GOODS.map((good, i) => `${i + 1} ${good.name}`).join('\n')}`;
 
-export const TICKET_ASK = 'Copia este ticket.';
+export const TICKET_ASK = 'Copia los precios.';
 
 const MAX_LINES = 80;
 const MAX_PRICE = 20_000;

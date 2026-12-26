@@ -2,6 +2,7 @@
 
 import { useRef, useState, type FormEvent } from 'react';
 import BottomSheet from '../BottomSheet';
+import GoodPhoto from './GoodPhoto';
 import { count } from '../../lib/format';
 import { choose } from '../../lib/market/basket';
 import { defaultUnit, readEntry, unitsOf, type Unit } from '../../lib/market/entry';
@@ -58,6 +59,8 @@ export default function GoodSheet({
   onDeleted,
 }: GoodSheetProps) {
   const allowed = STORE_ORDER.filter((store) => stores.includes(store));
+  const prices = allowed.map((id) => ({ id, choice: choose(need, offers, [id], today) }));
+  const unknown = prices.find(({ choice }) => !choice)?.id;
   const [adding, setAdding] = useState(false);
   const [store, setStore] = useState<StoreId>(allowed[0]);
   const [price, setPrice] = useState('');
@@ -135,32 +138,50 @@ export default function GoodSheet({
   return (
     <BottomSheet open title={good.name} onClose={onClose}>
       <div className="flex flex-col gap-3 pt-3">
-        <p className="numeric text-base text-text">Te falta: {amountText(need)}</p>
-        {good.freezes && good.keeps <= 5 && (
-          <p className="text-sm text-muted">Congela lo que no uses en {count(good.keeps, 'día', 'días')}</p>
-        )}
+        <div className="flex items-center gap-3">
+          <GoodPhoto id={good.id} className="h-24 w-24 shrink-0" />
+          <div className="flex min-w-0 flex-col gap-1 break-words">
+            <p className="numeric text-base text-text">Te falta: {amountText(need)}</p>
+            {good.freezes && good.keeps <= 5 && (
+              <p className="text-sm text-muted">Congela lo que no uses en {count(good.keeps, 'día', 'días')}</p>
+            )}
+          </div>
+        </div>
 
         <ul className="divide-y divide-border border-y border-border">
-          {allowed.map((id) => {
-            const choice = choose(need, offers, [id], today);
-            return (
-              <li key={id} className="flex items-start justify-between gap-3 py-2">
-                <div className="min-w-0 break-words">
-                  <p className="text-base font-semibold text-text">{STORES[id]}</p>
-                  {choice && (
-                    <>
-                      {offerLine(choice) && <p className="text-sm text-text">{offerLine(choice)}</p>}
-                      <p className="text-sm text-muted">{seen(choice.offer)}</p>
-                    </>
-                  )}
-                </div>
-                <p className={`numeric shrink-0 text-base ${choice ? 'text-text' : 'text-muted'}`}>
-                  {choice ? pesos(choice.cost) : 'sin precio'}
-                </p>
-              </li>
-            );
-          })}
+          {prices.map(({ id, choice }) => (
+            <li key={id} className="flex items-start justify-between gap-3 py-2">
+              <div className="min-w-0 break-words">
+                <p className="text-base font-semibold text-text">{STORES[id]}</p>
+                {choice && (
+                  <>
+                    {offerLine(choice) && <p className="text-sm text-text">{offerLine(choice)}</p>}
+                    <p className="text-sm text-muted">{seen(choice.offer)}</p>
+                  </>
+                )}
+              </div>
+              <p className={`numeric shrink-0 text-base ${choice ? 'text-text' : 'text-muted'}`}>
+                {choice ? pesos(choice.cost) : 'sin precio'}
+              </p>
+            </li>
+          ))}
         </ul>
+
+        {unknown && (
+          <div>
+            {prices.every(({ choice }) => !choice) && (
+              <p className="text-base text-text">Nadie publica su precio. Anótalo, o manda una foto de su etiqueta.</p>
+            )}
+            <a
+              href={`https://www.google.com/search?q=${encodeURIComponent(`precio ${good.name} ${STORES[unknown]}`)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="flex min-h-11 w-fit items-center text-sm font-semibold text-accent"
+            >
+              Buscar su precio en internet
+            </a>
+          </div>
+        )}
 
         {mine.length > 0 && (
           <div>

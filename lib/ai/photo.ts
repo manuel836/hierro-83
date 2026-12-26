@@ -1,7 +1,7 @@
 /**
  * Prepara una foto antes de mandarla. La de un ticket la recorta al papel y la parte en bandas,
  * porque uno largo en una sola imagen no se alcanza a leer; la de una etiqueta va entera y con
- * acercamientos. Volver a dibujarla le quita también la ubicación y los demás datos ocultos.
+ * acercamientos; la de una comida, entera. Volver a dibujarla le quita también la ubicación y los demás datos ocultos.
  */
 
 /** Ancho al que se manda cada banda; más no mejora la lectura. */
@@ -168,6 +168,19 @@ export const labelPhotos = (file: File): Promise<string[]> =>
       context.drawImage(image, x * naturalWidth, y * naturalHeight, width, height, 0, 0, canvas.width, canvas.height);
       return jpegOf(canvas);
     });
+  });
+
+/** Lado mayor de la foto de una comida: más grande cuesta lo mismo y no se ve mejor. */
+const PLATE_SIDE = 1024;
+
+/** La foto de una comida, entera. */
+export const platePhoto = (file: File): Promise<string> =>
+  withImage(file, (image) => {
+    const { naturalWidth: width, naturalHeight: height } = image;
+    const scale = Math.min(1, PLATE_SIDE / Math.max(width, height));
+    const { canvas, context } = canvasOf(width * scale, height * scale);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return jpegOf(canvas);
   });
 
 /** Las bandas de una foto, listas para mandar. */

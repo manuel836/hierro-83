@@ -1,7 +1,7 @@
 'use client';
 
 import { Camera } from 'lucide-react';
-import { useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import type { Label } from '../../lib/ai/label';
 import { labelPhotos } from '../../lib/ai/photo';
 import BottomSheet from '../BottomSheet';
@@ -10,6 +10,8 @@ import AiGate from './AiGate';
 import { useAi } from './useAi';
 
 interface LabelReaderProps {
+  /** Una foto que ya se tomó en otra parte: se lee sola. */
+  start?: File;
   onRead: (label: Label, photo: string) => void;
   onClose: () => void;
 }
@@ -18,7 +20,7 @@ const UNREADABLE = 'No pude abrir esa foto. Prueba con otra.';
 const NOT_A_LABEL = 'No encontré una tabla nutrimental en la foto. Acércate hasta que la llene, sin reflejos.';
 
 /** Foto de la tabla nutrimental → sus valores, para revisarlos en el formulario. */
-export default function LabelReader({ onRead, onClose }: LabelReaderProps) {
+export default function LabelReader({ start, onRead, onClose }: LabelReaderProps) {
   const ai = useAi('label');
   /** La completa y sus acercamientos. */
   const [photos, setPhotos] = useState<string[]>([]);
@@ -34,12 +36,7 @@ export default function LabelReader({ onRead, onClose }: LabelReaderProps) {
     else setProblem(NOT_A_LABEL);
   }
 
-  async function choose(event: ChangeEvent<HTMLInputElement>) {
-    const input = event.target;
-    const file = input.files?.[0];
-    // Vacío, para poder elegir la misma foto otra vez.
-    input.value = '';
-    if (!file) return;
+  async function open(file: File) {
     setOpening(true);
     setProblem('');
     let parts: string[] = [];
@@ -53,13 +50,31 @@ export default function LabelReader({ onRead, onClose }: LabelReaderProps) {
     if (parts.length > 0) await read(parts);
   }
 
+  function choose(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.target;
+    const file = input.files?.[0];
+    // Vacío, para poder elegir la misma foto otra vez.
+    input.value = '';
+    if (file) void open(file);
+  }
+
+  const ready = ai.state === 'ready';
+  const started = useRef(false);
+  useEffect(() => {
+    if (!start || !ready || started.current) return;
+    started.current = true;
+    void open(start);
+    // Una sola vez, en cuanto haya permiso.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [start, ready]);
+
   const picker = (main: boolean, text: string) => (
     <label
       className={`${main ? PRIMARY : SECONDARY} cursor-pointer text-center focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent`}
     >
       <Camera aria-hidden="true" className="h-5 w-5 shrink-0" />
       {text}
-      <input type="file" accept="image/*" disabled={opening} onChange={(e) => void choose(e)} className="sr-only" />
+      <input type="file" accept="image/*" disabled={opening} onChange={choose} className="sr-only" />
     </label>
   );
 

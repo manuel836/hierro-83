@@ -7,7 +7,7 @@ import { buildDayMenu, type MenuContext } from '../nutriplan/menu';
 import { loadDay, type DayStorage } from '../nutriplan/menu-day';
 import type { NutriPlanView } from '../nutriplan/store';
 import type { DayMenu } from '../nutriplan/types';
-import { addDays, datePart } from '../stats/calendar';
+import { addDays, datePart, shortDate } from '../stats/calendar';
 import { GOOD_BY_ID } from './goods';
 import { weightText } from './needs';
 import type { OwnPrice } from './store';
@@ -166,6 +166,17 @@ export function periodText(start: string): string {
   const month = (date: string) => datePart(date, { month: 'short' });
   const first = month(start) === month(end) ? day(start) : `${day(start)} de ${month(start)}`;
   return `Del ${first} al ${day(end)} de ${month(end)}`;
+}
+
+/** De qué días son los precios elegidos: «Precios vistos del 16 al 22 dic»; null si no hay. */
+export function seenText(choices: Choice[], today: string): string | null {
+  const days = choices.map((c) => c.offer.seenOn).sort();
+  if (days.length === 0) return null;
+  const [first, last] = [days[0], days[days.length - 1]];
+  if (first === last) return `Precios vistos el ${shortDate(last, today)}`;
+  // En el mismo mes, el mes se dice una vez.
+  const from = first.slice(0, 7) === last.slice(0, 7) ? datePart(first, { day: 'numeric' }) : shortDate(first, today);
+  return `Precios vistos del ${from} al ${shortDate(last, today)}`;
 }
 
 /** Sin centavos: «$742». */

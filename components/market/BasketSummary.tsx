@@ -3,7 +3,7 @@
 import { ChevronDown } from 'lucide-react';
 import { savingAgainst } from '../../lib/market/basket';
 import { STORES, STORE_ORDER, type ShoppingPlan, type ShopPrefs, type StoreId } from '../../lib/market/types';
-import { pesos, placeName } from '../../lib/market/week';
+import { pesos, placeName, seenText } from '../../lib/market/week';
 import { count } from '../../lib/format';
 
 /** Un solo renglón para todos los avisos: así ninguno empuja la lista. */
@@ -20,6 +20,7 @@ interface BasketSummaryProps {
   selected: StoreId | null;
   /** Lo que hay que saber ahora; null: solo si los precios son estimados. */
   note: SummaryNote | null;
+  today: string;
   onSelect: (store: StoreId | null) => void;
 }
 
@@ -38,10 +39,11 @@ function Difference({ amount }: { amount: number }) {
 }
 
 /** Dónde conviene comprar y cuánto se va a pagar. */
-export default function BasketSummary({ plan, prefs, selected, note, onSelect }: BasketSummaryProps) {
+export default function BasketSummary({ plan, prefs, selected, note, today, onSelect }: BasketSummaryProps) {
   const chosen = plan.single.find((b) => b.stores[0] === selected);
   const basket = chosen ?? plan.best;
   const empty = basket.choices.length === 0;
+  const seen = seenText(basket.choices, today);
   const unknown = STORE_ORDER.filter(
     (store) => prefs.stores.includes(store) && !plan.single.some((b) => b.stores[0] === store),
   );
@@ -82,6 +84,8 @@ export default function BasketSummary({ plan, prefs, selected, note, onSelect }:
           )}
         </p>
       )}
+      {/* Pegado al total: un hueco más empujaría la lista. */}
+      {seen && <p className="numeric -mt-2 text-sm text-muted">{seen}</p>}
       {advice() && <p className="text-sm text-text">{advice()}</p>}
       <div role="status" className="flex min-h-11 items-center justify-between gap-2">
         <p className={`numeric min-w-0 text-sm ${note?.warning ? 'font-semibold text-warning' : 'text-muted'}`}>

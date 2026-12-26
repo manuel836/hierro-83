@@ -1,6 +1,7 @@
 /**
- * ¿Lee bien los tickets? Con los modelos de verdad y tickets inventados con
- * aspecto de foto (torcidos, con sombra; el de Soriana, despintado y borroso).
+ * ¿Lee bien los precios de una foto? Con los modelos de verdad y fotos inventadas (torcidas, con
+ * sombra; el ticket de Soriana, despintado y borroso): tickets, un anaquel, un folleto con precio
+ * tachado y «2 x $45», letreros de mercado y la pantalla de una tienda.
  *   npm run eval:ai -- ticket
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';

@@ -10,6 +10,7 @@ import GoodSheet from '../../../../components/market/GoodSheet';
 import StorePrefsSheet from '../../../../components/market/StorePrefsSheet';
 import { useOffers } from '../../../../components/market/useOffers';
 import { useToday } from '../../../../components/useToday';
+import { takeHanded } from '../../../../lib/ai/handoff';
 import { num } from '../../../../lib/format';
 import { bulkTips, shoppingPlan } from '../../../../lib/market/basket';
 import { AISLES, GOOD_BY_ID, type Aisle } from '../../../../lib/market/goods';
@@ -50,7 +51,7 @@ const SECONDARY =
   'min-h-12 w-full rounded-md bg-surface-muted px-3 text-base font-semibold text-text';
 /** Dos botones en la misma fila: a 320 px solo caben con letra chica. */
 const HALF =
-  'flex min-h-12 min-w-0 items-center justify-center gap-1.5 rounded-md bg-surface-muted px-2 text-sm font-semibold text-text';
+  'flex min-h-12 min-w-0 items-center justify-center gap-1.5 rounded-md bg-surface-muted px-2 text-center text-sm font-semibold text-text';
 const ARROW =
   'flex h-12 w-11 shrink-0 items-center justify-center text-text disabled:opacity-50';
 const AISLE_ORDER = Object.keys(AISLES) as Aisle[];
@@ -122,6 +123,15 @@ export default function ShoppingPage(props: { searchParams: Promise<{ desde?: st
   const [openGood, setOpenGood] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [reading, setReading] = useState(false);
+  /** La foto de precios que llegó de otra pantalla. */
+  const [handed, setHanded] = useState<File | null>(null);
+
+  useEffect(() => {
+    const photo = takeHanded('precios')?.photo;
+    if (!photo) return;
+    setHanded(photo);
+    setReading(true);
+  }, []);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -313,13 +323,14 @@ export default function ShoppingPage(props: { searchParams: Promise<{ desde?: st
             prefs={data.prefs}
             selected={selected}
             note={noteFor()}
+            today={now}
             onSelect={setSelected}
           />
 
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={() => setReading(true)} className={HALF}>
               <Camera aria-hidden="true" className="h-5 w-5 shrink-0" />
-              Leer un ticket
+              Actualizar precios
             </button>
             <button type="button" onClick={() => setChoosing(true)} className={HALF}>
               Mis tiendas
@@ -407,8 +418,10 @@ export default function ShoppingPage(props: { searchParams: Promise<{ desde?: st
           <div className="text-sm text-muted">
             <p>No incluye sal, ajo, cebolla ni especias.</p>
             <p className="pt-2">
-              Precios: PROFECO, Quién es Quién en los Precios (CC BY 4.0), y los que tú anotas. Son aproximados.
+              Precios: PROFECO, Quién es Quién en los Precios (CC BY 4.0), y los que tú anotas. Se actualizan solos cada
+              semana y son aproximados.
             </p>
+            <p className="pt-2">Las fotos son de referencia y las hizo una IA: la marca y el empaque cambian.</p>
             <a
               href="https://qqp.profeco.gob.mx/"
               target="_blank"
@@ -446,7 +459,11 @@ export default function ShoppingPage(props: { searchParams: Promise<{ desde?: st
             <TicketReader
               stores={STORE_ORDER.filter((s) => data.prefs.stores.includes(s))}
               today={now}
-              onClose={() => setReading(false)}
+              start={handed ? [handed] : undefined}
+              onClose={() => {
+                setReading(false);
+                setHanded(null);
+              }}
               onSaved={(saved) =>
                 setData((prev) => {
                   const added = new Set(saved.map((p) => p.id));

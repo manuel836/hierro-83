@@ -193,7 +193,7 @@ test('una foto que no sirve, el modelo ocupado y sin usos: se dice qué pasó y 
   await take(page);
   await expect(page.getByText('Está tardando más de lo normal. Inténtalo otra vez.')).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Reintentar' }).click();
-  await expect(page.getByText(/^Ya usaste tus 30 comidas escritas y etiquetas de hoy\./)).toBeVisible();
+  await expect(page.getByText(/^Ya usaste tus 30 comidas y etiquetas de hoy\./)).toBeVisible();
   expect(await fits(page)).toBe(true);
   await page.getByRole('dialog').getByRole('button', { name: 'Reintentar' }).click();
   await expect(value(page, 'Kcal')).toHaveValue('510');
@@ -203,7 +203,7 @@ test('una foto que no sirve, el modelo ocupado y sin usos: se dice qué pasó y 
 test('sin permiso, primero lo pide', async ({ page }) => {
   await diary(page, { allowed: false });
   await page.getByRole('button', { name: 'Foto a la etiqueta' }).click();
-  await expect(page.getByText('la foto de tu ticket o de una etiqueta', { exact: false })).toBeVisible();
+  await expect(page.getByText('la foto de tu comida, de precios o de una etiqueta', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Tengo 18 años o más y acepto' }).click();
   await take(page);
   await expect(value(page, 'Porción (g)')).toHaveValue('100');

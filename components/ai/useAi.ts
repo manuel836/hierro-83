@@ -36,7 +36,14 @@ export interface Ai {
 }
 
 /** El servidor corta a los 60 s; las fotos, además, tardan en subir. */
-const WAIT_MS: Record<AiHelp, number> = { food: 65_000, case: 65_000, ask: 65_000, label: 80_000, ticket: 110_000 };
+const WAIT_MS: Record<AiHelp, number> = {
+  food: 65_000,
+  case: 65_000,
+  ask: 65_000,
+  plate: 80_000,
+  label: 80_000,
+  ticket: 110_000,
+};
 const OFFLINE = 'Sin conexión. Esta ayuda necesita internet.';
 
 /** Lo que ya se sabe del permiso; dura lo que la página. */
@@ -52,9 +59,10 @@ const renewal = () =>
     .replace(/\.?$/, '.');
 
 const USES: Record<AiHelp, string> = {
-  food: 'comidas escritas y etiquetas',
-  label: 'comidas escritas y etiquetas',
-  ticket: 'tickets',
+  food: 'comidas y etiquetas',
+  plate: 'comidas y etiquetas',
+  label: 'comidas y etiquetas',
+  ticket: 'fotos de precios',
   case: 'veces',
   ask: 'dudas',
 };
