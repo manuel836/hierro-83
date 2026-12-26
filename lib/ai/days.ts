@@ -100,7 +100,7 @@ function restsOn(before: string, after: string): boolean {
   return off >= 0 && (then < 0 || off < then);
 }
 
-/** «De domingo a viernes, menos el martes»: los días que quedan en medio también cuentan. */
+/** «De viernes a miércoles, menos el lunes»: los días que quedan en medio también cuentan. */
 export function rangeOf(said: string): number[] {
   const plain = normalize(said).replace(/[^a-z0-9ñ]+/g, ' ');
   const days = new Set<number>();

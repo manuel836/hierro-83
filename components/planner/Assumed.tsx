@@ -3,12 +3,13 @@
 import { ChevronRight } from 'lucide-react';
 import { count, num } from '../../lib/format';
 import { COMP_LIFTS, stepsFor, type Draft, type StepId } from '../../lib/planner/draft';
-import { listOf, WEEKDAY_NAMES } from '../../lib/planner/focus';
+import { capital, listOf, WEEKDAY_NAMES } from '../../lib/planner/focus';
 import { AREA_OPTIONS } from '../../lib/planner/labels';
 import { METHODS, SPLITS } from '../../lib/planner/methods';
 import { STATIONS } from '../../lib/planner/pool';
 import type { PlannerAnswers } from '../../lib/planner/types';
 import { LIFT_LABELS } from '../../lib/programs/catalog';
+import { datePart } from '../../lib/stats/calendar';
 import * as Options from './options';
 
 const labelOf = <T,>(options: readonly { value: T; label: string }[], value: T) =>
@@ -45,10 +46,16 @@ const ROWS: Partial<
     'Dónde se te atora',
     (a) => (a.powerlifting?.stickingPoint ? STICKING[a.powerlifting.stickingPoint] : 'No sabes'),
   ],
-  meet: ['Competencia', (a) => a.powerlifting?.meetDate ?? 'No tienes'],
+  meet: [
+    'Competencia',
+    (a) =>
+      a.powerlifting?.meetDate
+        ? datePart(a.powerlifting.meetDate, { day: 'numeric', month: 'long', year: 'numeric' })
+        : 'No tienes',
+  ],
   priorities: [
     'Músculos primero',
-    (a) => (a.priorities.length > 0 ? listOf(a.priorities) : 'Todos por igual'),
+    (a) => (a.priorities.length > 0 ? capital(listOf(a.priorities)) : 'Todos por igual'),
   ],
   volume: ['Series que haces hoy', (a) => labelOf(Options.VOLUMES, a.currentVolume ?? 'unknown')],
   phase: ['Tu peso', (a) => labelOf(Options.PHASES, a.phase)],
@@ -57,7 +64,7 @@ const ROWS: Partial<
     'Qué días',
     (a) =>
       a.weekdays.length > 0
-        ? listOf(a.weekdays.map((day) => WEEKDAY_NAMES[day]))
+        ? capital(listOf([...a.weekdays].sort((x, y) => x - y).map((day) => WEEKDAY_NAMES[day])))
         : 'Cambian cada semana',
   ],
   minutes: ['Tiempo por entreno', (a) => labelOf(Options.MINUTES, a.minutes)],
@@ -83,7 +90,10 @@ const ROWS: Partial<
   sport: ['Otro deporte', (a) => labelOf(Options.SPORT, a.otherSport)],
   sore: [
     'Molestias',
-    (a) => (a.soreAreas.length > 0 ? several(AREA_OPTIONS, a.soreAreas) : 'Ninguna'),
+    (a) =>
+      a.soreAreas.length > 0
+        ? capital(several(AREA_OPTIONS, a.soreAreas).toLowerCase())
+        : 'Ninguna',
   ],
   age: ['Edad', (a) => labelOf(Options.AGES, a.age)],
 };

@@ -101,7 +101,7 @@ describe('los renglones del modelo', () => {
 
 test.each<[string, number[]]>([
   ['de lunes a viernes', [0, 1, 2, 3, 4]],
-  ['Entreno de domingo a viernes, exceptuando el sábado', [0, 1, 2, 3, 4, 6]],
+  ['Entreno de viernes a miércoles, exceptuando el jueves', [0, 1, 2, 4, 5, 6]],
   ['de lunes a sábado menos el jueves', [0, 1, 2, 4, 5]],
   ['desde el martes hasta el domingo, sin el jueves ni el viernes', [1, 2, 5, 6]],
   ['de viernes a lunes', [0, 4, 5, 6]],

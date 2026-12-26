@@ -1,4 +1,5 @@
 /** Borrador del cuestionario: qué se pregunta y cómo se vuelve un perfil. Puro. */
+import { addDays } from '../stats/calendar';
 import { focusFor } from './focus';
 import type { CompLift, PlannerAnswers, Recovery, StickingPoint } from './types';
 
@@ -189,8 +190,11 @@ export function toAnswers(draft: Draft): PlannerAnswers {
   };
 }
 
+/** Lo menos que falta para que valga la pena prepararse para una competencia. */
+export const MEET_DAYS = 14;
+
 /** Respuestas guardadas de vuelta a borrador, para el bloque siguiente. */
-export function fromAnswers(answers: PlannerAnswers): Draft {
+export function fromAnswers(answers: PlannerAnswers, today: string): Draft {
   const { powerlifting, recovery, ...rest } = answers;
   return {
     ...rest,
@@ -203,6 +207,9 @@ export function fromAnswers(answers: PlannerAnswers): Draft {
       focus: powerlifting.focus,
       stickingPoint: powerlifting.stickingPoint,
       deadliftStyle: powerlifting.deadliftStyle,
+      // La competencia de antes, solo si todavía no pasa y da tiempo.
+      ...(powerlifting.meetDate &&
+        powerlifting.meetDate >= addDays(today, MEET_DAYS) && { meetDate: powerlifting.meetDate }),
     }),
   };
 }

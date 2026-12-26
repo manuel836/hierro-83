@@ -34,6 +34,7 @@ import type { Understood } from '../../../../lib/ai/understood';
 import {
   COMP_LIFTS,
   fromAnswers,
+  MEET_DAYS,
   maxesReady,
   missingSteps,
   SECTION_LABELS,
@@ -42,7 +43,7 @@ import {
   type Draft,
   type StepId,
 } from '../../../../lib/planner/draft';
-import { focusFor, focusName, listOf, WEEKDAY_NAMES } from '../../../../lib/planner/focus';
+import { capital, focusFor, focusName, listOf, WEEKDAY_NAMES } from '../../../../lib/planner/focus';
 import { AREA_OPTIONS } from '../../../../lib/planner/labels';
 import { METHODS, SPLITS } from '../../../../lib/planner/methods';
 import { stationsFor } from '../../../../lib/planner/pool';
@@ -51,6 +52,7 @@ import { mergedWithOld, STEP_ASKS, tellDraft, weekdaysFor } from '../../../../li
 import type { CompLift, PlannerAnswers } from '../../../../lib/planner/types';
 import { LIFT_LABELS } from '../../../../lib/programs/catalog';
 import { todayLocal } from '../../../../lib/programs/format';
+import { addDays } from '../../../../lib/stats/calendar';
 
 const DRAFT_KEY = 'h83-planner-draft';
 const TOLD_KEY = 'h83-planner-told';
@@ -75,14 +77,6 @@ const SAFETY = [
 
 const toggle = <T,>(list: readonly T[], value: T): T[] =>
   list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
-
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-
-const addDays = (date: string, days: number) => {
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-};
 
 /**
  * Cuestionario por secciones y propuesta de rutina a la medida. Quien cuenta su caso va
@@ -138,7 +132,7 @@ export default function PersonalPlanPage() {
         const known = COMP_LIFTS.filter((lift) => maxes[lift]);
         setEstimated(known.length > 0);
         setDraft((now) => {
-          const base = last && (again || !saved) ? { ...fromAnswers(last), ...now } : now;
+          const base = last && (again || !saved) ? { ...fromAnswers(last, today), ...now } : now;
           return {
             ...base,
             unavailable: base.unavailable ?? gym.unavailable,
@@ -264,7 +258,7 @@ export default function PersonalPlanPage() {
     </button>
   );
 
-  const meetSoon = Boolean(draft.meetDate) && draft.meetDate! < addDays(today, 14);
+  const meetSoon = Boolean(draft.meetDate) && draft.meetDate! < addDays(today, MEET_DAYS);
   const powerlifting = draft.goal === 'powerlifting';
   const days = draft.daysPerWeek ?? 3;
   const stations = stationsFor(draft.equipment ?? 'gym');
@@ -471,7 +465,7 @@ export default function PersonalPlanPage() {
             <span className="text-sm font-semibold text-text">Fecha de la competencia</span>
             <input
               type="date"
-              min={addDays(today, 14)}
+              min={addDays(today, MEET_DAYS)}
               max={addDays(today, 168)}
               value={draft.meetDate ?? ''}
               onChange={(e) => setDraft({ ...draft, meetDate: e.target.value })}

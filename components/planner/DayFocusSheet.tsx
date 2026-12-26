@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { MuscleGroup } from '../../lib/exercises/muscles';
-import { FOCUS_GROUPS, FOCUS_NAMES, WEEKDAY_NAMES } from '../../lib/planner/focus';
+import { capital, FOCUS_GROUPS, FOCUS_NAMES, WEEKDAY_NAMES } from '../../lib/planner/focus';
 import BottomSheet from '../BottomSheet';
 import OptionList from './OptionList';
 
@@ -16,8 +16,6 @@ interface DayFocusSheetProps {
   onAuto?: () => void;
   onClose: () => void;
 }
-
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Elegir qué músculos tocan un día. */
 export default function DayFocusSheet({ day, groups, onSave, onAuto, onClose }: DayFocusSheetProps) {

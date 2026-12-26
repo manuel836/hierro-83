@@ -160,6 +160,37 @@ test('quien ya tenía rutina: una pregunta de salud y su rutina nueva', async ({
   await expect(page.getByText('1 de 23')).toBeVisible();
 });
 
+test('lo que se juntó con su rutina anterior se enseña completo', async ({ page }) => {
+  const last: PlannerAnswers = {
+    ...LAST, goal: 'powerlifting', soreAreas: ['shoulder'],
+    powerlifting: {
+      maxes: { squat: 150, 'bench-press': 100, deadlift: 190 }, focus: 'bench-press', stickingPoint: 'middle',
+      deadliftStyle: 'sumo', meetDate: '2027-06-12',
+    },
+  };
+  await page.clock.setFixedTime(new Date('2026-12-26T12:00:00-06:00'));
+  await open(page, {
+    last,
+    items: [item('soreAreas', 'sore', 'Molestias', 'Rodilla', ['knee']), item('squat', 'maxes', 'Sentadilla', '155 kg', '155', true)],
+  });
+  await tell(page);
+  await sheet(page).getByRole('button', { name: 'Armar mi rutina' }).click();
+  await page.getByRole('button', { name: 'Nada de esto' }).click();
+  await title(page, 'Tu rutina está lista');
+  const assumed = day(page, /Lo que supuse/);
+  await assumed.locator('summary').click();
+  for (const name of [
+    'Molestias Hombro y rodilla',
+    'Tus máximos Sentadilla 155 kg, Press de banca 100 kg, Peso muerto 190 kg',
+    'Dónde se te atora A la mitad',
+    'Competencia 12 de junio de 2027',
+    'Qué días Lunes, martes, jueves y viernes',
+  ]) {
+    await expect(assumed.getByRole('button', { name, exact: true })).toBeVisible();
+  }
+  expect(await wide(page)).toBe(0);
+});
+
 test('cambiar qué toca un día no mueve los que pidió', async ({ page }) => {
   await open(page, { last: LAST, items: TOLD.slice(1) });
   await tell(page);
@@ -301,7 +332,7 @@ test.describe('al entrenarla', () => {
       id: '11111111-1111-4111-8111-111111111111', slug: 'personal-hipertrofia', name: 'Hipertrofia · 6 días', weeks: 6, status: 'active',
       startedOn: '2026-12-26', config, totalDays: 36, doneDays: 0, nextDay: next, nextOn,
     };
-    const days = [session(1, 'Femoral y glúteo'), session(2, 'Pecho'), session(3, 'Espalda')];
+    const days = [session(1, 'Hombros y brazos'), session(2, 'Espalda'), session(3, 'Pierna')];
     if (nextOn === today) {
       Object.assign(program, { coming: days.map((day, i) => ({ day, on: `2026-12-${27 + i}` })) });
     }
@@ -328,36 +359,36 @@ test.describe('al entrenarla', () => {
   const title = (page: Page, name: string) => expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
 
   test('Hoy dice lo de hoy, o qué día toca lo que sigue', async ({ page }) => {
-    await hoy(page, session(1, 'Femoral y glúteo'), '2026-12-27');
-    await title(page, 'Femoral y glúteo');
+    await hoy(page, session(1, 'Hombros y brazos'), '2026-12-27');
+    await title(page, 'Hombros y brazos');
     await page.unrouteAll();
-    await hoy(page, session(2, 'Pecho'), '2026-12-28', true);
-    await title(page, 'Mañana: Pecho');
+    await hoy(page, session(2, 'Espalda'), '2026-12-28', true);
+    await title(page, 'Mañana: Espalda');
     await page.unrouteAll();
-    await hoy(page, session(3, 'Espalda'), '2026-12-29', true);
-    await title(page, 'El martes: Espalda');
+    await hoy(page, session(3, 'Pierna'), '2026-12-29', true);
+    await title(page, 'El martes: Pierna');
     // Por orden, como siempre.
     await page.unrouteAll();
-    await hoy(page, session(2, 'Pecho'), null, true);
-    await title(page, 'Lo siguiente: Pecho');
+    await hoy(page, session(2, 'Espalda'), null, true);
+    await title(page, 'Lo siguiente: Espalda');
   });
 
   test('sin señal, otro día: la del día y no la que traía la copia', async ({ page }) => {
-    await hoy(page, session(1, 'Femoral y glúteo'), '2026-12-27');
-    await title(page, 'Femoral y glúteo');
+    await hoy(page, session(1, 'Hombros y brazos'), '2026-12-27');
+    await title(page, 'Hombros y brazos');
     await page.unrouteAll();
     await page.route(/\/api\//, (route) => route.abort());
     // El martes, en el gimnasio.
     await page.clock.setFixedTime(new Date('2026-12-29T18:00:00-06:00'));
     await page.reload();
-    await title(page, 'Espalda');
+    await title(page, 'Pierna');
   });
 
   test('el programa nombra los días y abre en el que toca', async ({ page }) => {
-    const id = await hoy(page, session(2, 'Pecho'), '2026-12-28');
+    const id = await hoy(page, session(2, 'Espalda'), '2026-12-28');
     await page.goto(`/programas/${id}`);
-    await expect(page.getByRole('article', { name: 'Semana 1 · Domingo — Femoral y glúteo' })).toBeVisible();
-    const monday = page.getByRole('article', { name: 'Semana 1 · Lunes — Pecho' });
+    await expect(page.getByRole('article', { name: 'Semana 1 · Domingo — Hombros y brazos' })).toBeVisible();
+    const monday = page.getByRole('article', { name: 'Semana 1 · Lunes — Espalda' });
     await expect(monday.getByText('Sentadilla')).toBeVisible();
     await page.goto('/programas');
     await expect(page.getByRole('region', { name: /Programa activo/ })).toContainText('Semana 1 de 6 · lunes · 0 de 36 días');

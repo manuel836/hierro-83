@@ -73,7 +73,20 @@ describe('borrador a perfil', () => {
       focus: 'bench-press',
       stickingPoint: 'lockout',
     });
-    expect(toAnswers(fromAnswers(answers)).powerlifting).toEqual(answers.powerlifting);
+    expect(toAnswers(fromAnswers(answers, '2026-12-26')).powerlifting).toEqual(answers.powerlifting);
+  });
+
+  test('la competencia de antes se conserva solo si todavía da tiempo de prepararla', () => {
+    const before = toAnswers({
+      goal: 'powerlifting',
+      maxes: { squat: '160', 'bench-press': '120', deadlift: '170' },
+      meetDate: '2027-03-14',
+    });
+    const inherits = (today: string) => toAnswers(fromAnswers(before, today)).powerlifting!.meetDate;
+    expect(inherits('2026-12-26')).toBe('2027-03-14');
+    expect(inherits('2027-02-28')).toBe('2027-03-14');
+    expect(inherits('2027-03-01')).toBeNull();
+    expect(inherits('2027-04-01')).toBeNull();
   });
 });
 
@@ -90,7 +103,7 @@ describe('lo que falta preguntar', () => {
   });
 
   test('quien ya hizo una rutina no contesta nada de nuevo', () => {
-    expect(missingSteps(fromAnswers(toAnswers(full)))).toEqual([]);
+    expect(missingSteps(fromAnswers(toAnswers(full), '2026-12-26'))).toEqual([]);
   });
 
   test('powerlifting pide sus máximos y barra', () => {
@@ -131,7 +144,7 @@ describe('de lo que contó al borrador', () => {
     const answers = toAnswers(draft);
     expect(answers.dayFocus).toEqual([chest, legs]);
     expect(plannerAnswersSchema.parse(answers).dayFocus).toEqual([chest, legs]);
-    expect(toAnswers(fromAnswers(answers)).dayFocus).toEqual([chest, legs]);
+    expect(toAnswers(fromAnswers(answers, '2026-12-26')).dayFocus).toEqual([chest, legs]);
   });
 
   test('un músculo repetido cuenta una vez, y los días van en orden', () => {

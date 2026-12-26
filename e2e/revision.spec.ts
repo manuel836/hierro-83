@@ -33,6 +33,7 @@ async function open(page: Page, setup: Setup = {}, path = '/revision', extra: Re
         return route.fulfill({ json: { logs: [], totals: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 }, dayType: 'default' } });
       }
       if (url.pathname === '/api/foods') return route.fulfill({ json: { foods: [] } });
+      if (url.pathname === '/api/meals') return route.fulfill({ json: { meals: [] } });
       if (url.pathname !== '/api/review') return route.fulfill({ json: {} });
       if (url.searchParams.has('brief')) {
         const program = activeOf(await listRows(client, USER));
