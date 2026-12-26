@@ -60,7 +60,7 @@ Reglas:
 - «Huevos con frijoles» son dos renglones.
 - El tamaño de un envase es la cantidad: «una coca de 600» es 600 y ml.
 - Si lo compartió, solo su parte: «medio kilo entre dos» es 0.25 y kg.
-- Carne, pescado, arroz, pasta y frijoles: cocidos, salvo que diga crudo. Tortilla sin más, la de maíz; leche sin más, la entera; huevo sin más, el cocido.
+- Carne, pescado, arroz, pasta y frijoles: cocidos, salvo que diga crudo. Tortilla sin más, la de maíz; leche sin más, la entera; huevo sin más, el cocido; aceite sin más, el de canola.
 - Solo lo que ya comió o va a comer; no lo que evita ni lo que no le gusta.
 - No escribas nada más. Si no habla de comida, escribe: nada
 
@@ -220,7 +220,9 @@ export function amountOf(
   const counted = asked === 'pieza' || asked === '';
   if (counted && times >= TOO_MANY_PIECES) return inGrams(times, false);
   if (piece >= 0) {
-    const many = asked === 'orden' && BY_ORDER.test(portions[piece].label) ? PIECES_PER_ORDER : 1;
+    // A veces el modelo ya contó los tacos de la orden: «5 | orden» son cinco, no veinte.
+    const orders = asked === 'orden' && BY_ORDER.test(portions[piece].label) && times < PIECES_PER_ORDER;
+    const many = orders ? PIECES_PER_ORDER : 1;
     return inPortion(piece, times * many, vague || !counted);
   }
   if (portions.length > 0) return inPortion(0, times, true);

@@ -39,6 +39,33 @@ const EXTRA: Source[] = [
     url: 'https://doi.org/10.1055/a-2615-4935',
     level: 'A',
   },
+  {
+    cite: 'Shonkoff et al., 2023',
+    title:
+      'AI-based digital image dietary assessment methods compared to humans and ground truth: a systematic review',
+    url: 'https://doi.org/10.1080/07853890.2023.2273497',
+    level: 'A',
+  },
+  {
+    cite: 'O’Hara et al., 2025',
+    title: 'An Evaluation of ChatGPT for Nutrient Content Estimation from Meal Photographs',
+    url: 'https://doi.org/10.3390/nu17040607',
+    level: 'C',
+  },
+  {
+    cite: 'Yan et al., 2025',
+    title:
+      'DietAI24 as a framework for comprehensive nutrition estimation using multimodal large language models',
+    url: 'https://doi.org/10.1038/s43856-025-01159-0',
+    level: 'C',
+  },
+  {
+    cite: 'Whitton et al., 2022',
+    title:
+      'A Systematic Review Examining Contributors to Misestimation of Food and Beverage Intake Based on Short-Term Self-Report Dietary Assessment Instruments Administered to Adults',
+    url: 'https://doi.org/10.1093/advances/nmac085',
+    level: 'A',
+  },
 ];
 
 /** Por enlace, porque dos estudios pueden compartir autor y año. */

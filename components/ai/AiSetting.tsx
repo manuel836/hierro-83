@@ -61,9 +61,9 @@ export default function AiSetting() {
     >
       <h2 className="text-lg font-semibold text-text">Ayuda con IA</h2>
       <p className="text-sm text-muted">
-        Escribe tu comida, lee tickets, cuenta tu caso y resuelve dudas. Corre en Google y, si
-        falla, en Cloudflare. Ninguna entrena con lo que mandas, y Google lo borra a los 55 días.
-        Es solo para mayores de 18 años.
+        Reconoce tu comida en una foto o escrita, lee precios y etiquetas, entiende tu caso y resuelve
+        dudas. Corre en Google y, si falla, en Cloudflare. Ninguna entrena con lo que mandas, y Google
+        lo borra a los 55 días. Es solo para mayores de 18 años.
       </p>
       {/* Alto reservado y claves propias: si React reusa el hueco para los botones, brincan. */}
       <div className="flex min-h-12 items-center">

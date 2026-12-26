@@ -5,7 +5,10 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import AiGate from '../../../components/ai/AiGate';
 import AnswerCard, { type AskAnswer } from '../../../components/ai/AnswerCard';
+import PhotoButton from '../../../components/ai/PhotoButton';
 import { useAi } from '../../../components/ai/useAi';
+import { hand } from '../../../lib/ai/handoff';
+import { ACTIONS } from '../../../lib/ai/topics';
 import { count } from '../../../lib/format';
 
 const TRAINING = [
@@ -91,6 +94,13 @@ export default function DudasPage() {
     }
   }
 
+  /** El botón de una respuesta: la pantalla donde eso se hace. */
+  function follow(to: 'comida' | 'precios', question: string) {
+    if (to === 'precios') return router.push('/nutricion/super');
+    hand({ to, text: question });
+    router.push('/nutricion');
+  }
+
   function back() {
     if (window.history.length <= 1) router.push('/hoy');
     else router.back();
@@ -136,41 +146,47 @@ export default function DudasPage() {
             aria-busy={ai.sending}
             className="flex flex-col gap-4"
           >
-            {turns.map((turn, i) => (
-              <div
-                key={turn.id}
-                ref={i === turns.length - 1 ? lastTurn : undefined}
-                className="flex scroll-mt-20 flex-col gap-3"
-              >
-                <p className="max-w-[85%] self-end whitespace-pre-wrap break-words rounded-lg bg-accent-soft px-4 py-3 text-base text-text">
-                  {turn.question}
-                </p>
-                {turn.answer ? (
-                  <AnswerCard answer={turn.answer} />
-                ) : (
-                  turn.partial && (
+            {turns.map((turn, i) => {
+              const action = turn.answer && ACTIONS[turn.answer.topic];
+              return (
+                <div
+                  key={turn.id}
+                  ref={i === turns.length - 1 ? lastTurn : undefined}
+                  className="flex scroll-mt-20 flex-col gap-3"
+                >
+                  <p className="max-w-[85%] self-end whitespace-pre-wrap break-words rounded-lg bg-accent-soft px-4 py-3 text-base text-text">
+                    {turn.question}
+                  </p>
+                  {turn.answer ? (
                     <AnswerCard
-                      writing
-                      answer={{ topic: 'entreno', text: turn.partial, sources: [], practical: false }}
+                      answer={turn.answer}
+                      onAction={action && (() => follow(action.to, turn.question))}
                     />
-                  )
-                )}
-                {!turn.answer && (
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p role="status" className="text-base text-muted">
-                      {turn.partial ? 'Escribiendo…' : 'Buscando en los estudios…'}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={ai.cancel}
-                      className="h-11 rounded-md bg-surface-muted px-4 text-sm font-semibold text-text"
-                    >
-                      Cancelar
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
+                  ) : (
+                    turn.partial && (
+                      <AnswerCard
+                        writing
+                        answer={{ topic: 'entreno', text: turn.partial, sources: [], practical: false }}
+                      />
+                    )
+                  )}
+                  {!turn.answer && (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p role="status" className="text-base text-muted">
+                        {turn.partial ? 'Escribiendo…' : 'Buscando en los estudios…'}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={ai.cancel}
+                        className="h-11 rounded-md bg-surface-muted px-4 text-sm font-semibold text-text"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
 
           {ai.problem && (
@@ -192,6 +208,7 @@ export default function DudasPage() {
             }}
             className="sticky bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-[11] mt-auto flex items-end gap-2 bg-bg py-2"
           >
+            <PhotoButton label="Mandar una foto" />
             <label className="min-w-0 flex-1">
               <span className="sr-only">Tu duda</span>
               <textarea
@@ -199,7 +216,7 @@ export default function DudasPage() {
                 rows={1}
                 maxLength={400}
                 value={draft}
-                placeholder="Escribe tu duda"
+                placeholder="Pregunta o cuéntame"
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;

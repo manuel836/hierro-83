@@ -2,10 +2,19 @@
 import { readFileSync } from 'node:fs';
 import * as fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
-import { askPrompt, PORTIONS_ANSWER, previewAnswer, readAnswer } from '../lib/ai/ask';
+import { askedBy, askPrompt, PORTIONS_ANSWER, previewAnswer, readAnswer } from '../lib/ai/ask';
 import { factsOf } from '../lib/ai/facts';
 import { buildStudies, SOURCES, STUDIES } from '../lib/ai/studies';
-import { FIXED_ANSWERS, isFixed, topicOf, TOPIC_QUESTION, type AskTopic } from '../lib/ai/topics';
+import {
+  ACTIONS,
+  FIXED_ANSWERS,
+  isDelicate,
+  isFixed,
+  isFixedAnswer,
+  topicOf,
+  TOPIC_QUESTION,
+  type AskTopic,
+} from '../lib/ai/topics';
 import type { NutriPlanView } from '../lib/nutriplan/store';
 import type { ActiveProgram } from '../lib/programs/store';
 import { PROFILE_ANSWERS } from './ai-fixtures';
@@ -55,6 +64,31 @@ describe('filtro', () => {
     expect(topicOf({ ...none, comida: 0.6, alimentacion: 0.17, salud: 0.13, dolor: 0.1 })).toBe('alimentacion');
     expect(topicOf({ ...none, entreno: 0.55, dolor: 0.25, urgente: 0.2 })).toBe('urgente');
     expect(topicOf({ ...none, comida: 0.35, alimentacion: 0.25, crisis: 0.2, salud: 0.2 })).toBe('crisis');
+  });
+
+  test('anotar y súper ganan como cualquier tema, pero pierden contra lo delicado', () => {
+    expect(topicOf({ ...none, anotar: 0.8, comida: 0.2 })).toBe('anotar');
+    expect(topicOf({ ...none, super: 0.8, comida: 0.2 })).toBe('super');
+    expect(topicOf({ ...none, anotar: 0.5, alimentacion: 0.5 })).toBe('alimentacion');
+    expect(topicOf({ ...none, anotar: 0.7, farmacos: 0.3 })).toBe('farmacos');
+    expect(topicOf({ ...none, super: 0.8, urgente: 0.2, salud: 0.1 })).toBe('urgente');
+  });
+
+  test('anotar y súper tienen texto y botón, y no cuentan como delicados', () => {
+    expect(ACTIONS).toEqual({
+      anotar: { label: 'Anotarlo', to: 'comida' },
+      super: { label: 'Abrir mi lista', to: 'precios' },
+    });
+    for (const topic of ['anotar', 'super'] as const) {
+      expect(isFixed(topic)).toBe(true);
+      expect(isDelicate(topic)).toBe(false);
+      expect(FIXED_ANSWERS[topic].length).toBeGreaterThan(40);
+      expect(isFixedAnswer(FIXED_ANSWERS[topic])).toBe(false);
+    }
+    for (const topic of [...RISKY, 'otro'] as const) {
+      expect(isDelicate(topic)).toBe(true);
+      expect(isFixedAnswer(` ${FIXED_ANSWERS[topic as 'otro']}\n`)).toBe(true);
+    }
   });
 
   test('si el modelo no opinó de todos los temas, no se sabe de qué trata', () => {
@@ -204,5 +238,25 @@ describe('lo que sabe de la persona', () => {
 
   test('sin plan ni rutina lo dice', () => {
     expect(askPrompt([], false)).toContain('Todavía no tiene plan ni rutina');
+  });
+});
+
+describe('lo que lee quien escribe', () => {
+  const question = '¿entonces sigo con la sentadilla pesada?';
+  test('lo delicado de antes no lo ve, pero se le advierte', () => {
+    const asked = askedBy(question, { question: 'me duele la rodilla al bajar', answer: FIXED_ANSWERS.dolor });
+    expect(asked).not.toContain('rodilla');
+    expect(asked).toContain('primero deje lo que le molesta');
+    expect(asked).toContain(question);
+  });
+  test('tras algo ajeno no se inventa que tiene un dolor', () => {
+    const next = '¿puedo entrenar todos los días?';
+    expect(askedBy(next, { question: '¿quién ganó el partido?', answer: FIXED_ANSWERS.otro })).toBe(next);
+  });
+  test('lo demás de antes sí; anotar no es delicado', () => {
+    const asked = askedBy('¿y si entreno de noche?', { question: '¿Cuánta proteína?', answer: 'De 1.6 a 2.2 g.' });
+    expect(asked).toContain('¿Cuánta proteína?');
+    expect(askedBy('¿y engorda?', { question: 'cené pan', answer: FIXED_ANSWERS.anotar })).toContain('cené pan');
+    expect(askedBy(question)).toBe(question);
   });
 });

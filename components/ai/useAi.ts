@@ -36,14 +36,39 @@ export interface Ai {
 }
 
 /** El servidor corta a los 60 s; las fotos, además, tardan en subir. */
-const WAIT_MS: Record<AiHelp, number> = { food: 65_000, case: 65_000, ask: 65_000, label: 80_000, ticket: 110_000 };
+const WAIT_MS: Record<AiHelp, number> = {
+  food: 65_000,
+  case: 65_000,
+  ask: 65_000,
+  plate: 80_000,
+  label: 80_000,
+  ticket: 110_000,
+};
 const OFFLINE = 'Sin conexión. Esta ayuda necesita internet.';
 
-/** Lo que ya se sabe del permiso; dura lo que la página. */
+/** Lo que ya se sabe del permiso; dura lo que la página y vale para todas las ayudas a la vista. */
 let known: AiStatus | null = null;
+const watchers = new Set<(status: AiStatus) => void>();
+function learn(status: AiStatus) {
+  known = status;
+  for (const tell of watchers) tell(status);
+}
 export const forgetAiStatus = () => {
   known = null;
 };
+
+/** Dos ayudas en la misma pantalla preguntan una sola vez. */
+let asking: Promise<AiStatus | 'expired'> | null = null;
+const askStatus = () =>
+  (asking ??= fetch('/api/ai')
+    .then(async (res) => {
+      if (res.status === 401) return 'expired' as const;
+      if (!res.ok) throw new Error('status_failed');
+      return (await res.json()) as AiStatus;
+    })
+    .finally(() => {
+      asking = null;
+    }));
 
 /** Los usos de cada quien se renuevan a medianoche UTC: aquí, en su hora y con su punto final. */
 const renewal = () =>
@@ -52,9 +77,10 @@ const renewal = () =>
     .replace(/\.?$/, '.');
 
 const USES: Record<AiHelp, string> = {
-  food: 'comidas escritas y etiquetas',
-  label: 'comidas escritas y etiquetas',
-  ticket: 'tickets',
+  food: 'comidas y etiquetas',
+  plate: 'comidas y etiquetas',
+  label: 'comidas y etiquetas',
+  ticket: 'fotos de precios',
   case: 'veces',
   ask: 'dudas',
 };
@@ -112,31 +138,32 @@ export function useAi(task: AiHelp): Ai {
   const [problem, setProblem] = useState('');
   const [left, setLeft] = useState<number | null>(null);
   const running = useRef<AbortController | null>(null);
-
-  const settle = useCallback((status: AiStatus) => {
-    known = status;
-    setState(stateOf(status));
-  }, []);
+  /** Ya no está a la vista: lo que se quedó abriendo no debe mandarse. */
+  const gone = useRef(false);
 
   const check = useCallback(async () => {
     setState('checking');
     setProblem('');
     try {
-      const res = await fetch('/api/ai');
-      if (res.status === 401) {
-        setState('expired');
-        return;
-      }
-      if (!res.ok) throw new Error('status_failed');
-      settle((await res.json()) as AiStatus);
+      const status = await askStatus();
+      if (status === 'expired') setState('expired');
+      else learn(status);
     } catch {
       setState('failed');
     }
-  }, [settle]);
+  }, []);
 
   useEffect(() => {
-    if (!known) void check();
-    return () => running.current?.abort();
+    gone.current = false;
+    const tell = (status: AiStatus) => setState(stateOf(status));
+    watchers.add(tell);
+    if (known) tell(known);
+    else void check();
+    return () => {
+      gone.current = true;
+      watchers.delete(tell);
+      running.current?.abort();
+    };
   }, [check]);
 
   const allow = useCallback(async () => {
@@ -153,16 +180,17 @@ export function useAi(task: AiHelp): Ai {
         return;
       }
       if (!res.ok) throw new Error('allow_failed');
-      settle((await res.json()) as AiStatus);
+      learn((await res.json()) as AiStatus);
     } catch {
       setProblem(navigator.onLine ? 'No se pudo activar. Inténtalo otra vez.' : OFFLINE);
     } finally {
       setSending(false);
     }
-  }, [settle]);
+  }, []);
 
   const ask = useCallback(
     async <T,>(body: object, onPartial?: (text: string) => void): Promise<T | null> => {
+      if (gone.current) return null;
       running.current?.abort();
       const control = new AbortController();
       running.current = control;
@@ -186,7 +214,7 @@ export function useAi(task: AiHelp): Ai {
           : ((await res.json().catch(() => ({}))) as Step);
         if (!res.ok || answer.error) {
           if (answer.error === 'ai_not_allowed' || answer.error === 'ai_minor') {
-            settle({ available: true, allowed: false, minor: answer.error === 'ai_minor' });
+            learn({ available: true, allowed: false, minor: answer.error === 'ai_minor' });
           }
           else setProblem(explain(answer.error, task));
           return null;
@@ -206,7 +234,7 @@ export function useAi(task: AiHelp): Ai {
         }
       }
     },
-    [settle, task],
+    [task],
   );
 
   const cancel = useCallback(() => {

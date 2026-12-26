@@ -6,13 +6,14 @@
 import { COMPOUND_REST, ISOLATION_REST } from '../planner/hypertrophy';
 import { HEAVY_REST } from '../planner/powerlifting';
 import { SOURCES, STUDIES, type Source } from './studies';
+import { isCarefulAnswer, isFixedAnswer } from './topics';
 
 const minutes = (seconds: number) => `${seconds / 60} min`;
 
 const APP_GUIDE = `- Hoy: lo que toca entrenar y comer.
 - Entreno: empezar o seguir una sesión, rutinas propias y programas. «Rutina a la medida» hace preguntas y arma la rutina; cada semana propone ajustes. Ahí se dice qué máquina no hay, qué duele y qué día se entrena.
 - En la sesión: peso sugerido, series, descanso y calculadora de discos. Sus rutinas ponen ${minutes(HEAVY_REST)} de descanso en las series pesadas de powerlifting, ${minutes(COMPOUND_REST)} en ejercicios de varias articulaciones y ${minutes(ISOLATION_REST)} en los de una sola; es criterio práctico.
-- Nutrición: diario de comida, código de barras, plan de alimentación, menú del día con cambios («No lo tengo») y lista del súper con precios.
+- Nutrición: diario de comida (escrito, con una foto del plato o con código de barras), plan de alimentación, menú del día con cambios («No lo tengo») y lista del súper con precios, que se actualizan cada semana o con una foto del ticket, del anaquel o de la app de la tienda.
 - Progreso: marcas, 1RM estimado, volumen por músculo y peso corporal.
 - Ajustes: perfil, tema, importar de Strong, exportar datos, apagar esta ayuda.`;
 
@@ -41,6 +42,17 @@ ${APP_GUIDE}
 
 ESTUDIOS
 ${STUDIES.map(({ id, topic, text }) => `[${id}] ${topic}. ${text}`).join('\n')}`;
+}
+
+/** Por si el filtro no vio que lo de ahora sigue con lo delicado de antes. */
+const WARY =
+  'Acaba de contar un dolor o un tema de salud, y la app ya le dijo que lo consulte. Si lo que pregunta es si sigue igual, contesta que no: que primero deje lo que le molesta y lo consulte.';
+
+/** Lo que lee el modelo que escribe. Lo delicado de antes no se le enseña, solo se le advierte. */
+export function askedBy(question: string, before?: { question: string; answer: string }): string {
+  if (before && isCarefulAnswer(before.answer)) return `${WARY}\n\nPregunta: ${question}`;
+  if (!before || isFixedAnswer(before.answer)) return question;
+  return `Antes preguntó: ${before.question}\nSe le contestó: ${before.answer}\n\nAhora pregunta: ${question}`;
 }
 
 export interface Answer {

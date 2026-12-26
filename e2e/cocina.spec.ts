@@ -252,3 +252,22 @@ test('sin plan y sin señal', async ({ page }) => {
   await page.getByRole('button', { name: 'Reintentar' }).click();
   await expect(page.getByRole('link', { name: 'Armar mi plan' })).toBeVisible();
 });
+
+test('en la lista del súper, la foto es la casilla y lo sin precio se puede buscar', async ({ page }) => {
+  await kitchen(page, FRIDAY);
+  await page.route('**/api/market/prices**', (route) => route.fulfill({ json: { offers: [], late: [] } }));
+  await page.goto('/nutricion/super');
+  // Nadie publica la pechuga de pavo.
+  const box = page.getByRole('checkbox', { name: 'Pechuga de pavo natural en el carrito' });
+  await box.click();
+  await expect(box).toBeChecked();
+  expect(await fits(page)).toBe(true);
+  await page.getByRole('button', { name: /^Pechuga de pavo natural/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Pechuga de pavo natural' });
+  await expect(sheet.getByText('Nadie publica su precio.', { exact: false })).toBeVisible();
+  await expect(sheet.getByRole('link', { name: 'Buscar su precio en internet' })).toHaveAttribute(
+    'href',
+    `https://www.google.com/search?q=${encodeURIComponent('precio Pechuga de pavo natural Walmart')}`,
+  );
+  expect(await fits(page)).toBe(true);
+});

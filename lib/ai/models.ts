@@ -26,6 +26,8 @@ export const HOW = {
   /** Pensando antes, a veces redondea un precio. */
   ticket: { timeoutMs: 50_000, plain: true },
   label: { timeoutMs: 50_000, careful: true },
+  /** El barato falla 32 % en vez de 19. */
+  plate: { timeoutMs: 45_000, careful: true },
   case: { timeoutMs: 20_000, careful: true },
   /** Números, listas y qué toca cada día de «Cuéntame»: copiar, no interpretar. */
   copy: { timeoutMs: 12_000 },

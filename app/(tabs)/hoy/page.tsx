@@ -13,6 +13,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import ProgressRing from '../../../components/ProgressRing';
+import AskBar from '../../../components/ai/AskBar';
 import { count, num } from '../../../lib/format';
 import GoalsToday from '../../../components/goals/GoalsToday';
 import MeetCard from '../../../components/meet/MeetCard';
@@ -337,6 +338,8 @@ export default function HoyPage() {
 
           {/* Una copia guardada por la versión anterior no las trae. */}
           <GoalsToday goals={today.goals ?? []} today={today.date} />
+
+          <AskBar />
 
           <Link href="/nutricion" className={`${CARD} flex flex-col gap-4`}>
             <div className="flex items-center justify-between">

@@ -92,7 +92,7 @@ async function prepare(browser: Browser, withProgram: boolean) {
     test.skip(!created.ok(), 'falta npm run db:exercises');
   }
   // Con la IA aceptada, /dudas se ve como se usa a diario.
-  await page.request.put('/api/ai', { data: { allowed: true, notice: 'google' } });
+  await page.request.put('/api/ai', { data: { allowed: true, notice: 'google-comida' } });
   // Ya abrió la app antes: la segunda visita es la que se repite cada día.
   await page.goto('/entreno');
   await page.waitForLoadState('networkidle');

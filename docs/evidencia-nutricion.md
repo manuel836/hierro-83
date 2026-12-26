@@ -155,6 +155,17 @@ peso son pequeñas y al año casi desaparecen. Se elige la que se pueda sostener
   (doi 10.1002/erv.70006, A): registrar se asocia con problemas con la comida en
   estudios transversales, pero los experimentos no muestran que los cause. Por eso la
   app pregunta antes y ofrece un modo sin números.
+- **Con una foto.** Shonkoff et al. 2023 (doi 10.1080/07853890.2023.2273497, A; 52
+  estudios): los programas que calculan una comida por su foto fallan de 0.1 a 38 % en
+  calorías, parecido a una persona. O'Hara et al. 2025 (doi 10.3390/nu17040607, C; 114
+  fotos): un modelo de lenguaje reconoció bien 93 % de los alimentos, pero calculó de
+  menos los platos medianos y grandes. Yan et al. 2025 (doi 10.1038/s43856-025-01159-0,
+  C): sacar los nutrientes de una base de alimentos, y no del modelo, bajó el error 63 %.
+  Por eso la foto solo reconoce y pesa; la app hace la cuenta, dice el margen y deja
+  corregir. En 40 platos pesados, la mitad falló menos de 19 % en calorías.
+- **Lo que se olvida al anotar.** Whitton et al. 2022 (doi 10.1093/advances/nmac085, A;
+  29 estudios): al contar lo que se comió se omiten sobre todo verduras (de 2 a 85 % de
+  las veces) y aderezos (de 1 a 80 %).
 - **Porciones con la mano.** Gibson et al. 2016 (doi 10.1017/jns.2016.22, C):
   aproximado. Las equivalencias (palma, puño, pulgar) son prácticas.
 

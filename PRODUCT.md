@@ -16,6 +16,9 @@
 > medida, lista del súper con precios, y después IA gratuita (dudas,
 > tickets y cuestionarios) y análisis de técnica por video. La IA nunca
 > decide cargas ni calorías, y nada se guarda sin que él lo confirme.
+> El 26 dic 2026 pidió reconocer la comida con una foto, precios al día y
+> una foto de cada producto del súper: la IA dice qué ve y cuánto pesa,
+> y las calorías siguen saliendo de la biblioteca.
 
 ## Platform
 

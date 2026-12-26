@@ -1,18 +1,17 @@
 'use client';
 
-import { Minus, Plus, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Camera } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
-import {
-  nudgeAmount,
-  scaleFoodMacros,
-  servingsFor,
-  type FoodRow,
-  type PortionUnit,
-} from '../../lib/foods/search';
+import { hand } from '../../lib/ai/handoff';
+import { platePhoto } from '../../lib/ai/photo';
+import { plateRange, type Sight } from '../../lib/ai/plate';
+import { scaleFoodMacros, servingsFor, type FoodRow, type PortionUnit } from '../../lib/foods/search';
 import { count, num, parseNumber } from '../../lib/format';
 import AiGate from './AiGate';
 import { useAi } from './useAi';
+import WrittenRow, { type Row } from './WrittenRow';
 
 interface FoodWriterProps {
   foods: FoodRow[];
@@ -20,10 +19,14 @@ interface FoodWriterProps {
   noNumbers: boolean;
   /** Fecha y comida: si cambian, lo que se guarda ya no es lo mismo. */
   destination?: string;
+  /** Lo que ya trae de otra pantalla: se entiende solo, en cuanto haya permiso. */
+  given?: { photo?: File; text?: string } | null;
   /** Guarda todo; false si no se pudo (el aviso lo pone este componente). */
   onSave: (items: { foodId: string; servings: number }[], requestId: string) => Promise<boolean>;
   /** Abre el buscador con lo que no se encontró. */
   onSearch: (text: string) => void;
+  /** La foto resultó ser de una etiqueta. */
+  onLabel: (photo: File) => void;
 }
 
 interface Item {
@@ -35,27 +38,20 @@ interface Item {
   guessed?: boolean;
 }
 
-/** Un renglón en revisión; `portion` null son gramos. */
-interface Row {
-  key: number;
-  said: string;
-  foodId: string | null;
-  portion: number | null;
-  amount: string;
-  guessed: boolean;
-}
-
 const PRIMARY =
-  'flex min-h-14 w-full items-center justify-center rounded-md bg-accent px-5 text-base font-semibold text-on-accent disabled:opacity-50';
+  'flex min-h-14 w-full items-center justify-center gap-2 rounded-md bg-accent px-5 text-base font-semibold text-on-accent disabled:opacity-50';
 const SECONDARY =
-  'flex min-h-12 w-full items-center justify-center rounded-md bg-surface-muted px-5 text-sm font-semibold text-text disabled:opacity-50';
-const STEP_BUTTON =
-  'flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-surface-muted text-text';
-const FIELD = 'h-12 rounded-md border border-border-input bg-surface px-3 text-base text-text';
+  'flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-surface-muted px-5 text-sm font-semibold text-text disabled:opacity-50';
+const CHOICE = 'min-h-12 rounded-md bg-surface px-2 text-sm font-semibold text-text';
+const UNREADABLE = 'No pude abrir esa foto. Prueba con otra.';
+const NO_FOOD = 'No vi comida en esa foto. Prueba con otra, o escríbelo.';
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
+const ELSEWHERE: Record<Exclude<Sight, 'comida'>, { text: string; label: string }> = {
+  etiqueta: { text: 'Esa foto es de una etiqueta. Con sus valores puedo crear el alimento.', label: 'Leer la etiqueta' },
+  precios: { text: 'En esa foto hay precios. Van en tu lista del súper.', label: 'Llevarla a mi lista' },
+};
 
-function toRow(item: Item, key: number, food: FoodRow | undefined): Row {
+function toRow(item: Item, key: number, food: FoodRow | undefined, seen: boolean): Row {
   const asked = item.portion ?? null;
   // Con la biblioteca vieja la porción puede no existir: se pasa a gramos.
   const portion = asked !== null && food?.portions?.[asked] ? asked : null;
@@ -63,6 +59,7 @@ function toRow(item: Item, key: number, food: FoodRow | undefined): Row {
   return {
     key,
     said: item.said,
+    seen,
     foodId: food ? item.foodId : null,
     portion,
     amount: String(amount ?? ''),
@@ -78,23 +75,41 @@ function servingsOf(row: Row, food: FoodRow): number | null {
   return servingsFor(unit, parseNumber(row.amount), Number(food.serving_g));
 }
 
-/** Escribir lo que se comió, revisar lo reconocido y guardarlo de una vez. */
+/** Decir lo que se comió, con una foto o escrito; revisar lo reconocido y guardarlo de una vez. */
 export default function FoodWriter({
   foods,
   noNumbers,
   destination = '',
+  given = null,
   onSave,
   onSearch,
+  onLabel,
 }: FoodWriterProps) {
+  const router = useRouter();
   const ai = useAi('food');
+  const eye = useAi('plate');
   const [text, setText] = useState('');
-  /** Null mientras se escribe. */
+  /** Lo que se agrega a una revisión ya empezada. */
+  const [more, setMore] = useState('');
+  /** Null mientras se escribe o se elige la foto. */
   const [rows, setRows] = useState<Row[] | null>(null);
+  const [photo, setPhoto] = useState('');
+  const [opening, setOpening] = useState(false);
+  const [photoProblem, setPhotoProblem] = useState('');
+  /** Llegó una foto y esta comida sigue sin guardar: la persona dice qué hacer. */
+  const [doubling, setDoubling] = useState(false);
+  /** La foto no era de comida, sino de algo que va en otra parte. */
+  const [other, setOther] = useState<keyof typeof ELSEWHERE | null>(null);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const busy = useRef(false);
   /** Reintentar lo mismo conserva su id; si cambió, estrena uno. */
   const attempt = useRef<{ key: string; id: string } | null>(null);
+  const file = useRef<File | null>(null);
+  const next = useRef<File | null>(null);
+  /** De qué foto va la cuenta: lo que llegue de una anterior ya no vale. */
+  const turn = useRef(0);
+  const taken = useRef<FoodWriterProps['given']>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const reviewing = rows !== null;
@@ -120,14 +135,116 @@ export default function FoodWriter({
     }),
     { kcal: 0, proteinG: 0 },
   );
+  const [low, high] = plateRange(total.kcal);
+  const byPhoto = (rows ?? []).some((row) => row.seen);
+  // Las dos ayudas gastan del mismo tope: el menor es el último dato.
+  const lefts = [ai.left, eye.left].filter((n) => n !== null);
+  const left = lefts.length > 0 ? Math.min(...lefts) : null;
+  const reading = ai.sending || eye.sending || opening;
 
-  async function understand() {
-    const answer = await ai.ask<{ items: Item[] }>({ text: text.trim() });
+  /** Pone lo reconocido en la revisión, después de lo que ya tenga. */
+  const review = (items: Item[], seen: boolean) =>
+    setRows((prev) => {
+      const first = Math.max(-1, ...(prev ?? []).map((row) => row.key)) + 1;
+      const next = items.map((item, i) =>
+        toRow(item, first + i, item.foodId ? byId.get(item.foodId) : undefined, seen),
+      );
+      return [...(prev ?? []), ...next];
+    });
+
+  async function understand(said: string) {
+    const answer = await ai.ask<{ items: Item[] }>({ text: said.trim() });
     if (!answer) return;
     setFailed(false);
-    setRows(
-      answer.items.map((item, i) => toRow(item, i, item.foodId ? byId.get(item.foodId) : undefined)),
-    );
+    setPhoto('');
+    setPhotoProblem('');
+    review(answer.items, false);
+  }
+
+  async function add(event: FormEvent) {
+    event.preventDefault();
+    if (more.trim().length < 2 || ai.sending) return;
+    const answer = await ai.ask<{ items: Item[] }>({ text: more.trim() });
+    if (!answer) return;
+    setFailed(false);
+    setMore('');
+    review(answer.items, false);
+  }
+
+  async function see(image: string) {
+    setPhotoProblem('');
+    const answer = await eye.ask<{ sight: Sight; items: Item[] }>({ photo: image });
+    if (!answer) return;
+    setFailed(false);
+    if (answer.sight !== 'comida') setOther(answer.sight);
+    else if (answer.items.length === 0) setPhotoProblem(NO_FOOD);
+    else review(answer.items, true);
+  }
+
+  /** `keep`: lo que vea se suma a lo que ya se está revisando. */
+  async function look(chosen: File, keep = false) {
+    const mine = (turn.current += 1);
+    ai.cancel();
+    eye.cancel();
+    file.current = chosen;
+    next.current = null;
+    setDoubling(false);
+    if (!keep) {
+      setRows(null);
+      setMore('');
+    }
+    setOther(null);
+    setPhoto('');
+    setPhotoProblem('');
+    setOpening(true);
+    let image = '';
+    try {
+      image = await platePhoto(chosen);
+    } catch {
+      // Se dice abajo, si esta foto sigue siendo la que va.
+    }
+    if (mine !== turn.current) return;
+    setPhoto(image);
+    setOpening(false);
+    if (image) await see(image);
+    else setPhotoProblem(UNREADABLE);
+  }
+
+  const ready = ai.state === 'ready';
+  useEffect(() => {
+    if (!given || !ready || taken.current === given) return;
+    taken.current = given;
+    if (given.photo && (rows ?? []).length > 0) {
+      next.current = given.photo;
+      setDoubling(true);
+    } else if (given.photo) void look(given.photo);
+    else if (given.text) {
+      setText(given.text);
+      setRows(null);
+      void understand(given.text);
+    }
+    // Solo cuando llega algo nuevo o cuando acaba de aceptar el aviso.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [given, ready]);
+
+  function choose(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.target;
+    const chosen = input.files?.[0];
+    // Vacío, para poder elegir la misma foto otra vez.
+    input.value = '';
+    // Con una revisión abierta, es el otro plato o la bebida.
+    if (chosen) void look(chosen, reviewing);
+  }
+
+  function takeElsewhere() {
+    if (!file.current || !other) return;
+    if (other === 'etiqueta') onLabel(file.current);
+    else {
+      hand({ to: 'precios', photo: file.current });
+      router.push('/nutricion/super');
+    }
+    setOther(null);
+    setPhoto('');
   }
 
   function change(key: number, patch: Partial<Row>) {
@@ -137,23 +254,6 @@ export default function FoodWriter({
     );
   }
 
-  function step(row: Row, direction: 1 | -1) {
-    const next = nudgeAmount(parseNumber(row.amount), direction, row.portion === null);
-    change(row.key, { amount: String(next) });
-  }
-
-  /** Cambiar de medida conserva los gramos, más o menos. */
-  function measure(row: Row, food: FoodRow, portion: number | null) {
-    const portions = food.portions ?? [];
-    const now = parseNumber(row.amount);
-    const grams = row.portion === null ? now : now * portions[row.portion].grams;
-    const amount =
-      grams > 0
-        ? String(portion === null ? Math.round(grams) : round2(grams / portions[portion].grams))
-        : row.amount;
-    change(row.key, { portion, amount });
-  }
-
   function remove(key: number) {
     setFailed(false);
     setRows((prev) => (prev ?? []).filter((row) => row.key !== key));
@@ -161,14 +261,27 @@ export default function FoodWriter({
     heading.current?.focus({ preventScroll: true });
   }
 
-  function rewrite() {
+  function restart() {
+    turn.current += 1;
+    ai.cancel();
+    eye.cancel();
+    next.current = null;
     setFailed(false);
-    flushSync(() => setRows(null));
+    setMore('');
+    setOther(null);
+    setPhotoProblem('');
+    setOpening(false);
+    setDoubling(false);
+    flushSync(() => {
+      setRows(null);
+      setPhoto('');
+    });
     area.current?.focus();
   }
 
   async function save() {
-    if (busy.current || !valid) return;
+    // A media lectura no: lo que falta por llegar se quedaría fuera.
+    if (busy.current || !valid || reading) return;
     busy.current = true;
     setSaving(true);
     setFailed(false);
@@ -179,7 +292,11 @@ export default function FoodWriter({
     if (saved) {
       attempt.current = null;
       setText('');
+      setMore('');
+      setPhoto('');
       setRows(null);
+      // La foto que esperaba empieza su propia comida.
+      if (next.current) void look(next.current);
     } else {
       setFailed(true);
     }
@@ -187,173 +304,215 @@ export default function FoodWriter({
     setSaving(false);
   }
 
+  const problem = photoProblem || eye.problem;
+  /** Cómo va la foto; vacío si no hay nada que decir. */
+  const looking = eye.sending ? (
+    <>
+      <p role="status" className="text-base text-text">Viendo tu comida… tarda unos segundos.</p>
+      <div aria-hidden="true" className="h-2 animate-pulse rounded-full bg-accent motion-reduce:animate-none" />
+      <button type="button" onClick={eye.cancel} className={SECONDARY}>
+        Cancelar
+      </button>
+    </>
+  ) : other ? (
+    <>
+      <p role="alert" className="text-base text-text">{ELSEWHERE[other].text}</p>
+      {/* Irse a la lista tiraría la comida que está revisando. */}
+      {!(reviewing && other === 'precios') && (
+        <button type="button" onClick={takeElsewhere} className={reviewing ? SECONDARY : PRIMARY}>
+          {ELSEWHERE[other].label}
+        </button>
+      )}
+    </>
+  ) : (
+    <>
+      {problem && <p role="alert" className="text-base text-danger">{problem}</p>}
+      {opening && <p role="status" className="text-sm text-muted">Abriendo la foto…</p>}
+      {photo && !photoProblem && (!reviewing || eye.problem) && (
+        <button type="button" onClick={() => void see(photo)} className={reviewing ? SECONDARY : PRIMARY}>
+          Reintentar
+        </button>
+      )}
+    </>
+  );
+  const picture = photo && (
+    // eslint-disable-next-line @next/next/no-img-element -- es un data: local
+    <img
+      src={photo}
+      alt="La foto que tomaste"
+      className={`${reviewing ? 'max-h-40' : 'max-h-60'} w-full rounded-md border border-border object-contain`}
+    />
+  );
+  const picker = (label: string, main: boolean) => (
+    <label
+      className={`${main ? PRIMARY : SECONDARY} cursor-pointer text-center focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent`}
+    >
+      <Camera aria-hidden="true" className="h-5 w-5 shrink-0" />
+      {label}
+      <input type="file" accept="image/*" disabled={opening} onChange={choose} className="sr-only" />
+    </label>
+  );
+
   return (
     <AiGate ai={ai}>
       {rows === null ? (
         <div className="flex flex-col gap-3">
-          <label className="flex flex-col gap-2">
-            <span className="text-sm font-semibold text-text">¿Qué comiste?</span>
-            <textarea
-              ref={area}
-              rows={4}
-              maxLength={500}
-              value={text}
-              readOnly={ai.sending}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="3 huevos con frijoles, 4 tortillas y un café con leche"
-              aria-describedby="food-writer-help"
-              className="w-full rounded-md border border-border-input bg-surface p-3 text-base text-text"
-            />
-          </label>
-          <p id="food-writer-help" className="text-sm text-muted">
-            Con tus palabras. También puedes dictarlo con el micrófono del teclado.
-          </p>
-          {ai.problem && (
-            <p role="alert" className="text-sm text-danger">
-              {ai.problem}
-            </p>
-          )}
-          <button
-            type="button"
-            disabled={ai.sending || text.trim().length < 2}
-            onClick={() => void understand()}
-            className={PRIMARY}
-          >
-            {ai.sending ? 'Leyendo…' : 'Entender'}
-          </button>
-          {ai.sending && (
-            <button type="button" onClick={ai.cancel} className={SECONDARY}>
-              Cancelar
-            </button>
-          )}
-          {ai.left !== null && ai.left <= 5 && (
-            <p className="text-sm text-muted">
-              {ai.left === 1 ? 'Te queda' : 'Te quedan'} {count(ai.left, 'uso', 'usos')} hoy.
-            </p>
+          {picture}
+          {looking}
+          {!ai.sending && !eye.sending && picker(photo ? 'Usar otra foto' : 'Foto de tu comida', !photo)}
+          {!eye.sending && !other && (
+            <>
+              <label className="flex flex-col gap-2">
+                <span className="text-sm font-semibold text-text">O escribe qué comiste</span>
+                <textarea
+                  ref={area}
+                  rows={3}
+                  maxLength={500}
+                  value={text}
+                  readOnly={ai.sending}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder="3 huevos con frijoles, 4 tortillas y un café con leche"
+                  aria-describedby="food-writer-help"
+                  className="w-full rounded-md border border-border-input bg-surface p-3 text-base text-text"
+                />
+              </label>
+              <p id="food-writer-help" className="text-sm text-muted">
+                Con tus palabras. También puedes dictarlo con el micrófono del teclado.
+              </p>
+              {ai.problem && <p role="alert" className="text-sm text-danger">{ai.problem}</p>}
+              <button
+                type="button"
+                disabled={ai.sending || text.trim().length < 2}
+                onClick={() => void understand(text)}
+                className={text.trim() ? PRIMARY : SECONDARY}
+              >
+                {ai.sending ? 'Leyendo…' : 'Entender'}
+              </button>
+              {ai.sending && (
+                <button type="button" onClick={ai.cancel} className={SECONDARY}>
+                  Cancelar
+                </button>
+              )}
+              {left !== null && left <= 5 && (
+                <p className="text-sm text-muted">
+                  {left === 1 ? 'Te queda' : 'Te quedan'} {count(left, 'uso', 'usos')} hoy.
+                </p>
+              )}
+            </>
           )}
         </div>
       ) : (
-        <fieldset disabled={saving} className="flex min-w-0 flex-col gap-3">
-          <h3 ref={heading} tabIndex={-1} className="text-lg font-semibold text-text">
-            Esto entendí
+        <div className="flex min-w-0 flex-col gap-3">
+          <h3 ref={heading} tabIndex={-1} className="text-lg font-semibold text-text outline-none">
+            {byPhoto ? 'Esto vi en tu foto' : 'Esto entendí'}
           </h3>
-          {found.length === 0 && missing.length === 0 && (
-            <p className="text-base text-text">
-              No reconocí ningún alimento. Escríbelo de otra forma.
-            </p>
+          {doubling && (
+            <div role="alert" className="flex flex-col gap-2 rounded-lg bg-accent-soft p-3">
+              <p className="text-base text-text">Esta comida sigue sin guardar. ¿Qué hago con la foto nueva?</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => next.current && void look(next.current, true)} className={CHOICE}>
+                  Sumarla
+                </button>
+                <button type="button" onClick={() => next.current && void look(next.current)} className={CHOICE}>
+                  Empezar de cero
+                </button>
+              </div>
+            </div>
           )}
-          {found.length > 0 && (
-            <ul className="flex flex-col gap-3">
-              {found.map(({ row, food, servings, scaled }) => (
-                <li key={row.key} className="flex flex-col gap-2 rounded-lg border border-border p-3">
-                  <div className="flex items-start gap-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="break-words text-base font-semibold text-text">{food.name}</p>
-                      <p className="break-words text-sm text-muted">
-                        «{row.said}»
-                        {!noNumbers &&
-                          scaled &&
-                          ` · ${num(scaled.kcal, 0)} kcal · P ${num(scaled.proteinG, 0)} g`}
-                      </p>
-                    </div>
+          {picture}
+          {looking}
+          {byPhoto && found.length > 0 && (
+            <p className="text-sm text-muted">Las cantidades son un cálculo. Corrige lo que no cuadre.</p>
+          )}
+          {found.length === 0 && missing.length === 0 && (
+            <p className="text-base text-text">No reconocí ningún alimento. Escríbelo de otra forma.</p>
+          )}
+          <fieldset disabled={saving} className="flex min-w-0 flex-col gap-3">
+            {found.length > 0 && (
+              <ul className="flex flex-col gap-3">
+                {found.map(({ row, food, scaled }) => (
+                  <WrittenRow
+                    key={row.key}
+                    row={row}
+                    food={food}
+                    scaled={scaled}
+                    noNumbers={noNumbers}
+                    onChange={(patch) => change(row.key, patch)}
+                    onRemove={() => remove(row.key)}
+                  />
+                ))}
+              </ul>
+            )}
+            {missing.length > 0 && (
+              <ul className="flex flex-col gap-2">
+                {missing.map((row) => (
+                  <li key={row.key} className="flex items-center gap-2">
+                    <p className="min-w-0 flex-1 break-words text-base text-text">No encontré «{row.said}».</p>
                     <button
                       type="button"
-                      aria-label={`Quitar ${food.name}`}
-                      onClick={() => remove(row.key)}
-                      className="-mr-2 -mt-2 flex h-12 w-12 shrink-0 items-center justify-center rounded-md text-muted"
+                      onClick={() => onSearch(row.said)}
+                      className="h-12 shrink-0 rounded-md bg-surface-muted px-4 text-sm font-semibold text-text"
                     >
-                      <X aria-hidden="true" className="h-5 w-5" />
+                      Buscar
                     </button>
-                  </div>
-                  {/* En pantallas angostas la medida baja a su propio renglón. */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        aria-label={`Menos ${food.name}`}
-                        onClick={() => step(row, -1)}
-                        className={STEP_BUTTON}
-                      >
-                        <Minus aria-hidden="true" className="h-5 w-5" />
-                      </button>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={row.amount}
-                        onChange={(e) => change(row.key, { amount: e.target.value })}
-                        aria-label={`Cantidad de ${food.name}`}
-                        aria-invalid={servings === null}
-                        className={`${FIELD} w-16 min-w-0 px-1 text-center`}
-                      />
-                      <button
-                        type="button"
-                        aria-label={`Más ${food.name}`}
-                        onClick={() => step(row, 1)}
-                        className={STEP_BUTTON}
-                      >
-                        <Plus aria-hidden="true" className="h-5 w-5" />
-                      </button>
-                    </div>
-                    <select
-                      value={row.portion ?? 'grams'}
-                      onChange={(e) =>
-                        measure(row, food, e.target.value === 'grams' ? null : Number(e.target.value))
-                      }
-                      aria-label={`Medida de ${food.name}`}
-                      className={`${FIELD} min-w-[8.5rem] flex-1`}
-                    >
-                      {(food.portions ?? []).map((p, i) => (
-                        <option key={i} value={i}>
-                          {p.label} ({num(p.grams)} g)
-                        </option>
-                      ))}
-                      <option value="grams">gramos</option>
-                    </select>
-                  </div>
-                  {servings === null && (
-                    <p className="text-sm text-danger">Escribe una cantidad válida.</p>
-                  )}
-                  {row.guessed && (
-                    <p className="text-sm text-warning">No dijiste cuánto: revisa la cantidad.</p>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {missing.length > 0 && (
-            <ul className="flex flex-col gap-2">
-              {missing.map((row) => (
-                <li key={row.key} className="flex items-center gap-2">
-                  <p className="min-w-0 flex-1 break-words text-base text-text">
-                    No encontré «{row.said}».
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => onSearch(row.said)}
-                    className="h-12 shrink-0 rounded-md bg-surface-muted px-4 text-sm font-semibold text-text"
-                  >
-                    Buscar
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <button type="button" onClick={rewrite} className={SECONDARY}>
-            Cambiar lo que escribí
-          </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form onSubmit={(event) => void add(event)} className="flex flex-col gap-2">
+              <div className="flex items-end gap-2">
+                <label className="flex min-w-0 flex-1 flex-col gap-2 text-sm font-semibold text-text">
+                  ¿Falta algo?
+                  <input
+                    value={more}
+                    maxLength={500}
+                    readOnly={ai.sending}
+                    onChange={(e) => setMore(e.target.value)}
+                    placeholder="una cucharada de aceite"
+                    aria-describedby={byPhoto ? 'food-writer-hidden' : undefined}
+                    className="h-12 w-full min-w-0 rounded-md border border-border-input bg-surface px-3 text-base font-normal text-text"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={reading || more.trim().length < 2}
+                  className="h-12 shrink-0 rounded-md bg-surface-muted px-4 text-sm font-semibold text-text disabled:opacity-50"
+                >
+                  {ai.sending ? 'Leyendo…' : 'Agregar'}
+                </button>
+              </div>
+              {byPhoto && (
+                <p id="food-writer-hidden" className="text-sm text-muted">
+                  En la foto no se ve el aceite, el azúcar ni lo que quedó debajo.
+                </p>
+              )}
+              {ai.problem && <p role="alert" className="text-sm text-danger">{ai.problem}</p>}
+            </form>
+            {!reading && picker(byPhoto ? 'Sumar otra foto' : 'Sumar una foto', false)}
+            <button type="button" onClick={restart} className={SECONDARY}>
+              {byPhoto ? 'Empezar de nuevo' : 'Cambiar lo que escribí'}
+            </button>
+          </fieldset>
           {/* Guardar se queda a la vista; tapa también el margen de abajo de la hoja. */}
           <div className="sticky bottom-[calc(-1*max(1rem,env(safe-area-inset-bottom)))] z-[1] -mx-4 mb-[calc(-1*max(1rem,env(safe-area-inset-bottom)))] flex flex-col gap-2 border-t border-border bg-surface px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
             {!noNumbers && valid && (
-              <p className="text-base font-semibold text-text">
-                Total: {num(total.kcal, 0)} kcal · {num(total.proteinG, 0)} g de proteína
-              </p>
+              <div>
+                <p className="text-base font-semibold text-text">
+                  Total: {num(total.kcal, 0)} kcal · {num(total.proteinG, 0)} g de proteína
+                </p>
+                {byPhoto && (
+                  <p className="text-sm text-muted">
+                    Por foto, lo real suele andar entre {num(low, 0)} y {num(high, 0)} kcal.
+                  </p>
+                )}
+              </div>
             )}
             {failed && (
               <p role="alert" className="text-sm text-danger">
                 No se pudo guardar. Inténtalo otra vez.
               </p>
             )}
-            <button type="button" disabled={!valid} onClick={() => void save()} className={PRIMARY}>
+            <button type="button" disabled={!valid || saving || reading} onClick={() => void save()} className={PRIMARY}>
               {saving
                 ? 'Guardando…'
                 : found.length === 0
@@ -361,7 +520,7 @@ export default function FoodWriter({
                   : `Guardar ${count(found.length, 'alimento', 'alimentos')}`}
             </button>
           </div>
-        </fieldset>
+        </div>
       )}
     </AiGate>
   );

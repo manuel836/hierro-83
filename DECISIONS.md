@@ -197,8 +197,17 @@ aquí para no reabrirlas sin motivo.
   igual o más y es más rápido, y lo paga el crédito de la suscripción de la persona. Se usa con
   facturación: el plan gratuito de Google usa los datos. Cloudflare gratis no guarda nada y al
   agotarse da error en vez de cobrar.
-- **Si cambia a quién se manda, se pide permiso otra vez.** Quien aceptó Cloudflare no aceptó Google.
+- **Si cambia a quién se manda, o qué, se pide permiso otra vez.** Quien aceptó Cloudflare no aceptó Google,
+  y quien aceptó mandar tickets no aceptó mandar fotos de su mesa.
 - **La IA no se ofrece a menores de 18**: lo prohíben las condiciones de Google.
+- **De una foto se cree qué es y cuánto pesa, no las calorías** (26 dic 2026): salen de la biblioteca. La
+  pantalla dice entre cuánto y cuánto suele andar lo real, porque se midió con platos pesados. No se
+  corrige con una fórmula: mejoraba los platos con que se ajustó y empeoraba los nuevos.
+- **Los precios no se buscan en internet con IA.** Google prohíbe guardar o recopilar lo que encuentra su
+  buscador, y las tiendas, que un programa lea sus páginas. PROFECO se consulta solo; lo demás lo lee la
+  IA en una foto de la persona: ticket, anaquel, folleto o captura de su tienda.
+- **Las fotos del súper las hizo una IA** y la pantalla lo dice. Las reales piden crédito una por una y no
+  cubren verdura, carne ni granel.
 - **Un modelo para cada cosa, según lo medido** (`npm run eval:ai`): el ligero copia, y el que acierta
   más lee etiquetas, el cuestionario y las dudas. Las opciones del cuestionario son cerradas: el
   modelo no puede contestar otra cosa.

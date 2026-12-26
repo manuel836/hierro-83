@@ -10,6 +10,7 @@ import {
   priceChunks,
   saveLast,
   saveMarks,
+  seenText,
   toggleMark,
   weekMenus,
   type LastResult,
@@ -173,6 +174,21 @@ describe('textos y grupos', () => {
     expect(periodText('2026-12-25')).toBe('Del vie 25 al jue 31 de dic');
     expect(periodText('2026-12-28')).toBe('Del lun 28 de dic al dom 3 de ene');
     expect(shortDate('2026-12-22')).toBe('22 dic');
+  });
+
+  test.each<[string, string[], string | null]>([
+    ['sin precios', [], null],
+    ['un día', ['2026-12-22', '2026-12-22'], 'Precios vistos el 22 dic'],
+    ['varios', ['2026-12-22', '2026-12-16', '2026-12-18'], 'Precios vistos del 16 al 22 dic'],
+    ['cambia el mes', ['2026-12-03', '2026-11-28'], 'Precios vistos del 28 nov al 3 dic'],
+  ])('de qué días son los precios: %s', (_, days, text) => {
+    const choices = days.map((seenOn) => ({
+      need: { good: 'arroz', grams: 1 },
+      offer: { good: 'arroz', store: 'sams' as const, label: '', grams: 900, loose: false, price: 90, seenOn, source: 'mine' as const },
+      packs: 1,
+      cost: 90,
+    }));
+    expect(seenText(choices, '2026-12-26')).toBe(text);
   });
 
   test('el contenido de una oferta', () => {

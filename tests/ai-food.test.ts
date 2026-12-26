@@ -35,6 +35,7 @@ describe('cantidades', () => {
     ['una lata de atún', 'atun-agua-lata', 1, 'lata', 100.1, false],
     ['dos tacos al pastor', 'taco-carne', 2, 'pieza', 150, false],
     ['una orden de tacos', 'taco-carne', 1, 'orden', 300, true],
+    ['una orden, con los tacos ya contados', 'taco-carne', 5, 'orden', 375, true],
     ['una orden de papas', 'papas-fritas', 1, 'orden', 117, true],
     ['un plato de pozole', 'pozole', 1, 'plato', 490, false],
     ['un plato de arroz', 'arroz-blanco-cocido', 1, 'plato', 158, true],

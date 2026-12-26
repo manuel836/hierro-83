@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 import type { Answer } from '../../lib/ai/ask';
-import { isFixed, type AskTopic } from '../../lib/ai/topics';
+import { ACTIONS, isFixed, type AskTopic } from '../../lib/ai/topics';
 import type { Source } from '../../lib/ai/studies';
 
 export type AskAnswer = Answer & { topic: AskTopic };
@@ -80,15 +80,18 @@ interface AnswerCardProps {
   answer: AskAnswer;
   /** Todavía se está escribiendo: sin estudios ni avisos. */
   writing?: boolean;
+  /** Lo que se hace en otra pantalla (`ACTIONS`); sin esto no hay botón. */
+  onAction?: () => void;
 }
 
-export default function AnswerCard({ answer, writing = false }: AnswerCardProps) {
+export default function AnswerCard({ answer, writing = false, onAction }: AnswerCardProps) {
   const fixed = isFixed(answer.topic);
+  const action = ACTIONS[answer.topic];
   const rich = (line: string) => (fixed ? withPhones(line) : withCites(line, answer.sources));
   return (
     <article
       className={`flex min-w-0 flex-col gap-3 break-words rounded-lg border bg-surface p-4 ${
-        fixed ? 'border-accent' : 'border-border'
+        fixed && !action ? 'border-accent' : 'border-border'
       }`}
     >
       {blocks(answer.text).map((block, i) =>
@@ -103,6 +106,16 @@ export default function AnswerCard({ answer, writing = false }: AnswerCardProps)
             {rich(block.lines[0])}
           </p>
         ),
+      )}
+
+      {action && onAction && (
+        <button
+          type="button"
+          onClick={onAction}
+          className="flex min-h-14 w-full items-center justify-center rounded-md bg-accent px-5 text-base font-semibold text-on-accent"
+        >
+          {action.label}
+        </button>
       )}
 
       {!fixed && answer.sources.length > 0 && (

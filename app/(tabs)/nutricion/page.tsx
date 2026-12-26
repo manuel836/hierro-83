@@ -1,7 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, PenLine, Plus, Trash2, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { Camera, ChevronLeft, ChevronRight, PenLine, Plus, Trash2, X } from 'lucide-react';
 import { flushSync } from 'react-dom';
 import AskLink from '../../../components/ai/AskLink';
 import FoodWriter from '../../../components/ai/FoodWriter';
@@ -12,6 +12,7 @@ import PortionGuide from '../../../components/nutriplan/PortionGuide';
 import SavedMeals from '../../../components/SavedMeals';
 import TargetsEditor from '../../../components/TargetsEditor';
 import Sheet from '../../../components/Sheet';
+import { takeHanded, type Handed } from '../../../lib/ai/handoff';
 import { gramsFor, type FoodRow } from '../../../lib/foods/search';
 import type { NutritionTarget, TargetsByDay } from '../../../lib/foods/store';
 import type { FoodLogDetail, WeekSummary } from '../../../lib/nutrition/store';
@@ -53,6 +54,9 @@ const UNDO_MS = 6000;
 const CARD = 'rounded-lg border border-border bg-surface p-4';
 const PRIMARY =
   'flex h-14 w-full items-center justify-center gap-2 rounded-md bg-accent px-5 text-base font-semibold text-on-accent';
+/** Dos en la misma fila: a 320 px solo caben con letra chica. */
+const HALF =
+  'flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-md bg-surface-muted px-2 text-center text-sm font-semibold text-text';
 const ICON_BUTTON = 'flex h-12 w-12 shrink-0 items-center justify-center rounded-md';
 
 const PANEL_TABS = [
@@ -192,6 +196,12 @@ export default function NutricionPage() {
   const [goalOpen, setGoalOpen] = useState(false);
   /** FoodWriter se monta al abrir su pestaña, para no pedir el permiso antes. */
   const [writerUsed, setWriterUsed] = useState(false);
+  /** Lo que FoodWriter entiende solo: una foto de aquí, o lo que mandó otra pantalla. */
+  const [given, setGiven] = useState<Pick<Handed, 'photo' | 'text'> | null>(null);
+  const [labelPhoto, setLabelPhoto] = useState<File | null>(null);
+  const handed = useRef<Handed | null>(null);
+  const lastGiven = useRef(given);
+  lastGiven.current = given;
   const searchPane = useRef<HTMLDivElement>(null);
   /** Registro abierto en el panel de corrección. */
   const [openLog, setOpenLog] = useState('');
@@ -279,6 +289,16 @@ export default function NutricionPage() {
     void load(date);
   }, [date, load]);
 
+  // Va después de lo de arriba, que cierra la hoja. En una referencia, porque solo se entrega una vez.
+  useEffect(() => {
+    handed.current ??= takeHanded('comida');
+    if (!handed.current) return;
+    setGiven(handed.current);
+    setWriterUsed(true);
+    setPanelTab('escribir');
+    setAdding(true);
+  }, []);
+
   // La app puede volver al frente al día siguiente sin recargarse.
   useEffect(() => {
     function onVisible() {
@@ -365,13 +385,15 @@ export default function NutricionPage() {
     items: { foodId: string; servings: number }[],
     requestId: string,
   ): Promise<boolean> {
+    const before = lastGiven.current;
     const res = await send('/api/nutrition/logs', 'POST', { logDate: date, meal, items, requestId });
     if (!res) {
       // FoodWriter ya avisa. Si cerró la hoja, el aviso de la página es el único que ve.
       if (addingNow.current) setActionError('');
       return false;
     }
-    setAdding(false);
+    // Si mientras tanto tomó otra foto, la hoja ya es de esa.
+    if (lastGiven.current === before) setAdding(false);
     void refresh();
     return true;
   }
@@ -494,6 +516,16 @@ export default function NutricionPage() {
     showTab(tab);
     setActionError('');
     setAdding(true);
+  }
+
+  function takePhoto(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.target;
+    const photo = input.files?.[0];
+    // Vacío, para poder elegir la misma foto otra vez.
+    input.value = '';
+    if (!photo) return;
+    setGiven({ photo });
+    openAdd(undefined, 'escribir');
   }
 
   const diary = (
@@ -625,14 +657,19 @@ export default function NutricionPage() {
             Añadir comida
           </button>
 
-          <button
-            type="button"
-            onClick={() => openAdd(undefined, 'escribir')}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-md bg-surface-muted px-4 text-sm font-semibold text-text"
-          >
-            <PenLine aria-hidden="true" className="h-5 w-5" />
-            Escribe lo que comiste
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <label
+              className={`${HALF} cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent`}
+            >
+              <Camera aria-hidden="true" className="h-5 w-5 shrink-0" />
+              Foto del plato
+              <input type="file" accept="image/*" onChange={takePhoto} className="sr-only" />
+            </label>
+            <button type="button" onClick={() => openAdd(undefined, 'escribir')} className={HALF}>
+              <PenLine aria-hidden="true" className="h-5 w-5 shrink-0" />
+              Escribirlo
+            </button>
+          </div>
 
           <PlanCard plan={plan} review={review} />
           <AskLink from="comida" />
@@ -779,6 +816,7 @@ export default function NutricionPage() {
               foods={foods}
               recentIds={recentIds}
               favoriteIds={favorites}
+              labelPhoto={labelPhoto}
               onSelect={(food, servings) => {
                 setAdding(false);
                 void handleSelect(food, servings);
@@ -796,8 +834,13 @@ export default function NutricionPage() {
                 foods={foods}
                 noNumbers={portionsOnly || !planKnown}
                 destination={`${date}:${meal}`}
+                given={given}
                 onSave={handleWritten}
                 onSearch={searchFor}
+                onLabel={(photo) => {
+                  setLabelPhoto(photo);
+                  setPanelTab('buscar');
+                }}
               />
             </div>
           )}

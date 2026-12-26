@@ -66,7 +66,7 @@ add('carnes', 2, [
   ['pavo-molido', 'Pavo molido', { 'pavo-molido-cocido': 1.3 }, { freezes: true }],
   ['bistec', 'Bistec de res', { 'res-pulpa-bola-asada': 1.4 }, { freezes: true, search: 'bistec', match: /corte delgado|pulpa blanca/ }],
   ['molida', 'Carne molida de res 90/10', { 'res-molida-90-cocida': 1.35 }, { freezes: true, search: 'carne molida', match: /90.10/ }],
-  ['chambarete', 'Chambarete de res con hueso', { 'res-chambarete-cocido': 2.2 }, { freezes: true }],
+  ['chambarete', 'Chambarete de res con hueso', { 'res-chambarete-cocido': 2.2 }, { freezes: true, search: 'chambarete', match: /^chambarete con hueso/ }],
   ['arrachera', 'Arrachera natural', { 'res-arrachera-inside-asada': 1.4 }, { freezes: true }],
   ['sirloin', 'Sirloin', { 'res-sirloin-magro-asado': 1.4 }, { freezes: true }],
   ['cerdo-lomo', 'Lomo o filete de cerdo', { 'cerdo-filete-horneado': 1.35 }, { freezes: true, search: 'lomo', match: /^lomo/ }],
