@@ -14,7 +14,7 @@ import {
   measureMaintenance,
   MIN_DAYS,
 } from './energy';
-import { bmiOf, caloriesFor, KCAL_FLOOR, safePace, shiftTargets, weeklyChange } from './plan';
+import { bmiOf, caloriesFor, KCAL_FLOOR, marginIn, safePace, shiftTargets, weeklyChange } from './plan';
 import { obstacleTip } from './reasons';
 import type {
   Allergen,
@@ -426,22 +426,25 @@ function measureRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
   return calories(
     data,
     to,
-    maintenance ?? round10(state.maintenance + to - f.from_kcal),
+    // Sin registro no se midió el gasto: se mueve lo mismo que la meta, ya sin el margen que traía.
+    maintenance ?? round10(state.maintenance + to - f.from_kcal - marginIn(f.now, state, f.from_kcal)),
     why('Ajuste con tus datos', basis, ['hall-2011', 'burrows-2019']),
   );
 }
 
 /** Desde este día los planes nacen con la cuenta afinada. */
 const REFINED_ON = '2027-01-01';
+/** Se propone en la primera revisión desde entonces y, por si se aplazó, en la que sigue. */
+const LAST_OFFER = '2027-01-08';
 
 /**
- * Un plan de antes de afinar la cuenta puede traer calorías de más. Se propone solo en su primera
- * revisión desde entonces, y si ni su registro ni su báscula dicen ya cómo va.
+ * Un plan de antes de afinar la cuenta puede traer calorías de más. Se propone en sus
+ * primeras revisiones desde entonces, y si ni su registro ni su báscula dicen ya cómo va.
  */
 function recalcRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
   const { current, state } = data;
   if (!f.losing || state.source !== 'formula' || data.startedOn >= REFINED_ON) return null;
-  if (data.lastOn !== null && data.lastOn >= REFINED_ON) return null;
+  if (data.lastOn !== null && data.lastOn >= LAST_OFFER) return null;
   if (f.measured || current.waterShift || (f.age >= MIN_DAYS && !settled(data))) return null;
   if (current.adherence === 'little' || current.signs.length || current.strength === 'down') return null;
   if (current.hunger === 'high' || current.energy === 'poor') return null;

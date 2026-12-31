@@ -18,6 +18,8 @@ export interface PlanFacts {
   energy: Energy;
   targets: TargetsByDay;
   weeklyChangeKg: number;
+  /** Kilocalorías de la meta que cubren lo que se queda sin anotar; 0 si no lleva. */
+  margin: number;
   /** La meta quedó en el mínimo de calorías que propone la app. */
   atFloor: boolean;
   proteinPerKg: number;
@@ -44,7 +46,7 @@ const longDate = (date: string) =>
     timeZone: 'UTC',
   });
 
-function energyReason(a: NutriAnswers, { energy, measured }: PlanFacts): NutriReason {
+function energyReason({ energy, measured, margin }: PlanFacts): NutriReason {
   const title = `Tu gasto: unas ${kcal(energy.maintenance)} al día`;
   if (energy.source === 'measured' && measured) {
     const change = measured.weeklyChangeKg;
@@ -74,8 +76,8 @@ function energyReason(a: NutriAnswers, { energy, measured }: PlanFacts): NutriRe
   }
   return {
     title,
-    text: `Sale de la ecuación oficial de 2023 con tu edad, estatura, peso y una vida ${LEVEL_NAMES[energy.level]}. Es un punto de partida: en deportistas estas fórmulas fallan seguido, así que lo corrijo con tu peso y tu registro.${isLosing(a) ? ' Mientras tanto, tu meta para bajar deja un margen, porque casi todos anotamos menos de lo que comemos.' : ''}`,
-    evidence: isLosing(a) ? ['dri-2023', 'bajunaid-2025', 'burrows-2019'] : ['dri-2023', 'oneill-2023'],
+    text: `Sale de la ecuación oficial de 2023 con tu edad, estatura, peso y una vida ${LEVEL_NAMES[energy.level]}. Es un punto de partida: en deportistas estas fórmulas fallan seguido, así que lo corrijo con tu peso y tu registro.${margin >= 50 ? ' Mientras tanto, tu meta para bajar deja un margen, porque casi todos anotamos menos de lo que comemos.' : ''}`,
+    evidence: margin >= 50 ? ['dri-2023', 'bajunaid-2025', 'burrows-2019'] : ['dri-2023', 'oneill-2023'],
   };
 }
 
@@ -84,11 +86,9 @@ function goalReason(a: NutriAnswers, facts: PlanFacts): NutriReason {
   const target = targets.default.kcal;
   const gap = Math.abs(target - energy.maintenance);
   const title = `Tu meta: ${kcal(target)} al día`;
-  /** El recorte buscado; lo demás de la diferencia es el margen por lo que se queda sin anotar. */
-  const cut = Math.round((Math.abs(weeklyChangeKg) * 1100) / 10) * 10;
   const less =
-    energy.source === 'formula' && gap - cut >= 50
-      ? `Son ${kcal(gap)} menos de las que gastas: unas ${num(cut, 0)} de recorte y el resto de margen, por lo que se queda sin anotar.`
+    facts.margin >= 50
+      ? `Son ${kcal(gap)} menos de las que gastas: unas ${num(Math.round((gap - facts.margin) / 10) * 10, 0)} de recorte y el resto de margen, por lo que se queda sin anotar.`
       : `Son ${kcal(gap)} menos de las que gastas.`;
   if (noRoom(a, facts)) {
     return {
@@ -296,7 +296,7 @@ export function planReasons(a: NutriAnswers, facts: PlanFacts): NutriReason[] {
   const { targets, fiberG, meet, energy } = facts;
   const quiet = a.tracking === 'portions';
   const numbers: NutriReason[] = [
-    energyReason(a, facts),
+    energyReason(facts),
     goalReason(a, facts),
     ...proteinReasons(a, facts),
     carbsReason(a, facts),

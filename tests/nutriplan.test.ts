@@ -81,7 +81,12 @@ describe('gasto y calorías calculados a mano', () => {
       expect(caloriesFor(b, 2730, 'formula').kcal).toBe(caloriesFor(b, 2730).kcal);
     }
     // Lo que se promete bajar es el recorte, no el margen.
-    expect(buildNutriPlan(a, { today: TODAY }).weeklyChangeKg).toBeCloseTo(-0.42, 1);
+    const plan = (pace: NutriAnswers['pace']) => buildNutriPlan(person({ goal: 'lose', pace }), { today: TODAY });
+    expect(plan('normal').weeklyChangeKg).toBeCloseTo(-0.42, 1);
+    expect(plan('normal').reasons.map((r) => r.text).join(' ')).toMatch(/margen/);
+    // En rápido no cabe: ni se promete de más ni se habla de él.
+    expect(plan('fast').weeklyChangeKg).toBeGreaterThan(-0.5);
+    expect(plan('fast').reasons.map((r) => r.text).join(' ')).not.toMatch(/margen/);
   });
 
   test('recorte y margen juntos no pasan de 25 %, 750 kcal ni del tope por peso', async () => {

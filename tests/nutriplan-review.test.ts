@@ -637,7 +637,7 @@ describe('un plan que partió de la cuenta vieja', () => {
   test('si no la acepta no se repite, y a un plan nuevo no le sale', () => {
     // En 2027, su revisión anterior ya fue con la cuenta afinada.
     const later = (over: Partial<NutriReviewData>) => titles({ ...old(), ...over });
-    expect(later({ lastOn: '2027-01-05' })).not.toContain(TITLE);
+    expect(later({ lastOn: '2027-01-09' })).not.toContain(TITLE);
     expect(later({ startedOn: '2027-01-02' })).not.toContain(TITLE);
   });
 
@@ -654,6 +654,18 @@ describe('un plan que partió de la cuenta vieja', () => {
     quiet(old({ answers: { goal: 'gain' } }));
     quiet({ ...old(), state: { ...old().state, source: 'measured' } });
   });
+});
+
+test('sin registro, corregir por la báscula no mete el margen en el gasto', () => {
+  const NOW = energyOf(person({ goal: 'lose' })).maintenance;
+  const answers = person({ goal: 'lose', tracking: 'portions' });
+  const targets = targetsFor(answers, caloriesFor(answers, NOW, 'formula').kcal);
+  const data = { ...week({ maintenance: NOW, answers: { tracking: 'portions' }, rate: 0, eats: 0 }), targets };
+  const after = acceptAll(data);
+  expect(after.state.source).toBe('measured');
+  // Con el gasto que queda, la meta nueva es un recorte normal y no uno mayor.
+  const wanted = caloriesFor(after.answers, after.state.maintenance).kcal;
+  expect(Math.abs(wanted - after.targets.default.kcal)).toBeLessThanOrEqual(80);
 });
 
 test('parar la dieta o llegar a la meta da lo que se gasta, sin margen', () => {
