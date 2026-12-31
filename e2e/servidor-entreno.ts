@@ -37,7 +37,7 @@ const PREVIOUS = {
   [SQUAT_ID]: [{ weightKg: 100, reps: 5, rir: 2, side: 'both', setType: 'normal' }],
 } as Ready['previous'];
 
-export async function sessionServer(page: Page) {
+export async function sessionServer(page: Page, previous = PREVIOUS) {
   const exercises = EXERCISES.map((one) => ({ ...one }));
   const template = { id: TEMPLATE_ID, user_id: 'usuario', folder: 'Powerlifting', name: NAME, exercises };
   const draft: Draft = { templateId: TEMPLATE_ID, programDayId: null, title: NAME, exercises };
@@ -62,7 +62,7 @@ export async function sessionServer(page: Page) {
       sets: [],
       template,
       exercises,
-      previous: PREVIOUS,
+      previous,
       lastSets: { [SQUAT_ID]: { weightKg: 100, reps: 5, rir: 2 } },
       coachNote: null,
       programDayTitle: null,
@@ -110,7 +110,7 @@ export async function sessionServer(page: Page) {
   );
   await page.route('**/api/programs', (route) => route.fulfill({ json: { active: null } }));
   await page.route('**/api/sessions/ready', (route) =>
-    route.fulfill({ json: { ready: { drafts: [draft], previous: PREVIOUS, coachNote: null } } }),
+    route.fulfill({ json: { ready: { drafts: [draft], previous, coachNote: null } } }),
   );
   await page.route('**/api/sessions', (route) => {
     const { clientId } = route.request().postDataJSON() as { clientId: string };

@@ -114,9 +114,11 @@ describe('en palabras', () => {
     food: { days: 5, full: 5, kcal: 2204, proteinG: 151.4 },
     weight: { weighIns: 6, changeKg: -0.4 },
     videos: { sets: 3, slower: ['squat', 'deadlift'], faster: ['bench'] },
+    sleep: null,
+    water: null,
   };
   const said = (over: Partial<WeekFacts>, silent = false) =>
-    factLines({ training: null, food: null, weight: null, videos: null, ...over }, silent).map((line) => line.text);
+    factLines({ training: null, food: null, weight: null, videos: null, sleep: null, water: null, ...over }, silent).map((line) => line.text);
 
   test('una línea por dato', () => {
     expect(factLines(facts, false)).toEqual([

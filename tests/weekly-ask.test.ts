@@ -20,16 +20,16 @@ const all: WeekAnswers = {
 
 describe('las preguntas', () => {
   test('juntas son once: lo que ya dicen sus series no se pregunta', () => {
-    expect(questionsFor({ training: true, nutrition: { weighs: true }, strength: 'same' })).toEqual([
+    expect(questionsFor({ training: true, nutrition: { weighs: true }, strength: 'same', sleep: null })).toEqual([
       'energy', 'sleep', 'motivation', 'sore', 'pain', 'time', 'adherence', 'hunger', 'obstacle', 'scale', 'signs',
     ]);
   });
 
   test('cada quien ve solo su mitad', () => {
-    expect(questionsFor({ training: true, nutrition: null, strength: null })).toEqual([
+    expect(questionsFor({ training: true, nutrition: null, strength: null, sleep: null })).toEqual([
       'energy', 'sleep', 'motivation', 'sore', 'pain', 'time',
     ]);
-    expect(questionsFor({ training: false, nutrition: { weighs: false }, strength: null })).toEqual([
+    expect(questionsFor({ training: false, nutrition: { weighs: false }, strength: null, sleep: null })).toEqual([
       'energy', 'strength', 'adherence', 'hunger', 'obstacle', 'signs',
     ]);
   });
@@ -42,7 +42,7 @@ describe('las preguntas', () => {
   });
 
   test('faltan las que no contestó, también si algo le dolió: callarlo no es decir que no', () => {
-    const ask = questionsFor({ training: true, nutrition: { weighs: true }, strength: null });
+    const ask = questionsFor({ training: true, nutrition: { weighs: true }, strength: null, sleep: null });
     expect(missing(ask, {})).toEqual([
       'energy', 'sleep', 'motivation', 'strength', 'sore', 'pain', 'time', 'adherence', 'hunger', 'scale', 'signs',
     ]);

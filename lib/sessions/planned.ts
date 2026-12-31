@@ -3,6 +3,7 @@
  */
 import { num } from '../format';
 import type { PlannedSet } from '../programs/types';
+import { hoursText } from '../wellbeing/rest';
 import { suggestNext, type SuggestInput } from './suggest';
 import { tuneLoad, type Choice } from './today-load';
 
@@ -40,6 +41,7 @@ export interface PrefillInput {
   /** El cambio de peso que aceptó hoy (today-load.ts). */
   adjust?: Pick<Choice, 'change' | 'kg' | 'done'> | null;
   left?: SuggestInput['left'];
+  rough?: SuggestInput['rough'];
 }
 
 /** Cabe en dos renglones a 320 px: si no, movería el botón. `amrap`: las repeticiones de una serie «+». */
@@ -67,12 +69,15 @@ export function prefillSet({
   bodyweight,
   adjust = null,
   left,
+  rough = null,
 }: PrefillInput): Prefill {
   const work = today.filter((s) => !s.is_warmup);
   const next = planned[work.length];
   const rir = next?.rir ?? target.rir ?? null;
 
   if (next && next.weightKg != null) {
+    // Lo que decidió con su video de hoy manda sobre la noche.
+    const tired = rough !== null && !adjust && !next.deload ? `dormiste ${hoursText(rough)}` : null;
     const kg = tuneLoad(next.weightKg, adjust?.change ?? 0);
     if (kg !== next.weightKg) {
       const reason = movedReason(next.weightKg, kg, next.amrap ? next.reps : null);
@@ -83,8 +88,12 @@ export function prefillSet({
       reps: next.reps,
       rir,
       reason: next.amrap
-        ? `Haz ${next.reps} o más: todas las repeticiones buenas que puedas.`
-        : 'Es lo que marca tu programa.',
+        ? tired
+          ? `Haz ${next.reps} o más, pero deja una en reserva: ${tired}.`
+          : `Haz ${next.reps} o más: todas las repeticiones buenas que puedas.`
+        : tired
+          ? `Si pesa de más, baja un poco: ${tired}.`
+          : 'Es lo que marca tu programa.',
     };
   }
 
@@ -135,6 +144,8 @@ export function prefillSet({
     name,
     bodyweight,
     left,
+    // Un video que midió que viene fuerte es de hoy: manda sobre la noche.
+    rough: (adjust?.change ?? 0) > 0 ? null : rough,
   });
   if (suggestion) {
     return {

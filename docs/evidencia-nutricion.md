@@ -283,6 +283,25 @@ app solo calcula si el ritmo alcanza y **no da cortes de agua**.
   plan, el cambio se aplica en cuanto se contesta. Para volver a bajar hay que rehacer el plan y pasar
   otra vez por las preguntas de salud.
 
+## Dormir y tomar agua
+
+- **Dormir poco a dieta.** Nedeltcheva et al. 2010
+  (doi 10.7326/0003-4819-153-7-201010050-00006, B; 10 personas): con 5.5 h en cama en vez de
+  8.5 perdieron 55 % menos grasa y 60 % más masa magra. Por eso, si durmió mal y se nota,
+  comer menos espera una semana. Con 4 noches anotadas o más de las últimas 7 ya no se le
+  pregunta: menos de 6 h de promedio es mal, de 6 a 7 regular y 7 o más bien.
+- **Más hambre.** Zhu et al. 2019 (doi 10.1016/j.smrv.2019.02.002, A; 41 ensayos): con poco
+  sueño se comen unas 250 kcal más al día. Se avisa; no se suman ni se quitan calorías.
+- **Agua y peso.** Chen et al. 2024 (doi 10.3390/nu16070963, A; 8 ensayos): tomar más
+  agua no cambió el peso (−0.33 kg, IC −1.75 a 1.08). Por eso el agua nunca mueve calorías.
+- **Agua antes de comer.** Dennis et al. 2010 (doi 10.1038/oby.2009.235, B; 48 personas
+  mayores de 55, a dieta): medio litro antes de cada comida ayudó a bajar. La app solo lo
+  propone, como opcional, a quien baja de peso, trae mucha hambre y toma menos del 70 % de su
+  meta; nunca a quien no debe recortar ni con señales de riesgo.
+- **Entrenar deshidratado.** Savoie et al. 2015 (doi 10.1007/s40279-015-0349-0, A): baja la
+  fuerza 5.5 % y la resistencia 8.3 %. Los vasos anotados no dicen si alguien lo está: el
+  agua no mueve pesos; si ese día entrena y lleva menos de la mitad, se le recuerda tomar.
+
 ## Alimentos
 
 USDA FoodData Central (dominio público), por script. Los platillos preparados (tacos,

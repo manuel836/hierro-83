@@ -11,6 +11,7 @@ import { LIFT_SLUGS } from '../stats/powerlifting';
 import type { LoggedSet } from '../technique/log';
 import { CLEAR_CHANGE, howToday } from '../technique/today';
 import type { Lift } from '../technique/types';
+import { hoursText } from '../wellbeing/rest';
 import type { FactLine, WeekFacts } from './types';
 
 const LIFTS = Object.keys(LIFT_SLUGS) as Lift[];
@@ -72,13 +73,23 @@ export function foodOf(data: NutriWeekData): Pick<WeekFacts, 'food' | 'weight'> 
   };
 }
 
+/** Días con agua anotada para promediar. */
+const ENOUGH_DAYS = 4;
+
+/** Un día sin anotar (o en cero) no cuenta. */
+export function waterOf(days: { ml: number }[], goalMl: number): WeekFacts['water'] {
+  const logged = days.filter(({ ml }) => ml > 0);
+  if (logged.length < ENOUGH_DAYS) return null;
+  return { days: logged.length, ml: mean(logged.map(({ ml }) => ml)), goalMl };
+}
+
 const list = new Intl.ListFormat('es');
 /** La cifra nunca se separa de su unidad al final del renglón. */
 const unit = (value: number, decimals: number, name: string) => `${num(value, decimals)}\u00a0${name}`;
 const named = (lifts: Lift[]) => list.format(lifts.map((lift) => LIFT_LABELS[LIFT_SLUGS[lift]].toLowerCase()));
 
 /** Los datos en palabras. `silent`: sin calorías ni gramos. */
-export function factLines({ training, food, weight, videos }: WeekFacts, silent: boolean): FactLine[] {
+export function factLines({ training, food, weight, videos, sleep, water }: WeekFacts, silent: boolean): FactLine[] {
   const lines: FactLine[] = [];
   if (training) {
     const moves = [
@@ -136,6 +147,18 @@ export function factLines({ training, food, weight, videos }: WeekFacts, silent:
       text: said.length
         ? `En tus videos, la barra subió ${said.join(' y ')}.`
         : `${count(sets, 'serie en video', 'series en video')}: nada fuera de lo normal.`,
+    });
+  }
+  if (sleep) {
+    lines.push({
+      id: 'sleep',
+      text: `Dormiste ${hoursText(sleep.hours)} en promedio (${count(sleep.nights, 'noche', 'noches')}).`,
+    });
+  }
+  if (water) {
+    lines.push({
+      id: 'water',
+      text: `Tomaste ${unit(water.ml / 1000, 1, 'L')} de agua al día en promedio (${count(water.days, 'día', 'días')}).`,
     });
   }
   return lines;

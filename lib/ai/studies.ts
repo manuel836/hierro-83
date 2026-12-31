@@ -26,6 +26,20 @@ export interface Source {
 /** Citados solo en el documento: ninguna regla del plan los usa. */
 const EXTRA: Source[] = [
   {
+    cite: 'Zhu et al., 2019',
+    title:
+      'Effects of sleep restriction on metabolism-related parameters in healthy adults: A comprehensive review and meta-analysis of randomized controlled trials',
+    url: 'https://doi.org/10.1016/j.smrv.2019.02.002',
+    level: 'A',
+  },
+  {
+    cite: 'Savoie et al., 2015',
+    title:
+      'Effect of Hypohydration on Muscle Endurance, Strength, Anaerobic Power and Capacity and Vertical Jumping Ability: A Meta-Analysis',
+    url: 'https://doi.org/10.1007/s40279-015-0349-0',
+    level: 'A',
+  },
+  {
     cite: 'Plotkin et al., 2022',
     title:
       'Progressive overload without progressing load? The effects of load or repetition progression on muscular adaptations',

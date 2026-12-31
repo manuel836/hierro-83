@@ -4,6 +4,8 @@
  * Solo miran las series de trabajo: las de mayor peso de la vez
  * anterior, sin contar dropsets (ni series de subida o de descarga).
  */
+import { hoursText } from '../wellbeing/rest';
+
 export interface SuggestInput {
   /** Series efectivas (sin calentamiento) de la vez anterior. */
   previous: Array<{
@@ -24,6 +26,8 @@ export interface SuggestInput {
   bodyweight?: boolean;
   /** El peso que dejó por uno menor porque venía lento (today-load.ts): hacerlo una vez no es para subir. */
   left?: number | null;
+  /** Las horas de anoche si fue mala (wellbeing/rest.ts): hoy no se sube. */
+  rough?: number | null;
 }
 
 export interface Suggestion {
@@ -53,6 +57,7 @@ export function suggestNext({
   name = '',
   bodyweight = false,
   left = null,
+  rough = null,
 }: SuggestInput): Suggestion | null {
   const { repMin, repMax } = target;
   if (repMin == null || repMax == null) return null;
@@ -141,6 +146,9 @@ export function suggestNext({
         weightKg === 0 ||
         repsAt(weightKg + kg, weightKg, possible) >= repMin * 0.9,
     );
+    if (up && rough !== null) {
+      return { weightKg, reps: repMax, reason: `Dormiste ${hoursText(rough)}: hoy repite el peso.` };
+    }
     return up
       ? {
           weightKg: weightKg + up,

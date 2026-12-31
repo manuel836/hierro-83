@@ -146,7 +146,7 @@ describe('lo que se estorba', () => {
     const out = join([train.sets, train.more, train.max], [eat.cut], { answers });
     expect(ids(out.training)).toEqual(['keep:sleep', 'max:squat']);
     expect(out.training[0].reason.text).toMatch(/Sumar series de espalda e isquiotibiales puede esperar\.$/);
-    expect(out.nutrition[0]).toMatchObject({ id: 'keep:hold', reason: { title: 'Primero, dormir', evidence: ['wang-2018'] } });
+    expect(out.nutrition[0]).toMatchObject({ id: 'keep:hold', reason: { title: 'Primero, dormir', evidence: ['wang-2018', 'nedeltcheva-2010'] } });
     // Comer más sí, y quien tiene que dar el peso sigue con su plan.
     expect(join([train.keep], [eat.raise], { answers }).nutrition).toEqual([eat.raise]);
     expect(join([train.keep], [eat.cut], { answers, knowsMeet: true }).nutrition).toEqual([eat.cut]);

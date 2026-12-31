@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Dumbbell, Scale, Utensils, Video, type LucideIcon } from 'lucide-react';
+import { Check, Dumbbell, GlassWater, Moon, Scale, Utensils, Video, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import type { MuscleGroup } from '../../lib/exercises/muscles';
 import type { NutriWeekAnswers, WarningSign } from '../../lib/nutriplan/types';
@@ -79,6 +79,8 @@ const ICONS: Record<FactLine['id'], LucideIcon> = {
   food: Utensils,
   weight: Scale,
   videos: Video,
+  sleep: Moon,
+  water: GlassWater,
 };
 
 const yesNo = (value: boolean | undefined) => (value === undefined ? undefined : value ? 'yes' : 'no');

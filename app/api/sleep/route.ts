@@ -1,16 +1,20 @@
 import { NextResponse } from 'next/server';
 import { getServerClient } from '../../../lib/db/server';
+import { invalidInput, withUser } from '../../../lib/nutrition/route';
 import {
+  sleepDeleteSchema,
   sleepLogSchema,
   sleepQuerySchema,
 } from '../../../lib/validation/wellbeing';
-import { getSleepLogs, logSleep } from '../../../lib/wellbeing/store';
+import { deleteSleep, getSleepLogs, logSleep } from '../../../lib/wellbeing/store';
 
 /**
  * GET /api/sleep?from&to — registros de sueño del rango.
  * POST /api/sleep — registra el sueño de un día (un segundo
  * registro actualiza, no duplica). Un día sin registro no es
- * cero horas: simplemente no hay fila. Errores genéricos:
+ * cero horas: simplemente no hay fila.
+ * DELETE /api/sleep?date= — borra la noche de ese día.
+ * Errores genéricos:
  * 400 `invalid_input`, 401 `unauthorized`, 500 `server_error`.
  */
 export async function GET(request: Request) {
@@ -75,4 +79,15 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }
+}
+
+export async function DELETE(request: Request) {
+  const parsed = sleepDeleteSchema.safeParse(
+    Object.fromEntries(new URL(request.url).searchParams.entries()),
+  );
+  if (!parsed.success) return invalidInput();
+  return withUser(async (client, userId) => {
+    await deleteSleep(client, userId, parsed.data.date);
+    return NextResponse.json({ ok: true });
+  });
 }

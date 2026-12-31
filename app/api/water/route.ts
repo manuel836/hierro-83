@@ -1,14 +1,17 @@
 import { NextResponse } from 'next/server';
 import { getServerClient } from '../../../lib/db/server';
+import { invalidInput, withUser } from '../../../lib/nutrition/route';
 import {
   waterLogSchema,
   waterQuerySchema,
+  waterSetSchema,
 } from '../../../lib/validation/wellbeing';
-import { addWaterMl, getWaterMl } from '../../../lib/wellbeing/store';
+import { addWaterMl, getWaterMl, setWaterMl } from '../../../lib/wellbeing/store';
 
 /**
  * GET /api/water?date= — total de agua del día (0 si no hay
  * registro). POST /api/water — suma ml al total del día.
+ * PUT /api/water — deja el total del día.
  * Errores genéricos: 400 `invalid_input`, 401 `unauthorized`,
  * 500 `server_error`. El objetivo (35 ml/kg, lib/calculators)
  * lo calcula el cliente con su último peso.
@@ -80,4 +83,12 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }
+}
+
+export async function PUT(request: Request) {
+  const parsed = waterSetSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return invalidInput();
+  return withUser(async (client, userId) =>
+    NextResponse.json(await setWaterMl(client, userId, parsed.data)),
+  );
 }

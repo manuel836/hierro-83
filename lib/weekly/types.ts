@@ -52,6 +52,10 @@ export interface WeekFacts {
   weight: { weighIns: number; changeKg: number | null } | null;
   /** Series analizadas en la semana y cómo subió la barra contra lo normal. */
   videos: { sets: number; slower: Lift[]; faster: Lift[] } | null;
+  /** Promedio de las noches anotadas en 7 días; null con menos de 4. */
+  sleep: { nights: number; hours: number; how: Recovery } | null;
+  /** Promedio de los días con agua anotada; null con menos de 4. */
+  water: { days: number; ml: number; goalMl: number } | null;
 }
 
 /** Un dato ya escrito, y de qué es. */

@@ -11,8 +11,10 @@ import { METHODS } from '../lib/nutriplan/methods';
 import { buildNutriPlan, macrosFor, startError } from '../lib/nutriplan/plan';
 import { fits, POOL, POOL_BY_SLUG } from '../lib/nutriplan/pool';
 import { supplementAdvice } from '../lib/nutriplan/reasons';
+import { WATER_REASON } from '../lib/nutriplan/review';
 import { FOOD_HELP, SAFETY_ITEMS, SCOFF_NOTE, START_ERRORS } from '../lib/nutriplan/safety';
 import type { Allergen, Diet, Measured, NutriEvidenceId } from '../lib/nutriplan/types';
+import { WAITS } from '../lib/weekly/join';
 import { TODAY, person, lifts, some, profile, RUNS, days, allTexts, forAll } from './nutriplan-profiles';
 
 // ------------------------------------------------------------ Cuestionario
@@ -79,6 +81,8 @@ describe('evidencia, alimentos y platillos', () => {
     add(Object.values(METHODS));
     add([...SAFETY_ITEMS]);
     add(REST_REASONS);
+    add(Object.values(WAITS));
+    add([WATER_REASON]);
     add(Object.values(START_ERRORS));
     await forAll((_a, plan) => add([...plan.reasons, ...plan.tips, ...plan.supplements]));
     for (const a of await fc.sample(profile, { numRuns: 300 })) {
