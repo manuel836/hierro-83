@@ -19,10 +19,12 @@ test('un código equivocado muestra el error y deja reintentar', async ({
     route.fulfill({ status: 400, json: { error: 'invalid_code' } }),
   );
   await page.goto('/entrar');
+  await page.getByRole('button', { name: 'No tengo contraseña o la olvidé' }).click();
   await page.getByLabel('Correo').fill('atleta@example.com');
   await page.getByRole('button', { name: 'Enviarme un código' }).click();
   await page.getByLabel('Código').fill('000000');
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await page.getByLabel('Contraseña nueva').fill('sentadilla-profunda');
+  await page.getByRole('button', { name: 'Guardar y entrar' }).click();
   await expect(page.getByRole('main').getByRole('alert')).toContainText(
     'El código no es correcto o ya venció',
   );

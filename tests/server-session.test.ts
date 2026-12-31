@@ -4,7 +4,7 @@
  */
 import { exportJWK, generateKeyPair, SignJWT, type JWK } from 'jose';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
-import { getSession, signOut, verifyCode } from '../lib/auth/session';
+import { enter, getSession, sendCode, setPassword, signOut } from '../lib/auth/session';
 import { getServerClient } from '../lib/db/server';
 import { isOwnPath } from '../lib/storage/s3';
 
@@ -25,7 +25,7 @@ let neonKey: CryptoKey;
 let otherKey: CryptoKey;
 let publicJwk: JWK;
 let requests: Request[] = [];
-/** Respuesta de /get-session y /sign-in/email-otp en cada prueba. */
+/** Respuesta de Neon Auth en cada prueba. */
 let authReply: () => Response | Promise<Response>;
 
 function jwtFor(
@@ -132,31 +132,103 @@ describe('entrar y salir', () => {
       );
   };
 
-  test('el código abre la sesión y sustituye a la cuenta anterior', async () => {
+  const MAL = 'correcta-pero-no';
+  const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {});
+  const paths = () => requests.map((r) => new URL(r.url).pathname.replace('/neondb/auth', ''));
+  afterEach(() => vi.restoreAllMocks());
+
+  test('correo y contraseña abren la sesión y sustituyen a la cuenta anterior', async () => {
     jar.set('h83_token', await jwtFor(BETO));
     authReply = await signedIn(ANA);
-    expect(await verifyCode('ana@example.com', '123456')).toMatchObject({
-      user: { id: ANA },
-    });
+    expect(await enter('ana@example.com', MAL)).toMatchObject({ user: { id: ANA } });
     expect(jar.get('h83_session')).toBe('nueva%3D');
     expect((await getSession())?.user.id).toBe(ANA);
+    expect(await asked('/sign-in/email')[0].json()).toEqual({ email: 'ana@example.com', password: MAL });
   });
 
   test.each([
-    ['INVALID_OTP', 400, 'invalid_code'],
-    ['OTP_EXPIRED', 400, 'invalid_code'],
-    ['TOO_MANY_ATTEMPTS', 403, 'too_many_attempts'],
-  ])('%s se informa sin abrir sesión', async (code, status, expected) => {
+    ['mala contraseña', 401, 'INVALID_EMAIL_OR_PASSWORD', 'wrong_login'],
+    ['correo sin verificar', 403, 'EMAIL_NOT_VERIFIED', 'wrong_login'],
+    ['Neon frena', 429, undefined, 'busy'],
+    ['Neon caído', 503, undefined, 'down'],
+    ['origen no autorizado', 403, 'INVALID_ORIGIN', 'down'],
+  ])('entrar con %s no abre sesión', async (_name, status, code, expected) => {
+    quiet();
     authReply = () => Response.json({ code }, { status });
-    expect(await verifyCode('ana@example.com', '000000')).toBe(expected);
+    expect(await enter('ana@example.com', MAL)).toBe(expected);
     expect(jar.size).toBe(0);
   });
 
-  test('un origen no autorizado es un fallo, no un código malo', async () => {
-    authReply = () => Response.json({ code: 'INVALID_ORIGIN' }, { status: 403 });
-    await expect(verifyCode('ana@example.com', '1234')).rejects.toThrow(
-      'INVALID_ORIGIN',
-    );
+  test('sin red o sin cookie de sesión es una falla nuestra', async () => {
+    quiet();
+    authReply = () => Promise.reject(new Error('sin red'));
+    expect(await enter('ana@example.com', MAL)).toBe('down');
+    authReply = () => Response.json({ user: {} });
+    expect(await enter('ana@example.com', MAL)).toBe('down');
+    expect(jar.size).toBe(0);
+  });
+
+  test('un 404 anota la causa probable, sin correo ni contraseña', async () => {
+    const log = quiet();
+    authReply = () => new Response('no', { status: 404 });
+    expect(await enter('ana@example.com', MAL)).toBe('down');
+    const written = log.mock.calls.flat().join(' ');
+    expect(written).toContain('/sign-in/email');
+    expect(written).toContain('¿está apagado correo y contraseña en Neon Auth?');
+    expect(written).not.toMatch(/ana@|correcta-pero-no/);
+  });
+
+  test('cuenta nueva: primero se registra con una contraseña al azar y luego pide el código', async () => {
+    authReply = () => Response.json({ success: true });
+    expect(await sendCode('ana@example.com', 'new')).toBe('sent');
+    expect(await sendCode('ana@example.com', 'new')).toBe('sent');
+    expect(paths()).toEqual(Array(2).fill(['/sign-up/email', '/email-otp/request-password-reset']).flat());
+    const [one, two] = await Promise.all(asked('/sign-up/email').map((r) => r.json()));
+    expect(one).toMatchObject({ name: '', email: 'ana@example.com' });
+    expect(one.password).toMatch(/^[\w-]{43}$/);
+    expect(two.password).not.toBe(one.password);
+    expect(jar.size).toBe(0);
+  });
+
+  test('olvido: pide el código sin registrar', async () => {
+    authReply = () => Response.json({ success: true });
+    expect(await sendCode('ana@example.com', 'reset')).toBe('sent');
+    expect(paths()).toEqual(['/email-otp/request-password-reset']);
+  });
+
+  test.each([400, 422])('si la cuenta ya existe (%s) sigue sin decirlo', async (status) => {
+    authReply = () =>
+      asked('/request-password-reset').length
+        ? Response.json({ success: true })
+        : Response.json({ code: 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL' }, { status });
+    expect(await sendCode('ana@example.com', 'new')).toBe('sent');
+  });
+
+  test.each([
+    [429, 'busy'],
+    [404, 'down'],
+    [500, 'down'],
+    [400, 'down'],
+  ])('si el registro contesta %s no se pide el código', async (status, expected) => {
+    quiet();
+    authReply = () => Response.json({}, { status });
+    expect(await sendCode('ana@example.com', 'new')).toBe(expected);
+    expect(paths()).toEqual(['/sign-up/email']);
+  });
+
+  test.each([
+    [200, undefined, 'saved'],
+    [400, 'INVALID_OTP', 'invalid_code'],
+    [400, 'OTP_EXPIRED', 'invalid_code'],
+    [403, 'TOO_MANY_ATTEMPTS', 'invalid_code'],
+    [429, 'TOO_MANY_ATTEMPTS', 'invalid_code'],
+    [429, undefined, 'busy'],
+    [502, undefined, 'down'],
+  ])('poner contraseña: %s %s → %s, sin abrir sesión', async (status, code, expected) => {
+    quiet();
+    authReply = () => Response.json({ code }, { status });
+    expect(await setPassword('ana@example.com', '000000', MAL)).toBe(expected);
+    expect(jar.size).toBe(0);
   });
 
   test('salir borra las cookies aunque Neon Auth no responda', async () => {
@@ -169,30 +241,59 @@ describe('entrar y salir', () => {
   });
 });
 
-test('si el acceso falla a la mitad no queda una sesión a medias', async () => {
-  const { POST } = await import('../app/api/auth/verify-code/route');
-  authReply = () =>
-    asked('/get-session').length > 0
-      ? new Response('caído', { status: 503 })
-      : Response.json(
-          { user: {} },
-          {
-            headers: {
-              'set-cookie':
-                '__Secure-neon-auth.session_token=nueva; Max-Age=604800; Path=/',
-            },
-          },
-        );
-  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-  const res = await POST(
-    new Request('http://localhost/api/auth/verify-code', {
+const post = async (route: 'enter' | 'verify-code', body: object) => {
+  const { POST } =
+    route === 'enter'
+      ? await import('../app/api/auth/enter/route')
+      : await import('../app/api/auth/verify-code/route');
+  return POST(
+    new Request(`http://localhost/api/auth/${route}`, {
       method: 'POST',
-      body: JSON.stringify({ email: 'ana@example.com', code: '123456' }),
+      body: JSON.stringify(body),
     }),
   );
+};
+/** Acepta la contraseña, pero falla al pedir el JWT. */
+const halfway = () =>
+  asked('/get-session').length > 0
+    ? new Response('caído', { status: 503 })
+    : Response.json(
+        { user: {} },
+        {
+          headers: {
+            'set-cookie':
+              '__Secure-neon-auth.session_token=nueva; Max-Age=604800; Path=/',
+          },
+        },
+      );
+const credentials = { email: 'ana@example.com', password: 'sentadilla-profunda' };
+
+test('si el acceso falla a la mitad no queda una sesión a medias', async () => {
+  authReply = halfway;
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const res = await post('enter', credentials);
   log.mockRestore();
-  expect(res.status).toBe(500);
+  expect(res.status).toBe(502);
+  expect(await res.json()).toEqual({ error: 'down' });
   expect(jar.size).toBe(0);
+});
+
+test('si la contraseña quedó guardada pero no se pudo entrar, se dice', async () => {
+  authReply = () => (asked('/reset-password').length && !asked('/sign-in/email').length
+    ? Response.json({ success: true })
+    : halfway());
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const res = await post('verify-code', { ...credentials, code: '123456' });
+  log.mockRestore();
+  expect(res.status).toBe(502);
+  expect(await res.json()).toEqual({ error: 'saved' });
+  expect(jar.size).toBe(0);
+});
+
+test('una contraseña débil no gasta el código', async () => {
+  const res = await post('verify-code', { ...credentials, password: 'password', code: '123456' });
+  expect(res.status).toBe(400);
+  expect(requests).toEqual([]);
 });
 
 describe('getServerClient', () => {

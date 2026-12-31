@@ -2,7 +2,7 @@
 
 Sin contraseñas, claves ni datos personales: el repositorio es público. Hechos comprobados; al cambiar algo, corrígelo aquí.
 
-- Pantallas: `app/(tabs)/{hoy,entreno,nutricion,progreso,ajustes,ejercicios,historial,programas}`, `app/coach`. `/` redirige a `/hoy`. Acceso con código por correo en `/entrar`. Menú inferior en `components/TabBar.tsx`; no hay enlace a `/coach`.
+- Pantallas: `app/(tabs)/{hoy,entreno,nutricion,progreso,ajustes,ejercicios,historial,programas}`, `app/coach`. `/` redirige a `/hoy`. Acceso con correo y contraseña en `/entrar`; el código por correo solo sirve para poner la contraseña (`lib/auth/session.ts`, diseño del 31 dic 2026). Menú inferior en `components/TabBar.tsx`; no hay enlace a `/coach`.
 - API: `app/api/**/route.ts` valida con `lib/validation/*` (zod) y llama a un store de `lib/*/store.ts`. Los stores reciben el cliente de datos (`lib/db/client.ts`) como parámetro; las pruebas pasan uno falso.
 - Neon: sesión en `lib/auth/session.ts`, cliente por petición en `lib/db/server.ts`, archivos en `lib/storage/s3.ts`, servicios en `neon.ts`.
 - Sin conexión: `lib/offline/box.ts` (base de lo que se guarda en el teléfono y se sube después), `copy.ts` con `components/useWithCopy.ts` (última respuesta, para Hoy y Entreno), `signal.ts` (la red que no contesta) y `public/sw.js` (guarda por adelantado las pantallas del entreno). `components/SyncBadgeLive.tsx` cuenta y reintenta. `lib/db/dexie.ts` y `lib/sync/queue.ts` ya solo vacían lo que dejaron versiones anteriores.

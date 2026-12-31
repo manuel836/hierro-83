@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { Attempts, mayTry } from '../lib/auth/attempts';
+import { Attempts, giveBack, mayTry } from '../lib/auth/attempts';
 import { fromOtherSite } from '../lib/auth/origin';
 
 const from = (ip: string) => new Request('http://x/', { headers: { 'x-real-ip': ip } });
@@ -41,6 +41,32 @@ describe('freno del acceso', () => {
   test('sin dirección, como en local, solo cuenta el correo', () => {
     const tries = Array.from({ length: 40 }, (_, i) => mayTry(new Request('http://x/'), 'verify', `l${i}@x.mx`));
     expect(tries).not.toContain(false);
+  });
+
+  test('entrar: 10 por conexión y correo, 100 por correo', () => {
+    const same = Array.from({ length: 11 }, () => mayTry(from('10.3.0.1'), 'enter', 'a@e.mx'));
+    expect(same.lastIndexOf(true)).toBe(9);
+    const many = Array.from({ length: 101 }, (_, i) => mayTry(from(`10.4.0.${i}`), 'enter', 'b@e.mx'));
+    expect(many.lastIndexOf(true)).toBe(99);
+  });
+
+  test('lo devuelto no cuenta contra el correo, pero sí contra la conexión', () => {
+    const tries = Array.from({ length: 31 }, () => {
+      const ok = mayTry(from('10.5.0.1'), 'enter', 'c@e.mx');
+      giveBack(from('10.5.0.1'), 'enter', ' C@e.mx ');
+      return ok;
+    });
+    expect(tries.lastIndexOf(true)).toBe(29);
+  });
+
+  test('devolver no baja de 0 ni crea llaves', () => {
+    const attempts = new Attempts(1);
+    attempts.giveBack('nadie', 0);
+    expect((attempts as unknown as { seen: Map<string, unknown> }).seen.size).toBe(0);
+    attempts.take('a', 0);
+    attempts.giveBack('a', 1);
+    attempts.giveBack('a', 2);
+    expect([attempts.take('a', 3), attempts.take('a', 4)]).toEqual([true, false]);
   });
 });
 

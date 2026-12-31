@@ -75,6 +75,13 @@ const auth = betterAuth({
     database: { generateId: 'uuid' },
   },
   rateLimit: { enabled: false },
+  // Como en Neon Auth: correo y contraseña, con el correo verificado.
+  emailAndPassword: {
+    enabled: true,
+    requireEmailVerification: true,
+    revokeSessionsOnPasswordReset: true,
+    minPasswordLength: 8,
+  },
   plugins: [
     emailOTP({
       async sendVerificationOTP({ email, otp }) {
