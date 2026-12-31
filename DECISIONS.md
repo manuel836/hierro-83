@@ -206,6 +206,9 @@ aquí para no reabrirlas sin motivo.
 - **De una foto se cree qué es y cuánto pesa, no las calorías** (26 dic 2026): salen de la biblioteca. La
   pantalla dice entre cuánto y cuánto suele andar lo real, porque se midió con platos pesados. No se
   corrige con una fórmula: mejoraba los platos con que se ajustó y empeoraba los nuevos.
+- **Si la foto es tu comida del plan lo decide la app, no la IA** (31 dic 2026). Decirle el plan al modelo empeoró los
+  gramos de 10 a 22 % en 16 platos; comparando lo que ya vio no se toca la foto y el plan no sale del teléfono. Solo
+  pregunta, nunca anota sola.
 - **Los precios de internet se enseñan, pero no se guardan** (31 dic 2026). Google deja mostrar lo que encuentra su
   buscador a quien preguntó, tal cual y con sus enlaces; prohíbe que un programa lo saque, lo guarde o haga una
   lista, y las tiendas, que uno lea sus páginas. Solo cuentan los de PROFECO y los que guarda la persona: escritos,

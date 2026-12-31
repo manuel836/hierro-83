@@ -29,5 +29,5 @@ unas 80 búsquedas diarias por persona como mucho. Sin migración.
 ## Privacidad
 
 Va el nombre del ingrediente y el de la tienda; nunca la ciudad, el nombre ni las cantidades. El aviso cambia y se vuelve a
-pedir permiso. Dice también que pueden ir los platillos del menú para reconocer una foto, que es lo siguiente por construir:
-así no se le pregunta dos veces.
+pedir permiso. Al publicarse decía
+también que podían ir platillos para reconocer una foto; no hizo falta y se quitó (`2026-12-31-foto-plan-design.md`).
