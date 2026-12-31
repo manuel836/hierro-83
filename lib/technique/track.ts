@@ -110,8 +110,25 @@ interface Match {
 
 /** Cuadros seguidos con poco parecido antes de darlo por perdido. */
 const WEAK_FRAMES = 15;
+/** Con menos parecido que esto, la plantilla se hizo vieja o algo tapa el disco. */
+const AGED = 0.8;
+/** Lo que conserva de su velocidad en cada cuadro sin verla. */
+const COASTING = 0.85;
+/** Cuadros sin verla en que sigue a la misma velocidad. */
+const COASTS = 6;
 
 type Score = (x: number, y: number) => number;
+
+/** Rayos con los que se mira la orilla del disco, y sus octavos. */
+const RIM = 48;
+const RIM_X = Float64Array.from({ length: RIM }, (_, i) => Math.cos((2 * Math.PI * i) / RIM));
+const RIM_Y = Float64Array.from({ length: RIM }, (_, i) => Math.sin((2 * Math.PI * i) / RIM));
+/** Contraste de la orilla que ya basta: más no lo hace más disco. */
+const RIM_CAP = 40;
+/** Parte de lo que suele verse la orilla para creer que el disco está completo ahí. */
+const RIM_CLEAR = 0.7;
+/** Cuánto se corrige el centro para que la orilla coincida, contra el alto. */
+const RIM_REACH = 0.08;
 
 /** Sigue el disco sin guardar los cuadros anteriores. */
 export class Tracker {
@@ -130,12 +147,18 @@ export class Tracker {
   private vx = 0;
   private vy = 0;
   private lost = 0;
+  /** Dónde estaba, a lo ancho, la última vez que se vio. */
+  private column = 0;
   private weak = 0;
   /** Algo parecido al disco que apareció tras perderlo y falta confirmar. */
   private trial: { x: number; y: number; vx: number; vy: number; good: number } | null = null;
   /** Si al marcarlo ya se salía del cuadro, se acepta igual de cortado. */
   private readonly leastVisible: number;
+  /** Cuánto puede salirse del cuadro lo que se espera: nada, salvo que se marcara con el centro fuera. */
+  private readonly spare: number;
   private frames = 0;
+  /** Qué tan clara suele verse la orilla del disco. */
+  private usualRim: number;
   /** Sumas por octavo, reutilizadas en cada comparación por partes. */
   private readonly n = new Float64Array(8);
   private readonly sv = new Float64Array(8);
@@ -145,17 +168,27 @@ export class Tracker {
   private readonly svq = new Float64Array(8);
   private readonly best = new Float64Array(8);
 
-  constructor(img: Uint8Array, width: number, height: number, box: Box) {
+  /** `hasRim`: la caja es un disco completo. Al buscarlo se sigue solo un pedazo, que no tiene orilla. */
+  constructor(
+    img: Uint8Array,
+    width: number,
+    height: number,
+    box: Box,
+    private readonly hasRim = true,
+  ) {
     this.width = width;
     this.height = height;
     this.rx = box.rx;
     this.ry = box.ry;
     this.x = box.cx;
     this.y = box.cy;
+    const outside = box.cx < 0 || box.cy < 0 || box.cx > width - 1 || box.cy > height - 1;
+    this.spare = outside ? 0.1 * Math.max(width, height) : 0;
     this.leastVisible = Math.min(0.85, this.visible(box.cx, box.cy) - 0.1);
     this.coarse = Math.max(2, Math.round(Math.min(box.rx, box.ry) / 10));
     this.firstFine = this.fine = this.cut(img, box.cx, box.cy, 2);
     this.firstRough = this.rough = this.cut(img, box.cx, box.cy, this.coarse);
+    this.usualRim = this.rim(img, box.cx, box.cy);
   }
 
   next(img: Uint8Array): Omit<Spot, 't'> {
@@ -173,13 +206,22 @@ export class Tracker {
     if (match.score < (jump > this.ry * 0.35 ? 0.7 : 0.45) || this.weak > WEAK_FRAMES) {
       this.lost = 1;
       this.weak = 0;
+      this.column = this.x;
+      this.x = guess.x;
+      this.y = guess.y;
       return { ...guess, score: match.score, lost: true };
     }
-    this.move(match, 1);
-    if (!match.partial && this.renews(img, match)) {
+    const aged = match.partial || match.score < AGED;
+    // El disco gira sobre la barra y la punta cambia de vista, pero su orilla no: si cambió parejo y la
+    // orilla se ve, la plantilla se hizo vieja. Solo entonces: con discos apilados, la orilla engaña.
+    const spot = aged && this.hasRim && this.changedAllOver(img, match) ? this.snap(img, match) : null;
+    if (spot) Object.assign(match, spot, { partial: false });
+    if (spot || (!match.partial && this.renews(img, match))) {
       this.fine = this.cut(img, match.x, match.y, 2);
       this.rough = this.cut(img, match.x, match.y, this.coarse);
     }
+    if (!aged && this.frames % 5 === 0) this.usualRim += (this.rim(img, match.x, match.y) - this.usualRim) * 0.1;
+    this.move(match, 1);
     return match.partial
       ? { x: match.x, y: match.y, score: match.score, partial: true }
       : { x: match.x, y: match.y, score: match.score };
@@ -192,6 +234,11 @@ export class Tracker {
   private renews(img: Uint8Array, { x, y, score }: Match): boolean {
     if (score > 0.8 && this.frames % 5 === 0) return true;
     if (score < 0.7 || score > 0.92) return false;
+    return this.changedAllOver(img, { x, y });
+  }
+
+  /** Si algo lo tapa, la parte que se ve sigue igual; si giró o cambió la luz, cambió todo. */
+  private changedAllOver(img: Uint8Array, { x, y }: { x: number; y: number }): boolean {
     return this.byParts(img, this.fine, Math.round(x), Math.round(y)) < 0.93;
   }
 
@@ -200,7 +247,7 @@ export class Tracker {
    * creerle: si no, el seguidor se cuelga de un poste o de la orilla y mide otra cosa.
    */
   private recover(img: Uint8Array): Omit<Spot, 't'> {
-    const guess = this.guess(this.lost + 1);
+    const guess = this.guess(1);
     const usual = this.radius(this.vx, this.vy);
     const { trial } = this;
     const near = trial && { x: trial.x + trial.vx, y: trial.y + trial.vy };
@@ -217,13 +264,71 @@ export class Tracker {
       return { x, y, score: match.score };
     }
     this.lost++;
-    return { ...guess, score: match.score, lost: true };
+    // Un momento sigue como iba; después se frena, o el supuesto se iría del cuadro y ya no la hallaría.
+    if (this.lost > COASTS) {
+      this.vx *= COASTING;
+      this.vy *= COASTING;
+    }
+    this.x += this.vx;
+    this.y += this.vy;
+    return { x: this.x, y: this.y, score: match.score, lost: true };
   }
 
   private convincing({ x, y, score, partial }: Match): boolean {
     // La barra sube y baja en su columna: un disco igual más allá es otro, guardado en el rack.
-    const aside = Math.abs(x - this.x) > this.ry * 0.8;
+    const aside = Math.abs(x - this.column) > this.ry * 0.8;
     return !aside && score >= (partial ? 0.8 : 0.7) && this.visible(x, y) >= this.leastVisible;
+  }
+
+  /** Qué tan marcada está la orilla del disco con el centro ahí. Pesan más los lados donde menos se ve. */
+  private rim(img: Uint8Array, cx: number, cy: number): number {
+    const { width, height, rx, ry } = this;
+    const gap = Math.max(1.5, ry * 0.05);
+    const sums = this.sv.fill(0);
+    const seen = this.n.fill(0);
+    for (let k = 0; k < RIM; k++) {
+      const x = cx + RIM_X[k] * rx;
+      const y = cy + RIM_Y[k] * ry;
+      const length = Math.hypot(RIM_X[k] / rx, RIM_Y[k] / ry);
+      const nx = (RIM_X[k] / rx / length) * gap;
+      const ny = (RIM_Y[k] / ry / length) * gap;
+      const ax = Math.round(x - nx), ay = Math.round(y - ny);
+      const bx = Math.round(x + nx), by = Math.round(y + ny);
+      if (Math.min(ax, bx, ay, by) < 0 || Math.max(ax, bx) >= width || Math.max(ay, by) >= height) continue;
+      const sector = (k * 8 / RIM) | 0;
+      sums[sector] += Math.min(RIM_CAP, Math.abs(img[by * width + bx] - img[ay * width + ax]));
+      seen[sector]++;
+    }
+    const { best } = this;
+    let count = 0;
+    for (let k = 0; k < 8; k++) if (seen[k] >= 3) best[count++] = sums[k] / seen[k];
+    if (count < 4) return 0;
+    const sorted = best.subarray(0, count).sort();
+    let low = 0;
+    const half = count >> 1;
+    for (let k = 0; k < half; k++) low += sorted[k];
+    return low / half;
+  }
+
+  /** Lleva el centro a donde la orilla coincide; null si no se ve casi completa. */
+  private snap(img: Uint8Array, { x, y }: Match): { x: number; y: number } | null {
+    const reach = Math.max(2, this.ry * RIM_REACH);
+    let best = { x, y };
+    let top = this.rim(img, x, y);
+    for (let step = reach / 2; step >= 0.5; step /= 2) {
+      for (let moved = true, turn = 0; moved && turn < 4; turn++) {
+        moved = false;
+        for (let i = 0; i < NEAR.length; i += 2) {
+          const at = { x: best.x + NEAR[i] * step, y: best.y + NEAR[i + 1] * step };
+          if (Math.hypot(at.x - x, at.y - y) > reach) continue;
+          const value = this.rim(img, at.x, at.y);
+          if (value > top) {
+            [best, top, moved] = [at, value, true];
+          }
+        }
+      }
+    }
+    return top < this.usualRim * RIM_CLEAR ? null : best;
   }
 
   /** Parte del disco que cabe en el cuadro si su centro está en (x, y). */
@@ -234,9 +339,10 @@ export class Tracker {
   }
 
   private guess(frames: number): { x: number; y: number } {
+    const { spare } = this;
     return {
-      x: Math.max(0, Math.min(this.width - 1, this.x + this.vx * frames)),
-      y: Math.max(0, Math.min(this.height - 1, this.y + this.vy * frames)),
+      x: Math.max(-spare, Math.min(this.width - 1 + spare, this.x + this.vx * frames)),
+      y: Math.max(-spare, Math.min(this.height - 1 + spare, this.y + this.vy * frames)),
     };
   }
 

@@ -64,7 +64,7 @@ test('de la serie al análisis, de regreso, y contra semanas pasadas', async ({ 
   await canvas.click({
     position: { x: (box.width - 360 * scale) / 2 + 175 * scale, y: (box.height - 640 * scale) / 2 + 307 * scale },
   });
-  await expect(page.getByText('Haz que el anillo rodee el disco.')).toBeVisible();
+  await expect(page.getByText('Haz que el anillo rodee la orilla de afuera del disco.')).toBeVisible();
   await page.getByRole('button', { name: 'Analizar', exact: true }).click();
   await expect(page.getByText('Se guardaron las medidas, no el video.')).toBeVisible({ timeout: 40_000 });
 

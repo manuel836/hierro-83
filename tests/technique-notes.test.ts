@@ -35,9 +35,11 @@ describe('recorrido', () => {
     const pulls = (...cm: number[]) => set(cm.map((rangeCm) => ({ rangeCm })), 'deadlift');
     const long = 'La 1 salió más larga que las demás: su medida puede fallar.';
     expect(texts(pulls(56, 49, 48, 49)).slice(0, 2)).toEqual([long, 'Recorrido parejo en las demás.']);
-    expect(texts(pulls(56, 45, 49, 48, 49)).slice(0, 2)).toEqual([long, 'La 2 se quedó corta: 91 % de las demás.']);
+    expect(texts(pulls(56, 43, 49, 48, 49)).slice(0, 2)).toEqual([long, 'La 2 se quedó corta: 87 % de las demás.']);
+    // La punta que se ve sube y baja si la barra se ladea: menos de 10 % no se juzga.
+    expect(texts(pulls(50, 49, 48, 46, 46))[0]).toBe('Recorrido parejo en las 5.');
     // Si se van acortando de verdad, se sigue diciendo.
-    expect(texts(pulls(50, 49, 45, 44, 44))[0]).toBe('3 de 5 se quedaron cortas: la 3, la 4 y la 5.');
+    expect(texts(pulls(50, 49, 44, 43, 43))[0]).toBe('3 de 5 se quedaron cortas: la 3, la 4 y la 5.');
     // En sentadilla sí se puede bajar menos en todas las demás.
     expect(texts(ranges(60, 54, 54, 54))[0]).toBe('3 de 4 se quedaron cortas: la 2, la 3 y la 4.');
   });

@@ -20,6 +20,7 @@ import {
   Quality,
   QTFF,
   UnsupportedInputFormatError,
+  type VideoSample,
   VideoSampleSink,
   WEBM,
 } from 'mediabunny';
@@ -27,12 +28,24 @@ import { toLocalDate } from '../stats/calendar';
 import { advice } from './advice';
 import { measureBody } from './body';
 import { Steady } from './camera';
+import { DiscFinder } from './disc';
 import { Drawing, SUMMARY_S } from './draw';
 import type { FontFile, Look } from './look';
 import type { PoseModel } from './pose';
 import { analyze } from './reps';
 import { toGray, Tracker, workSize } from './track';
-import type { Analysis, Body, BodyProblem, RunOptions, Spot, TechniqueErrorCode, VideoInfo } from './types';
+import type {
+  Analysis,
+  Body,
+  BodyProblem,
+  Box,
+  DiscSearch,
+  RunOptions,
+  Spot,
+  TechniqueErrorCode,
+  VideoInfo,
+} from './types';
+import { spotAt } from './view';
 import { Watcher } from './watch';
 
 /** Más cuadros por segundo no mejoran la medida y tardan más. En series largas bastan 30. */
@@ -47,6 +60,11 @@ const MAX_LOST_S = 1;
 const OUT_SHORT_SIDE = 720;
 const PREVIEW_SIDE = 960;
 const STILL_SIDE = 1920;
+/** Para hallar el disco: cuadros por segundo y segundos que se miran hacia cada lado. */
+const SEARCH_FPS = 10;
+const SEARCH_S = 8;
+/** Hacia atrás se decodifica por tramos: solo uno queda en memoria. */
+const CHUNK_S = 1.5;
 
 export class VideoProblem extends Error {
   constructor(
@@ -68,7 +86,19 @@ function canvas(width: number, height: number, read = false) {
   return { surface, ctx };
 }
 
+/** Un cuadro en grises, al tamaño de trabajo, y su segundo del video. */
+interface Gray {
+  t: number;
+  gray: Uint8Array;
+}
+
 export interface Measured {
+  /** Segundo del video donde empieza `path`. */
+  from: number;
+  /** Hacia atrás de la marca se perdió el disco: lo de antes no se midió. */
+  late: boolean;
+  /** El disco marcado, centrado donde estaba al empezar. */
+  box: Box;
   analysis: Analysis;
   path: Spot[];
   body: Body | null;
@@ -163,33 +193,135 @@ export class TechniqueVideo {
     }
   }
 
+  private gray(sample: VideoSample): Uint8Array {
+    const { workWidth: width, workHeight: height } = this.info;
+    const { ctx } = this.surface(width, height, true);
+    sample.draw(ctx, 0, 0, width, height);
+    return toGray(ctx.getImageData(0, 0, width, height).data, new Uint8Array(width * height));
+  }
+
+  /** El mismo cuadro que muestra `still(t)`, en grises y con el segundo en que empieza. */
+  private async grayAt(t: number): Promise<Gray> {
+    const at = this.first + Math.max(0, Math.min(t, this.info.duration - 0.01));
+    const sample = await new VideoSampleSink(this.track).getSample(at);
+    if (!sample) throw new VideoProblem('failed', `sin cuadro en ${t.toFixed(2)}`);
+    try {
+      return { t: sample.timestamp - this.first, gray: this.gray(sample) };
+    } finally {
+      sample.close();
+    }
+  }
+
+  private async *grays(from: number, to: number, fps: number): AsyncGenerator<Gray> {
+    for await (const { sample } of this.samples(from, to, fps)) {
+      let frame: Gray;
+      try {
+        frame = { t: sample.timestamp - this.first, gray: this.gray(sample) };
+      } finally {
+        sample.close();
+      }
+      yield frame;
+    }
+  }
+
+  /** Los cuadros de antes de `to`, del último al primero. */
+  private async *reversed(from: number, to: number, fps: number): AsyncGenerator<Gray> {
+    for (let end = to; end > from; end -= CHUNK_S) {
+      const start = Math.max(from, end - CHUNK_S);
+      const chunk: Gray[] = [];
+      for await (const frame of this.grays(start, end, fps)) {
+        // El que empezó antes del tramo es del que sigue; al inicio del recorte sí cuenta.
+        if (frame.t < end && (start === from || frame.t >= start)) chunk.push(frame);
+      }
+      while (chunk.length) yield chunk.pop()!;
+    }
+  }
+
+  /** Le da cuadros a un buscador hasta que ya no le hagan falta. */
+  private async gather(first: Gray, x: number, y: number, frames: AsyncIterable<Gray>, left: () => boolean): Promise<DiscFinder> {
+    const finder = new DiscFinder(first.gray, this.info.workWidth, this.info.workHeight, x, y);
+    for await (const { t, gray } of frames) {
+      if (t === first.t) continue;
+      if (left() || !finder.add(gray)) break;
+    }
+    return finder;
+  }
+
+  /** El disco que se tocó, mirando hacia adelante y, si ahí no se mueve, hacia atrás. */
+  async disc({ from, to, t, x, y }: DiscSearch, left: () => boolean): Promise<Box | null> {
+    const marked = await this.grayAt(t);
+    let finder = await this.gather(marked, x, y, this.grays(t, Math.min(to, t + SEARCH_S), SEARCH_FPS), left);
+    if (!finder.moving && t > from && !left()) {
+      const back = this.reversed(Math.max(from, t - SEARCH_S), marked.t, SEARCH_FPS);
+      const other = await this.gather(marked, x, y, back, left);
+      if (other.moving) finder = other;
+    }
+    return left() ? null : finder.find();
+  }
+
+  /**
+   * Sigue el disco desde donde se marcó hacia atrás, hasta el inicio del recorte o hasta perderlo.
+   * Los puntos van en orden, con segundos del video; `tracker` queda listo para seguir adelante.
+   */
+  private async before(from: number, markedAt: number, box: Box, fps: number, onProgress: (t: number) => void) {
+    const { workWidth: width, workHeight: height } = this.info;
+    const marked = await this.grayAt(markedAt);
+    const tracker = new Tracker(marked.gray, width, height, box);
+    const known: Spot[] = [{ t: marked.t, x: box.cx, y: box.cy, score: 1 }];
+    const back = new Tracker(marked.gray, width, height, box);
+    let seen = marked.t;
+    for await (const { t, gray } of this.reversed(from, marked.t, fps)) {
+      const spot: Spot = { t, ...back.next(gray) };
+      known.push(spot);
+      if (!spot.lost) seen = t;
+      else if (seen - t > MAX_LOST_S) break;
+      onProgress(t);
+    }
+    while (known[known.length - 1].lost) known.pop();
+    return { tracker, known: known.reverse() };
+  }
+
   /** Sin `eyes` solo se mide la barra. */
   async measure(
     options: RunOptions,
     onProgress: (done: number) => void,
     eyes: PoseModel | null = null,
   ): Promise<Measured> {
-    const { from, to, box, discCm, lift, athlete, thighs } = options;
+    const { from, to, box, markedAt = from, discCm, lift, athlete, thighs } = options;
     const { workWidth: width, workHeight: height } = this.info;
-    const watcher = eyes && new Watcher(eyes, options, { width, height });
     const { ctx } = this.surface(width, height, true);
     const gray = new Uint8Array(width * height);
-    const path: Spot[] = [];
+    const fps = pace(from, to);
+    const back = Math.max(0, Math.min(markedAt, to) - from);
+    const total = to - from + back;
     let tracker: Tracker | null = null;
+    /** Lo seguido hacia atrás desde la marca, con segundos desde `start`. */
+    let known: Spot[] = [];
+    let start = from;
+    if (back > 0) {
+      const found = await this.before(from, from + back, box, fps, (t) => onProgress((from + back - t) / total));
+      tracker = found.tracker;
+      // Si antes se perdió, el recorrido empieza donde sí se vio.
+      if (found.known[0].t - from > 1 / fps) start = found.known[0].t;
+      known = found.known.map((spot) => ({ ...spot, t: Math.max(0, spot.t - start) }));
+    }
+    const first = known.length ? { ...box, cx: known[0].x, cy: known[0].y } : box;
+    const watcher = eyes && new Watcher(eyes, { ...options, box: first }, { width, height });
+    const path: Spot[] = [];
     let steady: Steady | null = null;
     let seen = 0;
     let lostAt: number | null = null;
-    for await (const { sample, t } of this.samples(from, to, pace(from, to))) {
+    // La milésima evita que el redondeo traiga el cuadro anterior al primero que se vio.
+    for await (const { sample, t } of this.samples(start === from ? from : start + 0.001, to, fps)) {
       sample.draw(ctx, 0, 0, width, height);
       toGray(ctx.getImageData(0, 0, width, height).data, gray);
+      steady ??= new Steady(gray, width, height, first);
+      steady.add(gray);
       let spot: Spot;
-      if (tracker && steady) {
-        steady.add(gray);
-        spot = { t, ...tracker.next(gray) };
-      } else {
+      if (known.length && t <= known[known.length - 1].t + 0.001) spot = spotAt(known, t);
+      else if (tracker) spot = { t, ...tracker.next(gray) };
+      else {
         tracker = new Tracker(gray, width, height, box);
-        steady = new Steady(gray, width, height, box);
-        steady.add(gray);
         spot = { t, x: box.cx, y: box.cy, score: 1 };
       }
       path.push(spot);
@@ -200,24 +332,25 @@ export class TechniqueVideo {
         lostAt = path[seen - 1].t;
         break;
       }
-      onProgress(t / (to - from));
+      onProgress((back + start - from + t) / total);
     }
-    steady?.shifts(path.map((spot) => spot.y))?.forEach((shift, i) => Object.assign(path[i], { camX: shift.x, camY: shift.y }));
+    steady?.shifts(path)?.forEach((shift, i) => Object.assign(path[i], { camX: shift.x, camY: shift.y }));
     // Las posiciones supuestas del final no se miden ni se dibujan.
     path.length = seen;
     const analysis = analyze(path, discCm / (2 * box.ry), lift, lostAt);
     // Si la cámara no está de lado exacto, el disco se ve angosto y el avance de la barra, corto.
     const facing = Math.max(0.5, Math.min(1, box.rx / box.ry));
     for (const rep of analysis.reps) rep.driftCm /= facing;
-    if (!watcher) return { analysis, path, body: null, bodyProblem: null };
+    const measured = { from: start, late: start > from, box: first, analysis, path };
+    if (!watcher) return { ...measured, body: null, bodyProblem: null };
     const poses = watcher.poses.filter(({ frame }) => frame < seen);
-    const { body, problem } = measureBody({ poses, path, analysis, box, discCm, athlete, thighs, height });
-    return { analysis, path, body, bodyProblem: watcher.failed ? 'failed' : problem };
+    const { body, problem } = measureBody({ poses, path, analysis, box: first, discCm, athlete, thighs, height });
+    return { ...measured, body, bodyProblem: watcher.failed ? 'failed' : problem };
   }
 
   async render(
-    { from, to, box, discCm, kg, athlete }: RunOptions,
-    { analysis, path, body }: Measured,
+    { to, discCm, kg, athlete }: RunOptions,
+    { from, box, analysis, path, body }: Measured,
     look: Look,
     fonts: { display: string; body: string },
     onProgress: (done: number) => void,

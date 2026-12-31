@@ -120,6 +120,12 @@ export default function ResultStep(props: ResultStepProps) {
   const tips = found ? advice(analysis, body, athlete, kg) : [];
   return (
     <>
+      {result.late && (
+        <p role="alert" className="text-base text-warning">
+          Medí desde el segundo{'\u00a0'}
+          {Math.ceil(result.from)}: antes algo tapó el disco o salió del cuadro.
+        </p>
+      )}
       {analysis.lostAt !== null && (
         <p role="alert" className="text-base text-warning">
           Perdí el disco en el segundo{'\u00a0'}

@@ -204,7 +204,7 @@ describe('overview', () => {
       const { bestCm, short, long } = overview({ ...squat(squats(cm)), lift });
       return [Math.round(bestCm), short, long];
     };
-    expect(of('deadlift', 68, 55, 60, 60, 59)).toEqual([60, [1], [0]]);
+    expect(of('deadlift', 68, 53, 60, 60, 59)).toEqual([60, [1], [0]]);
     expect(of('squat', 68, 55, 60, 60, 59)).toEqual([68, [1, 2, 3, 4], []]);
     // Si ninguna se parece a otra, no hay con qué dudar de la más larga.
     expect(of('deadlift', 60, 50, 40)).toEqual([60, [1, 2], []]);

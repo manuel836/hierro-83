@@ -322,8 +322,12 @@ export function analyze(path: Spot[], cmPerPx: number, lift: Lift, lostAt: numbe
 /** Repeticiones que sí se terminaron. */
 export const completed = (a: Analysis) => a.reps.filter((rep) => !rep.failed).length;
 
-/** Lo que puede variar el recorrido sin decir nada: en los cortos, el 5 % es menos que el error. */
-const slack = (cm: number) => Math.max(SHORT_CM, cm * 0.05);
+/**
+ * Lo que puede variar el recorrido sin decir nada: en los cortos, el 5 % es menos que el error. En peso
+ * muerto, el doble: solo se ve una punta de la barra, que sube o baja si se ladea, y el piso y el bloqueo
+ * ya fijan el recorrido.
+ */
+const slack = (lift: Lift, cm: number) => Math.max(SHORT_CM, cm * (lift === 'deadlift' ? 0.1 : 0.05));
 
 /**
  * Contra cuál se comparan las demás. En peso muerto el recorrido lo fijan el piso y el bloqueo: una
@@ -331,7 +335,7 @@ const slack = (cm: number) => Math.max(SHORT_CM, cm * 0.05);
  */
 function longest(lift: Lift, ranges: number[]): number {
   const down = [...ranges].sort((x, y) => y - x);
-  const confirmed = (cm: number, i: number) => down[i + 1] >= cm - slack(cm);
+  const confirmed = (cm: number, i: number) => down[i + 1] >= cm - slack(lift, cm);
   return (lift === 'deadlift' ? down.find(confirmed) : undefined) ?? down[0] ?? 0;
 }
 
@@ -348,7 +352,7 @@ export function overview(a: Analysis): {
   const sure = a.reps.filter((rep) => !rep.doubt && !rep.failed);
   const usable = sure.length ? sure : a.reps;
   const bestCm = longest(a.lift, usable.map((rep) => rep.rangeCm));
-  const enough = bestCm - slack(bestCm);
+  const enough = bestCm - slack(a.lift, bestCm);
   const fastest = Math.max(0, ...usable.map((rep) => rep.speed));
   const which = (test: (rep: Rep) => boolean) =>
     a.reps.flatMap((rep, i) => (sure.includes(rep) && test(rep) ? [i] : []));

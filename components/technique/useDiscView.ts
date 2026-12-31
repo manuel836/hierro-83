@@ -41,6 +41,8 @@ interface DiscView {
   mark: Mark | null;
   ratio: number;
   zoomed: boolean;
+  /** El anillo aún no se ajusta: el temblor de un toque no cuenta como moverlo. */
+  unset: boolean;
   onMark: (change: (mark: Mark | null) => Mark) => void;
   onZoom: () => void;
   /** Un toque en la imagen completa, en pixeles de trabajo. */
@@ -48,7 +50,7 @@ interface DiscView {
 }
 
 /** El lienzo donde se marca el disco: lo pinta y atiende dedos y teclado. */
-export function useDiscView({ bitmap, image, mark, ratio, zoomed, onMark, onZoom, onTap }: DiscView) {
+export function useDiscView({ bitmap, image, mark, ratio, zoomed, unset, onMark, onZoom, onTap }: DiscView) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<Size | null>(null);
   const pointers = useRef(new Map<number, Point>());
@@ -100,7 +102,7 @@ export function useDiscView({ bitmap, image, mark, ratio, zoomed, onMark, onZoom
     const other = [...pointers.current].find(([id]) => id !== event.pointerId)?.[1];
     pointers.current.set(event.pointerId, after);
     if (tap.current && gap(tap.current, after) > TAP_SLOP) tap.current = null;
-    if (!zoomed) return;
+    if (!zoomed || (unset && tap.current)) return;
     if (!other) move(before, after, 1);
     else {
       const spread = gap(before, other);

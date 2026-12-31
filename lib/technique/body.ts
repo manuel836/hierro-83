@@ -7,6 +7,7 @@
  */
 import { POINTS, SURE } from './person';
 import { buildFrom, USUAL_HEIGHT_CM } from './proportions';
+import { steadyFigures } from './skeleton';
 import type { Analysis, Athlete, Body, BodyProblem, BodyRep, Box, Dot, Rep, Spot } from './types';
 
 /** Lo que reconoció el modelo en un cuadro. */
@@ -37,8 +38,13 @@ const SIDES = [
 type Joint = keyof (typeof SIDES)[0];
 const LEG = ['hip', 'knee', 'ankle'] as const;
 
-/** Con el disco más angosto que esto, la cámara está muy de frente para medir ángulos. */
-export const LEAST_WIDE = 0.8;
+/**
+ * Con el disco más angosto que esto, la cámara está a casi 60° de lado: los ángulos ya no son de fiar.
+ * Un poco más de 0.5, que es lo menos que mide `discWidth` aunque el disco esté de frente.
+ */
+export const LEAST_WIDE = 0.52;
+/** Viendo solo una pierna, lo abierto de la rodilla no se compensa con la otra: hasta 37°. */
+const LEAST_WIDE_ONE_LEG = 0.8;
 /**
  * Grados del muslo en el paralelo de competencia, según el modelo: la cadera, un poco
  * abajo de la rodilla (medido en 24 fotos). La pierna de este lado está más cerca de la
@@ -125,7 +131,7 @@ class Track {
 }
 
 /** Los puntos sobre el fondo: si la cámara se mueve, el cuerpo se corre con ella. */
-function follow({ poses, path }: BodyInput) {
+function follow({ poses, path }: BodyInput, stretch: number) {
   const read = (pose: Pose, index: number): Seen => {
     const { t, camX = 0, camY = 0 } = path[pose.frame];
     const [x, y, sure] = [0, 1, 2].map((k) => pose.points[index * 3 + k]);
@@ -134,29 +140,50 @@ function follow({ poses, path }: BodyInput) {
   const trust = (side: number) =>
     mean(poses.flatMap((pose) => LEG.map((joint) => read(pose, SIDES[side][joint]).sure)));
   const near = trust(0) >= trust(1) ? 0 : 1;
-  // El otro lado ayuda solo si se ve casi igual de bien en toda la serie: alternar daría brincos.
+  // El otro lado cuenta igual solo si se ve casi igual de bien en toda la serie.
   const both = trust(1 - near) >= Math.max(SURE, trust(near) * 0.75);
 
-  /** Con `mixed` cuentan los dos lados aunque la otra pierna no se mida. */
-  const track = (joint: Joint, mixed = both) =>
-    new Track(
-      poses.map((pose) => {
-        const a = read(pose, SIDES[near][joint]);
-        const b = read(pose, SIDES[1 - near][joint]);
-        const sum = a.sure + b.sure;
-        if (!mixed || sum <= 0) return a;
-        const mix = (p: number, q: number) => (p * a.sure + q * b.sure) / sum;
-        return { t: a.t, x: mix(a.x, b.x), y: mix(a.y, b.y), sure: Math.max(a.sure, b.sure) };
-      }),
-    );
+  /**
+   * Una articulación en cada postura. Entre un lado y otro hay siempre la misma distancia: si se
+   * promediaran tal cual, el punto se iría a la otra pierna cada vez que una se ve peor.
+   * `mixed`: a la mitad entre los dos lados; si no, del lado cercano.
+   */
+  const joint = (name: Joint, mixed = both): Seen[] => {
+    const pairs = poses.map((pose) => [read(pose, SIDES[near][name]), read(pose, SIDES[1 - near][name])] as const);
+    const seen = pairs.filter(([a, b]) => a.sure >= SURE && b.sure >= SURE);
+    if (seen.length < 3) return pairs.map(([a, b]) => (mixed && b.sure > a.sure ? b : a));
+    const gap = { x: median(seen.map(([a, b]) => b.x - a.x)), y: median(seen.map(([a, b]) => b.y - a.y)) };
+    const part = mixed ? 0.5 : 0;
+    return pairs.map(([a, b]) => {
+      // Lo que apenas se ve no opina si el otro lado está a la vista.
+      const [wa, wb] = [a, b].map(({ sure }) => (sure >= SURE ? sure : sure * 0.1));
+      const sum = wa + wb || 1;
+      const mix = (p: number, q: number) => (p * wa + q * wb) / sum;
+      return {
+        t: a.t,
+        x: mix(a.x + gap.x * part, b.x - gap.x * (1 - part)),
+        y: mix(a.y + gap.y * part, b.y - gap.y * (1 - part)),
+        sure: Math.max(a.sure, b.sure),
+      };
+    });
+  };
+  const [shoulder, hip, knee, ankle] = [joint('shoulder', true), joint('hip'), joint('knee'), joint('ankle')];
+  const firm = steadyFigures(
+    poses.map((_, i) => ({ t: hip[i].t, shoulder: shoulder[i], hip: hip[i], knee: knee[i], ankle: ankle[i] })),
+    stretch,
+  );
+  const drawn = (name: 'shoulder' | 'hip' | 'knee' | 'ankle') => new Track(firm.map((figure) => ({ t: figure.t, ...figure[name] })));
   const joints = {
-    shoulder: track('shoulder', true),
-    hip: track('hip'),
-    knee: track('knee'),
-    ankle: track('ankle'),
-    toe: track('toe'),
+    // Se mide con lo que se vio, tal cual: así se calibró con 20 personas (24 dic 2026).
+    shoulder: new Track(shoulder),
+    hip: new Track(hip),
+    knee: new Track(knee),
+    ankle: new Track(ankle),
+    toe: new Track(joint('toe')),
     // La barra queda entre los dos pies: el medio pie sale de ambos.
-    feet: { toe: track('toe', true), heel: track('heel', true) },
+    feet: { toe: new Track(joint('toe', true)), heel: new Track(joint('heel', true)) },
+    // Con los huesos firmes se dibuja lo tapado y se toman los largos, que no cambian.
+    drawn: { shoulder: drawn('shoulder'), hip: drawn('hip'), knee: drawn('knee'), ankle: drawn('ankle') },
   };
   return { joints, both };
 }
@@ -178,7 +205,7 @@ const known = <T,>(values: (T | null)[]): T[] => values.filter((value): value is
 class Measurer {
   private readonly joints: ReturnType<typeof follow>['joints'];
   /** Se miden las dos piernas juntas. */
-  private readonly both: boolean;
+  readonly both: boolean;
   /** Hacia dónde mira; 0 si no se vio. */
   readonly facing: 1 | -1 | 0;
   /** Con la cámara un poco de lado, lo horizontal se ve más corto. */
@@ -190,8 +217,8 @@ class Measurer {
 
   constructor(private readonly input: BodyInput) {
     const { analysis, box } = input;
-    ({ joints: this.joints, both: this.both } = follow(input));
     this.stretch = 1 / clamp(box.rx / box.ry, LEAST_WIDE, 1);
+    ({ joints: this.joints, both: this.both } = follow(input, this.stretch));
     this.standing = analysis.reps.flatMap((rep) => (analysis.lift === 'squat' ? [rep.start, rep.end] : [rep.end]));
     this.facing = this.look();
     this.lean = analysis.lift === 'squat' ? this.leanToBar() : (t) => this.leanToShoulder(t);
@@ -231,7 +258,7 @@ class Measurer {
 
   /** Pixeles por centímetro a la distancia del cuerpo. */
   private bodyScale(): number | null {
-    const { hip, knee, ankle } = this.joints;
+    const { hip, knee, ankle } = this.joints.drawn;
     const legs = known(
       this.standing.map((t) => {
         const [h, k, a] = [hip.at(t), knee.at(t), ankle.at(t)];
@@ -320,7 +347,7 @@ class Measurer {
   }
 
   build() {
-    const { shoulder, hip, knee, ankle } = this.joints;
+    const { shoulder, hip, knee, ankle } = this.joints.drawn;
     const seen = known(
       this.standing.map((t) => {
         const [s, h, k, a] = [shoulder.at(t), hip.at(t), knee.at(t), ankle.at(t)];
@@ -338,7 +365,8 @@ class Measurer {
 
   skeleton(): Body['skeleton'] {
     const { path, poses, analysis } = this.input;
-    const { shoulder, hip, knee, ankle, toe } = this.joints;
+    const { shoulder, toe } = this.joints;
+    const { hip, knee, ankle } = this.joints.drawn;
     return poses.map(({ frame }) => {
       const { t } = path[frame];
       return {
@@ -361,6 +389,7 @@ export function measureBody(input: BodyInput): { body: Body | null; problem: Bod
   const usable = poses.filter(({ points }) => points.length === POINTS * 3);
   if (usable.length < 5) return { body: null, problem: 'hidden' };
   const measurer = new Measurer({ ...input, poses: usable });
+  if (!measurer.both && box.rx / box.ry < LEAST_WIDE_ONE_LEG) return { body: null, problem: 'angle' };
   const { facing } = measurer;
   // Sin saber de qué lado está el frente, los ángulos saldrían al revés.
   if (facing === 0) return { body: null, problem: 'hidden' };

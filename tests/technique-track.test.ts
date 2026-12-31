@@ -151,11 +151,53 @@ describe('Tracker', () => {
     expect(Math.hypot(back[2].x - at(16)[0], back[2].y - at(16)[1])).toBeLessThan(1);
   });
 
+  test('si el disco gira y la punta de la barra se corre, no lo pierde mientras se vea completo', () => {
+    // Como en un peso muerto grabado de cerca: la punta sobresale y se mueve sobre el disco.
+    const tracker = start();
+    let worst = 0;
+    let lost = 0;
+    for (let i = 1; i <= 90; i++) {
+      const y = 90 + 80 * Math.sin((i / 90) * Math.PI);
+      const img = frame({ disc: [80, y], turn: i * 0.14, noise: 8 });
+      const tip = { x: 80 + 13 * Math.sin(i / 4), y: y + 15 * Math.cos(i / 4) };
+      for (let dy = -13; dy <= 13; dy++) {
+        for (let dx = -13; dx <= 13; dx++) {
+          if (Math.hypot(dx, dy) < 13) img[Math.round(tip.y + dy) * W + Math.round(tip.x + dx)] = 245;
+        }
+      }
+      const spot = tracker.next(img);
+      if (spot.lost) lost++;
+      worst = Math.max(worst, Math.hypot(spot.x - 80, spot.y - y));
+    }
+    expect(lost).toBe(0);
+    expect(worst).toBeLessThan(5);
+  });
+
+  test('siguiendo solo un pedazo del disco, no se acomoda a una orilla que no tiene', () => {
+    // Así se alinean los cuadros al buscar el disco: un corrimiento aquí deja el anillo chico.
+    const tracker = new Tracker(frame({ disc: [80, 90] }), W, H, { cx: 80, cy: 90, rx: 12, ry: 12 }, false);
+    for (let i = 1; i <= 40; i++) {
+      const spot = tracker.next(frame({ disc: [80, 90 + i], noise: 25 }));
+      expect(Math.hypot(spot.x - 80, spot.y - 90 - i)).toBeLessThan(1.5);
+    }
+  });
+
   test('perdido, no se cuelga de algo parecido que asoma en la orilla', () => {
     const tracker = start();
     for (let i = 1; i <= 10; i++) tracker.next(frame({ disc: at(i) }));
     const edge: [number, number] = [at(12)[0], H - 6];
     for (let i = 0; i < 20; i++) expect(tracker.next(frame({ disc: edge, noise: 6 })).lost).toBe(true);
+  });
+
+  test('marcado con el centro abajo del cuadro, lo sigue sin recortarlo a la imagen', () => {
+    // Cortado al inicio: baja un poco más y luego sube hasta verse completo.
+    const cy = (i: number) => (i <= 6 ? H + 4 + i : H + 10 - 5 * (i - 6));
+    const tracker = new Tracker(frame({ disc: [80, cy(0)] }), W, H, { ...BOX, cy: cy(0) });
+    for (let i = 1; i <= 30; i++) {
+      const spot = tracker.next(frame({ disc: [80, cy(i)] }));
+      expect(spot.lost).toBeUndefined();
+      expect(Math.abs(spot.y - cy(i))).toBeLessThan(2);
+    }
   });
 
   test('perdido mucho rato, la suposición no se sale del cuadro', () => {

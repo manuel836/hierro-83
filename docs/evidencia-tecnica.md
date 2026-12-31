@@ -19,7 +19,8 @@ Se dan como mucho tres, en este orden. No cuentan las repeticiones dudosas ni la
 - **Regla:** si en la mitad o más faltaron 5° para romper el paralelo, «Baja un poco más». Si las
   del final quedaron cortas contra la mejor, «Termina antes de acortar»; si fueron otras,
   «Hazlas todas completas».
-- **Práctico:** el margen de 5°, la pausa de 2 segundos y que recorte es menos de 95 %.
+- **Práctico:** el margen de 5°, la pausa de 2 segundos y que recorte es menos de 95 % (90 % en peso
+  muerto, donde solo se ve una punta de la barra y se ladea).
 
 ## Sentadilla: rodillas, tobillo y espalda
 

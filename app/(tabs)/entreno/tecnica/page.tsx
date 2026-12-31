@@ -18,7 +18,7 @@ import { TechniqueClient, TechniqueError } from '../../../../lib/technique/clien
 import { readSetLink, type SetLink } from '../../../../lib/technique/link';
 import { toLogged, type LoggedSet } from '../../../../lib/technique/log';
 import type { Athlete, Box, Lift, Progress, RunResult } from '../../../../lib/technique/types';
-import { errorText, trim, workTitle } from '../../../../lib/technique/view';
+import { errorText, momentIn, trim, workTitle } from '../../../../lib/technique/view';
 
 type Step = 'pick' | 'trim' | 'disc' | 'work' | 'result';
 
@@ -93,7 +93,7 @@ export default function TecnicaPage() {
     // «stopped» es lo que la propia pantalla detuvo: no hay nada que avisar.
     if (next.code !== 'stopped') setError(next);
   }, []);
-  const { info, opening, open, frame, still: getStill, run, close, reset } = useTechnique(fail);
+  const { info, opening, open, frame, still: getStill, disc, run, close, reset } = useTechnique(fail);
 
   // En un efecto: la página es estática y debe hidratar igual en todos lados.
   useEffect(() => setSupported(TechniqueClient.supported()), []);
@@ -116,7 +116,14 @@ export default function TecnicaPage() {
     setStep(next);
   }, []);
 
-  const stale = step === 'disc' && still?.t !== range.from;
+  const moment = momentIn(range, marking.t);
+  const stale = step === 'disc' && still?.t !== moment;
+  const shown = still !== null;
+  // Si el recorte dejó fuera el momento donde se marcó, esa marca ya no sirve.
+  useEffect(() => {
+    if (step !== 'disc' || marking.t === null || marking.t === moment) return;
+    setMarking((now) => ({ ...now, t: null, mark: null, ring: 'unset', ratio: null, zoomed: false }));
+  }, [step, marking.t, moment]);
   const heading = useRef<HTMLHeadingElement>(null);
   const focused = useRef<Step>('pick');
   useEffect(() => {
@@ -131,19 +138,25 @@ export default function TecnicaPage() {
   useEffect(() => {
     if (!stale) return;
     let done = false;
-    getStill(range.from).then(
-      (next) => {
-        if (done) next.bitmap.close();
-        else setStill({ t: range.from, ...next });
-      },
-      (cause) => {
-        if (!done) fail(cause);
-      },
+    // Al deslizar el momento solo se pide el cuadro donde se detiene.
+    const timer = setTimeout(
+      () =>
+        getStill(moment).then(
+          (next) => {
+            if (done) next.bitmap.close();
+            else setStill({ t: moment, ...next });
+          },
+          (cause) => {
+            if (!done) fail(cause);
+          },
+        ),
+      shown ? 200 : 0,
     );
     return () => {
       done = true;
+      clearTimeout(timer);
     };
-  }, [stale, range.from, getStill, fail]);
+  }, [stale, shown, moment, getStill, fail]);
 
   async function choose(file: File) {
     setError(null);
@@ -165,16 +178,16 @@ export default function TecnicaPage() {
   async function analyze(box: Box, discCm: number) {
     setProgress(START);
     go('work');
-    const used = { from: range.from, athlete, kg: readKg(kg) };
+    const used = { athlete, kg: readKg(kg) };
     const { clientId, day, link: source } = kept.video;
     const thighs = shelf.sets.flatMap((set) => (set.clientId === clientId ? [] : (set.thigh ?? [])));
     const done = await run(
-      { lift, kg: used.kg, from: used.from, to: range.to, box, discCm, athlete, thighs },
+      { lift, kg: used.kg, from: range.from, to: range.to, box, markedAt: moment, discCm, athlete, thighs },
       setProgress,
     );
     if (done) {
       const logged = toLogged(done, { clientId, day, kg: used.kg, setClientId: source?.setClientId ?? null });
-      setResult({ run: done, ...used, logged, removed: false });
+      setResult({ run: done, from: done.from, ...used, logged, removed: false });
       setStep('result');
       if (logged.reps.length) void shelf.save(logged);
     } else {
@@ -277,11 +290,14 @@ export default function TecnicaPage() {
       )}
       {step === 'disc' &&
         info &&
-        (still && !stale ? (
+        (still && !(stale && error) ? (
           <DiscStep
             info={info}
             still={still}
+            range={range}
+            moment={moment}
             marking={marking}
+            onFind={(x, y) => disc({ ...range, t: moment, x, y })}
             onChange={setMarking}
             onAnalyze={(box, discCm) => void analyze(box, discCm)}
           />

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { TechniqueClient, TechniqueError } from '../../lib/technique/client';
-import type { Progress, RunOptions, VideoInfo } from '../../lib/technique/types';
+import type { DiscSearch, Progress, RunOptions, VideoInfo } from '../../lib/technique/types';
 
 // Fuera del componente: el gesto de regresar del iPhone saca de la pantalla, y al
 // volver se puede seguir con el mismo video.
@@ -46,6 +46,7 @@ export function useTechnique(onError: (error: unknown) => void) {
 
   const frame = useCallback((t: number) => client.frame(t), []);
   const still = useCallback((t: number) => client.still(t), []);
+  const disc = useCallback((search: DiscSearch) => client.disc(search), []);
 
   /** null si se canceló o falló. */
   const run = useCallback(
@@ -65,7 +66,7 @@ export function useTechnique(onError: (error: unknown) => void) {
     setInfo(null);
   }, []);
 
-  return { info, opening, open, frame, still, run, close, reset };
+  return { info, opening, open, frame, still, disc, run, close, reset };
 }
 
 export function asTechniqueError(error: unknown): TechniqueError {

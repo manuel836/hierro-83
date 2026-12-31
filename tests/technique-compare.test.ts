@@ -98,7 +98,13 @@ describe('con cuáles se compara', () => {
     expect(similarSets(pull('2026-12-24', 55), [pull('2026-12-17', 42)])).toEqual([]);
     expect(similarSets(pull('2026-12-24', 55), [pull('2026-12-17', 52)])).toHaveLength(1);
     // En sentadilla, bajar más es justo lo que se quiere ver.
-    expect(similarSets(set('2026-12-24', {}, [{ cm: 68 }]), [set('2026-12-17', {}, [{ cm: 52 }])])).toHaveLength(1);
+    expect(similarSets(set('2027-01-24', {}, [{ cm: 68 }]), [set('2027-01-17', {}, [{ cm: 52 }])])).toHaveLength(1);
+  });
+
+  test('una sentadilla de antes del arreglo del anillo, que pudo salir inflada, solo cuenta si mide parecido', () => {
+    const now = set('2027-01-05', {}, [{ cm: 60 }]);
+    expect(similarSets(now, [set('2026-12-20', {}, [{ cm: 78 }])])).toEqual([]);
+    expect(similarSets(now, [set('2026-12-20', {}, [{ cm: 63 }])])).toHaveLength(1);
   });
 });
 
