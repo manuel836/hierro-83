@@ -1,40 +1,14 @@
 import { z } from 'zod';
+import { CODE_LENGTH, MAX_NOTE, cleanCode } from '../coach/week';
 
 /**
  * Validación zod en el borde — coaching (T10, S18, F07).
- * El coach_id y el client_id nunca vienen del body: el coach
- * lo pone el servidor desde la sesión (auth.uid()) y el
- * cliente va en la ruta. Límites = checks de
- * replica/schema.sql (programa 1–52 semanas; objetivo
- * 500–10000 kcal; applies_to en lista cerrada).
+ * El coach_id, el client_id y el sender_id nunca vienen del
+ * body: los pone el servidor desde la sesión (auth.uid()) y
+ * la otra persona va en la ruta.
  */
 
 export const coachClientIdSchema = z.string().uuid();
-
-const programAssignSchema = z.object({
-  name: z.string().min(1).max(200),
-  weeks: z.number().int().min(1).max(52),
-});
-
-const targetAssignSchema = z.object({
-  applies_to: z.enum(['default', 'training', 'rest']).default('default'),
-  kcal: z.number().min(500).max(10000),
-  protein_g: z.number().min(0),
-  carbs_g: z.number().min(0),
-  fat_g: z.number().min(0),
-});
-
-/** Asignar programa y/o objetivo: al menos uno de los dos. */
-export const assignBodySchema = z
-  .object({
-    program: programAssignSchema.optional(),
-    target: targetAssignSchema.optional(),
-  })
-  .refine((value) => value.program !== undefined || value.target !== undefined);
-
-export type AssignInput = z.infer<typeof assignBodySchema>;
-export type ProgramAssignInput = z.infer<typeof programAssignSchema>;
-export type TargetAssignInput = z.infer<typeof targetAssignSchema>;
 
 /**
  * Revisión de sesión (T11, F07): feedback obligatorio, nota
@@ -48,49 +22,31 @@ export const reviewBodySchema = z.object({
 
 export type ReviewInput = z.infer<typeof reviewBodySchema>;
 
-/** Mensaje coach↔cliente: 1–5000 caracteres (check de schema.sql). */
-export const messageBodySchema = z.object({
-  body: z.string().min(1).max(5000),
+/** Se recorta antes de contar. */
+export const messageBodySchema = z.strictObject({
+  /** Lo pone la pantalla: reintentar no manda dos. */
+  id: z.uuid(),
+  body: z.string().trim().min(1).max(2000),
 });
 
-export type MessageInput = z.infer<typeof messageBodySchema>;
-
-const dateStringSchema = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/)
-  .refine((value) => {
-    const [y, m, d] = value.split('-').map(Number);
-    const parsed = new Date(Date.UTC(y, m - 1, d));
-    return (
-      parsed.getUTCFullYear() === y &&
-      parsed.getUTCMonth() === m - 1 &&
-      parsed.getUTCDate() === d
-    );
-  });
-
-/** Crear un check-in (T11): el coach fija el cliente y la fecha límite. */
-export const checkInCreateSchema = z.object({
-  clientId: z.string().uuid(),
-  dueDate: dateStringSchema,
+/** El código tal como se escribe o se pega: se limpia antes de medirlo. */
+export const codeBodySchema = z.strictObject({
+  code: z.string().max(40).transform(cleanCode).pipe(z.string().length(CODE_LENGTH)),
 });
 
-export type CheckInCreateInput = z.infer<typeof checkInCreateSchema>;
-
-/** Respuestas estructuradas del check-in (T11, DESIGN.md). */
-const checkInAnswersSchema = z
-  .object({
-    weightKg: z.number().min(30).max(300).optional(),
-    sleepHours: z.number().min(0).max(24).optional(),
-    energy: z.number().int().min(1).max(5).optional(),
-    soreness: z.number().int().min(1).max(5).optional(),
-    stress: z.number().int().min(1).max(5).optional(),
-    photoPath: z.string().max(500).optional(),
-  })
-  .refine((value) => Object.keys(value).length > 0);
-
-export const checkInAnswerSchema = z.object({
-  answers: checkInAnswersSchema,
+export const checkInBodySchema = z.strictObject({
+  due: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  answers: z
+    .strictObject({
+      energy: z.enum(['good', 'fair', 'poor']),
+      soreness: z.enum(['none', 'some', 'lots']),
+      stress: z.enum(['low', 'medium', 'high']),
+      note: z.string().trim().max(MAX_NOTE).optional(),
+    })
+    // Una nota vacía no se guarda.
+    .transform(({ note, ...answers }) => (note ? { ...answers, note } : answers)),
 });
 
-export type CheckInAnswerInput = z.infer<typeof checkInAnswerSchema>;
-export type CheckInAnswers = z.infer<typeof checkInAnswersSchema>;
+export const checkInDaySchema = z.strictObject({
+  day: z.number().int().min(0).max(6).nullable(),
+});

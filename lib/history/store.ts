@@ -82,7 +82,7 @@ export interface HistoryDetail extends Omit<HistorySession, 'exercises'> {
   exercises: HistoryExercise[];
 }
 
-function listSets(db: DbClient, userId: string, sessionIds: string[]) {
+export function listSets(db: DbClient, userId: string, sessionIds: string[]) {
   return inBatches(sessionIds, (batch) =>
     fetchAll(() =>
       db
@@ -97,7 +97,7 @@ function listSets(db: DbClient, userId: string, sessionIds: string[]) {
 }
 
 /** Nombre de la rutina o del día del programa de cada sesión. */
-async function sessionNames(db: DbClient, userId: string, sessions: Row[]) {
+export async function sessionNames(db: DbClient, userId: string, sessions: Row[]) {
   const ids = [
     ...new Set(sessions.flatMap((s) => (s.template_id ? [String(s.template_id)] : []))),
   ];
@@ -130,7 +130,7 @@ async function sessionNames(db: DbClient, userId: string, sessions: Row[]) {
   ]);
 }
 
-async function exerciseRows(db: DbClient, ids: string[]) {
+export async function exerciseRows(db: DbClient, ids: string[]) {
   const rows = await inBatches(ids, (batch) =>
     fetchAll(() =>
       db.from('exercises').select('id,name,image_start').in('id', batch).order('id'),
@@ -143,7 +143,7 @@ async function exerciseRows(db: DbClient, ids: string[]) {
  * Ids de ejercicios con series, en el orden de la sesión. Las sesiones
  * sin session_exercises usan el orden en que se hicieron las series.
  */
-function orderedExerciseIds(sets: Row[], positions: Row[]): string[] {
+export function orderedExerciseIds(sets: Row[], positions: Row[]): string[] {
   const position = new Map(
     positions.map((p) => [String(p.exercise_id), Number(p.position)]),
   );
@@ -157,7 +157,7 @@ function orderedExerciseIds(sets: Row[], positions: Row[]): string[] {
   );
 }
 
-function listPositions(db: DbClient, sessionIds: string[]) {
+export function listPositions(db: DbClient, sessionIds: string[]) {
   return inBatches(sessionIds, (batch) =>
     fetchAll(() =>
       db
@@ -169,7 +169,7 @@ function listPositions(db: DbClient, sessionIds: string[]) {
   );
 }
 
-function totals(session: Row, sets: Row[], names: Map<string, string>) {
+export function totals(session: Row, sets: Row[], names: Map<string, string>) {
   const effective = sets.filter((s) => !s.is_warmup);
   const startedAt = String(session.started_at);
   const minutes = session.ended_at

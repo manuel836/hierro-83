@@ -28,7 +28,7 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App
 - Neon y no Supabase: la cuenta de Supabase del usuario es de otro proyecto. Sin planes de pago.
 - Guardar primero en local; `client_id` evita duplicados. Un cambio vacío o más viejo nunca pisa al servidor.
 - El modelo de IA solo entiende: gramos, precios y plan salen de la app. Con `tracking: 'portions'` no se muestra ni una caloría.
-- La condición de salud y las señales nunca se guardan, solo su efecto; las molestias, nunca en `workout_sessions` (las lee el coach).
+- La condición de salud y las señales nunca se guardan, solo su efecto; las molestias, nunca en `workout_sessions` (las lee el coach). El coach lee solo lo de `SHARED` (`lib/coach/week.ts`): si cambia, cambian las políticas.
 - RepDB, Open Food Facts y PROFECO van con su crédito; las imágenes de RepDB, jamás en este repositorio.
 - Recuperar un respaldo solo agrega lo que falta: nunca cambia ni borra.
 
@@ -45,7 +45,7 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App
 
 ## Pendientes
 
-- Neon: proyecto `hierro-83`, plan gratuito, migraciones 0001 a 0017 aplicadas. Fusionar publica al momento y la vista previa usa la base de producción: aplica cada migración ANTES de marcar listo el pull request, con permiso de la persona.
-- Mejoras y su orden: `docs/mejoras.md`. Fuera de esa lista falta la pantalla de check-ins.
+- Neon: proyecto `hierro-83`, plan gratuito, migraciones 0001 a 0017 aplicadas (falta la 0018, del coach). Fusionar publica al momento y la vista previa usa la base de producción: aplica cada migración ANTES de marcar listo el pull request, con permiso de la persona.
+- Mejoras y su orden: `docs/mejoras.md`. Del coach falta mandar una rutina de verdad (`docs/superpowers/specs/2026-12-31-coach-design.md`).
 - La cola vieja de Dexie se puede quitar cuando nadie traiga una versión anterior. Sin conexión no se guardan comida, peso, sueño ni agua.
-- Sin probar contra Neon real: coach, importar Strong, subir vídeos. Sin probar en un iPhone: escáner, tono y aviso del descanso, y foto de la comida.
+- Sin probar contra Neon real: importar Strong, subir vídeos. Sin probar en un iPhone: escáner, tono y aviso del descanso, y foto de la comida.

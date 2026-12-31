@@ -58,6 +58,7 @@ export async function reviewSession(
     .from('workout_sessions')
     .select('id,user_id,status')
     .eq('id', input.sessionId)
+    .is('deleted_at', null)
     .single();
   if (sessionError || !session) throw new ApiError(404, 'not_found');
   const sessionRow = session as Row;
@@ -80,21 +81,4 @@ export async function reviewSession(
     .single();
   if (error || !data) throw new ApiError(500, 'server_error');
   return toReview(data as Row);
-}
-
-/** Última nota del coach para el cliente; null sin revisiones. */
-export async function getNextSessionNote(
-  client: CoachStoreClient,
-  clientId: string,
-): Promise<string | null> {
-  const { data, error } = await client
-    .from('session_reviews')
-    .select('next_session_note')
-    .eq('client_id', clientId)
-    .order('created_at', { ascending: false })
-    .limit(1);
-  if (error) throw new ApiError(500, 'server_error');
-  const row = (data ?? [])[0] as Row | undefined;
-  const note = row?.next_session_note as string | undefined;
-  return note && note.length > 0 ? note : null;
 }

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, Download, LogOut, Upload, UserRound } from 'lucide-react';
+import { ChevronDown, ChevronRight, Download, LogOut, Upload, UserCheck, UserRound, Users } from 'lucide-react';
 import AiSetting from '../../../components/ai/AiSetting';
 import { renewal } from '../../../components/ai/useAi';
 import BackupSection from '../../../components/backup/BackupSection';
@@ -349,6 +349,23 @@ export default function AjustesPage() {
         )}
       </section>
 
+      <section aria-label="Coach" className={GROUP}>
+        <h2 className="py-3 text-lg font-bold text-text">Coach</h2>
+        {[
+          { href: '/ajustes/coach', Icon: UserCheck, title: 'Mi coach', who: 'Quien me entrena' },
+          { href: '/coach', Icon: Users, title: 'Mis atletas', who: 'A quien entreno' },
+        ].map(({ href, Icon, title, who }) => (
+          <Link key={href} href={href} className={ROW}>
+            <Icon aria-hidden="true" className={ICON} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-base text-text">{title}</span>
+              <span className="block text-sm text-muted">{who}</span>
+            </span>
+            <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-muted" />
+          </Link>
+        ))}
+      </section>
+
       <section aria-label="Descanso entre series" className={GROUP}>
         <h2 className="py-3 text-lg font-bold text-text">Descanso entre series</h2>
         <div className="py-2">
@@ -468,7 +485,7 @@ export default function AjustesPage() {
           para tu cuenta. Además se guarda una copia diaria aparte. Puedes exportarlos o borrarlos
           cuando quieras. Si borras la cuenta, se eliminan todos tus datos y sus copias; las revisiones
           que escribiste como coach se conservan sin tu texto, para no borrar el historial de tu
-          cliente.
+          atleta.
         </p>
       </section>
 

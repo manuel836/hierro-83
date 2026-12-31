@@ -136,6 +136,7 @@ export interface ExportDump {
   sleepLogs: Row[];
   programs: Row[];
   programDays: Row[];
+  coachCodes: Row[];
   coachClients: Row[];
   sessionReviews: Row[];
   checkIns: Row[];
@@ -565,6 +566,7 @@ const PAGE_ORDER: Record<string, string[]> = {
   ai_use: ['day', 'task'],
   lift_goals: ['user_id', 'lift'],
   water_profiles: ['user_id'],
+  coach_codes: ['coach_id'],
 };
 
 type ListAnswer = PromiseLike<{ data: unknown; error: unknown }>;
@@ -709,7 +711,8 @@ export async function exportMe(
       'session_reviews',
       `coach_id.eq.${userId},client_id.eq.${userId}`,
     ),
-    listOr(client, 'check_ins', `client_id.eq.${userId},coach_id.eq.${userId}`),
+    // Lo que le contestan como coach es de quien contestó.
+    listEq(client, 'check_ins', 'client_id', userId),
   ]);
   const programIds = programs.map((p) => p.id);
   const coachClientIds = coachClients.map((c) => c.id);
@@ -731,6 +734,7 @@ export async function exportMe(
     techniqueSets,
     liftGoals,
     waterProfiles,
+    coachCodes,
   ] = await Promise.all([
     listIn(client, 'program_days', 'program_id', programIds),
     listIn(client, 'coach_messages', 'coach_client_id', coachClientIds),
@@ -749,6 +753,7 @@ export async function exportMe(
     listEq(client, 'technique_sets', 'user_id', userId),
     listEq(client, 'lift_goals', 'user_id', userId),
     listEq(client, 'water_profiles', 'user_id', userId),
+    listEq(client, 'coach_codes', 'coach_id', userId),
   ]);
   const savedMealItems = await listIn(
     client,
@@ -774,6 +779,7 @@ export async function exportMe(
     sleepLogs,
     programs,
     programDays,
+    coachCodes,
     coachClients,
     sessionReviews,
     checkIns,
@@ -875,6 +881,8 @@ export async function deleteMe(
   const coachClientIds = coachClients.map((c) => c.id);
 
   // La tabla más nueva va primero: si faltara su migración, falla sin borrar nada.
+  // La tabla más nueva va primero: si falta su migración, no se borra nada.
+  deleted.coach_codes = await deleteEq(client, 'coach_codes', 'coach_id', userId);
   deleted.water_profiles = await deleteEq(client, 'water_profiles', 'user_id', userId);
   deleted.lift_goals = await deleteEq(client, 'lift_goals', 'user_id', userId);
   deleted.technique_sets = await deleteEq(client, 'technique_sets', 'user_id', userId);
@@ -1046,6 +1054,7 @@ export async function countMyRows(
     listEq(client, 'technique_sets', 'user_id', userId),
     listEq(client, 'lift_goals', 'user_id', userId),
     listEq(client, 'water_profiles', 'user_id', userId),
+    listEq(client, 'coach_codes', 'coach_id', userId),
   ]);
   const templateExercises = await listIn(
     client,

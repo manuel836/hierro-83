@@ -517,6 +517,17 @@ aquí para no reabrirlas sin motivo.
 - **La lista del teléfono es una sola** (`lib/offline/list.ts`) para video y cardio: la lógica de subir sin duplicar
   es delicada y copiada se habría separado.
 
+## Entrenar a alguien (31 dic 2026)
+
+- **Se conecta con un código que escribe quien entrena**: saber el id del coach ya no basta, y quien terminó no
+  puede reactivarse sola.
+- **Se quitó asignar programa y calorías**: creaba un programa vacío que tapaba la rutina y saltaba los cuidados de
+  salud del plan de comida.
+- **El check-in lo crea quien entrena al contestar**: el coach solo elige el día, y así no hace falta un proceso
+  que cree filas cada semana. Sin contestar se calcula; no se guarda.
+- **Medidas, agua, fotos y la comida una por una dejan de poderse leer**: no están en lo que se acepta al conectar.
+  La comida va en cuentas, sin calorías si come por porciones.
+
 ## Aprendizajes
 
 - **Verificación antes de completar, siempre.** Ningún "hecho"

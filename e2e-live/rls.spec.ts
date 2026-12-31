@@ -14,6 +14,8 @@ const LINK = 'aaaaaaaa-2222-4000-8000-000000000001';
 const FOOD = 'aaaaaaaa-3333-4000-8000-000000000001';
 const MEAL = 'aaaaaaaa-4444-4000-8000-000000000001';
 const PROGRAM = 'aaaaaaaa-5555-4000-8000-000000000001';
+const CARO = 'cccccccc-0000-4000-8000-000000000009';
+let CODE = '';
 
 let db: pg.Client;
 
@@ -57,13 +59,40 @@ test.afterEach(async () => {
 const linkAsClient = `insert into coach_clients (id, coach_id, client_id)
   values ('${LINK}', '${BETO}', '${ANA}')`;
 
+/** Beto da su código y Ana lo usa. El vínculo se renombra a LINK; al final actúa Ana. */
+async function connect() {
+  await actAs(BETO);
+  CODE = (await db.query('select coach_code(false) as code')).rows[0].code;
+  await actAs(ANA);
+  await db.query(`select join_coach('${CODE}')`);
+  await db.query('reset role');
+  await db.query(`update coach_clients set id = '${LINK}' where client_id = '${ANA}' and coach_id = '${BETO}'`);
+  await actAs(ANA);
+}
+
+const checkIn = `insert into check_ins (coach_client_id, client_id, coach_id, due_date)
+  values ('${LINK}', '${ANA}', '${BETO}', '2026-01-08')`;
+
+/** Falla con ese código; la transacción sigue viva. */
+async function fails(sql: string, code: string) {
+  await db.query('savepoint intento');
+  await expect(db.query(sql), sql).rejects.toMatchObject({ code });
+  await db.query('rollback to intento');
+}
+
 test('sin sesión no se lee ni se crea nada', async () => {
   await actAs(null);
-  for (const table of ['profiles', 'foods', 'sets', 'coach_clients']) {
+  for (const table of ['profiles', 'foods', 'sets', 'coach_clients', 'coach_codes']) {
     await denied(`select * from ${table}`);
   }
   await denied('select ensure_profile()');
   await denied(`select is_active_coach('${BETO}', '${ANA}')`);
+  await denied(`select coach_name_of('${CODE}')`);
+  await denied(`select join_coach('${CODE}')`);
+  await denied('select * from my_coach()');
+  await denied('select coach_code(false)');
+  await denied(`select * from athlete_food('${ANA}', '2026-01-01', '2026-01-07')`);
+  await denied(`select set_checkin_day('${ANA}', 0, '2026-01-01')`);
 });
 
 test('una cuenta ajena no ve ni toca los datos', async () => {
@@ -83,6 +112,8 @@ test('una cuenta ajena no ve ni toca los datos', async () => {
 });
 
 test('nadie se nombra coach de otra persona', async () => {
+  // Ni insertando a mano: solo se conecta quien entrena, con el código.
+  await denied(linkAsClient);
   await actAs(BETO);
   await denied(linkAsClient);
   await denied(`insert into programs (user_id, coach_id, name, weeks)
@@ -92,45 +123,44 @@ test('nadie se nombra coach de otra persona', async () => {
 });
 
 test('el cliente da acceso a su coach y se lo puede quitar', async () => {
-  await db.query(linkAsClient);
+  await connect();
+  await db.query(checkIn);
   await actAs(BETO);
   expect(await count('body_weight_logs')).toBe(1);
-  await db.query(`insert into programs (user_id, coach_id, name, weeks)
+  await denied(`insert into programs (user_id, coach_id, name, weeks)
     values ('${ANA}', '${BETO}', 'Fuerza', 4)`);
   await db.query(`insert into session_reviews (session_id, coach_id, client_id, feedback)
     values ('${SESSION}', '${BETO}', '${ANA}', 'Buen trabajo')`);
-  await db.query(`insert into check_ins (coach_client_id, client_id, coach_id, due_date)
-    values ('${LINK}', '${ANA}', '${BETO}', '2026-01-08')`);
   await denied(`update session_reviews set client_id = '${BETO}'`);
 
-  await denied(`update programs set user_id = '${BETO}'`);
-
+  expect(await count('check_ins')).toBe(1);
   await actAs(ANA);
   await db.query(`update coach_clients set status = 'former'`);
   await actAs(BETO);
   expect(await count('body_weight_logs')).toBe(0);
-  // Ya no manda sobre lo que asignó, pero el cliente lo conserva.
-  expect((await db.query('delete from programs')).rowCount).toBe(0);
+  // Tampoco lo que le contestó.
+  expect(await count('check_ins')).toBe(0);
   await denied(`update coach_clients set status = 'active'`);
   await actAs(ANA);
-  expect(await count('programs')).toBe(1);
+  await denied(`update coach_clients set status = 'active'`);
   expect(await count('check_ins')).toBe(1);
 });
 
 test('un coach que ya terminó no escribe ni recibe nada nuevo', async () => {
-  await db.query(linkAsClient);
+  await connect();
+  await db.query(checkIn);
   await actAs(BETO);
   await db.query(`insert into session_reviews (session_id, coach_id, client_id, feedback)
     values ('${SESSION}', '${BETO}', '${ANA}', 'Buen trabajo')`);
-  await db.query(`insert into check_ins (coach_client_id, client_id, coach_id, due_date)
-    values ('${LINK}', '${ANA}', '${BETO}', '2026-01-08')`);
   await db.query(`insert into coach_messages (coach_client_id, sender_id, body) values ('${LINK}', '${BETO}', 'hola')`);
   await db.query(`update session_reviews set next_session_note = 'más lento'`);
   await actAs(ANA);
   await db.query(`update coach_clients set status = 'former'`);
   await denied(`insert into coach_messages (coach_client_id, sender_id, body) values ('${LINK}', '${ANA}', 'gracias')`);
   await denied(`update check_ins set answers = '{"a": 1}', status = 'completed'`);
+  await denied(checkIn.replace('2026-01-08', '2026-01-15'));
   await actAs(BETO);
+  await denied(checkIn.replace('2026-01-08', '2026-01-15'));
   await denied(`insert into coach_messages (coach_client_id, sender_id, body) values ('${LINK}', '${BETO}', 'sigo aquí')`);
   await denied(`update session_reviews set next_session_note = 'otra nota'`);
   // Lo de antes se sigue leyendo, y puede quitar su texto.
@@ -147,7 +177,7 @@ test('no se puede usar el ejercicio propio de otra persona', async () => {
 });
 
 test('si el coach borra su cuenta, la revisión queda sin texto ni autor', async () => {
-  await db.query(linkAsClient);
+  await connect();
   await actAs(BETO);
   await db.query(`insert into session_reviews (session_id, coach_id, client_id, feedback)
     values ('${SESSION}', '${BETO}', '${ANA}', 'Buen trabajo')`);
@@ -227,7 +257,7 @@ test('molestias y revisiones son solo de su dueño, ni el coach las ve', async (
       values ('${SESSION}', '${ANA}', '{"pain":{"area":"knee","level":7}}');
     insert into program_reviews (id, user_id, program_id, week, answers, suggestions)
       values ('${review}', '${ANA}', '${PROGRAM}', 1, '{"pain":[]}', '[]');`);
-  await db.query(linkAsClient);
+  await connect();
   const days = (was: string) => `(select jsonb_agg(jsonb_build_object(
       'id', id, 'was', '${was}'::jsonb, 'prescription', '[1]'::jsonb))
     from program_days where program_id = '${PROGRAM}')`;
@@ -305,7 +335,7 @@ test('planes de alimentación y sus revisiones son solo de su dueño, ni el coac
   await db.query('rollback to otro');
   await db.query(`insert into nutrition_reviews (id, user_id, plan_id, week, answers, suggestions)
     values ('${review}', '${ANA}', '${plan}', 1, '{"signs":["dizzy"]}', '[]')`);
-  await db.query(linkAsClient);
+  await connect();
   const apply = (was: string) =>
     `select apply_nutrition_review('${review}', ${was}, '{x}', '${answers}',
       '{"by":"ana"}', '${targets}') as ok`;
@@ -355,7 +385,7 @@ test('precios y preferencias del súper son solo de su dueño, ni el coach', asy
   await db.query(prefs(ANA));
   expect(await count('shop_prices')).toBe(1);
   expect(await count('shop_prefs')).toBe(1);
-  await db.query(linkAsClient);
+  await connect();
 
   // BETO es el coach de ANA.
   await actAs(BETO);
@@ -402,7 +432,7 @@ test('la IA pide permiso, cuenta los usos y nadie se los perdona', async () => {
   await denied(`update ai_use set uses = 1`);
   await denied('delete from ai_use');
   await denied(`insert into ai_use (user_id, day, task, uses) values ('${ANA}', '2026-01-01', 'ask', 1)`);
-  await db.query(linkAsClient);
+  await connect();
 
   // BETO es el coach de ANA.
   await actAs(BETO);
@@ -449,7 +479,7 @@ test('los análisis por video son solo de su dueño, ni el coach', async () => {
     });
     await db.query('rollback to intento');
   }
-  await db.query(linkAsClient);
+  await connect();
 
   // BETO es el coach de ANA.
   await actAs(BETO);
@@ -486,7 +516,7 @@ test('las metas son solo de su dueño, una por levantamiento, ni el coach', asyn
     await expect(db.query(wrong)).rejects.toMatchObject({ code: '23514' });
     await db.query('rollback to intento');
   }
-  await db.query(linkAsClient);
+  await connect();
 
   // BETO es el coach de ANA.
   await actAs(BETO);
@@ -532,4 +562,105 @@ test('los topes no se leen ni se tocan a mano, y cada quien gasta solo el suyo',
   await actAs(null);
   await denied('select * from request_use');
   await denied(`select take_request('export')`);
+});
+
+test('el coach lee lo que se acepta al conectar, y no escribe calorías ni check-ins', async () => {
+  await db.query(`
+    insert into body_measurements (user_id, log_date, metric, value_cm)
+      values ('${ANA}', '2026-01-01', 'cintura', 80);
+    insert into progress_photos (user_id, log_date, storage_path, side)
+      values ('${ANA}', '2026-01-01', '${ANA}/x.jpg', 'front');
+    insert into water_logs (user_id, log_date, ml) values ('${ANA}', '2026-01-01', 500);`);
+  await connect();
+  await actAs(BETO);
+  expect(await count('body_weight_logs')).toBe(1);
+  expect(await count('profiles')).toBe(2);
+  // Las suyas; las de Ana, no.
+  expect(await count('nutrition_targets')).toBe(3);
+  for (const table of ['body_measurements', 'progress_photos', 'water_logs']) {
+    expect(await count(table), table).toBe(0);
+  }
+  expect((await db.query(`update nutrition_targets set kcal = 500 where user_id = '${ANA}'`)).rowCount).toBe(0);
+  await denied(`insert into nutrition_targets (user_id, applies_to, kcal, protein_g, carbs_g, fat_g)
+    values ('${ANA}', 'default', 500, 1, 1, 1)`);
+  await denied(checkIn);
+  await actAs(ANA);
+  await db.query(checkIn);
+  await fails(checkIn, '23505');
+});
+
+test('la comida llega al coach en cuentas, y sin calorías si come por porciones', async () => {
+  const { rows } = await db.query(`insert into foods (user_id, name, serving_g, kcal, protein_g, carbs_g, fat_g)
+    values ('${ANA}', 'Avena de casa', 100, 380, 13, 60, 7) returning id`);
+  await db.query(`
+    insert into food_logs (client_id, user_id, food_id, log_date, meal, servings, kcal, protein_g, carbs_g, fat_g, deleted_at)
+    values (gen_random_uuid(), '${ANA}', '${rows[0].id}', '2026-01-05', 'cena', 1, 1000, 50, 1, 1, null),
+           (gen_random_uuid(), '${ANA}', '${rows[0].id}', '2026-01-05', 'comida', 1, 1000, 50, 1, 1, null),
+           (gen_random_uuid(), '${ANA}', '${rows[0].id}', '2026-01-06', 'cena', 1, 900, 10, 1, 1, now()),
+           (gen_random_uuid(), '${ANA}', '${rows[0].id}', '2026-01-07', 'cena', 1, 300, 10, 1, 1, null);`);
+  const food = async () => (await db.query(`select * from athlete_food('${ANA}', '2026-01-01', '2026-01-07')`)).rows[0];
+  await connect();
+  await actAs(BETO);
+  expect(await count('food_logs')).toBe(0);
+  // El día de hoy (el último) va a medias: cuenta como anotado, no para el promedio.
+  expect(await food()).toEqual({ days: 2, kcal: 2000, protein_g: 100 });
+  await actAs(ANA);
+  await db.query(`insert into nutrition_plans (id, user_id, status, started_on, answers, state)
+    values (gen_random_uuid(), '${ANA}', 'active', '2026-01-01', '{"tracking": "portions"}', '{}')`);
+  await actAs(BETO);
+  expect(await food()).toEqual({ days: 2, kcal: null, protein_g: null });
+  await actAs(CARO);
+  await db.query('select ensure_profile()');
+  expect(await food()).toEqual({ days: 0, kcal: null, protein_g: null });
+});
+
+test('lo que borró no lo ve su coach', async () => {
+  await connect();
+  await actAs(BETO);
+  expect(await count('workout_sessions')).toBe(1);
+  await actAs(ANA);
+  await db.query('update workout_sessions set deleted_at = now()');
+  await actAs(BETO);
+  expect(await count('workout_sessions')).toBe(0);
+});
+
+test('el código solo lo lee su dueño, y con él hay un coach a la vez', async () => {
+  await actAs(CARO);
+  await db.query('select ensure_profile()');
+  const caros = (await db.query('select coach_code(false) as code')).rows[0].code;
+  await actAs(BETO);
+  CODE = (await db.query('select coach_code(false) as code')).rows[0].code;
+  await fails(`select join_coach('${CODE}')`, 'PT400');
+  // Nadie elige su código: podría ocupar uno que otro coach ya cambió.
+  expect(CODE).toMatch(/^[2-9A-HJ-NP-Z]{8}$/);
+  const old = CODE;
+  CODE = (await db.query('select coach_code(true) as code')).rows[0].code;
+  expect(CODE).not.toBe(old);
+  expect((await db.query('select coach_code(false) as code')).rows[0].code).toBe(CODE);
+  await denied(`update coach_codes set code = '${old}'`);
+
+  await actAs(ANA);
+  expect(await count('coach_codes')).toBe(0);
+  await denied(`insert into coach_codes (coach_id, code) values ('${BETO}', 'ANAQ2345')`);
+  expect((await db.query(`select coach_name_of('${CODE}') as name`)).rows[0].name).toBeTruthy();
+  await fails(`select join_coach('ZZZZ2222')`, 'PT404');
+  const join = async () => (await db.query(`select join_coach('${CODE}') as id`)).rows[0].id;
+  const link = await join();
+  expect(await join()).toBe(link);
+  await fails(`select join_coach('${caros}')`, 'PT409');
+  await fails(`select set_checkin_day('${ANA}', 0, '2026-01-01')`, 'PT403');
+
+  await actAs(BETO);
+  await db.query(`select set_checkin_day('${ANA}', 2, '2026-01-01')`);
+  await actAs(CARO);
+  await fails(`select set_checkin_day('${ANA}', 2, '2026-01-01')`, 'PT403');
+
+  await actAs(ANA);
+  const mine = async () => (await db.query('select link_id, schedule from my_coach()')).rows;
+  expect(await mine()).toEqual([{ link_id: link, schedule: { day: 2, since: '2026-01-01' } }]);
+  await db.query(`update coach_clients set status = 'former'`);
+  expect(await mine()).toEqual([]);
+  // Volver usa el mismo vínculo, sin el día de antes.
+  expect(await join()).toBe(link);
+  expect(await mine()).toEqual([{ link_id: link, schedule: {} }]);
 });
