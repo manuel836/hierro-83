@@ -18,11 +18,12 @@ import type { NutritionTarget, TargetsByDay } from '../../../lib/foods/store';
 import type { FoodLogDetail, WeekSummary } from '../../../lib/nutrition/store';
 import { isPortions, rememberPortions } from '../../../lib/nutriplan/portions';
 import type { NutriPlanView } from '../../../lib/nutriplan/store';
+import type { MenuMeal } from '../../../lib/nutriplan/types';
 import { count, macros, num } from '../../../lib/format';
 import { dayStatus, type MacroTotals } from '../../../lib/nutrition/totals';
 import type { Meal } from '../../../lib/validation/nutrition';
 import type { AppliesTo, FoodCreateInput, FoodPatchInput } from '../../../lib/validation/food';
-import { dateParam } from '../../../lib/stats/calendar';
+import { dateParam, toLocalDate } from '../../../lib/stats/calendar';
 import type { WeekBrief } from '../../../lib/weekly/types';
 
 const MEAL_ORDER: Meal[] = [
@@ -87,6 +88,15 @@ interface DayResponse {
   logs: FoodLogDetail[];
   totals: MacroTotals;
   dayType?: AppliesTo;
+}
+
+/** En modo privado, hasta leer `localStorage` puede fallar. */
+function phone(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
 }
 
 /** Media de los últimos 7 días con registro. Si no carga, se puede reintentar. */
@@ -216,6 +226,9 @@ export default function NutricionPage() {
   const knownPlan = useRef(false);
   const addingNow = useRef(false);
   addingNow.current = adding;
+  /** Lo que se lee al llegar una foto, que puede tardar más que un repintado. */
+  const onScreen = useRef({ plan, foods });
+  onScreen.current = { plan, foods };
 
   const load = useCallback(async (day: string, silent = false) => {
     if (!silent) setLoading(true);
@@ -399,6 +412,51 @@ export default function NutricionPage() {
     if (lastGiven.current === before) setAdding(false);
     void refresh();
     return true;
+  }
+
+  /** El diario de este día, recién leído; null si no se pudo. */
+  async function readDay(): Promise<Pick<DayResponse, 'dayType' | 'logs'> | null> {
+    try {
+      const res = await fetch(`/api/nutrition/${date}`);
+      if (!res.ok) return null;
+      const { logs = [], dayType } = (await res.json()) as DayResponse;
+      return { logs, dayType };
+    } catch {
+      return null;
+    }
+  }
+
+  /** La comida del menú de este día que se parece a lo de la foto. El armado de menús se carga hasta aquí. */
+  async function findPlanned(items: { foodId: string; grams: number }[]): Promise<MenuMeal | null> {
+    const [{ pendingMeals }, { plannedAs }, day] = await Promise.all([
+      import('../../../lib/nutriplan/today'),
+      import('../../../lib/nutriplan/planned'),
+      // Con un diario viejo ofrecería lo que ya anotó en otra pantalla.
+      readDay(),
+    ]);
+    if (!day) return null;
+    const { plan, foods } = onScreen.current;
+    // Los alimentos propios no vienen en ningún menú, pero cuentan como algo de más.
+    const seen = items.flatMap(({ foodId, grams }) => {
+      const food = foods.find((one) => one.id === foodId);
+      return food ? [{ slug: (food.user_id === null && food.slug) || `propio-${food.id}`, kcal: (food.kcal * grams) / Number(food.serving_g) }] : [];
+    });
+    const context = { today: toLocalDate(new Date()), suggested: day.dayType ?? 'default' };
+    return plannedAs(seen, await pendingMeals(plan, date, phone(), day.logs, context));
+  }
+
+  async function savePlanned(meal: MenuMeal) {
+    const before = lastGiven.current;
+    const { registerPlanned } = await import('../../../lib/nutriplan/today');
+    const result = await registerPlanned(plan!, date, meal, phone(), {
+      read: async () => (await readDay())?.logs ?? null,
+      post: fetch,
+    });
+    if (result === 'saved') {
+      if (lastGiven.current === before) setAdding(false);
+      void refresh();
+    }
+    return result;
   }
 
   function searchFor(text: string) {
@@ -841,6 +899,7 @@ export default function NutricionPage() {
                 destination={`${date}:${meal}`}
                 given={given}
                 onSave={handleWritten}
+                planned={{ date, find: findPlanned, save: savePlanned }}
                 onSearch={searchFor}
                 onLabel={(photo) => {
                   setLabelPhoto(photo);
