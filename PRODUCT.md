@@ -145,7 +145,8 @@ apruebe este PRODUCT.md y DESIGN.md (hard-gate Superpowers).
 ## Capabilities and Constraints
 
 **Capacidades v1 (must de `features.csv` + coaching personal):**
-16 must + coaching F07 en marco personal. Registro de sesiones con
+16 must + coaching F07 (desde el 31 dic 2026, un coach real con otra cuenta: se conecta con un código, lee entrenos,
+récords, peso, sueño, cardio y la comida en cuentas, y solo escribe la revisión de sesión, el día del check-in y mensajes). Registro de sesiones con
 series peso/reps/RIR, unilateral izq/der, autofill desde la última
 sesión, temporizador 30 s–5 min ±15 s, plantillas y carpetas,
 biblioteca de ejercicios + personalizados, cardio, diario de
@@ -183,10 +184,11 @@ construye salvo que Manuel lo pida tras aprobar PRODUCT/DESIGN.
   multiusuario comercial, sin pagos, sin Marketplace, sin IA.
 - RLS en todas las tablas de salud: `auth.uid() = user_id`. El
   coach solo ve los datos de un cliente con una relación
-  `coach_clients` activa, y solo lectura salvo revisión, feedback,
-  programa asignado, check-in y mensaje. Aunque en v1 coach y
-  atleta sean la misma persona, la separación existe desde el día
-  1: es el riesgo nº 3 y no se parchea después.
+  `coach_clients` activa, que abre quien entrena con el código del
+  coach, y solo lectura salvo revisión de sesión, día del check-in y
+  mensajes. Medidas, fotos, agua y molestias no los ve. La
+  separación existe desde el día 1: es el riesgo nº 3 y no se
+  parchea después.
 - Una serie guardada offline no se pierde: cola de sync con
   `client_id` estable, `updated_at` y borrado lógico; el servidor
   nunca borra un registro local sin confirmar.

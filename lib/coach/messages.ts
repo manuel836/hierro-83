@@ -1,103 +1,55 @@
 /**
- * Mensajería coach↔cliente — Hierro 83 (T11, F07).
- *
- * El cliente de datos es inyectable (patrón T0/T10). RLS en
- * la base de datos (`messages read/send own link`) solo deja
- * leer y enviar a las dos partes de la relación; el store
- * además resuelve el vínculo antes de leer o escribir, para
- * devolver 403 con código tipado.
- *
- * Reglas duras:
- * - Solo coach y cliente de una relación `coach_clients`
- *   activa pueden enviarse mensajes. Un tercero → 403
- *   `forbidden`, sin distinguir "sin relación" de "sin acceso".
- * - El `sender_id` lo pone el servidor desde la sesión,
- *   nunca viene del body.
+ * Mensajes entre el coach y quien entrena. La base (`messages read/send own
+ * link`) solo deja a las dos partes, y enviar solo con el vínculo activo. Quien
+ * llama resuelve antes el vínculo, y el `sender_id` sale de la sesión.
  */
-import { ApiError } from '../sessions/store';
-import type { CoachStoreClient } from './store';
+import type { DbClient } from '../db/client';
+import { NutritionError } from '../nutrition/errors';
+import type { Message } from './types';
 
 type Row = Record<string, unknown>;
 
-export interface CoachMessage {
-  id: string;
-  senderId: string;
-  body: string;
-  createdAt: string | null;
+const SHOWN = 50;
+const COLUMNS = 'id,sender_id,body,created_at';
+
+const toMessage = (row: Row, userId: string): Message => ({
+  id: String(row.id),
+  mine: row.sender_id === userId,
+  body: String(row.body),
+  at: new Date(String(row.created_at)).toISOString(),
+});
+
+/** Los 50 más nuevos, en orden cronológico. */
+export async function listLinkMessages(db: DbClient, userId: string, linkId: string): Promise<Message[]> {
+  const { data, error } = await db
+    .from('coach_messages')
+    .select(COLUMNS)
+    .eq('coach_client_id', linkId)
+    .order('created_at', { ascending: false })
+    .limit(SHOWN);
+  if (error) throw new NutritionError(500, 'server_error');
+  return ((data ?? []) as Row[]).map((row) => toMessage(row, userId)).reverse();
 }
 
-function toMessage(row: Row): CoachMessage {
-  return {
-    id: row.id as string,
-    senderId: row.sender_id as string,
-    body: row.body as string,
-    createdAt: (row.created_at as string | null) ?? null,
-  };
-}
-
-/**
- * Vínculo activo entre dos usuarios, en cualquier sentido:
- * `userId` es el coach y `otherId` el cliente, o al revés.
- * null sin vínculo activo.
- */
-export async function resolveLink(
-  client: CoachStoreClient,
-  userId: string,
-  otherId: string,
-): Promise<{ id: string; coachId: string; clientId: string } | null> {
-  const { data, error } = await client
-    .from('coach_clients')
-    .select('id, coach_id, client_id')
-    .eq('status', 'active');
-  if (error) throw new ApiError(500, 'server_error');
-  const row = ((data ?? []) as Row[]).find(
-    (r) =>
-      (r.coach_id === userId && r.client_id === otherId) ||
-      (r.coach_id === otherId && r.client_id === userId),
-  );
-  if (!row) return null;
-  return {
-    id: row.id as string,
-    coachId: row.coach_id as string,
-    clientId: row.client_id as string,
-  };
-}
-
-/** Envía un mensaje dentro de una relación activa. 403 si no la hay. */
 export async function sendMessage(
-  client: CoachStoreClient,
-  senderId: string,
-  otherId: string,
-  body: string,
-): Promise<CoachMessage> {
-  const link = await resolveLink(client, senderId, otherId);
-  if (!link) throw new ApiError(403, 'forbidden');
-  const { data, error } = await client
-    .from('coach_messages')
-    .insert({
-      coach_client_id: link.id,
-      sender_id: senderId,
-      body,
-    })
-    .select()
-    .single();
-  if (error || !data) throw new ApiError(500, 'server_error');
-  return toMessage(data as Row);
-}
-
-/** Mensajes de una relación activa, en orden cronológico. 403 si no la hay. */
-export async function listMessages(
-  client: CoachStoreClient,
+  db: DbClient,
   userId: string,
-  otherId: string,
-): Promise<CoachMessage[]> {
-  const link = await resolveLink(client, userId, otherId);
-  if (!link) throw new ApiError(403, 'forbidden');
-  const { data, error } = await client
+  linkId: string,
+  { id, body }: { id: string; body: string },
+): Promise<Message> {
+  const { data, error } = await db
     .from('coach_messages')
-    .select('id, sender_id, body, created_at')
-    .eq('coach_client_id', link.id)
-    .order('created_at', { ascending: true });
-  if (error) throw new ApiError(500, 'server_error');
-  return ((data ?? []) as Row[]).map(toMessage);
+    .insert({ id, coach_client_id: linkId, sender_id: userId, body })
+    .select(COLUMNS)
+    .single();
+  if (error?.code === '23505') {
+    // Ya había llegado y se perdió la respuesta.
+    const { data: sent } = await db.from('coach_messages').select(COLUMNS).eq('id', id).eq('sender_id', userId);
+    const [row] = (sent ?? []) as unknown as Row[];
+    if (row) return toMessage(row, userId);
+  }
+  // 42501: la conexión terminó mientras escribía.
+  if (error?.code === '42501') throw new NutritionError(403, 'forbidden');
+  if (error || !data) throw new NutritionError(500, 'server_error');
+  return toMessage(data as unknown as Row, userId);
 }

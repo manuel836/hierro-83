@@ -375,6 +375,7 @@ function seededFake() {
       ],
       programs: [],
       program_days: [],
+      coach_codes: [{ coach_id: MANUEL_ID, code: 'ABCD2345' }],
       coach_clients: [
         { id: 'cc-1', coach_id: MANUEL_ID, client_id: OTHER_ID, status: 'active' },
       ],
@@ -565,11 +566,12 @@ describe('exportar y borrar (plan T9, paso 1b)', () => {
     expect(dump.techniqueSets).toHaveLength(1);
     expect(dump.liftGoals).toHaveLength(1);
     expect(dump.waterProfiles).toHaveLength(1);
+    expect(dump.coachCodes).toHaveLength(1);
 
     // Sin la tabla más nueva (falta su migración) falla antes de borrar nada.
     const broken = {
       from: (table: string) =>
-        table === 'water_profiles'
+        table === 'coach_codes'
           ? { delete: () => ({ eq: async () => ({ data: null, error: { code: 'PGRST205' } }) }) }
           : fake.client.from(table),
     } as unknown as typeof fake.client;
@@ -591,6 +593,7 @@ describe('exportar y borrar (plan T9, paso 1b)', () => {
     expect(fake.tables.technique_sets).toHaveLength(0);
     expect(fake.tables.lift_goals).toHaveLength(0);
     expect(fake.tables.water_profiles).toHaveLength(0);
+    expect(fake.tables.coach_codes).toHaveLength(0);
     // La revisión que escribí como coach se anonimiza, no se borra:
     // el cliente conserva el historial sin mi texto.
     expect(fake.tables.session_reviews).toHaveLength(1);

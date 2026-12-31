@@ -415,24 +415,34 @@ export async function previousFor(
 }
 
 /**
- * T11: la nota para la siguiente sesión, de la última revisión del
- * coach. null sin revisiones o si la consulta falla: no vale la pena
- * perder la pantalla por ella.
+ * La nota de su coach para la siguiente sesión: la de la última revisión, mientras siga siendo su coach y no
+ * haya terminado otro entreno después. null si no hay o si la consulta falla: no vale perder la pantalla.
  */
-export async function coachNoteFor(
-  client: SessionStoreClient,
-  userId: string,
-): Promise<string | null> {
+export async function coachNoteFor(client: SessionStoreClient, userId: string): Promise<string | null> {
   try {
-    const { data: reviews } = await client
-      .from('session_reviews')
-      .select('next_session_note')
-      .eq('client_id', userId)
-      .order('created_at', { ascending: false })
-      .limit(1);
-    const note = ((reviews ?? []) as Record<string, unknown>[])[0]
-      ?.next_session_note as string | undefined;
-    return note && note.length > 0 ? note : null;
+    const [reviews, links, done] = await Promise.all([
+      client
+        .from('session_reviews')
+        .select('coach_id,next_session_note,created_at')
+        .eq('client_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(1),
+      client.from('coach_clients').select('coach_id').eq('client_id', userId).eq('status', 'active'),
+      client
+        .from('workout_sessions')
+        .select('ended_at')
+        .eq('user_id', userId)
+        .eq('status', 'completed')
+        .is('deleted_at', null)
+        .order('ended_at', { ascending: false, nullsFirst: false })
+        .limit(1),
+    ]);
+    const [review] = (reviews.data ?? []) as Record<string, unknown>[];
+    const [last] = (done.data ?? []) as Record<string, unknown>[];
+    const active = ((links.data ?? []) as Record<string, unknown>[]).some((l) => l.coach_id === review?.coach_id);
+    if (!review?.next_session_note || !active) return null;
+    const used = last?.ended_at && Date.parse(String(last.ended_at)) > Date.parse(String(review.created_at));
+    return used ? null : String(review.next_session_note);
   } catch {
     return null;
   }

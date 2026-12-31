@@ -18,6 +18,7 @@ export type Field = Exclude<
   | 'profile'
   | 'personalRecords'
   | 'photos'
+  | 'coachCodes'
   | 'coachClients'
   | 'sessionReviews'
   | 'checkIns'
@@ -140,6 +141,7 @@ export const NOT_COPIED: Record<string, string> = {
   gyms: 'Son compartidos y la app no deja crear propios.',
   personal_records: 'Se recalculan con las series.',
   progress_photos: 'Las fotos no entran en la copia y su fila sola no sirve.',
+  coach_codes: 'El código se crea otra vez.',
   coach_clients: 'Es de dos personas: el permiso se da otra vez.',
   session_reviews: 'La copia de uno guardaría lo que escribió el otro.',
   check_ins: 'La copia de uno guardaría datos del otro.',

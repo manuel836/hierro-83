@@ -15,6 +15,7 @@ import { useEffect, useState } from 'react';
 import ProgressRing from '../../../components/ProgressRing';
 import AskBar from '../../../components/ai/AskBar';
 import CardioCard from '../../../components/cardio/CardioCard';
+import CoachCard, { useCoachNews } from '../../../components/coach/CoachCard';
 import { legDay } from '../../../lib/cardio/cardio';
 import { count, num } from '../../../lib/format';
 import GoalsToday from '../../../components/goals/GoalsToday';
@@ -73,6 +74,8 @@ export default function HoyPage() {
   const [startError, setStartError] = useState('');
   const { open: openSession, finishedDay, trainedOn } = useOpenWorkout(today?.openSession);
   const localDate = useToday();
+  // Se pide junto con el día, para que la tarjeta no empuje lo de abajo al llegar tarde.
+  const coachNews = useCoachNews();
 
   // Si apenas dejó de contar, una copia todavía no lo sabe: basta con que lo recuerde el teléfono.
   const silent = copy ? today?.silent || isPortions() : (today?.silent ?? isPortions());
@@ -304,6 +307,8 @@ export default function HoyPage() {
           <RestCard trains={trains} trainsToday={trainsToday} />
 
           <ReviewBanner review={today.weekReview} />
+
+          <CoachCard news={coachNews} />
 
           <Link href="/historial" aria-label="Ver historial" className={`${CARD} flex flex-col gap-3`}>
             <div className="flex items-center justify-between gap-2">

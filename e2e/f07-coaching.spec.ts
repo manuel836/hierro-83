@@ -1,181 +1,70 @@
 /**
- * E2E F07 — revisión de sesión, check-ins y mensajería (T11).
- *
- * Flujo real en el navegador contra `next dev`, con la API
- * interceptada (page.route): no hay backend vivo
- * en este entorno, así que los mocks devuelven lo mismo que
- * devolverían las rutas (mismos shapes de T10/T11). Lo que
- * se prueba aquí es el flujo de UI: el coach revisa una
- * sesión con feedback y nota, crea un check-in, envía un
- * mensaje, y el cliente ve la nota del coach al abrir su
- * siguiente sesión (S10).
+ * E2E F07 — revisión de sesión y mensajería, con la API simulada: el coach revisa un entreno,
+ * manda un mensaje y la nota le sale a su atleta en la siguiente sesión (S10).
  */
-import { test, expect } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import type { Athlete } from '../lib/coach/types';
+
+test.use({ serviceWorkers: 'block' });
 
 const CLIENT_ID = '22222222-2222-4222-8222-222222222222';
 const SESSION_ID = '44444444-4444-4444-8444-444444444444';
 
-const OVERVIEW = {
-  client: { id: CLIENT_ID, name: 'Atleta', email: 'atleta@ejemplo.local' },
-  sessions: [
-    {
-      id: SESSION_ID,
-      status: 'completed',
-      startedAt: '2026-12-14T17:00:00.000Z',
-      setsCount: 3,
-    },
-  ],
-  weightLogs: [{ logDate: '2026-12-14', weightKg: 90 }],
-  nutritionTargets: [
-    { appliesTo: 'default', kcal: 2600, proteinG: 200, carbsG: 270, fatG: 80 },
-  ],
-  recentFoodLogs: [],
+const athlete: Athlete = {
+  clientId: CLIENT_ID,
+  name: 'Atleta',
+  email: 'atleta@ejemplo.local',
+  day: null,
+  week: { workouts: 1, weightKg: 90, weightChangeKg: null, sleepHours: null, cardioMin: null, foodDays: 0, kcal: null, proteinG: null },
+  weeks: [],
+  sessions: [{ id: SESSION_ID, date: '2026-12-14', name: 'Día A', sets: 3, volumeKg: 1200, lifts: [{ name: 'Sentadilla', sets: [{ kg: 100, reps: 5, rir: 2 }, { kg: 100, reps: 5, rir: 1 }] }], reviewed: false }],
+  messages: [],
 };
 
-test('F07: revisar sesión, crear check-in, mensajear y ver la nota en S10', async ({
-  page,
-}) => {
-  const checkIns: Array<Record<string, unknown>> = [];
-  const messages: Array<Record<string, unknown>> = [];
-  let seq = 0;
-
-  await page.route('**/api/coach/clients/**', async (route) => {
-    const url = route.request().url();
-    const method = route.request().method();
-    if (url.endsWith(`/api/coach/clients/${CLIENT_ID}`)) {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ overview: OVERVIEW }),
-      });
-      return;
-    }
-    if (url.endsWith('/messages') && method === 'GET') {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ messages }),
-      });
-      return;
-    }
-    if (url.endsWith('/messages') && method === 'POST') {
-      const body = (await route.request().postDataJSON()) as Record<
-        string,
-        unknown
-      >;
-      seq += 1;
-      messages.push({
-        id: `msg-${seq}`,
-        senderId: '11111111-1111-4111-8111-111111111111',
-        body: body.body,
-        createdAt: '2026-12-14T18:00:00.000Z',
-      });
-      await route.fulfill({
-        status: 201,
-        contentType: 'application/json',
-        body: JSON.stringify({ message: messages[messages.length - 1] }),
-      });
-      return;
-    }
-    if (url.endsWith('/review') && method === 'POST') {
-      const body = (await route.request().postDataJSON()) as Record<
-        string,
-        unknown
-      >;
-      await route.fulfill({
-        status: 201,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          review: {
-            id: 'rev-1',
-            sessionId: body.sessionId,
-            feedback: body.feedback,
-            nextSessionNote: body.nextSessionNote,
-          },
-        }),
-      });
-      return;
-    }
-    await route.fulfill({
-      status: 404,
-      contentType: 'application/json',
-      body: JSON.stringify({ error: 'not_found' }),
-    });
+test('F07: revisar sesión, mensajear y ver la nota en S10', async ({ page }) => {
+  const reviews: unknown[] = [];
+  const messages: Athlete['messages'] = [];
+  await page.route('**/api/**', (route) => route.fulfill({ json: {} }));
+  await page.route(`**/api/coach/clients/${CLIENT_ID}`, (route) =>
+    route.fulfill({ json: { athlete: { ...athlete, messages } } }),
+  );
+  await page.route('**/messages', (route) => {
+    const { body } = route.request().postDataJSON() as { body: string };
+    const message = { id: 'm1', mine: true, body, at: '2026-12-14T18:00:00.000Z' };
+    messages.push(message);
+    return route.fulfill({ status: 201, json: { message } });
+  });
+  await page.route('**/review', (route) => {
+    reviews.push(route.request().postDataJSON());
+    return route.fulfill({ status: 201, json: { review: { id: 'rev-1' } } });
   });
 
-  await page.route('**/api/check-ins*', async (route) => {
-    const method = route.request().method();
-    if (method === 'GET') {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ checkIns }),
-      });
-      return;
-    }
-    if (method === 'POST') {
-      const body = (await route.request().postDataJSON()) as Record<
-        string,
-        unknown
-      >;
-      seq += 1;
-      checkIns.push({
-        id: `ci-${seq}`,
-        coachClientId: 'cc-1',
-        clientId: CLIENT_ID,
-        coachId: '11111111-1111-4111-8111-111111111111',
-        dueDate: body.dueDate,
-        answers: {},
-        photoPath: null,
-        status: 'pending',
-      });
-      await route.fulfill({
-        status: 201,
-        contentType: 'application/json',
-        body: JSON.stringify({ checkIn: checkIns[checkIns.length - 1] }),
-      });
-      return;
-    }
-    await route.fulfill({
-      status: 404,
-      contentType: 'application/json',
-      body: JSON.stringify({ error: 'not_found' }),
-    });
-  });
-
-  // 1. Panel del coach: cliente y su sesión completada.
   await page.goto(`/coach/${CLIENT_ID}`);
-  await expect(page.getByRole('heading', { name: 'Atleta' })).toBeVisible();
-  await expect(page.getByText('2026-12-14 · completed · 3 series')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Atleta' })).toBeVisible();
 
-  // 2. Revisión: feedback + nota para la siguiente sesión.
-  await page.getByLabel('Feedback').fill('Baja 2.5 kg en la 4ª serie');
-  await page
-    .getByLabel('Nota para la siguiente sesión')
-    .fill('Sentadilla 4x5 a 97.5');
-  await page.getByRole('button', { name: 'Guardar revisión' }).click();
+  await page.getByRole('button', { name: /14 dic · Día A/ }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByRole('list', { name: 'Lo que hizo' })).toContainText('100\u00a0kg × 5, 5 (RIR 2, 1)');
+  await sheet.getByRole('button', { name: 'Guardar revisión' }).click();
+  await expect(sheet.getByText('Escribe qué viste en este entreno.')).toBeVisible();
+  await sheet.getByLabel('¿Qué viste?').fill('Baja 2.5 kg en la 4ª serie');
+  await sheet.getByLabel('Nota para su siguiente sesión (opcional)').fill('Sentadilla 4x5 a 97.5');
+  await sheet.getByRole('button', { name: 'Guardar revisión' }).click();
+  await expect(sheet).toHaveCount(0);
   await expect(page.getByText('Revisión guardada.')).toBeVisible();
+  expect(reviews).toEqual([
+    { sessionId: SESSION_ID, feedback: 'Baja 2.5 kg en la 4ª serie', nextSessionNote: 'Sentadilla 4x5 a 97.5' },
+  ]);
 
-  // 3. Check-in: fecha límite, queda pendiente (no cero, no perdido).
-  await page
-    .getByLabel('Fecha límite del próximo check-in')
-    .fill('2026-12-15');
-  await page.getByRole('button', { name: 'Crear check-in' }).click();
-  await expect(page.getByText('Check-in creado.')).toBeVisible();
-  await expect(page.getByText('Check-in · 15 dic')).toBeVisible();
-  await expect(page.getByText('Pendiente').first()).toBeVisible();
-
-  // 4. Mensaje del coach al cliente.
-  await page.getByLabel('Mensaje').fill('Buen trabajo hoy.');
-  await page.getByRole('button', { name: 'Enviar mensaje' }).click();
+  await page.getByLabel('Mensaje', { exact: true }).fill('Buen trabajo hoy.');
+  await page.getByRole('button', { name: 'Enviar' }).click();
+  await expect(page.getByRole('region', { name: 'Mensajes' }).getByRole('listitem')).toContainText(['Tú']);
   await expect(page.getByText('Buen trabajo hoy.')).toBeVisible();
+  await expect(page.getByLabel('Mensaje', { exact: true })).toHaveValue('');
 
-  // 5. El cliente abre su siguiente sesión y ve la nota del coach.
-  await page.route(`**/api/sessions/${SESSION_ID}`, async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
+  await page.route(`**/api/sessions/${SESSION_ID}`, (route) =>
+    route.fulfill({
+      json: {
         session: {
           id: SESSION_ID,
           client_id: 'client',
@@ -188,12 +77,10 @@ test('F07: revisar sesión, crear check-in, mensajear y ver la nota en S10', asy
           lastSets: {},
           coachNote: 'Sentadilla 4x5 a 97.5',
         },
-      }),
-    });
-  });
+      },
+    }),
+  );
   await page.goto(`/entreno/${SESSION_ID}`);
-  await expect(
-    page.getByRole('heading', { name: 'Nota de tu coach' }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nota de tu coach' })).toBeVisible();
   await expect(page.getByText('Sentadilla 4x5 a 97.5')).toBeVisible();
 });
