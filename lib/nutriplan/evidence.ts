@@ -91,6 +91,7 @@ const LIST: NutriEvidence[] = [
   ref('tinsley-2019', 'Tinsley et al., 2019', 'Resting metabolic rate in muscular physique athletes: validity of existing methods and development of new prediction equations', 'https://doi.org/10.1139/apnm-2018-0412', 'C'),
   ref('janmahasatian-2005', 'Janmahasatian et al., 2005', 'Quantification of lean bodyweight', 'https://doi.org/10.2165/00003088-200544100-00004', 'C'),
   ref('potter-2022', 'Potter et al., 2022', 'Circumference-Based Predictions of Body Fat Revisited: Preliminary Results From a US Marine Corps Body Composition Survey', 'https://doi.org/10.3389/fphys.2022.868627', 'C'),
+  ref('foulis-2023', 'Foulis et al., 2023', 'Body composition changes during 8 weeks of military training are not accurately captured by circumference-based assessments', 'https://doi.org/10.3389/fphys.2023.1183836', 'C'),
   ref('ode-2007', 'Ode et al., 2007', 'Body mass index as a predictor of percent fat in college athletes and nonathletes', 'https://doi.org/10.1249/01.mss.0000247008.19127.3e', 'C'),
 ];
 

@@ -208,6 +208,7 @@ export type NutriEvidenceId =
   | 'tinsley-2019'
   | 'janmahasatian-2005'
   | 'potter-2022'
+  | 'foulis-2023'
   | 'ode-2007';
 
 export interface NutriEvidence {

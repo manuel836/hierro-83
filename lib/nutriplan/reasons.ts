@@ -63,6 +63,7 @@ function muscleNote(a: NutriAnswers, formula: number): Pick<NutriReason, 'text' 
       'janmahasatian-2005',
       ...(shift > 0 ? (['tinsley-2019'] as const) : []),
       ...(rough ? (['potter-2022'] as const) : []),
+      ...(a.fat.from === 'tape' ? (['foulis-2023'] as const) : []),
     ],
   };
 }
