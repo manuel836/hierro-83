@@ -122,7 +122,7 @@ export default function TecnicaPage() {
   // Si el recorte dejó fuera el momento donde se marcó, esa marca ya no sirve.
   useEffect(() => {
     if (step !== 'disc' || marking.t === null || marking.t === moment) return;
-    setMarking((now) => ({ ...now, t: null, mark: null, ring: 'unset', ratio: null, zoomed: false }));
+    setMarking((now) => ({ ...now, t: null, mark: null, tap: null, ring: 'unset', ratio: null, zoomed: false }));
   }, [step, marking.t, moment]);
   const heading = useRef<HTMLHeadingElement>(null);
   const focused = useRef<Step>('pick');
@@ -319,6 +319,7 @@ export default function TecnicaPage() {
       {step === 'result' && result && (
         <ResultStep
           result={result.run}
+          frame={frame}
           lift={lift}
           from={result.from}
           athlete={result.athlete}

@@ -119,7 +119,7 @@ function canvasOf(width: number, height: number) {
   return { canvas, context };
 }
 
-function jpegOf(canvas: HTMLCanvasElement): string {
+export function jpegOf(canvas: HTMLCanvasElement): string {
   let url = '';
   for (const quality of QUALITIES) {
     url = canvas.toDataURL('image/jpeg', quality);

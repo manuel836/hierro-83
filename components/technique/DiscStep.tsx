@@ -13,6 +13,7 @@ import {
   type Mark,
   type Point,
 } from '../../lib/technique/view';
+import AiDisc from './AiDisc';
 import Choices from './Choices';
 import Slider from './Slider';
 import { closeKeyboard, FIELD, LABEL, PRIMARY } from './styles';
@@ -29,6 +30,8 @@ export interface Marking {
   /** Segundo del video donde se marca; null: el inicio del recorte. */
   t: number | null;
   mark: Mark | null;
+  /** Dónde se tocó, de 0 a 1 sobre el cuadro; el anillo ya pudo moverse. */
+  tap: Point | null;
   /**
    * `search`: buscando el disco; `lost`: no se halló; `unset`: puesto con el teclado. Solo
    * `ready` se puede medir: se halló o la persona lo ajustó.
@@ -44,6 +47,7 @@ export interface Marking {
 export const NO_MARKING: Marking = {
   t: null,
   mark: null,
+  tap: null,
   ring: 'unset',
   ratio: null,
   zoomed: false,
@@ -120,6 +124,7 @@ export default function DiscStep(props: DiscStepProps) {
       ...current,
       t: still.t,
       mark: touched,
+      tap: { x: inside.x / image.width, y: inside.y / image.height },
       ring: 'search',
       ratio: null,
       zoomed: true,
@@ -254,6 +259,7 @@ export default function DiscStep(props: DiscStepProps) {
               ...current,
               t: Math.round(value * 10) / 10,
               mark: null,
+              tap: null,
               ring: 'unset',
               ratio: null,
               zoomed: false,
@@ -264,6 +270,18 @@ export default function DiscStep(props: DiscStepProps) {
           Si el disco sale cortado, busca un momento donde se vea completo.
         </p>
       </div>
+      {mark && (
+        <AiDisc
+          image={image}
+          still={still}
+          moment={moment}
+          tap={marking.tap}
+          mark={mark}
+          ratio={marking.ratio}
+          waiting={loading || ring === 'search'}
+          onChange={onChange}
+        />
+      )}
       <Choices
         label="Diámetro del disco"
         options={DISCS}

@@ -204,3 +204,12 @@ export function errorText(code: TechniqueErrorCode): string {
       return 'Algo falló al analizar el video. Inténtalo de nuevo.';
   }
 }
+
+/** Dónde buscar: donde tocó o, si ya llevó el anillo a otro lado, donde lo dejó. */
+export function aim(tap: Point | null, mark: Mark, image: Size): Point {
+  const inside =
+    tap && ((tap.x * image.width - mark.cx) / (mark.rx ?? mark.ry)) ** 2 + ((tap.y * image.height - mark.cy) / mark.ry) ** 2 <= 1;
+  if (tap && inside) return tap;
+  const share = (value: number) => Math.min(1, Math.max(0, value));
+  return { x: share(mark.cx / image.width), y: share(mark.cy / image.height) };
+}

@@ -173,3 +173,24 @@ describe('conforme se escribe', () => {
     expect(signal!.aborted).toBe(true);
   });
 });
+
+describe('las imágenes del video van solo a Google', () => {
+  const alone = { alone: true, timeoutMs: 10_000 };
+
+  test.each([
+    ['sin saldo', GOOGLE.broke, 'ai_quota'],
+    ['saturado', GOOGLE.busy, 'ai_busy'],
+    ['con la clave mala', GOOGLE.bad, 'ai_failed'],
+  ])('%s, no se manda a Cloudflare', async (_, google, code) => {
+    const { fetcher, asked } = net(google, CLOUD.ok);
+    await expect(chat(input, { ...alone, fetcher })).rejects.toMatchObject({ code });
+    expect(asked).not.toContain('cloudflare');
+  });
+
+  test('sin la clave de Google, está apagada aunque haya Cloudflare', async () => {
+    vi.stubEnv('GEMINI_API_KEY', '');
+    const { fetcher, asked } = net(GOOGLE.ok, CLOUD.ok);
+    await expect(chat(input, { ...alone, fetcher })).rejects.toMatchObject({ code: 'ai_off' });
+    expect(asked).toEqual([]);
+  });
+});

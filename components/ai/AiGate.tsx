@@ -12,11 +12,13 @@ interface AiGateProps {
   ai: Ai;
   /** «Ahora no»; sin esto, el botón no sale. */
   onDecline?: () => void;
+  /** Salió al tocar un botón: el lector de pantalla empieza en el aviso. */
+  focus?: boolean;
   children: ReactNode;
 }
 
 /** Pide permiso antes del primer uso de la IA y dice por qué no está lista. */
-export default function AiGate({ ai, onDecline, children }: AiGateProps) {
+export default function AiGate({ ai, onDecline, focus, children }: AiGateProps) {
   if (ai.state === 'ready') return children;
   if (ai.state === 'checking') {
     return (
@@ -61,7 +63,7 @@ export default function AiGate({ ai, onDecline, children }: AiGateProps) {
     );
   }
   return (
-    <AiNotice sending={ai.sending} onAccept={() => void ai.allow()} onDecline={onDecline}>
+    <AiNotice sending={ai.sending} onAccept={() => void ai.allow()} onDecline={onDecline} focus={focus}>
       <p className="text-sm text-muted">La apagas cuando quieras en Ajustes.</p>
       {ai.problem && (
         <p role="alert" className="text-sm text-danger">

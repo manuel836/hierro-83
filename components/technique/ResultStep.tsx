@@ -15,6 +15,7 @@ import ReasonList from '../planner/ReasonList';
 import { useToday } from '../useToday';
 import BodyResult from './BodyResult';
 import Compare from './Compare';
+import AiLook from './AiLook';
 import MeasureHelp from './MeasureHelp';
 import RepTable, { extraColumns } from './RepTable';
 import SavedSet from './SavedSet';
@@ -88,6 +89,8 @@ function ResultVideo({ video, lift, ratio }: { video: Blob; lift: Lift; ratio: s
 
 interface ResultStepProps {
   result: RunResult;
+  /** Un cuadro del video abierto, para la segunda mirada. */
+  frame: (t: number) => Promise<ImageBitmap | null>;
   lift: Lift;
   /** Donde empezaba el recorte: los tiempos se dicen como en el video. */
   from: number;
@@ -112,7 +115,7 @@ interface ResultStepProps {
 
 export default function ResultStep(props: ResultStepProps) {
   const { result, lift, from, source, athlete, kg, logged, removed, log, saving, backTo } = props;
-  const { onSave, onRemove, onRemark, onAgain } = props;
+  const { frame, onSave, onRemove, onRemark, onAgain } = props;
   const { analysis, body, video, videoWidth, videoHeight, videoError, ms } = result;
   const seconds = (value: number) => `${num(value / 1000, 1)} s`;
   const detail = `Video ${source}. Medirlo tardó ${seconds(ms.track)}; armarlo, ${seconds(ms.render)}.`;
@@ -168,6 +171,7 @@ export default function ResultStep(props: ResultStepProps) {
               <ReasonList reasons={tips} studies={TECHNIQUE_EVIDENCE} />
             </section>
           )}
+          <AiLook run={result} frame={frame} />
           <RepTable lift={lift} reps={logged.reps} />
           <BodyResult result={result} athlete={athlete} kg={kg} />
           <section className="flex flex-col gap-2">
