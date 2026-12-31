@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { num } from '../../lib/format';
 import { describePlan } from '../../lib/nutriplan/plan';
 import type { NutriPlanView } from '../../lib/nutriplan/store';
+import ExplainPlan from '../ai/ExplainPlan';
 import { rememberMenu } from './NoMenuCard';
 import PlanDetails, { longDate } from './PlanDetails';
 
@@ -61,6 +62,8 @@ export default function PlanView({ plan, today }: { plan: NutriPlanView; today: 
             ` Después vuelves a ${num(pause.resume.default.kcal, 0)} kcal.`}
         </p>
       )}
+
+      <ExplainPlan />
 
       <PlanDetails
         plan={described}

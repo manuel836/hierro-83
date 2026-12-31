@@ -78,3 +78,6 @@ export const aiSetSchema = z
       .max(6),
   })
   .refine(({ reps, shots }) => shots.every(({ rep }) => rep <= reps.length));
+
+/** Explicar el plan: sale del servidor, la persona no manda nada. */
+export const aiExplainSchema = z.strictObject({});
