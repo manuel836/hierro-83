@@ -228,6 +228,12 @@ describe('lo que pasa después de empezar', () => {
     expect(allTexts(old).join(' ')).not.toContain('no conviene recortar');
     const data = { ...review({ ...a, weightKg: 60 }, 56.5) };
     expect(reviewNutrition(data).some((s) => s.id === 'thin')).toBe(true);
+    // En un descanso come lo que gasta, pero volvería al recorte: tampoco se le propone.
+    const resting = review({ ...a, weightKg: 60 }, 56.5, true);
+    resting.targets = targetsFor(a, resting.state.maintenance);
+    const kinds = reviewNutrition(resting).map((s) => s.id);
+    expect(kinds).toContain('thin');
+    expect(kinds).not.toContain('resume');
     // Si ya come lo que gasta, no.
     expect(reviewNutrition(review(a, 56.5)).some((s) => s.id === 'thin')).toBe(false);
   });
@@ -429,6 +435,15 @@ describe('borrador', () => {
     ['up', '40', null],
   ] as const)('comía 2500 y su peso: %s %s kg', (trend, trendKgText, expected) => {
     expect(toAnswers({ ...base, knownText: '2500', trend, trendKgText }).knownMaintenance).toBe(expected);
+  });
+
+  test('lo que sale de su cambio de peso nunca pasa de lo que acepta el servidor', () => {
+    const a = toAnswers({
+      sex: 'male', ageText: '20', heightText: '185', weightText: '160', job: 'heavy', steps: 'over-12k', cardio: 'high',
+      trainingDays: 7, trainingMinutes: 120, trend: 'down', trendKgText: '20', knownText: '5200',
+    });
+    expect(a.knownMaintenance === null || a.knownMaintenance <= 6000).toBe(true);
+    expect(nutriAnswersSchema.safeParse(a).success).toBe(true);
   });
 
   test('orden de las preguntas del cuerpo', () => {

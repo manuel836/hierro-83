@@ -262,8 +262,10 @@ function resumeRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
  */
 function thinRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
   if (!f.losing || !tooThinToLose(f.now)) return null;
-  // Recomponer estando delgada va sin recorte: solo se dice si el plan aún lo trae.
-  if (data.answers.goal === 'recomp' && f.from_kcal > data.state.maintenance - 75) return null;
+  // Recomponer estando delgada va sin recorte: solo se dice si el plan aún lo trae. En un descanso
+  // ya come lo que gasta; cuenta a lo que volvería.
+  const planned = data.state.break?.resume.default.kcal ?? f.from_kcal;
+  if (data.answers.goal === 'recomp' && planned > data.state.maintenance - 75) return null;
   const to = Math.max(round10(data.state.maintenance), KCAL_FLOOR[data.answers.sex]);
   return {
     id: 'thin',

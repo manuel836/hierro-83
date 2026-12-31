@@ -36,6 +36,7 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App
 
 - Toda tabla nueva con datos de la persona se suma a exportar y borrar (`lib/import/strong.ts`) y a `lib/backup/tables.ts`; nace con todos los permisos para `authenticated`: `revoke all` antes de los `grant`. Luego, «Refresh schema cache» en Neon.
 - Toda lectura de `food_logs`, `sets` y `workout_sessions` filtra `deleted_at`. En un insert múltiple, las mismas claves en todas las filas.
+- `NutriAnswers.fat` falta en los planes viejos: la grasa de hoy se lee con `fatPctNow` y al cambiar el peso se usa `atWeight` (`lib/nutriplan/body.ts`).
 - Toda clave de `localStorage` empieza con `h83-`: `lib/device.ts` las borra al salir.
 - Si cambia a quién o qué se manda a la IA, cambian `AI_NOTICE` y `NOTICE_SINCE` (`lib/ai/store.ts`).
 - Revisa cada pantalla a 320 y 390 px, en claro y oscuro. La fecha de hoy se lee con `components/useToday.ts`; números y plurales, con `lib/format.ts`.

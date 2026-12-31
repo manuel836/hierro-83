@@ -204,7 +204,8 @@ function knownOf(draft: Draft, answers: NutriAnswers): number | null {
   const gained = draft.trend === 'up' ? kg! : -kg!;
   const value = known - (gained * KCAL_PER_KG) / TREND_DAYS;
   const formula = formulaMaintenance(answers, activityOf(answers).pal);
-  return knownIsPlausible(value, formula) ? Math.round((value + formula) / 20) * 10 : null;
+  const mixed = Math.round((value + formula) / 20) * 10;
+  return knownIsPlausible(value, formula) && inRange(mixed, LIMITS.knownMaintenance) ? mixed : null;
 }
 
 export function toAnswers(draft: Draft): NutriAnswers {
