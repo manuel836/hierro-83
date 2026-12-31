@@ -93,10 +93,26 @@ const SURPLUS: Record<LiftingExperience, Record<Pace, number>> = {
   advanced: { slow: 0.03, normal: 0.05, fast: 0.05 },
 };
 
-/** Calorías para el objetivo a partir del gasto, nunca bajo el mínimo. */
+/**
+ * Mientras no hay datos propios, la meta para bajar lleva un margen: casi todos anotamos de menos
+ * y el gasto cae algo a dieta. Sin él, cerca de 1 de cada 3 no bajaría nada aunque la ecuación
+ * acierte de promedio (docs/evidencia-nutricion.md). El gasto no se toca: con él se descansa, se
+ * mantiene y se para. A quien conviene ir con cuidado le toca la mitad.
+ */
+const MARGIN = 0.065;
+/** Recorte y margen juntos nunca pasan de esto contra el gasto, ni del tope por peso. */
+const MOST = { share: 0.25, cap: 750 };
+
+const carefulShare = (a: NutriAnswers) => (a.age >= 60 || a.gentle ? 0.85 : 1);
+const leanShare = (a: NutriAnswers) => (a.bodyFat === 'lean' ? 0.6 : 1);
+const marginOf = (a: NutriAnswers, maintenance: number) =>
+  maintenance * MARGIN * (carefulShare(a) * leanShare(a) < 1 ? 0.5 : 1);
+
+/** Calorías para el objetivo a partir del gasto, nunca bajo el mínimo. Sin `source`, sin margen. */
 export function caloriesFor(
   a: NutriAnswers,
   maintenance: number,
+  source: Energy['source'] = 'measured',
 ): { kcal: number; atFloor: boolean } {
   const floor = KCAL_FLOOR[a.sex];
   // Manda aunque el gasto calculado sea menor: uno tan bajo casi siempre sale
@@ -108,8 +124,8 @@ export function caloriesFor(
   if (a.goal === 'maintain') return safe(maintenance);
   const pace = safePace(a);
   if (a.goal === 'gain') return safe(maintenance * (1 + SURPLUS[a.experience][pace]));
-  const careful = a.age >= 60 || a.gentle ? 0.85 : 1;
-  const lean = a.bodyFat === 'lean' ? 0.6 : 1;
+  const careful = carefulShare(a);
+  const lean = leanShare(a);
   const deficit =
     a.goal === 'recomp'
       ? Math.min(maintenance * RECOMP_DEFICIT[a.bodyFat], 400) * careful
@@ -118,7 +134,32 @@ export function caloriesFor(
           DEFICIT[pace].cap * careful * lean,
           (MAX_WEEKLY_LOSS[a.bodyFat] * a.weightKg * KCAL_PER_KG) / 7,
         );
-  return safe(maintenance - deficit);
+  if (source !== 'formula') return safe(maintenance - deficit);
+  const most = Math.min(
+    maintenance * MOST.share,
+    MOST.cap,
+    (MAX_WEEKLY_LOSS[a.bodyFat] * a.weightKg * KCAL_PER_KG) / 7,
+  );
+  return safe(maintenance - Math.max(deficit, Math.min(deficit + marginOf(a, maintenance), most)));
+}
+
+/** Kilocalorías de margen que ya trae una meta para bajar; 0 si no lleva. */
+export function marginIn(a: NutriAnswers, energy: Pick<Energy, 'maintenance' | 'source'>, kcal: number): number {
+  const plain = caloriesFor(a, energy.maintenance).kcal;
+  const most = plain - caloriesFor(a, energy.maintenance, energy.source).kcal;
+  return Math.max(0, Math.min(most, plain - kcal));
+}
+
+/**
+ * Calorías con las que se espera el cambio de peso: la meta más lo que suele quedar sin anotar. En
+ * ritmo rápido el tope no deja sitio al margen, así que se promete menos en vez de recortar más.
+ */
+export function expectedKcal(a: NutriAnswers, energy: Pick<Energy, 'maintenance' | 'source'>, kcal: number): number {
+  if (energy.source !== 'formula' || (a.goal !== 'lose' && a.goal !== 'recomp')) return kcal;
+  const planned = caloriesFor(a, energy.maintenance, 'formula').kcal;
+  // Una meta de antes del margen o movida a mano se cuenta como está.
+  if (kcal > planned + 30) return kcal + marginIn(a, energy, kcal);
+  return Math.min(energy.maintenance, kcal + marginOf(a, energy.maintenance));
 }
 
 /** Cambio de peso que se espera con esas calorías, en kg por semana. */
@@ -168,7 +209,8 @@ const LOW_CARBS_G = 130;
 /** Reparte unas calorías en macros; las kcal son la suma exacta de los macros. */
 export function macrosFor(a: NutriAnswers, kcal: number): NutritionTarget {
   const reference = referenceWeight(a);
-  const proteinG = round5(Math.min(proteinPerKg(a) * reference, (kcal * 0.4) / 4));
+  // El tope se redondea hacia abajo: hacia arriba, con pocas calorías, pasaba del 40 %.
+  const proteinG = Math.min(round5(proteinPerKg(a) * reference), Math.floor((kcal * 0.4) / 20) * 5);
   const left = kcal - proteinG * 4;
   let carbsG: number;
   let fatG: number;
@@ -428,7 +470,7 @@ function compose(
   context: { today: string; atFloor: boolean; measured: Measured | null },
 ): NutriPlan {
   const base = targets.default;
-  const change = a.goal === 'maintain' ? 0 : weeklyChange(base.kcal, energy.maintenance);
+  const change = a.goal === 'maintain' ? 0 : weeklyChange(expectedKcal(a, energy, base.kcal), energy.maintenance);
   // En el mínimo puede no quedar nada que recortar: no se promete bajar.
   const weeklyChangeKg = a.goal === 'gain' ? change : Math.min(0, change);
   const slots = slotsFor(a);
@@ -438,6 +480,7 @@ function compose(
     energy,
     targets,
     weeklyChangeKg,
+    margin: marginIn(a, energy, base.kcal),
     atFloor: context.atFloor,
     proteinPerKg: base.proteinG / referenceWeight(a),
     proteinPerMeal: {
@@ -476,7 +519,7 @@ export function buildNutriPlan(
   if (error) throw new Error(error);
   const measured = context.measured ?? null;
   const energy = energyOf(a, measured);
-  const { kcal, atFloor } = caloriesFor(a, energy.maintenance);
+  const { kcal, atFloor } = caloriesFor(a, energy.maintenance, energy.source);
   return compose(a, energy, targetsFor(a, kcal), { today: context.today, atFloor, measured });
 }
 
@@ -487,12 +530,12 @@ export function describePlan(
   targets: TargetsByDay,
   today: string,
 ): NutriPlan {
-  const { level } = activityOf(a);
+  const { level, pal } = activityOf(a);
   const energy: Energy = {
     maintenance: state.maintenance,
     source: state.source,
     level,
-    formula: formulaMaintenance(a, level),
+    formula: formulaMaintenance(a, pal),
   };
   const atFloor =
     (a.goal === 'lose' || a.goal === 'recomp') &&

@@ -10,6 +10,8 @@ const SUNDAY = '2026-12-27';
 const DRAFT = {
   goal: 'lose', sex: 'male', ageText: '30', heightText: '175', weightText: '88', trainingDays: 4, trainingMinutes: 60,
   trainTime: 'evening', meals: 4, method: 'mexican', cooking: 'cook',
+  // Fijo, para que el menú no dependa de cómo se estime el gasto.
+  knownText: '3020',
 };
 
 const clock = (page: Page, day: string, hour = '10:00') => page.clock.setFixedTime(new Date(`${day}T${hour}:00-06:00`));

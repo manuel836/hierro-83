@@ -12,6 +12,7 @@ const ref = (
 const LIST: NutriEvidence[] = [
   ref('dri-2023', 'National Academies, 2023', 'Dietary Reference Intakes for Energy', 'https://doi.org/10.17226/26818', 'A'),
   ref('oneill-2023', 'O’Neill et al., 2023', 'Accuracy of Resting Metabolic Rate Prediction Equations in Athletes: A Systematic Review with Meta-analysis', 'https://doi.org/10.1007/s40279-023-01896-z', 'A'),
+  ref('bajunaid-2025', 'Bajunaid et al., 2025', 'Predictive equation derived from 6,497 doubly labelled water measurements enables the detection of erroneous self-reported energy intake', 'https://doi.org/10.1038/s43016-024-01089-5', 'C'),
   ref('hall-2008', 'Hall, 2008', 'What is the required energy deficit per unit weight loss?', 'https://doi.org/10.1038/sj.ijo.0803720', 'C'),
   ref('hall-2011', 'Hall y Chow, 2011', 'Estimating changes in free-living energy intake and its confidence interval', 'https://doi.org/10.3945/ajcn.111.014399', 'C'),
   ref('burrows-2019', 'Burrows et al., 2019', 'Validity of Dietary Assessment Methods When Compared to the Method of Doubly Labeled Water: A Systematic Review in Adults', 'https://doi.org/10.3389/fendo.2019.00850', 'A'),

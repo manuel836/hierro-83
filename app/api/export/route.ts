@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getServerClient } from '../../../lib/db/server';
 import { exportMe } from '../../../lib/import/strong';
+import { takeRequest } from '../../../lib/limits/store';
+import { NutritionError } from '../../../lib/nutrition/errors';
 
 /**
  * GET /api/export — exportar todos mis datos como JSON (F06).
@@ -23,6 +25,7 @@ export async function GET() {
   }
 
   try {
+    await takeRequest(client, 'export');
     const dump = await exportMe(client, user.id);
     const date = new Date().toISOString().slice(0, 10);
     return new NextResponse(JSON.stringify(dump, null, 2), {
@@ -32,7 +35,10 @@ export async function GET() {
         'Content-Disposition': `attachment; filename="hierro83-export-${date}.json"`,
       },
     });
-  } catch {
+  } catch (e) {
+    if (e instanceof NutritionError) {
+      return NextResponse.json({ error: e.code }, { status: e.status });
+    }
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }
 }

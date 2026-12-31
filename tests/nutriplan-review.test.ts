@@ -3,6 +3,7 @@ import * as fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
 import { applyNutriSuggestions } from '../lib/nutriplan/apply';
 import { toAnswers } from '../lib/nutriplan/draft';
+import { energyOf } from '../lib/nutriplan/energy';
 import { caloriesFor, KCAL_FLOOR, targetsFor, weeklyChange } from '../lib/nutriplan/plan';
 import { planTips } from '../lib/nutriplan/reasons';
 import { reviewNutrition, type NutriReviewData } from '../lib/nutriplan/review';
@@ -603,6 +604,78 @@ test('propiedades con miles de semanas al azar', async () => {
   );
 }, 30_000);
 
+// ------------------------------------------- Planes de antes de afinar la cuenta
+
+describe('un plan que partió de la cuenta vieja', () => {
+  const NOW = energyOf(person({ goal: 'lose' })).maintenance;
+  const TITLE = 'Afiné la cuenta de tu gasto';
+  /** Una semana de plan, sin registro y con dos pesajes: nada dice aún cómo va. */
+  const old = (over: Setup = {}, data = week({ age: 7, maintenance: NOW + 200, ...over })): NutriReviewData => ({
+    ...data,
+    intake: [],
+    weights: data.weights.slice(0, 2),
+  });
+  const titles = (data: NutriReviewData) => reviewNutrition(data).map((s) => s.reason.title);
+
+  test('se le propone bajar, y queda como cálculo, no como medición', () => {
+    const data = old();
+    const found = byId(reviewNutrition(data), 'calories');
+    expect(found?.reason.title).toBe(TITLE);
+    const gap = data.targets.default.kcal - toKcal(found);
+    expect(gap).toBeGreaterThanOrEqual(90);
+    expect(gap).toBeLessThanOrEqual(200);
+    const after = acceptAll(data);
+    expect(after.state).toMatchObject({ source: 'formula', maintenance: NOW });
+  });
+
+  test('en porciones lo explica sin una caloría', () => {
+    const [found] = reviewNutrition(old({ answers: { tracking: 'portions' } }));
+    expect(text(found)).toMatch(/Quita .* Afiné la cuenta/);
+    expect(text(found)).not.toMatch(/kcal|calor/);
+  });
+
+  test('si no la acepta no se repite, y a un plan nuevo no le sale', () => {
+    // En 2027, su revisión anterior ya fue con la cuenta afinada.
+    const later = (over: Partial<NutriReviewData>) => titles({ ...old(), ...over });
+    expect(later({ lastOn: '2027-01-09' })).not.toContain(TITLE);
+    expect(later({ startedOn: '2027-01-02' })).not.toContain(TITLE);
+  });
+
+  test('no contradice lo que ya se midió ni toca a quien no debe', () => {
+    const quiet = (data: NutriReviewData) => expect(titles(data)).not.toContain(TITLE);
+    // Come sobre su meta y baja lo que toca a eso: su gasto medido es el del plan.
+    quiet(week({ maintenance: NOW + 200, eats: 2676, rate: -0.25 }));
+    quiet(old({ current: { waterShift: true } }));
+    // Acaba de subir por hambre: aún no se juzga.
+    quiet(old({ age: 28, since: 7 }));
+    quiet(old({ current: { hunger: 'high' } }));
+    quiet(old({ current: { strength: 'down' } }));
+    quiet(old({ current: { signs: ['dizzy'] } }));
+    quiet(old({ answers: { goal: 'gain' } }));
+    quiet({ ...old(), state: { ...old().state, source: 'measured' } });
+  });
+});
+
+test('sin registro, corregir por la báscula no mete el margen en el gasto', () => {
+  const NOW = energyOf(person({ goal: 'lose' })).maintenance;
+  const answers = person({ goal: 'lose', tracking: 'portions' });
+  const targets = targetsFor(answers, caloriesFor(answers, NOW, 'formula').kcal);
+  const data = { ...week({ maintenance: NOW, answers: { tracking: 'portions' }, rate: 0, eats: 0 }), targets };
+  const after = acceptAll(data);
+  expect(after.state.source).toBe('measured');
+  // Con el gasto que queda, la meta nueva es un recorte normal y no uno mayor.
+  const wanted = caloriesFor(after.answers, after.state.maintenance).kcal;
+  expect(Math.abs(wanted - after.targets.default.kcal)).toBeLessThanOrEqual(80);
+});
+
+test('parar la dieta o llegar a la meta da lo que se gasta, sin margen', () => {
+  const NOW = energyOf(person({ goal: 'lose' })).maintenance;
+  const stop = byId(reviewNutrition(week({ maintenance: NOW, current: { signs: ['no-period'] } })), 'stop');
+  expect(toKcal(stop)).toBe(NOW);
+  const there = week({ maintenance: NOW, answers: { goalWeightKg: 90 }, weightKg: 89 });
+  expect(toKcal(byId(reviewNutrition(there), 'maintain'))).toBe(NOW);
+});
+
 // ------------------------------------------------------------- Simulación
 
 /** Generador con semilla: la simulación da siempre lo mismo. */
@@ -624,10 +697,10 @@ function simulate(seed: number, tracking: NutriAnswers['tracking']) {
     weightKg: 65 + Math.round(next() * 30),
     tracking,
   });
-  const estimate = 2200 + Math.round(next() * 60) * 10;
+  const estimate = energyOf(answers).maintenance;
   const real = estimate + (next() * 800 - 400);
-  let targets = targetsFor(answers, caloriesFor(answers, estimate).kcal);
-  const expected = weeklyChange(targets.default.kcal, estimate);
+  let targets = targetsFor(answers, caloriesFor(answers, estimate, 'formula').kcal);
+  const expected = weeklyChange(caloriesFor(answers, estimate).kcal, estimate);
   const start = addDays(TODAY, -112);
   let state: NutriReviewData['state'] = {
     maintenance: estimate,

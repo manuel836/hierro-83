@@ -88,7 +88,11 @@ export const pauseSchema = z.object({
 });
 
 export const finishSchema = z.object({
-  surveyPost: z.record(z.string(), z.unknown()).optional(),
+  // Son tres toques: con esto sobra, y nadie llena la base.
+  surveyPost: z
+    .record(z.string().max(40), z.unknown())
+    .refine((value) => JSON.stringify(value).length <= 2000)
+    .optional(),
 });
 
 /**

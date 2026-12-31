@@ -12,6 +12,8 @@ const TODAY = '2026-12-28';
 const DRAFT = {
   goal: 'lose', sex: 'male', ageText: '32', heightText: '176', weightText: '90', trainingDays: 4, trainingMinutes: 60,
   trainTime: 'evening', meals: 4, method: 'mexican',
+  // Fijo, para que lo que cabe en el día no dependa de cómo se estime el gasto.
+  knownText: '3040',
 };
 const LIBRARY = foodsUsda.map((f) => ({ ...f, id: `id-${f.slug}`, user_id: null, source: 'usda', barcode: null, brand: null }));
 

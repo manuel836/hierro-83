@@ -105,7 +105,7 @@ describe('scaleFor: por cuánto cambia lo que falta', () => {
 
 describe('un día normal', () => {
   // Hombre de 90 kg que baja de peso: cuatro comidas.
-  const day = context(profile({ method: 'mexican' }));
+  const day = context(profile({ method: 'mexican', knownText: '3040' }));
   const menu = buildDayMenu(day);
   const [breakfast, lunch, snack, dinner] = menu.meals;
   const after = (done: Done, over: Partial<MenuContext> = {}) => buildDayMenu({ ...day, ...over, done });

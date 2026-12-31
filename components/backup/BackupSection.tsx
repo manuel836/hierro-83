@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, History } from 'lucide-react';
 import { count, num } from '../../lib/format';
+import { limitText } from '../../lib/limits/kinds';
 import { datePart, daysBetween } from '../../lib/stats/calendar';
 import { isOnline } from '../../lib/sync/queue';
+import { renewal } from '../ai/useAi';
 import { useToday } from '../useToday';
 import { FIELD, GROUP, ICON, ROW } from './styles';
 
@@ -54,6 +56,7 @@ function dayWords(day: string, today: string): string {
 function problem(status: number, other: string): string {
   if (status === 401) return 'Tu sesión caducó. Vuelve a entrar.';
   if (status === 404) return 'Esa copia ya no está.';
+  if (status === 429) return limitText(renewal());
   if (status === 400) return 'No pude leer ese archivo.';
   return other;
 }

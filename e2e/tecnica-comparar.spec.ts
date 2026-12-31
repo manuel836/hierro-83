@@ -2,12 +2,18 @@
  * E2E de guardar y comparar los análisis por video. El análisis corre de verdad
  * (ver tecnica.spec.ts); el servidor es simulado y recuerda lo que se le manda.
  */
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import type { LoggedSet } from '../lib/technique/log';
 import { techniqueSetSchema } from '../lib/validation/technique';
 
-const PERSON = path.join(__dirname, 'fixtures/persona.webm');
+/** Desde memoria queda con fecha de ahora: la del archivo cae, según el día, junto a otra serie. */
+const PERSON = {
+  name: 'persona.webm',
+  mimeType: 'video/webm',
+  buffer: readFileSync(path.join(__dirname, 'fixtures/persona.webm')),
+};
 const SERIE = '3f0c2a1e-7b1d-4c55-9f3a-0d2b6a7c8e91';
 const SESSION = '9b7d5c3a-1e2f-4a6b-8c0d-5e4f3a2b1c0d';
 const DAY_MS = 86_400_000;

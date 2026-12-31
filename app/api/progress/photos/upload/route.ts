@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getServerClient } from '../../../../../lib/db/server';
+import { takeRequest } from '../../../../../lib/limits/store';
+import { NutritionError } from '../../../../../lib/nutrition/errors';
 import { PHOTOS_BUCKET } from '../../../../../lib/storage/s3';
 import {
   PHOTO_MAX_BYTES,
@@ -32,6 +34,15 @@ export async function POST(request: Request) {
   } = await client.auth.getUser();
   if (!user) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  }
+
+  try {
+    await takeRequest(client, 'upload');
+  } catch (e) {
+    if (e instanceof NutritionError) {
+      return NextResponse.json({ error: e.code }, { status: e.status });
+    }
+    return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }
 
   const extension = contentType === 'image/png' ? 'png' : 'jpg';

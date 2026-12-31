@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { barcodeSchema } from '../../../../../lib/validation/food';
 import { lookupBarcode } from '../../../../../lib/foods/openfoodfacts';
 import { findOwnByBarcode } from '../../../../../lib/foods/store';
+import { takeRequest } from '../../../../../lib/limits/store';
 import { invalidInput, withUser } from '../../../../../lib/nutrition/route';
 
 /**
@@ -15,6 +16,7 @@ export async function GET(_request: Request, props: { params: Promise<{ code: st
   return withUser(async (client, userId) => {
     const food = await findOwnByBarcode(client, userId, code.data);
     if (food) return NextResponse.json({ food });
+    await takeRequest(client, 'barcode');
     const result = await lookupBarcode(code.data);
     switch (result.kind) {
       case 'found':

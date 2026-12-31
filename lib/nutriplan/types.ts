@@ -118,6 +118,7 @@ export interface NutriAnswers {
 export type NutriEvidenceId =
   | 'dri-2023'
   | 'oneill-2023'
+  | 'bajunaid-2025'
   | 'hall-2008'
   | 'hall-2011'
   | 'burrows-2019'
@@ -454,7 +455,8 @@ export type NutriSuggestion = {
   title: string;
   reason: NutriReason;
 } & (
-  | { kind: 'calories'; fromKcal: number; toKcal: number; maintenance: number }
+  /** `recalculated`: viene de la ecuación afinada, no de haber medido su gasto. */
+  | { kind: 'calories'; fromKcal: number; toKcal: number; maintenance: number; recalculated?: true }
   | { kind: 'pace'; pace: Pace; fromKcal: number; toKcal: number }
   | { kind: 'break'; weeks: 1 | 2; toKcal: number }
   | { kind: 'resume'; toKcal: number }

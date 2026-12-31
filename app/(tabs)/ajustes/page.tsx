@@ -4,12 +4,14 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, Download, LogOut, Upload, UserRound } from 'lucide-react';
 import AiSetting from '../../../components/ai/AiSetting';
+import { renewal } from '../../../components/ai/useAi';
 import BackupSection from '../../../components/backup/BackupSection';
 import { CHOICE_OFF, CHOICE_ON, FIELD, GROUP, ICON, ROW } from '../../../components/backup/styles';
 import RestAlertSettings from '../../../components/rest/RestAlertSettings';
 import ThemePicker from '../../../components/ThemePicker';
 import { db, localSyncQueue } from '../../../lib/db/dexie';
 import { forgetPerson } from '../../../lib/device';
+import { limitText } from '../../../lib/limits/kinds';
 import { hasUnsavedResult } from '../../../lib/meet/phone';
 import { syncNowViaApi } from '../../../lib/sync/queue';
 import { getWorkbook } from '../../../lib/sessions/workbook';
@@ -72,7 +74,7 @@ export default function AjustesPage() {
   const [summary, setSummary] = useState<ImportSummary | null>(null);
 
   const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState(false);
+  const [exportError, setExportError] = useState('');
 
   const [deleteStep, setDeleteStep] = useState<'idle' | 'confirm' | 'done'>(
     'idle',
@@ -154,6 +156,10 @@ export default function AjustesPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ csv, weightUnit: csvUnit }),
       });
+      if (res.status === 429) {
+        setImportError(limitText(renewal()));
+        return;
+      }
       const body = (await res.json().catch(() => ({}))) as {
         summary?: ImportSummary;
         error?: string;
@@ -171,9 +177,13 @@ export default function AjustesPage() {
 
   async function handleExport() {
     setExporting(true);
-    setExportError(false);
+    setExportError('');
     try {
       const res = await fetch('/api/export');
+      if (res.status === 429) {
+        setExportError(limitText(renewal()));
+        return;
+      }
       if (!res.ok) throw new Error('export_failed');
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -183,7 +193,7 @@ export default function AjustesPage() {
       a.click();
       URL.revokeObjectURL(url);
     } catch {
-      setExportError(true);
+      setExportError('No se pudo exportar. Reintenta más tarde.');
     } finally {
       setExporting(false);
     }
@@ -445,7 +455,7 @@ export default function AjustesPage() {
             </span>
           </button>
           {exportError && (
-            <p className="pb-3 text-sm text-danger">No se pudo exportar. Reintenta más tarde.</p>
+            <p className="pb-3 text-sm text-danger">{exportError}</p>
           )}
         </div>
         <p className="py-3 text-xs text-muted">

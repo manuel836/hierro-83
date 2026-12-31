@@ -353,3 +353,11 @@ test('en /entrar no se copia nada', async ({ page }) => {
   await page.clock.runFor(11_000);
   expect(server.sent.filter((s) => s.path.startsWith('/api/backup'))).toHaveLength(0);
 });
+
+test('con el tope del día, comparar dice cuándo se renueva', async ({ page }) => {
+  const server = await app(page);
+  server.compare = 429;
+  await open(page);
+  await look(page);
+  await expect(section(page).getByRole('alert')).toContainText('Ya lo hiciste muchas veces hoy. Se renueva a las ');
+});

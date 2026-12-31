@@ -28,6 +28,10 @@ Sin contraseñas, claves ni datos personales: el repositorio es público. Hechos
 - En una ruta, la caché de Next se vence al instante con `revalidateTag(tag, { expire: 0 })`; `updateTag` lanza error ahí.
 - `created_at = updated_at` no prueba que nadie tocó una fila: guardar las metas de comida no mueve la fecha.
 - Las pruebas de lógica fallan (22) si la terminal tiene cargadas las variables del backend local.
+- `e2e-live/comi-fuera` falla a ratos contra `next dev` y pasa compilada: en desarrollo React carga dos veces la pantalla y la segunda cierra la tarjeta recién abierta. Las reales se corren sobre la versión compilada.
+- El filtro por nombre de Playwright compara la ruta completa: una copia en una carpeta `topes-…` corre todo al filtrar `topes`.
+- Una prueba que sube un archivo del repositorio hereda su fecha, y la app la usa: falló justo a los 7 días. Súbelo desde memoria (`buffer`), que queda con fecha de ahora.
+- El conector de Vercel no puede cambiar el firewall (403) ni borrar variables: eso se hace en el panel.
 
 ## Comandos
 

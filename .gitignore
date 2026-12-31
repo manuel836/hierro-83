@@ -5,9 +5,8 @@ out/
 tsconfig.tsbuildinfo
 
 # Entorno (secretos solo en variables de entorno)
-.env
-.env.local
-.env*.local
+.env*
+!.env.local.example
 
 # Resultados de pruebas y cobertura
 test-results/
