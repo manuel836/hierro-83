@@ -45,7 +45,7 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App
 
 ## Pendientes
 
-- Neon: proyecto `hierro-83`, plan gratuito, migraciones 0001 a 0017 aplicadas (falta la 0018, del coach). Fusionar publica al momento y la vista previa usa la base de producción: aplica cada migración ANTES de marcar listo el pull request, con permiso de la persona.
+- Neon: proyecto `hierro-83`, plan gratuito, migraciones 0001 a 0018 aplicadas. Fusionar publica al momento y la vista previa usa la base de producción: aplica cada migración ANTES de marcar listo el pull request, con permiso de la persona.
 - Mejoras y su orden: `docs/mejoras.md`. Del coach falta mandar una rutina de verdad (`docs/superpowers/specs/2026-12-31-coach-design.md`).
 - La cola vieja de Dexie se puede quitar cuando nadie traiga una versión anterior. Sin conexión no se guardan comida, peso, sueño ni agua.
 - Sin probar contra Neon real: importar Strong, subir vídeos. Sin probar en un iPhone: escáner, tono y aviso del descanso, y foto de la comida.
