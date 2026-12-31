@@ -1,6 +1,6 @@
 import { readFonts, readLook } from './look';
 import type { Answer, Ask } from './messages';
-import type { Progress, RunOptions, RunResult, TechniqueErrorCode, VideoInfo } from './types';
+import type { Box, DiscSearch, Progress, RunOptions, RunResult, TechniqueErrorCode, VideoInfo } from './types';
 
 /** Segundos sin ningún avance antes de rendirse: en algunos teléfonos el codificador se traba. */
 const STALLED_S = 20;
@@ -71,6 +71,11 @@ export class TechniqueClient {
   /** El mismo cuadro a buen tamaño y su versión de trabajo en grises. */
   still(t: number): Promise<{ bitmap: ImageBitmap; gray: Uint8Array }> {
     return this.ask({ kind: 'still', t });
+  }
+
+  /** El disco que se tocó; null si no se distingue o si ya se pidió otra cosa. */
+  disc(search: DiscSearch): Promise<Box | null> {
+    return this.ask({ kind: 'disc', search });
   }
 
   async run(options: RunOptions, onProgress: (p: Progress) => void): Promise<RunResult> {

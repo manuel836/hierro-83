@@ -6,7 +6,10 @@ import {
   errorText,
   fit,
   markAt,
+  momentEnd,
+  momentIn,
   moveMark,
+  spotAt,
   ryOfZoom,
   toImage,
   trim,
@@ -58,11 +61,12 @@ describe('vista del disco', () => {
     expect(after.y).toBeCloseTo(before.y);
   });
 
-  test('el centro nunca sale del cuadro', () => {
+  test('el centro sale del cuadro a lo más una décima del lado largo: un disco cortado', () => {
     const mark = { cx: 5, cy: 355, ry: 40 };
     const next = moveMark(VIEW, mark, RADIUS, { x: 0, y: 200 }, { x: 300, y: 0 }, 1, IMAGE);
-    expect(next).toMatchObject({ cx: 0, cy: 360 });
-    expect(markAt({ x: 900, y: -20 }, 40, IMAGE)).toMatchObject({ cx: 640, cy: 0 });
+    expect(next).toMatchObject({ cx: -64, cy: 424 });
+    expect(markAt({ x: 900, y: -200 }, 40, IMAGE)).toMatchObject({ cx: 704, cy: -64 });
+    expect(markAt({ x: 300, y: 390 }, 0.23 * 640, IMAGE)).toEqual({ cx: 300, cy: 390, ry: 0.23 * 640 });
   });
 
   test('«Acercar»: más es un anillo más chico en la imagen, ida y vuelta', () => {
@@ -114,7 +118,7 @@ describe('textos', () => {
 
   test('si no se midió el cuerpo, dice por qué y qué hacer', () => {
     expect(bodyProblemText('angle', false)).toBe(
-      'No medí tu cuerpo: el disco se ve muy ovalado. Grábate de lado y revisa que el anillo lo rodee bien.',
+      'No medí tu cuerpo: la cámara está casi de frente. Ponla más de lado, o revisa que el anillo rodee bien el disco.',
     );
     expect(bodyProblemText('hidden', false)).toBe(
       'No medí tu cuerpo: algo lo tapa. Que se vean la cadera, la rodilla y el pie de tu lado.',
@@ -125,5 +129,29 @@ describe('textos', () => {
     expect(bodyProblemText('failed', true)).toBe(
       'No terminé de medir tu cuerpo: tu teléfono no pudo con esa parte. Cierra otras apps e inténtalo otra vez.',
     );
+  });
+});
+
+describe('el momento donde se marca', () => {
+  const range = { from: 2, to: 8 };
+
+  test('solo vale dentro del recorte; si no, el inicio', () => {
+    expect(momentEnd(range)).toBe(7.9);
+    expect(momentIn(range, 5.5)).toBe(5.5);
+    expect(momentIn(range, null)).toBe(2);
+    expect(momentIn(range, 1.9)).toBe(2);
+    expect(momentIn(range, 8)).toBe(2);
+  });
+
+  test('entre dos puntos seguidos hacia atrás, la posición va en proporción al tiempo', () => {
+    const spots = [
+      { t: 0, x: 10, y: 100, score: 1 },
+      { t: 1, x: 20, y: 200, score: 0.5, lost: true },
+      { t: 2, x: 30, y: 300, score: 1 },
+    ];
+    expect(spotAt(spots, 0.25)).toEqual({ t: 0.25, x: 12.5, y: 125, score: 1 });
+    expect(spotAt(spots, 0.75)).toEqual({ t: 0.75, x: 17.5, y: 175, score: 0.5, lost: true });
+    expect(spotAt(spots, 2)).toEqual({ t: 2, x: 30, y: 300, score: 1 });
+    expect(spotAt(spots.slice(0, 1), 5)).toEqual({ t: 5, x: 10, y: 100, score: 1 });
   });
 });

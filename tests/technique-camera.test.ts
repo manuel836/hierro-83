@@ -42,7 +42,7 @@ const bar = (i: number) => 60 + 20 * (1 - Math.cos(i / 4));
 function follow(count: number, make: (i: number) => Uint8Array) {
   const steady = new Steady(make(0), W, H, BOX);
   for (let i = 0; i < count; i++) steady.add(make(i));
-  return steady.shifts(Array.from({ length: count }, (_, i) => bar(i)));
+  return steady.shifts(Array.from({ length: count }, (_, i) => ({ x: BOX.cx, y: bar(i) })));
 }
 
 /** Manchas pegadas a la barra: la persona o el disco del otro lado. */
@@ -86,6 +86,37 @@ describe('movimiento de la cámara', () => {
     shifts.forEach((shift, i) => {
       expect(Math.hypot(shift.x - shake(i).x, shift.y - shake(i).y)).toBeLessThan(0.6);
     });
+  });
+
+  test('si el teléfono se ladea y se acerca, dice cuánto se corrió justo donde está el disco', () => {
+    const at = wall();
+    // Alrededor del centro: hasta 4° de giro y 4 % más cerca, con un poco de corrimiento.
+    const lens = (i: number) => {
+      const part = i / 60;
+      const [turn, size] = [0.07 * part, 1 + 0.04 * part];
+      return { a: size * Math.cos(turn), b: size * Math.sin(turn), dx: 9 * part, dy: -12 * part };
+    };
+    const back = (i: number, x: number, y: number) => {
+      const { a, b, dx, dy } = lens(i);
+      const [u, v] = [x - W / 2 - dx, y - H / 2 - dy];
+      const size = a * a + b * b;
+      return { x: W / 2 + (a * u + b * v) / size, y: H / 2 + (a * v - b * u) / size };
+    };
+    const shifts = follow(60, (i) => frame((x, y) => { const p = back(i, x, y); return at(p.x, p.y); }, 0, 0))!;
+    expect(shifts).not.toBeNull();
+    shifts.forEach((shift, i) => {
+      const p = back(i, BOX.cx, bar(i));
+      expect(Math.hypot(shift.x - (BOX.cx - p.x), shift.y - (bar(i) - p.y))).toBeLessThan(1);
+    });
+  });
+
+  test('con el disco grande en un video angosto, mira el fondo que queda', () => {
+    const at = wall();
+    const steady = new Steady(frame(at, 0, 0), W, H, { cx: 160, cy: 60, rx: 74, ry: 74 });
+    for (let i = 0; i < 40; i++) steady.add(frame(at, shake(i).x, shake(i).y));
+    const shifts = steady.shifts(Array.from({ length: 40 }, (_, i) => ({ x: 160, y: bar(i) })));
+    expect(shifts).not.toBeNull();
+    shifts!.forEach((shift, i) => expect(Math.hypot(shift.x - shake(i).x, shift.y - shake(i).y)).toBeLessThan(0.6));
   });
 
   test('sin un fondo con textura no inventa movimiento', () => {

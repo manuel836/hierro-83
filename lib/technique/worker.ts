@@ -7,6 +7,8 @@ import { loadFonts, TechniqueVideo, VideoProblem } from './video';
 
 let video: TechniqueVideo | null = null;
 let turn: Promise<void> = Promise.resolve();
+/** El pedido más reciente: buscar el disco se abandona si ya llegó otro. */
+let latest = 0;
 /** Se queda abierto entre un análisis y otro: cargarlo tarda. */
 let model: PoseModel | null = null;
 
@@ -26,6 +28,9 @@ async function reply(ask: Ask): Promise<void> {
   if (!video) throw new VideoProblem('failed', 'video sin abrir');
   if (ask.kind === 'run') {
     await run(video, ask);
+  } else if (ask.kind === 'disc') {
+    const found = await video.disc(ask.search, () => latest !== ask.id);
+    send({ id: ask.id, kind: 'done', value: found });
   } else if (ask.kind === 'still') {
     const still = await video.still(ask.t);
     send({ id: ask.id, kind: 'done', value: still }, [still.bitmap, still.gray.buffer]);
@@ -64,6 +69,8 @@ async function run(source: TechniqueVideo, ask: Extract<Ask, { kind: 'run' }>): 
   const began = performance.now();
   const measured = await source.measure(ask.options, tell('track'), eyes);
   const result: RunResult = {
+    from: measured.from,
+    late: measured.late,
     analysis: measured.analysis,
     body: measured.body,
     bodyProblem: problem ?? measured.bodyProblem,
@@ -90,6 +97,7 @@ async function run(source: TechniqueVideo, ask: Extract<Ask, { kind: 'run' }>): 
 }
 
 self.onmessage = ({ data }: MessageEvent<Ask>) => {
+  latest = data.id;
   turn = turn.then(async () => {
     try {
       await reply(data);

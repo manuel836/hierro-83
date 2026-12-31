@@ -1,11 +1,12 @@
 import type { FontFile, Look } from './look';
-import type { Progress, RunOptions, RunResult, TechniqueErrorCode } from './types';
+import type { DiscSearch, Progress, RunOptions, RunResult, TechniqueErrorCode } from './types';
 
 /** Lo que la pantalla le pide al trabajador. */
 export type Ask = { id: number } & (
   | { kind: 'open'; file: Blob }
   | { kind: 'frame'; t: number }
   | { kind: 'still'; t: number }
+  | { kind: 'disc'; search: DiscSearch }
   | { kind: 'run'; options: RunOptions; look: Look; fonts: FontFile[] }
 );
 

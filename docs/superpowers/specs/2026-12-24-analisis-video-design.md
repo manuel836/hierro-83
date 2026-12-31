@@ -1,5 +1,7 @@
 # Análisis de técnica por video — diseño (propuesta)
 
+> Actualizado por [video firme](2026-12-31-video-firme-design.md): cómo se halla el disco, la cámara y el cuerpo.
+
 Fecha: 24 dic 2026. Aprobado. Etapas 1 (la barra) y 2 (el cuerpo) construidas en
 `lib/technique/` y `/entreno/tecnica`; falta la prueba en su iPhone. El prototipo desechable
 quedó en `2026-12-24-analisis-video-prototipo/`.

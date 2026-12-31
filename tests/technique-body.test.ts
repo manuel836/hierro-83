@@ -37,6 +37,8 @@ interface Scene {
   farSure?: number;
   /** Centímetros que se corren los pies que ve el modelo. */
   feetOff?: number;
+  /** Centímetros que está más allá, antes de acomodarse. */
+  walkedCm?: (t: number) => number;
   /** Cuánto se corre la cámara, en pixeles. */
   camera?: (t: number) => number;
   athlete?: Partial<Athlete>;
@@ -115,7 +117,7 @@ function measure(scene: Scene) {
       // Quien mira a la derecha del cuadro enseña su lado derecho.
       const [near, far] = facing > 0 ? [right, left] : [left, right];
       for (const [index, z] of [[near, wide], [far, -wide]]) {
-        const seen = place(joint.x + next() * 2 * noise, joint.y + next() * 2 * noise, z);
+        const seen = place(joint.x + (scene.walkedCm?.(t) ?? 0) + next() * 2 * noise, joint.y + next() * 2 * noise, z);
         const sure = scene.sure?.(name, t) ?? 0.6;
         points.set([seen.x + camera(t), seen.y, z > 0 ? sure : Math.min(sure, scene.farSure ?? 0.6)], index * 3);
       }
@@ -160,6 +162,10 @@ describe('sentadilla', () => {
     ['con la cámara 25° hacia el frente', { turned: 25 }, 7],
     ['con la cámara 25° hacia atrás', { turned: -25 }, 7],
     ['a la izquierda y con la cámara girada', { facing: -1, turned: 25 }, 7],
+    ['con la cámara 45° hacia el frente', { turned: 45 }, 7],
+    ['con la cámara 45° hacia atrás', { turned: -45 }, 7],
+    ['con la cámara 58° hacia el frente', { turned: 58 }, 8],
+    ['con la cámara 58° hacia atrás', { turned: -58 }, 8],
     ['viendo solo la pierna de este lado', { farSure: 0.2 }, 5],
     ['con la cámara en mano', { camera: (t: number) => 9 * Math.sin(t) }, 3],
   ])('mide fondo, espalda y espinilla %s', (_, change, off) => {
@@ -320,7 +326,37 @@ describe('peso muerto', () => {
 
 describe('cuando no se puede', () => {
   test('cámara muy de frente', () => {
-    expect(measure({ ...squats(BOTTOM), turned: 42 })).toMatchObject({ body: null, problem: 'angle' });
+    expect(measure({ ...squats(BOTTOM), turned: 65 })).toMatchObject({ body: null, problem: 'angle' });
+  });
+
+  test('en ángulo y viendo solo una pierna, no adivina', () => {
+    for (const turned of [45, -45]) {
+      expect(measure({ ...squats(BOTTOM), turned, farSure: 0.2 })).toMatchObject({ body: null, problem: 'angle' });
+    }
+  });
+
+  test('con la rodilla tapada abajo no califica el fondo ni la espinilla, aunque sepa dibujarla', () => {
+    const { body } = measure({
+      ...squats(BOTTOM),
+      sure: (joint, t) => (joint === 'knee' && lows().some((low) => Math.abs(t - low) < 1) ? 0.2 : 0.6),
+    });
+    for (const rep of body!.reps) {
+      expect(rep.depth).toBeNull();
+      expect(rep.shin).toBeNull();
+      expect(Math.abs(rep.lean! - 42)).toBeLessThan(4);
+    }
+    const low = lows()[1];
+    const drawn = body!.skeleton.find(({ t }) => Math.abs(t - low) < 0.06)!;
+    expect(drawn.knee).not.toBeNull();
+  });
+
+  test('llegar caminando antes de la primera no le cambia el fondo', () => {
+    const still = measure(squats(BOTTOM)).body!.reps[0].depth!;
+    for (const step of [22, -22]) {
+      // Un segundo antes de bajar todavía estaba un paso más allá.
+      const { body } = measure({ ...squats(BOTTOM), walkedCm: (t) => (t < 0.4 ? step : 0) });
+      expect(Math.abs(body!.reps[0].depth! - still)).toBeLessThan(1.5);
+    }
   });
 
   test('en banca no se mide, y no es un problema', () => {

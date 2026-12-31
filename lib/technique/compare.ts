@@ -51,11 +51,15 @@ export function summary(set: LoggedSet): Summary {
 
 export const range = (set: LoggedSet) => median(trusted(set).map(({ cm }) => cm));
 
+/** Antes de este día el anillo podía quedar chico sin avisar, y eso alargaba los centímetros. */
+const RING_FIXED = '2027-01-01';
+
 function comparable(now: LoggedSet, set: LoggedSet): boolean {
   if (now.kg === null || set.kg === null) return false;
   if (set.lift !== now.lift || set.day >= now.day || set.clientId === now.clientId) return false;
   if (Math.abs(set.kg - now.kg) > Math.max(now.kg * SIMILAR, SMALLEST_JUMP_KG)) return false;
-  if (now.lift === 'squat') return true;
+  // En sentadilla, bajar más es justo lo que se quiere ver; salvo contra una serie que pudo salir inflada.
+  if (now.lift === 'squat' && set.day >= RING_FIXED) return true;
   const [mine, other] = [range(now), range(set)];
   return mine === null || other === null || Math.abs(other - mine) <= mine * SAME_RANGE;
 }

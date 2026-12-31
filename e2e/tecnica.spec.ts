@@ -19,9 +19,8 @@ async function choose(page: Page, file: string | { name: string; mimeType: strin
   await page.setInputFiles('input[type="file"]', file);
 }
 
-async function markDisc(page: Page, { x, y }: { x: number; y: number }) {
-  await page.getByRole('button', { name: 'Siguiente' }).click();
-  await expect(page.getByText('Toca el centro del disco.')).toBeVisible();
+/** Toca el punto (x, y) del video, con la imagen completa a la vista. */
+async function touch(page: Page, { x, y }: { x: number; y: number }) {
   const canvas = page.locator('main canvas');
   const box = (await canvas.boundingBox())!;
   // El cuadro va completo y centrado dentro del lienzo.
@@ -32,7 +31,13 @@ async function markDisc(page: Page, { x, y }: { x: number; y: number }) {
       y: (box.height - 640 * scale) / 2 + y * scale,
     },
   });
-  await expect(page.getByText('Haz que el anillo rodee el disco.')).toBeVisible();
+}
+
+async function markDisc(page: Page, point: { x: number; y: number }) {
+  await page.getByRole('button', { name: 'Siguiente' }).click();
+  await expect(page.getByText('Toca el centro del disco.')).toBeVisible();
+  await touch(page, point);
+  await expect(page.getByText('Haz que el anillo rodee la orilla de afuera del disco.')).toBeVisible();
 }
 
 // Sin service worker: lo que él pide no se puede interceptar desde la prueba.
@@ -102,10 +107,60 @@ test('cancelar regresa con el disco marcado, y un archivo que no es video se exp
   await page.getByRole('button', { name: 'Analizar' }).click();
   await page.getByRole('button', { name: 'Cancelar' }).click();
   await expect(page.getByRole('heading', { name: 'Marca el disco' })).toBeVisible();
-  await expect(page.getByText('Haz que el anillo rodee el disco.')).toBeVisible();
+  await expect(page.getByText('Haz que el anillo rodee la orilla de afuera del disco.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Analizar' })).toBeEnabled();
   await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
 
   await choose(page, { name: 'nota.mp4', mimeType: 'video/mp4', buffer: Buffer.from('esto no es un video') });
   await expect(page.getByRole('main').getByRole('alert')).toContainText('No pude abrir ese archivo');
+});
+
+test('si no distingue el disco, lo dice y no mide hasta que se ajuste el anillo', async ({ page }) => {
+  await choose(page, DISC.file);
+  await page.getByRole('button', { name: 'Siguiente' }).click();
+  await expect(page.getByText('Toca el centro del disco.')).toBeVisible();
+  // Pared lisa, lejos del disco.
+  await touch(page, { x: 90, y: 480 });
+
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText(
+    'No distingo el disco. Pon el anillo tú: arrástralo y acércalo hasta que rodee la orilla de afuera.',
+  );
+  const analyze = page.getByRole('button', { name: 'Analizar' });
+  await expect(analyze).toBeDisabled();
+  await page.getByRole('slider', { name: 'Acercar' }).press('ArrowRight');
+  await expect(analyze).toBeEnabled();
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+
+  // Otro momento es otro cuadro: la marca se quita.
+  await page.getByRole('slider', { name: 'Momento' }).fill('4.5');
+  await expect(page.getByText('Toca el centro del disco.')).toBeVisible();
+  await expect(analyze).toBeDisabled();
+});
+
+test('marcar a media serie mide lo mismo que marcar al inicio', async ({ page }) => {
+  await page.route('**/pose/**', (route) => route.abort());
+  const measure = async () => {
+    await page.getByRole('button', { name: 'Analizar' }).click();
+    await expect(page.getByRole('heading', { name: 'Tu serie' })).toBeVisible({ timeout: 40_000 });
+    return (await column(page, 'Recorrido')).map(Number);
+  };
+
+  await choose(page, DISC.file);
+  await markDisc(page, DISC);
+  const early = await measure();
+  expect(early).toHaveLength(3);
+
+  await choose(page, DISC.file);
+  await page.getByRole('button', { name: 'Siguiente' }).click();
+  await page.getByRole('slider', { name: 'Momento' }).fill('4.5');
+  await expect(page.getByText('Toca el centro del disco.')).toBeVisible();
+  // Bajando en la segunda repetición: hacia atrás se sigue la primera.
+  await touch(page, { x: 215, y: 240 });
+  await expect(page.getByText('Haz que el anillo rodee la orilla de afuera del disco.')).toBeVisible();
+  const late = await measure();
+
+  expect(late).toHaveLength(early.length);
+  late.forEach((cm, i) => expect(Math.abs(cm - early[i])).toBeLessThanOrEqual(2));
+  const duration = () => page.locator('video').evaluate((v: HTMLVideoElement) => v.duration);
+  await expect.poll(duration).toBeGreaterThan(10);
 });

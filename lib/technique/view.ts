@@ -1,6 +1,6 @@
 /** Cuentas de la pantalla del análisis por video: acercamiento, recorte y textos. Puro. */
 
-import type { BodyProblem, Lift, Progress, TechniqueErrorCode } from './types';
+import type { BodyProblem, Lift, Progress, Spot, TechniqueErrorCode } from './types';
 
 /** Cómo cae la imagen de trabajo en el lienzo: pantalla = imagen × scale + (x, y). */
 export interface View {
@@ -32,6 +32,8 @@ export interface Size {
 
 const MIN_RY = 0.015;
 const MAX_RY = 0.3;
+/** Cuánto puede salirse del cuadro el centro de un disco cortado, sobre el lado largo. */
+const OUTSIDE = 0.1;
 const MIN_TRIM = 1;
 const MAX_TRIM = 90;
 
@@ -65,10 +67,12 @@ export function clampRy(ry: number, side: number): number {
 }
 
 export function markAt(point: Point, ry: number, image: Size): Mark {
+  const side = Math.max(image.width, image.height);
+  const spare = OUTSIDE * side;
   return {
-    cx: clamp(point.x, 0, image.width),
-    cy: clamp(point.y, 0, image.height),
-    ry: clampRy(ry, Math.max(image.width, image.height)),
+    cx: clamp(point.x, -spare, image.width + spare),
+    cy: clamp(point.y, -spare, image.height + spare),
+    ry: clampRy(ry, side),
   };
 }
 
@@ -129,6 +133,26 @@ export function trim(
   return { from: tenth(clamp(range.from, Math.max(0, to - MAX_TRIM), to - min)), to };
 }
 
+/** Último segundo donde se puede marcar el disco: un poco antes del final del recorte. */
+export function momentEnd({ from, to }: { from: number; to: number }): number {
+  return Math.max(from, tenth(to - 0.1));
+}
+
+/** El momento elegido para marcar, si cabe en el recorte; si no, el inicio. */
+export function momentIn(range: { from: number; to: number }, t: number | null): number {
+  return t !== null && t >= range.from && t <= momentEnd(range) ? t : range.from;
+}
+
+/** Dónde estaba en el segundo `t`, entre los dos puntos más cercanos de `spots`, en orden. */
+export function spotAt(spots: Spot[], t: number): Spot {
+  let i = 0;
+  while (i < spots.length - 2 && spots[i + 1].t <= t) i++;
+  const a = spots[i];
+  const b = spots[Math.min(i + 1, spots.length - 1)];
+  const part = b.t > a.t ? clamp((t - a.t) / (b.t - a.t), 0, 1) : 0;
+  return { ...(part < 0.5 ? a : b), t, x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part };
+}
+
 /** 75.34 → «1:15.3». */
 export function clock(seconds: number): string {
   const tenths = Math.round(seconds * 10);
@@ -157,7 +181,7 @@ export function workTitle(stage: Progress['stage']): string {
 }
 
 const BODY_PROBLEMS: Record<BodyProblem, string> = {
-  angle: 'el disco se ve muy ovalado. Grábate de lado y revisa que el anillo lo rodee bien.',
+  angle: 'la cámara está casi de frente. Ponla más de lado, o revisa que el anillo rodee bien el disco.',
   hidden: 'algo lo tapa. Que se vean la cadera, la rodilla y el pie de tu lado.',
   model: 'no pude bajar lo que lo reconoce. Inténtalo con internet; solo se baja una vez.',
   failed: 'tu teléfono no pudo con esa parte. Cierra otras apps e inténtalo otra vez.',

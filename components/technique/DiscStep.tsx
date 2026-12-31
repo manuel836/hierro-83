@@ -1,11 +1,18 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { num, parseNumber } from '../../lib/format';
-import { findDisc } from '../../lib/technique/disc';
 import { discWidth } from '../../lib/technique/track';
 import type { Box, VideoInfo } from '../../lib/technique/types';
-import { markAt, ryOfZoom, zoomOfRy, type Mark, type Point } from '../../lib/technique/view';
+import {
+  clock,
+  markAt,
+  momentEnd,
+  ryOfZoom,
+  zoomOfRy,
+  type Mark,
+  type Point,
+} from '../../lib/technique/view';
 import Choices from './Choices';
 import Slider from './Slider';
 import { closeKeyboard, FIELD, LABEL, PRIMARY } from './styles';
@@ -19,7 +26,14 @@ export interface Still {
 
 /** Lo que la persona marcó; se conserva al ir y volver entre pasos. */
 export interface Marking {
+  /** Segundo del video donde se marca; null: el inicio del recorte. */
+  t: number | null;
   mark: Mark | null;
+  /**
+   * `search`: buscando el disco; `lost`: no se halló; `unset`: puesto con el teclado. Solo
+   * `ready` se puede medir: se halló o la persona lo ajustó.
+   */
+  ring: 'search' | 'lost' | 'unset' | 'ready';
   /** Ancho sobre alto puesto a mano; null mientras se mide solo. */
   ratio: number | null;
   zoomed: boolean;
@@ -27,7 +41,15 @@ export interface Marking {
   otherCm: string;
 }
 
-export const NO_MARKING: Marking = { mark: null, ratio: null, zoomed: false, disc: '45', otherCm: '' };
+export const NO_MARKING: Marking = {
+  t: null,
+  mark: null,
+  ring: 'unset',
+  ratio: null,
+  zoomed: false,
+  disc: '45',
+  otherCm: '',
+};
 
 const DISCS = [
   { value: '45', label: '45\u00a0cm', hint: '20\u00a0kg o de goma' },
@@ -35,7 +57,7 @@ const DISCS = [
   { value: 'other', label: 'Otro' },
 ] as const;
 
-const MIN_RATIO = 0.5;
+const MIN_RATIO = 0.12;
 const MAX_RATIO = 1.05;
 
 function discCm({ disc, otherCm }: Marking): number | null {
@@ -46,13 +68,19 @@ function discCm({ disc, otherCm }: Marking): number | null {
 interface DiscStepProps {
   info: VideoInfo;
   still: Still;
+  range: { from: number; to: number };
+  /** El segundo elegido; mientras llega su cuadro, `still` es el anterior. */
+  moment: number;
   marking: Marking;
+  onFind: (x: number, y: number) => Promise<Box | null>;
   onChange: (change: (marking: Marking) => Marking) => void;
   onAnalyze: (box: Box, discCm: number) => void;
 }
 
-export default function DiscStep({ info, still, marking, onChange, onAnalyze }: DiscStepProps) {
-  const { mark, zoomed } = marking;
+export default function DiscStep(props: DiscStepProps) {
+  const { info, still, range, moment, marking, onFind, onChange, onAnalyze } = props;
+  const { mark, ring, zoomed } = marking;
+  const loading = still.t !== moment;
   const image = { width: info.workWidth, height: info.workHeight };
   const side = Math.max(image.width, image.height);
 
@@ -66,25 +94,66 @@ export default function DiscStep({ info, still, marking, onChange, onAnalyze }: 
   }, [still, info, mark]);
   const ratio = marking.ratio ?? measured;
 
-  const setMark = (change: (current: Mark | null) => Mark) =>
-    onChange((current) => ({ ...current, mark: change(current.mark) }));
+  /** Mover o cambiar de tamaño el anillo es ajustarlo, y detiene la búsqueda. */
+  const setMark = (change: (current: Mark | null) => Mark) => {
+    if (loading) return;
+    onChange((current) => {
+      const before = current.mark;
+      const next = change(before);
+      const moved = before && (next.cx !== before.cx || next.cy !== before.cy || next.ry !== before.ry);
+      if (before && !moved) return current;
+      return { ...current, t: still.t, mark: next, ring: moved ? 'ready' : 'unset' };
+    });
+  };
   const setZoomed = (value: boolean) => onChange((current) => ({ ...current, zoomed: value }));
 
-  /** El primer toque intenta ajustar el anillo al disco. */
+  /** El toque deja el anillo ahí y pide buscar el disco. */
   function tap(point: Point, firstRy: number) {
-    const touched = markAt(point, mark?.ry ?? firstRy, image);
-    const found = findDisc(still.gray, image.width, image.height, touched.cx, touched.cy);
-    onChange((current) =>
-      found
-        ? {
-            ...current,
-            mark: { ...markAt({ x: found.cx, y: found.cy }, found.ry, image), rx: found.rx },
-            ratio: null,
-            zoomed: true,
-          }
-        : { ...current, mark: touched, zoomed: true },
-    );
+    if (loading) return;
+    // El toque va sobre la imagen; solo el anillo puede salirse de ella.
+    const inside = {
+      x: Math.min(Math.max(point.x, 0), image.width),
+      y: Math.min(Math.max(point.y, 0), image.height),
+    };
+    const touched = markAt(inside, mark?.ry ?? firstRy, image);
+    onChange((current) => ({
+      ...current,
+      t: still.t,
+      mark: touched,
+      ring: 'search',
+      ratio: null,
+      zoomed: true,
+    }));
   }
+
+  // En un efecto: si se sale del paso a media búsqueda, al volver se busca de nuevo.
+  const seek = ring === 'search' && !loading ? mark : null;
+  useEffect(() => {
+    if (!seek) return;
+    let done = false;
+    const settle = (found: Box | null) => {
+      if (done) return;
+      onChange((current) => {
+        if (!found) return { ...current, ring: 'lost' };
+        const narrow = found.rx / found.ry;
+        return {
+          ...current,
+          mark: { ...markAt({ x: found.cx, y: found.cy }, found.ry, image), rx: found.rx },
+          ring: 'ready',
+          // Angosto, el ancho no se vuelve a medir al mover: solo sabe medir discos casi de lado.
+          ratio: narrow < 0.5 ? narrow : null,
+        };
+      });
+    };
+    onFind(seek.cx, seek.cy).then(settle, (cause) => {
+      console.error('No se pudo buscar el disco', cause);
+      settle(null);
+    });
+    return () => {
+      done = true;
+    };
+    // Solo otro punto u otro cuadro piden buscar otra vez.
+  }, [seek?.cx, seek?.cy]);
 
   const { canvas, handlers, times } = useDiscView({
     bitmap: still.bitmap,
@@ -92,6 +161,7 @@ export default function DiscStep({ info, still, marking, onChange, onAnalyze }: 
     mark,
     ratio,
     zoomed,
+    unset: ring !== 'ready',
     onMark: setMark,
     onZoom: () => setZoomed(true),
     onTap: tap,
@@ -100,9 +170,23 @@ export default function DiscStep({ info, still, marking, onChange, onAnalyze }: 
   const cm = discCm(marking);
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-base text-muted">
-        {zoomed ? 'Haz que el anillo rodee el disco.' : 'Toca el centro del disco.'}
-      </p>
+      {/* Alto fijo: cambiar de mensaje no mueve el video bajo el dedo. */}
+      <div className="min-h-[3.75rem]">
+        {loading || seek ? (
+          <p role="status" className="text-base text-muted">
+            {loading ? 'Cargando el cuadro…' : 'Buscando el disco…'}
+          </p>
+        ) : mark && ring === 'lost' ? (
+          <p role="alert" className="text-sm text-danger">
+            No distingo el disco. Pon el anillo tú: arrástralo y acércalo hasta que rodee la orilla
+            de afuera.
+          </p>
+        ) : (
+          <p className="text-base text-muted">
+            {zoomed ? 'Haz que el anillo rodee la orilla de afuera del disco.' : 'Toca el centro del disco.'}
+          </p>
+        )}
+      </div>
       {/* El lienzo y sus dos controles van juntos: se ven a la vez que el anillo. */}
       <div>
         <div className="relative">
@@ -153,8 +237,32 @@ export default function DiscStep({ info, still, marking, onChange, onAnalyze }: 
           max={MAX_RATIO * 100}
           step={1}
           disabled={!mark}
-          onChange={(percent) => onChange((current) => ({ ...current, ratio: percent / 100 }))}
+          onChange={(percent) =>
+            onChange((current) => ({ ...current, ratio: percent / 100 }))
+          }
         />
+        <Slider
+          label="Momento"
+          text={clock(moment)}
+          value={moment}
+          min={range.from}
+          max={momentEnd(range)}
+          step={0.1}
+          onChange={(value) =>
+            // En otro cuadro el disco está en otro lado: la marca ya no sirve.
+            onChange((current) => ({
+              ...current,
+              t: Math.round(value * 10) / 10,
+              mark: null,
+              ring: 'unset',
+              ratio: null,
+              zoomed: false,
+            }))
+          }
+        />
+        <p className="text-sm text-muted">
+          Si el disco sale cortado, busca un momento donde se vea completo.
+        </p>
       </div>
       <Choices
         label="Diámetro del disco"
@@ -190,7 +298,7 @@ export default function DiscStep({ info, still, marking, onChange, onAnalyze }: 
       </Choices>
       <button
         type="button"
-        disabled={!mark || cm === null}
+        disabled={!mark || ring !== 'ready' || loading || cm === null}
         onClick={() => {
           if (mark && cm !== null) {
             onAnalyze({ cx: mark.cx, cy: mark.cy, rx: mark.ry * ratio, ry: mark.ry }, cm);

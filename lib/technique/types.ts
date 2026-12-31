@@ -173,6 +173,8 @@ export interface RunOptions {
   from: number;
   to: number;
   box: Box;
+  /** Segundo del video donde se marcó el disco; por omisión, `from`. */
+  markedAt?: number;
   /** Diámetro real del disco. */
   discCm: number;
   athlete: Athlete;
@@ -182,7 +184,21 @@ export interface RunOptions {
   barOnly?: boolean;
 }
 
+/** Buscar el disco que se tocó en el segundo `t`, mirando cuadros del recorte. */
+export interface DiscSearch {
+  from: number;
+  to: number;
+  t: number;
+  /** El punto tocado, en pixeles de trabajo. */
+  x: number;
+  y: number;
+}
+
 export interface RunResult {
+  /** Segundo del video donde empieza lo medido: el del recorte, o después si antes no se vio el disco. */
+  from: number;
+  /** Hacia atrás de la marca se perdió el disco: lo de antes de `from` no se midió. */
+  late: boolean;
   analysis: Analysis;
   /** null en banca o si no se pudo medir. */
   body: Body | null;
