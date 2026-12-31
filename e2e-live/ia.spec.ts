@@ -12,7 +12,7 @@ const TICKET = 'evals/tickets/walmart-largo.jpg';
 
 /** Apaga o enciende la ayuda; salta la prueba si el servidor no tiene las variables. */
 async function allow(page: Page, allowed: boolean) {
-  const res = await page.request.put('/api/ai', { data: allowed ? { allowed, notice: 'google-comida' } : { allowed } });
+  const res = await page.request.put('/api/ai', { data: allowed ? { allowed, notice: 'google-video' } : { allowed } });
   expect(res.ok(), await res.text()).toBe(true);
   const { available } = await res.json();
   test.skip(!available, 'faltan las claves de la IA: sirve cualquier valor en CLOUDFLARE_ACCOUNT_ID y CLOUDFLARE_AI_TOKEN');
@@ -104,7 +104,7 @@ test('quien dijo en su rutina que tiene menos de 18 no la puede usar', async ({ 
   expect(made.status(), await made.text()).toBe(201);
   const res = await page.request.post('/api/ai/ask', { data: { question: '¿cuánto descanso?' } });
   expect([res.status(), (await res.json()).error]).toEqual([403, 'ai_minor']);
-  expect((await page.request.put('/api/ai', { data: { allowed: true, notice: 'google-comida' } })).status()).toBe(403);
+  expect((await page.request.put('/api/ai', { data: { allowed: true, notice: 'google-video' } })).status()).toBe(403);
   await page.goto('/ajustes');
   await expect(page.getByText('En tu rutina dijiste que tienes menos de 18 años.')).toBeVisible();
 });

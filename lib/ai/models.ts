@@ -14,7 +14,7 @@ import {
   type RunOptions,
 } from './types';
 
-type How = Pick<RunOptions, 'timeoutMs' | 'careful' | 'plain'>;
+type How = Pick<RunOptions, 'timeoutMs' | 'careful' | 'plain' | 'alone'>;
 
 /**
  * Cómo se pide cada cosa, igual en las rutas que en las mediciones. Medido el 26 dic 2026
@@ -34,6 +34,9 @@ export const HOW = {
   /** Va antes de escribir la duda: entre los dos suman 52 s. */
   filter: { timeoutMs: 12_000 },
   ask: { timeoutMs: 40_000, careful: true },
+  /** Las imágenes del video de técnica: solo se midieron con Google. */
+  disc: { timeoutMs: 25_000, careful: true, alone: true },
+  set: { timeoutMs: 45_000, careful: true, alone: true },
 } as const satisfies Record<string, How>;
 
 /** Los que tienen clave, en el orden en que contestan. */
@@ -41,6 +44,9 @@ const ready = (): Provider[] => [
   ...(google.googleKey() ? [google] : []),
   ...(cloudflare.aiKeys() ? [cloudflare] : []),
 ];
+
+/** Para lo que solo contesta Google (`alone`). */
+export const googleReady = (): boolean => google.googleKey() !== null;
 
 export const aiReady = (): boolean => ready().length > 0;
 
@@ -51,7 +57,7 @@ const ENOUGH_MS = 3000;
 
 /** El primero, con su tiempo; y cómo seguir con el segundo si falla. */
 function turns(options: RunOptions) {
-  const [first, second] = ready();
+  const [first, second] = options.alone ? (google.googleKey() ? [google] : []) : ready();
   if (!first) throw new AiError('ai_off');
   const end = Date.now() + options.timeoutMs;
   return {

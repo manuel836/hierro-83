@@ -42,6 +42,16 @@ describe('permiso', () => {
     expect(tables.ai_access).toHaveLength(1);
   });
 
+  test('quien aceptó antes de que el aviso mencionara el video tiene que volver a aceptar', async () => {
+    const at = async (allowed_at: string) => {
+      const { client } = fakeDb({ ai_access: [{ user_id: USER, allowed_at }], programs: [] }, USER);
+      return (await getAiAccess(client as unknown as DbClient, USER)).allowed;
+    };
+    expect(await at('2026-12-31T19:06:00+00:00')).toBe(false);
+    expect(await at('2026-12-31T19:18:00+00:00')).toBe(true);
+    expect(aiAccessSchema.safeParse({ allowed: true, notice: 'google-comida' }).success).toBe(false);
+  });
+
   test('si en su última rutina dijo que tiene menos de 18, no se usa aunque haya aceptado', async () => {
     const routine = (created_at: string, age?: string) => ({
       user_id: USER, created_at, config: age ? { planner: { age } } : { trainingMax: {} },

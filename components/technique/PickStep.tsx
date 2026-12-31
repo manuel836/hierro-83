@@ -60,7 +60,8 @@ export default function PickStep(props: PickStepProps) {
     <>
       <p className="text-base text-muted">
         Sube un video de tu serie y te lo regreso con el trazo de la barra, tu cuerpo dibujado y qué
-        mejorar. El video no sale de tu teléfono; solo se guardan las medidas.
+        mejorar. El video no sale de tu teléfono; solo se guardan las medidas. Si le pides ayuda a la
+        IA, le llegan unas imágenes.
       </p>
       {saved > 0 && !linked && (
         <Link

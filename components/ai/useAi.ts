@@ -43,6 +43,8 @@ const WAIT_MS: Record<AiHelp, number> = {
   plate: 80_000,
   label: 80_000,
   ticket: 110_000,
+  disc: 65_000,
+  set: 80_000,
 };
 const OFFLINE = 'Sin conexión. Esta ayuda necesita internet.';
 
@@ -83,6 +85,8 @@ const USES: Record<AiHelp, string> = {
   ticket: 'fotos de precios',
   case: 'veces',
   ask: 'dudas',
+  disc: 'dudas y revisiones',
+  set: 'dudas y revisiones',
 };
 
 interface Step {
@@ -128,6 +132,8 @@ function explain(code: string | undefined, task: AiHelp): string {
   if (code === 'ai_busy') return 'Está tardando más de lo normal. Inténtalo otra vez.';
   if (code === 'ai_off') return 'Esta ayuda todavía no está activada.';
   if (code === 'unauthorized') return 'Tu sesión caducó. Vuelve a entrar.';
+  if (task === 'disc') return 'No pude buscarlo. Inténtalo otra vez.';
+  if (task === 'set') return 'No pude revisarla. Inténtalo otra vez.';
   return task === 'ask' ? 'No pude contestar. Inténtalo otra vez.' : 'No pude leerlo. Inténtalo otra vez.';
 }
 
@@ -217,6 +223,7 @@ export function useAi(task: AiHelp): Ai {
             learn({ available: true, allowed: false, minor: answer.error === 'ai_minor' });
           }
           else setProblem(explain(answer.error, task));
+          if (answer.error === 'ai_limit') setLeft(0);
           return null;
         }
         setLeft(answer.left ?? null);

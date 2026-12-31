@@ -4,6 +4,8 @@ import { z } from 'zod';
 import type { DbClient } from '../lib/db/client';
 import { NutritionError } from '../lib/nutrition/errors';
 import { aiRoute } from '../lib/ai/route';
+import { POST as findDisc } from '../app/api/ai/disc/route';
+import { POST as lookSet } from '../app/api/ai/set/route';
 import { fakeDb } from './fake-db';
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -73,6 +75,77 @@ describe('quién puede', () => {
   });
 });
 
+describe('las rutas del video de técnica', () => {
+  const photo = 'data:image/jpeg;base64,AAAA';
+  const disc = { photo, x: 0.5, y: 0.5, width: 360, height: 640 };
+  const shot = (rep: number, moment: string) => ({ rep, moment, photo });
+  const set = {
+    lift: 'squat',
+    reps: [{ cm: 60, up: 0.5, stick: null }],
+    shots: [shot(1, 'low'), shot(1, 'mid'), shot(1, 'top')],
+  };
+  const call = async (route: (request: Request) => Promise<Response>, body: object) => {
+    const res = await route(new Request('http://localhost/api/ai', { method: 'POST', body: JSON.stringify(body) }));
+    return [res.status, await res.text()] as const;
+  };
+  /** Lo que contesta Google, y lo que se le mandó. */
+  const google = (content: string) => {
+    const sent: { messages: { content: unknown }[]; model: string }[] = [];
+    vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
+      sent.push(JSON.parse(String(init.body)));
+      return Response.json({ choices: [{ message: { content }, finish_reason: 'stop' }] });
+    });
+    return sent;
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  test.each([
+    ['disc', { ...disc, x: 1.2 }],
+    ['disc', { ...disc, width: 99 }],
+    ['disc', { ...disc, photo: 'https://ejemplo.com/a.jpg' }],
+    ['set', { ...set, lift: 'bench' }],
+    ['set', { ...set, shots: set.shots.slice(0, 2) }],
+    ['set', { ...set, shots: [...set.shots.slice(0, 2), shot(2, 'top')] }],
+    ['set', { ...set, reps: [{ cm: 200, up: 0.5, stick: null }] }],
+  ])('%s: lo mal formado no gasta un uso (%#)', async (name, body) => {
+    const rpc = person(today());
+    expect((await call(name === 'disc' ? findDisc : lookSet, body))[0]).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['sin permiso', null, '18-39', 'ai_not_allowed'],
+    ['menor', today(), 'under-18', 'ai_minor'],
+  ])('%s: no se manda ninguna imagen', async (_, allowed_at, age, error) => {
+    const sent = google('{}');
+    person(allowed_at, age);
+    expect(await call(findDisc, disc)).toEqual([403, JSON.stringify({ error })]);
+    expect(await call(lookSet, set)).toEqual([403, JSON.stringify({ error })]);
+    expect(sent).toEqual([]);
+  });
+
+  test('el disco: el anillo en pixeles, o null; cuenta como una duda', async () => {
+    google('{"box_2d":[400,350,600,650]}');
+    const rpc = person(today());
+    expect(JSON.parse((await call(findDisc, disc))[1])).toEqual({ box: { cx: 180, cy: 320, rx: 54, ry: 64 }, left: 5 });
+    expect(rpc).toHaveBeenCalledWith('take_ai_use', { p_task: 'ask' });
+    google('{"box_2d":null}');
+    expect(JSON.parse((await call(findDisc, disc))[1])).toEqual({ box: null, left: 5 });
+  });
+
+  test('la serie: medidas y rótulos van en el texto; lo ilegible es un error', async () => {
+    const sent = google('{"puntos":[{"id":"arriba","estado":"bien","rep":null}],"resumen":"Sube parejo."}');
+    person(today());
+    const [, body] = await call(lookSet, set);
+    expect(JSON.parse(body).look.summary).toBe('Sube parejo.');
+    const asked = JSON.stringify(sent[0].messages);
+    expect(asked).toContain('1: recorrido 60 cm');
+    expect(asked).toContain('3. Repetición 1, arriba');
+    google('no sé');
+    expect(await call(lookSet, set)).toEqual([502, '{"error":"ai_failed"}']);
+  });
+});
+
 test('si canceló mientras se consultaba la base, el modelo recibe la consulta ya cancelada', async () => {
   const control = new AbortController();
   const rpc = person(today());
@@ -86,4 +159,20 @@ test('si canceló mientras se consultaba la base, el modelo recibe la consulta y
     return {};
   });
   expect(cancelled).toBe(true);
+});
+
+test('sin la clave de Google, lo del video se niega y no gasta un uso aunque haya Cloudflare', async () => {
+  vi.stubEnv('GEMINI_API_KEY', '');
+  vi.stubEnv('CLOUDFLARE_ACCOUNT_ID', 'c');
+  vi.stubEnv('CLOUDFLARE_AI_TOKEN', 't');
+  const rpc = person(today());
+  const photo = 'data:image/jpeg;base64,AAAA';
+  const res = await findDisc(
+    new Request('http://localhost/api/ai/disc', {
+      method: 'POST',
+      body: JSON.stringify({ photo, x: 0.5, y: 0.5, width: 360, height: 640 }),
+    }),
+  );
+  expect(res.status).toBe(503);
+  expect(rpc).not.toHaveBeenCalled();
 });

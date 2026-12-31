@@ -23,6 +23,8 @@ export interface RunOptions {
   careful?: boolean;
   /** Con Google, contestar sin pensar antes: para copiar tal cual sale mejor. */
   plain?: boolean;
+  /** Solo Google, sin respaldo: con Cloudflare no se midió. */
+  alone?: boolean;
 }
 
 export interface ChatInput {

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  aim,
   bodyProblemText,
   clampRy,
   clock,
@@ -153,5 +154,20 @@ describe('el momento donde se marca', () => {
     expect(spotAt(spots, 0.75)).toEqual({ t: 0.75, x: 17.5, y: 175, score: 0.5, lost: true });
     expect(spotAt(spots, 2)).toEqual({ t: 2, x: 30, y: 300, score: 1 });
     expect(spotAt(spots.slice(0, 1), 5)).toEqual({ t: 5, x: 10, y: 100, score: 1 });
+  });
+});
+
+describe('dónde busca la IA el disco', () => {
+  const image = { width: 400, height: 800 };
+  const mark = { cx: 200, cy: 400, ry: 50 };
+  test('donde se tocó, si sigue dentro del anillo', () => {
+    expect(aim({ x: 0.55, y: 0.5 }, mark, image)).toEqual({ x: 0.55, y: 0.5 });
+  });
+  test('donde quedó el anillo, si lo llevó a otro lado o lo puso con el teclado', () => {
+    expect(aim({ x: 0.1, y: 0.1 }, mark, image)).toEqual({ x: 0.5, y: 0.5 });
+    expect(aim(null, mark, image)).toEqual({ x: 0.5, y: 0.5 });
+  });
+  test('un disco que se sale por la orilla se busca en la orilla', () => {
+    expect(aim(null, { cx: -10, cy: 400, ry: 50 }, image).x).toBe(0);
   });
 });

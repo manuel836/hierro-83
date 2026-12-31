@@ -41,3 +41,23 @@ export const aiAskSchema = z.strictObject({
     .strictObject({ question: text(MAX_QUESTION), answer: z.string().trim().max(2000) })
     .optional(),
 });
+
+/** El disco: la imagen, el toque relativo a ella y el tamaño de la imagen de trabajo. */
+const tap = z.number().min(0).max(1.1);
+const workSide = z.number().int().min(100).max(4000);
+export const aiDiscSchema = z.strictObject({ photo, x: tap, y: tap, width: workSide, height: workSide });
+
+/** La segunda mirada: lo medido de cada repetición y unas imágenes de la primera y la última. */
+export const aiSetSchema = z
+  .strictObject({
+    lift: z.enum(['squat', 'deadlift']),
+    reps: z
+      .array(z.strictObject({ cm: z.number().min(0).max(150), up: z.number().min(0).max(3), stick: z.number().min(0).max(100).nullable() }))
+      .min(1)
+      .max(30),
+    shots: z
+      .array(z.strictObject({ rep: z.number().int().min(1), moment: z.enum(['low', 'mid', 'top']), photo }))
+      .min(3)
+      .max(6),
+  })
+  .refine(({ reps, shots }) => shots.every(({ rep }) => rep <= reps.length));

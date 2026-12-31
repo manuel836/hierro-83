@@ -199,6 +199,9 @@ aquí para no reabrirlas sin motivo.
   agotarse da error en vez de cobrar.
 - **Si cambia a quién se manda, o qué, se pide permiso otra vez.** Quien aceptó Cloudflare no aceptó Google,
   y quien aceptó mandar tickets no aceptó mandar fotos de su mesa.
+- **Del video de técnica, la IA solo ve imágenes sueltas y si se le pide** (31 dic 2026). Las medidas siguen
+  saliendo del teléfono. Solo se afirma lo que se comprobó que nota (terminar extendido, en sentadilla y peso
+  muerto); en banca no se ofrece porque no lo notaba.
 - **La IA no se ofrece a menores de 18**: lo prohíben las condiciones de Google.
 - **De una foto se cree qué es y cuánto pesa, no las calorías** (26 dic 2026): salen de la biblioteca. La
   pantalla dice entre cuánto y cuánto suele andar lo real, porque se midió con platos pesados. No se

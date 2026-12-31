@@ -62,17 +62,19 @@ function streamed(steps: Steps, left: number, stop: () => void): Response {
  * uso del día, y convierte los errores del modelo en respuestas. El uso se cuenta
  * al empezar: si se contara al final, muchas peticiones juntas pasarían el tope.
  * `run` devuelve la respuesta completa o, para verla conforme se escribe, sus pasos.
+ * `ready` va antes de contar el uso: no se cobra lo que nadie puede contestar.
  */
 export async function aiRoute<T>(
   request: Request,
   task: AiTask,
   schema: z.ZodType<T>,
   run: (input: T, context: Context) => Promise<object | Steps>,
+  ready: () => boolean = aiReady,
 ): Promise<Response> {
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return invalidInput();
   return withUser(async (client, userId) => {
-    if (!aiReady()) throw new NutritionError(STATUS.ai_off, 'ai_off');
+    if (!ready()) throw new NutritionError(STATUS.ai_off, 'ai_off');
     const { allowed, minor } = await getAiAccess(client, userId);
     if (minor) throw new NutritionError(403, 'ai_minor');
     if (!allowed) throw new NutritionError(403, 'ai_not_allowed');
