@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Archivo, Inter } from 'next/font/google';
 import Link from 'next/link';
 import AccountLink from '../components/AccountLink';
+import AutoBackup from '../components/backup/AutoBackup';
 import SyncBadgeLive from '../components/SyncBadgeLive';
 import TabBar from '../components/TabBar';
 import { BOOT_SCRIPT } from '../lib/theme';
@@ -74,6 +75,7 @@ export default function RootLayout({
             el alto del menú. */}
         <div className="mx-auto max-w-3xl pb-32">{children}</div>
         <TabBar />
+        <AutoBackup />
         {process.env.NODE_ENV === 'production' && (
           <script
             dangerouslySetInnerHTML={{

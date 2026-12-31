@@ -48,6 +48,9 @@ Producción y vista previa, como en `.env.local.example`:
 - [ ] `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_AI_TOKEN`, su respaldo. Salen del panel de Cloudflare: Workers AI → Use REST API →
       Create a Workers AI API Token. El token se marca como «Sensitive». En el
       plan Workers Free, al agotarse el cupo da error; nunca cobra.
+- [ ] Respaldo diario: en Vercel → Storage, crear un almacén Blob **privado** y conectarlo al proyecto; Vercel pone sus
+      variables. Sin él, la app funciona y Ajustes dice que el respaldo no está activado. El plan gratuito no cobra: al
+      pasarse, se bloquea 30 días.
 - [ ] **No** poner `DATABASE_URL`: la app no la usa y se salta RLS.
 - [ ] Borrar las antiguas `NEXT_PUBLIC_SUPABASE_*`.
 - [ ] Volver a desplegar: las variables solo entran en despliegues nuevos.
@@ -57,7 +60,7 @@ Producción y vista previa, como en `.env.local.example`:
 1 GB de base, 5 GB de archivos, 5 GB de tráfico y 100 horas de cómputo al
 mes. La base se duerme tras 5 minutos sin uso y despierta sola. Si se
 agota el tráfico o el cómputo, se detiene hasta el mes siguiente; los
-datos no se borran. Guarda copias con Ajustes → Exportar datos.
+datos no se borran. Las copias diarias viven en Vercel, no en Neon.
 
 ## 4. Rate limiting + CSP con nonces (pendientes de T14 — NO fingir que existen)
 

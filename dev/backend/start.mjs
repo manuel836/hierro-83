@@ -12,6 +12,7 @@ import { toNodeHandler } from 'better-auth/node';
 import { emailOTP, jwt } from 'better-auth/plugins';
 import pg from 'pg';
 import { migrate } from '../../scripts/migrate.mjs';
+import { BLOB_TOKEN, BLOB_URL, startBlob } from './blob.mjs';
 
 const DB = 'postgres://postgres:local@127.0.0.1:54330/postgres';
 const AUTH = 'http://127.0.0.1:54333/neondb/auth';
@@ -105,6 +106,7 @@ const server = createServer(toNodeHandler(auth));
 await new Promise((resolve) => server.listen(54333, '127.0.0.1', resolve));
 const jwks = await (await fetch(`${AUTH}/.well-known/jwks.json`)).text();
 await migrate(DB);
+await startBlob();
 compose(['--profile', 'api', 'up', '-d', 'api'], { JWKS: jwks });
 
 console.log(`
@@ -117,6 +119,8 @@ AWS_ENDPOINT_URL_S3=http://127.0.0.1:54332
 AWS_REGION=us-east-2
 AWS_ACCESS_KEY_ID=local-access
 AWS_SECRET_ACCESS_KEY=local-secret-key
+VERCEL_BLOB_API_URL=${BLOB_URL}
+BLOB_READ_WRITE_TOKEN=${BLOB_TOKEN}
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 CLOUDFLARE_ACCOUNT_ID=local
 CLOUDFLARE_AI_TOKEN=local
