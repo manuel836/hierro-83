@@ -16,6 +16,10 @@ import { useNoMenu } from '../nutriplan/NoMenuCard';
 
 interface FoodWriterProps {
   foods: FoodRow[];
+  /** Porciones que suele anotar, por alimento. */
+  usual?: Record<string, number>;
+  /** Lo que comió hace poco, para ofrecerlo al cambiar un alimento. */
+  recentIds?: string[];
   /** Plan por porciones: no se enseña ni una caloría ni gramos de macros. */
   noNumbers: boolean;
   /** Fecha y comida: si cambian, lo que se guarda ya no es lo mismo. */
@@ -79,6 +83,8 @@ function servingsOf(row: Row, food: FoodRow): number | null {
 /** Decir lo que se comió, con una foto o escrito; revisar lo reconocido y guardarlo de una vez. */
 export default function FoodWriter({
   foods,
+  usual,
+  recentIds,
   noNumbers,
   destination = '',
   given = null,
@@ -253,7 +259,7 @@ export default function FoodWriter({
   function change(key: number, patch: Partial<Row>) {
     setFailed(false);
     setRows((prev) =>
-      (prev ?? []).map((row) => (row.key === key ? { ...row, ...patch, guessed: false } : row)),
+      (prev ?? []).map((row) => (row.key === key ? { ...row, guessed: false, ...patch } : row)),
     );
   }
 
@@ -440,6 +446,10 @@ export default function FoodWriter({
                     key={row.key}
                     row={row}
                     food={food}
+                    foods={foods}
+                    recentIds={recentIds}
+                    // Repetido en dos renglones, la porción completa contaría doble.
+                    usual={found.filter((f) => f.food.id === food.id).length === 1 ? usual?.[food.id!] : undefined}
                     scaled={scaled}
                     noNumbers={noNumbers}
                     onChange={(patch) => change(row.key, patch)}

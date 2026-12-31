@@ -120,6 +120,7 @@ export const SELECTION = {
   'Huevo y lácteos': [
     [171287, 'huevo-entero-crudo', 'Huevo entero, crudo', [['1 pieza mediana', 'medium'], ['1 pieza grande', 'large']]],
     [172183, 'clara-huevo-cruda', 'Clara de huevo, cruda', [['1 clara grande', 'large'], TAZA]],
+    [2707170, 'clara-huevo-cocida', 'Clara de huevo, cocida o a la plancha sin grasa', [['1 clara', '1 egg white'], ['1 taza', '1 cup']]],
     [172184, 'yema-huevo-cruda', 'Yema de huevo, cruda', [['1 yema grande', 'large']]],
     [172187, 'huevo-revuelto', 'Huevo revuelto, preparado', [['1 huevo grande', 'large'], TAZA]],
     [172186, 'huevo-pochado', 'Huevo cocido o pochado', [['1 huevo grande', 'large']]],
@@ -137,6 +138,7 @@ export const SELECTION = {
     [171284, 'yogur-natural-entero', 'Yogur natural entero', [['1 taza', 'cup (8 fl oz)']]],
     [170886, 'yogur-natural-bajo-grasa', 'Yogur natural bajo en grasa', [['1 taza', 'cup (8 fl oz)']]],
     [2647442, 'queso-fresco', 'Queso fresco', []],
+    [173435, 'queso-cabra', 'Queso de cabra suave', [['1 onza', 'oz']]],
     [2647443, 'queso-cotija', 'Queso cotija', []],
     [2647441, 'queso-oaxaca', 'Queso Oaxaca', []],
     [328841, 'queso-cottage-2', 'Queso cottage 2% grasa', [TAZA]],
@@ -253,7 +255,11 @@ export const SELECTION = {
     [169105, 'mandarina', 'Mandarina, cruda', [['1 pieza mediana', 'medium (2-1/2" dia)']]],
     [168155, 'limon', 'Limón verde, crudo', [['1 pieza', 'fruit (2" dia)']]],
     [174683, 'uva', 'Uvas, crudas', [TAZA, ['10 piezas', 'grapes', 10]]],
-    [167762, 'fresa', 'Fresas, crudas', [['1 taza rebanadas', 'cup, sliced']]],
+    [167762, 'fresa', 'Fresas, crudas', [['1 taza rebanadas', 'cup, sliced'], ['1 pieza mediana', 'medium (1-1/4" dia)']]],
+    [171711, 'mora-azul', 'Moras azules (arándano azul, blueberry), crudas', [TAZA, ['10 piezas', 'berries', 10]]],
+    [167755, 'frambuesa', 'Frambuesas, crudas', [TAZA, ['10 piezas', 'raspberries', 10]]],
+    [173946, 'zarzamora', 'Zarzamoras, crudas', [TAZA]],
+    [171719, 'cereza', 'Cerezas, crudas', [['1 taza sin hueso', 'cup, without pits'], ['10 piezas', 'cherry', 10]]],
     [169118, 'pera', 'Pera, cruda', [['1 pieza mediana', 'medium']]],
     [169928, 'durazno', 'Durazno, crudo', [['1 pieza chica', 'small (2-1/2" dia)']]],
     [168153, 'kiwi', 'Kiwi verde, crudo', [['1 pieza', 'fruit (2" dia)']]],
@@ -484,6 +490,8 @@ const BISTEC = ['1 bistec delgado', '1 thin'];
 const puno = (text) => ['1 puño', text];
 
 export const BORROWED = {
+  // Al final: «con zarzamoras» es un puño, no una.
+  'zarzamora': [2709273, [['1 pieza', '1 blackberry']], 'last'],
   'res-sirloin-magro-asado': [2705824, [BISTEC, TIRAS]],
   'res-arrachera-inside-asada': [2705824, [BISTEC, TIRAS]],
   'res-falda-asado': [2705824, [BISTEC, TIRAS]],
@@ -616,12 +624,12 @@ export function buildFoods(usda) {
         const food = byId.get(entry[0]);
         if (!food) throw new Error(`${entry[1]}: no existe el fdcId ${entry[0]}`);
         const row = toFood(entry, category, food);
-        const [sourceId, borrowed] = BORROWED[row.slug] ?? [];
-        // La medida prestada va primero: es la que se usa al hablar.
+        const [sourceId, borrowed, place] = BORROWED[row.slug] ?? [];
+        // La medida prestada va primero, salvo que se diga: es la que se usa al hablar.
         if (borrowed) {
           const source = byId.get(sourceId);
           if (!source) throw new Error(`${row.slug}: no existe el fdcId ${sourceId}`);
-          row.portions.unshift(...borrowed.map((portion) => weigh(row.slug, portion, source)));
+          row.portions[place === 'last' ? 'push' : 'unshift'](...borrowed.map((portion) => weigh(row.slug, portion, source)));
         }
         rows.push(row);
       } catch (error) {

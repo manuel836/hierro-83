@@ -27,8 +27,11 @@ const RAW =
 export function listedFoods(foods: readonly FoodRow[], said: string): FoodRow[] {
   const mentioned = new Set(wordsOf(said));
   const raw = RAW.test(normalize(said));
+  // La clara cruda solo sobra si ya está la cocida.
+  const cooked = new Set(foods.map((food) => food.slug)).has('clara-huevo-cocida');
+  const skip = (slug: string) => COOKED.test(slug) || (cooked && slug === 'clara-huevo-cruda');
   return [
-    ...foods.filter((food) => food.user_id === null && food.slug && (raw || !COOKED.test(food.slug))),
+    ...foods.filter((food) => food.user_id === null && food.slug && (raw || !skip(food.slug))),
     ...foods
       .filter((food) => food.user_id !== null && wordsOf(food.name).some((word) => mentioned.has(word)))
       .slice(0, OWN_LIMIT),

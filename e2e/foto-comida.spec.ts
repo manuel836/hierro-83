@@ -13,6 +13,7 @@ const food = (n: number, name: string, kcal: number, protein_g: number, portions
 const RICE = food(1, 'Arroz blanco, cocido', 130, 2.7, [{ label: '1 taza', grams: 158 }]);
 const CHICKEN = food(2, 'Pechuga de pollo, asada', 165, 31);
 const OIL = food(3, 'Aceite de oliva', 884, 0, [{ label: '1 cucharada', grams: 14 }]);
+const PORK = food(4, 'Lomo de cerdo, asado', 242, 27);
 const SEEN = {
   sight: 'comida',
   items: [
@@ -40,6 +41,8 @@ async function diary(page: Page, { allowed = true, plan = null }: { allowed?: bo
     looking: Promise.resolve(),
     reading: Promise.resolve(),
     sent: [] as { url: string; body: Record<string, unknown> }[],
+    /** La biblioteca, con lo que suele comer si la prueba lo pone. */
+    library: { foods: [RICE, CHICKEN, OIL] } as { foods: object[]; usual?: Record<string, number>; recentIds?: string[] },
   };
   await page.route(/\/api\//, async (route) => {
     const request = route.request();
@@ -65,7 +68,7 @@ async function diary(page: Page, { allowed = true, plan = null }: { allowed?: bo
     if (url === '/api/nutrition/plan') return route.fulfill({ json: { plan } });
     if (url === '/api/market') return route.fulfill({ json: { prefs: { stores: ['soriana', 'walmart'], maxStops: 1, minSaving: 100, city: null }, prices: [] } });
     if (url === '/api/market/prices') return route.fulfill({ json: { offers: [], late: [] } });
-    if (url === '/api/foods') return route.fulfill({ json: { foods: [RICE, CHICKEN, OIL] } });
+    if (url === '/api/foods') return route.fulfill({ json: server.library });
     if (/^\/api\/nutrition\/\d/.test(url)) return route.fulfill({ json: { logs: [], totals: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 }, status: 'empty' } });
     // Lo demás de la pantalla no hace falta aquí.
     return route.fulfill({ status: 500, json: { error: 'server_error' } });
@@ -253,4 +256,123 @@ test('sin plan de alimentación, la foto de precios también se lee', async ({ p
   await page.getByLabel('Foto del plato').setInputFiles(PHOTO);
   await sheet(page).getByRole('button', { name: 'Llevarla a mi lista' }).click();
   await expect(page.getByRole('heading', { name: 'Revisa los precios' })).toBeFocused();
+});
+
+const usually = (server: Awaited<ReturnType<typeof diary>>, usual: Record<string, number>) => {
+  server.library = { foods: [RICE, CHICKEN, OIL, PORK], usual, recentIds: [PORK.id, RICE.id, CHICKEN.id] };
+};
+/** La biblioteca se lee al abrir la pantalla: se cambia y se vuelve a cargar. */
+async function reviewWith(page: Page, usual: Record<string, number>, options: Parameters<typeof diary>[1] = {}) {
+  const server = await diary(page, options);
+  usually(server, usual);
+  await page.reload();
+  await page.getByLabel('Foto del plato').setInputFiles(PHOTO);
+  await expect(sheet(page).getByRole('heading', { name: 'Esto vi en tu foto' })).toBeVisible();
+  return server;
+}
+
+test('lo que suele anotar se pone con un toque, sin perder el foco ni mover el lugar', async ({ page }) => {
+  await reviewWith(page, { [CHICKEN.id]: 1.8, [RICE.id]: 1.6 });
+  const box = sheet(page);
+  // El arroz ya coincide (158 g contra 160): solo se ofrece el pollo.
+  await expect(box.getByRole('button', { name: /^Sueles anotar/ })).toHaveCount(1);
+  const offer = box.getByRole('button', { name: 'Sueles anotar 180 g' });
+  // Ya a la vista, para que tocarlo no desplace la hoja.
+  await offer.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const at = (await offer.boundingBox())!;
+  expect(at.height).toBeGreaterThanOrEqual(48);
+  expect(await fits(page)).toBe(true);
+  await offer.click();
+  await expect(box.getByLabel('Cantidad de Pechuga de pollo, asada')).toHaveValue('180');
+  // Al campo no: en el teléfono abriría el teclado.
+  await expect(box.getByText('Puse lo que sueles anotar.')).toBeFocused();
+  await expect(box.getByText(/^Total: 502 kcal/)).toBeVisible();
+  await expect(offer).toHaveCount(0);
+  const status = (await box.getByText('Puse lo que sueles anotar.').boundingBox())!;
+  expect(Math.abs(status.y - at.y)).toBeLessThan(1);
+  expect(Math.abs(status.height - at.height)).toBeLessThan(1);
+});
+
+test('lo que ya corrigió a mano no se le discute', async ({ page }) => {
+  await reviewWith(page, { [CHICKEN.id]: 1.8 });
+  const box = sheet(page);
+  await expect(box.getByRole('button', { name: 'Sueles anotar 180 g' })).toBeVisible();
+  await box.getByLabel('Cantidad de Pechuga de pollo, asada').fill('90');
+  await expect(box.getByRole('button', { name: /^Sueles anotar/ })).toHaveCount(0);
+});
+
+test('en medida de la casa, y también cuando la cantidad no se entiende', async ({ page }) => {
+  await reviewWith(page, { [RICE.id]: 3.16 });
+  const box = sheet(page);
+  await box.getByLabel('Cantidad de Arroz blanco, cocido').fill('x');
+  await box.getByRole('button', { name: 'Sueles anotar 2 × 1 taza (316 g)' }).click();
+  await expect(box.getByLabel('Cantidad de Arroz blanco, cocido')).toHaveValue('2');
+  await expect(box.getByLabel('Medida de Arroz blanco, cocido')).toHaveValue('0');
+  await expect(box.getByRole('button', { name: /^Sueles anotar/ })).toHaveCount(0);
+});
+
+test('cambiar pollo por cerdo conserva los gramos y guarda el alimento nuevo', async ({ page }) => {
+  const server = await reviewWith(page, {});
+  const box = sheet(page);
+  await box.getByRole('button', { name: 'Cambiar Pechuga de pollo, asada' }).click();
+  const option = box.getByRole('button', { name: 'Lomo de cerdo, asado' });
+  // Con opciones a la vista no se abre el teclado.
+  await expect(option).toBeFocused();
+  expect((await option.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  expect(await fits(page)).toBe(true);
+  await option.click();
+  await expect(box.getByLabel('Cantidad de Lomo de cerdo, asado')).toHaveValue('150');
+  await expect(box.getByRole('button', { name: 'Cambiar Lomo de cerdo, asado' })).toBeFocused();
+  await expect(box.getByText('pollo en tiras', { exact: false })).toBeVisible();
+  // 205 del arroz y 363 del cerdo.
+  await expect(box.getByText(/^Total: 568 kcal/)).toBeVisible();
+  await box.getByRole('button', { name: 'Guardar 2 alimentos' }).click();
+  await expect(box).toBeHidden();
+  const saved = server.sent.find(({ url }) => url === '/api/nutrition/logs')!.body as { items: object[] };
+  expect(saved.items).toEqual([{ foodId: RICE.id, servings: 1.58 }, { foodId: PORK.id, servings: 1.5 }]);
+});
+
+test('cambiar no mueve los gramos aunque el nuevo tenga medidas, y dos renglones iguales no ofrecen doble', async ({ page }) => {
+  await reviewWith(page, { [RICE.id]: 3.16 });
+  const box = sheet(page);
+  await expect(box.getByRole('button', { name: /^Sueles anotar/ })).toHaveCount(1);
+  await box.getByLabel('Cantidad de Pechuga de pollo, asada').fill('143');
+  await box.getByRole('button', { name: 'Cambiar Pechuga de pollo, asada' }).click();
+  await box.getByRole('button', { name: 'Arroz blanco, cocido' }).last().click();
+  // Una taza son 158 g: 143 se quedan en gramos.
+  await expect(box.getByLabel('Cantidad de Arroz blanco, cocido').last()).toHaveValue('143');
+  await expect(box.getByLabel('Medida de Arroz blanco, cocido').last()).toHaveValue('grams');
+  await expect(box.getByRole('button', { name: /^Sueles anotar/ })).toHaveCount(0);
+});
+
+test('cambiar escribiendo: Enter elige la primera, Escape y Cancelar no cambian nada', async ({ page }) => {
+  const server = await reviewWith(page, {});
+  const box = sheet(page);
+  const swap = box.getByRole('button', { name: 'Cambiar Pechuga de pollo, asada' });
+  await swap.click();
+  await box.getByLabel('¿Qué es?').fill('quinoa');
+  await expect(box.getByText('No lo encontré. Quítalo y créalo en Buscar.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(box).toBeVisible();
+  await expect(box.getByLabel('¿Qué es?')).toHaveCount(0);
+  await expect(swap).toBeFocused();
+  await swap.click();
+  await box.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(swap).toBeFocused();
+
+  await swap.click();
+  await box.getByLabel('¿Qué es?').fill('aceite');
+  await page.keyboard.press('Enter');
+  // 150 g en cucharadas quedarían en más de ocho: van en gramos.
+  await expect(box.getByLabel('Cantidad de Aceite de oliva')).toHaveValue('150');
+  expect(server.sent.map(({ url }) => url)).toEqual(['/api/ai/plate']);
+});
+
+test('por porciones se cambia y se acepta lo de siempre sin ver calorías', async ({ page }) => {
+  await reviewWith(page, { [CHICKEN.id]: 1.8 }, { plan: planOf('portions') });
+  const box = sheet(page);
+  await box.getByRole('button', { name: 'Sueles anotar 180 g' }).click();
+  await box.getByRole('button', { name: 'Cambiar Pechuga de pollo, asada' }).click();
+  await expect(box.getByRole('button', { name: 'Lomo de cerdo, asado' })).toBeVisible();
+  await expect(box.getByText(/kcal/)).toHaveCount(0);
 });

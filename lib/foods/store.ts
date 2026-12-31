@@ -290,26 +290,56 @@ export function rankRecent(logs: RecentLog[], max = RECENT_MAX): string[] {
     .map(([id]) => id);
 }
 
-/** Todos los de los últimos 30 días, también los que ya borró: quien los enseña los quita. */
-export async function listRecentIds(
+export interface LoggedServings {
+  food_id: string;
+  servings: number;
+  deleted_at?: string | null;
+}
+
+/** Con menos registros no hay costumbre que ofrecer. */
+const USUAL_MIN = 3;
+
+/** La cantidad que suele anotar de cada alimento, en porciones: la mediana. */
+export function usualServings(logs: LoggedServings[]): Record<string, number> {
+  const byFood = new Map<string, number[]>();
+  for (const log of logs) {
+    if (log.deleted_at) continue;
+    byFood.set(log.food_id, [...(byFood.get(log.food_id) ?? []), Number(log.servings)]);
+  }
+  const usual: Record<string, number> = {};
+  for (const [id, all] of byFood) {
+    if (all.length < USUAL_MIN) continue;
+    all.sort((a, b) => a - b);
+    const half = Math.floor(all.length / 2);
+    const median = all.length % 2 ? all[half] : (all[half - 1] + all[half]) / 2;
+    usual[id] = Math.round(median * 100) / 100;
+  }
+  return usual;
+}
+
+/**
+ * Lo de los últimos 30 días: sus alimentos, también los que ya borró (quien los enseña los quita),
+ * y cuánto suele anotar de cada uno.
+ */
+export async function listRecent(
   client: FoodStoreClient,
   userId: string,
   today: string,
-): Promise<string[]> {
+): Promise<{ ids: string[]; usual: Record<string, number> }> {
   const since = new Date(`${today}T12:00:00Z`);
   since.setUTCDate(since.getUTCDate() - (RECENT_DAYS - 1));
-  const logs = await fetchAll<RecentLog>(
+  const logs = await fetchAll<RecentLog & LoggedServings>(
     () =>
       client
         .from('food_logs')
-        .select('food_id,log_date,deleted_at')
+        .select('food_id,log_date,deleted_at,servings')
         .eq('user_id', userId)
         .gte('log_date', since.toISOString().slice(0, 10))
         .order('log_date', { ascending: false })
         .order('id'),
     'recent_list_failed',
   );
-  return rankRecent(logs, Infinity);
+  return { ids: rankRecent(logs, Infinity), usual: usualServings(logs) };
 }
 
 /** Objetivo de un tipo de día: fila guardada, o el defecto si no hay. */

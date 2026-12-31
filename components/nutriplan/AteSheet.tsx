@@ -96,7 +96,7 @@ export default function AteSheet({
   /** Reintentar el mismo alimento no lo anota dos veces. */
   const attempt = useRef<{ key: string; id: string } | null>(null);
   const notedRef = useRef<HTMLHeadingElement>(null);
-  const { foods, failed, load, add } = library;
+  const { foods, habits, failed, load, add } = library;
 
   useEffect(() => {
     if (!foods) void load();
@@ -320,6 +320,8 @@ export default function AteSheet({
         {foods ? (
           <FoodWriter
             foods={foods}
+            usual={habits.usual}
+            recentIds={habits.recentIds}
             noNumbers={noNumbers}
             destination={`${date}:${slot.id}`}
             onSave={saveWritten}

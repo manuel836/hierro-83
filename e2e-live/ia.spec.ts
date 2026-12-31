@@ -351,3 +351,46 @@ test('desde Hoy se llega a Dudas, y lo que comió se ofrece anotar', async ({ br
   // Llega escrito y se manda solo; sin modelo que conteste, no se pierde.
   await expect(page.getByLabel('O escribe qué comiste')).toHaveValue('me comí tres tacos');
 });
+
+test('foto: ofrece lo que esa persona suele anotar, y lo cambiado se guarda con su alimento', async ({ browser }) => {
+  const { page } = await newAccount(browser);
+  await allow(page, true);
+  const api = page.request;
+  const { foods, usual } = await (await api.get('/api/foods')).json();
+  expect(usual).toEqual({});
+  const id = (slug: string): string => foods.find((f: { slug: string | null }) => f.slug === slug)?.id;
+  const [chicken, pork, berry] = ['pollo-pechuga-sin-piel-asada', 'cerdo-chuleta-asada', 'mora-azul'].map(id);
+  test.skip(!chicken || !pork || !berry, 'falta npm run db:foods');
+  for (const servings of [1.5, 1.8, 2]) {
+    const res = await api.post('/api/nutrition/logs', {
+      data: { requestId: randomUUID(), logDate: today(), meal: 'comida', items: [{ foodId: chicken, servings }] },
+    });
+    expect(res.ok(), await res.text()).toBe(true);
+  }
+  expect((await (await api.get('/api/foods')).json()).usual).toEqual({ [chicken]: 1.8 });
+  // Lo ajeno no cuenta.
+  const other = await newAccount(browser);
+  expect((await (await other.page.request.get('/api/foods')).json()).usual).toEqual({});
+
+  await page.route('**/api/ai/plate', (route) =>
+    route.fulfill({
+      json: {
+        left: 9, sight: 'comida',
+        items: [
+          { said: 'pollo asado', foodId: chicken, portion: null, amount: 110, grams: 110, guessed: false },
+          { said: 'moras azules', foodId: berry, portion: null, amount: 60, grams: 60, guessed: false },
+        ],
+      },
+    }),
+  );
+  await page.goto('/nutricion');
+  await page.getByLabel('Foto del plato').setInputFiles('evals/tickets/sams.jpg');
+  await page.getByRole('button', { name: /^Sueles anotar .*180 g/ }).click();
+  await page.getByRole('button', { name: /^Cambiar Pechuga de pollo/ }).click();
+  await page.getByLabel('¿Qué es?').fill('chuleta');
+  await page.getByRole('button', { name: 'Cerdo, chuleta sin hueso magra, a la plancha' }).click();
+  await page.getByRole('button', { name: 'Guardar 2 alimentos' }).click();
+  await expect
+    .poll(async () => (await (await api.get(`/api/nutrition/${today()}`)).json()).logs.map((l: { food_id?: string; foodId?: string }) => l.food_id ?? l.foodId))
+    .toEqual(expect.arrayContaining([pork, berry]));
+});
