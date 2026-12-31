@@ -34,6 +34,8 @@ export const HOW = {
   /** Va antes de escribir la duda: entre los dos suman 52 s. */
   filter: { timeoutMs: 12_000 },
   ask: { timeoutMs: 40_000, careful: true },
+  /** Resumir el plan: con Cloudflare no se midió. */
+  explain: { timeoutMs: 40_000, careful: true, alone: true },
   /** Las imágenes del video de técnica: solo se midieron con Google. */
   disc: { timeoutMs: 25_000, careful: true, alone: true },
   set: { timeoutMs: 45_000, careful: true, alone: true },

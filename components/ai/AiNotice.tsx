@@ -13,7 +13,7 @@ const PROMISES = [
   'Lo que escribas aquí, o la foto de tu comida, de precios o de una etiqueta, se manda a Google, que corre la IA. Si Google falla, a Cloudflare.',
   'De tu video de técnica van unas imágenes, solo si lo pides, con tus medidas de esa serie. Van a Google, nunca a Cloudflare, y puede salir quien esté cerca de ti.',
   'Si buscas precios en internet, van los ingredientes de esa comida de tu menú y el nombre de tus tiendas.',
-  'No van tu nombre ni tu correo. En las dudas sí van tu meta, tu plan y tu rutina; en la comida, los alimentos que tú creaste y se parezcan a lo que escribes.',
+  'No van tu nombre ni tu correo. En las dudas sí van tu meta, tu plan y tu rutina, y para explicarte tu plan, sus números; en la comida, los alimentos que tú creaste y se parezcan a lo que escribes.',
   'Ninguna entrena con ello. Google lo guarda 55 días, por si alguien abusa del servicio; Cloudflare y la app no lo guardan.',
   'Puede equivocarse: nada se anota sin que tú lo revises.',
 ];

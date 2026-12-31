@@ -206,6 +206,9 @@ aquí para no reabrirlas sin motivo.
 - **De una foto se cree qué es y cuánto pesa, no las calorías** (26 dic 2026): salen de la biblioteca. La
   pantalla dice entre cuánto y cuánto suele andar lo real, porque se midió con platos pesados. No se
   corrige con una fórmula: mejoraba los platos con que se ajustó y empeoraba los nuevos.
+- **La IA explica el plan, no lo juzga** (31 dic 2026). Recibe una lista corta de datos del plan, sin nada
+  del cuerpo ni de salud, y se quita toda frase con una cantidad que no venga de ahí. Si algo no cuadra lo dice la
+  revisión de la semana, que hace las cuentas con su peso y su diario.
 - **Si la foto es tu comida del plan lo decide la app, no la IA** (31 dic 2026). Decirle el plan al modelo empeoró los
   gramos de 10 a 22 % en 16 platos; comparando lo que ya vio no se toca la foto y el plan no sale del teléfono. Solo
   pregunta, nunca anota sola.
