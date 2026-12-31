@@ -366,7 +366,7 @@ export function planReasons(a: NutriAnswers, facts: PlanFacts): NutriReason[] {
       title: `Forma de comer: ${METHODS[a.method].name}`,
       text: quiet
         ? `Ideal para ${METHODS[a.method].bestFor.charAt(0).toLowerCase()}${METHODS[a.method].bestFor.slice(1)}`
-        : METHODS[a.method].pitch,
+        : `${METHODS[a.method].pitch}${a.noMenu ? ' Adáptala a los alimentos que ya sabes seguros.' : ''}`,
       evidence: METHODS[a.method].evidence,
     },
   ];

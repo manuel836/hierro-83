@@ -739,7 +739,9 @@ function suggestionsFor(data: NutriReviewData, f: Facts): NutriSuggestion[] {
     const found = rule(data, f);
     if (!found) continue;
     // Anotar de menos se confunde con gastar menos: a quien no se le recorta, tampoco por eso.
-    if (neverCut(data.answers) && 'toKcal' in found && found.toKcal < f.from_kcal) continue;
+    // Terminar un descanso o llegar a su peso meta sí: vuelve a comer lo que gasta.
+    const settling = found.kind === 'resume' || found.kind === 'maintain';
+    if (neverCut(data.answers) && !settling && 'toKcal' in found && found.toKcal < f.from_kcal) continue;
     // Con algo que consultar, nada que sea comer menos.
     if (consult && ('toKcal' in found ? found.toKcal < f.from_kcal : true)) continue;
     list.push(found);

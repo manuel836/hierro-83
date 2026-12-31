@@ -319,7 +319,7 @@ export function softened(a: NutriAnswers): NutriAnswers | null {
   if (a.tracking === 'portions' && a.goal !== 'lose' && a.goal !== 'recomp' && a.noCut) return null;
   return {
     ...a,
-    goal: 'maintain',
+    goal: a.goal === 'gain' ? 'gain' : 'maintain',
     goalWeightKg: null,
     meet: null,
     pace: 'slow',
@@ -332,9 +332,11 @@ export function softened(a: NutriAnswers): NutriAnswers | null {
 }
 
 /** Los planes de antes no contestaron esto, y puede cambiar lo que les conviene. */
-export function newQuestion(a: NutriAnswers, startedOn: string): 'allergy' | 'cardio' | null {
-  if (asksSevere(a.allergens) && a.noMenu === undefined) return 'allergy';
+export function newQuestions(a: NutriAnswers, startedOn: string): ('allergy' | 'cardio')[] {
   // Hasta el 31 dic 2026, «más de 5 horas» incluía más de 10.
   const cuts = a.goal === 'lose' || a.goal === 'recomp';
-  return a.cardio === 'high' && cuts && startedOn < '2027-01-01' ? 'cardio' : null;
+  return [
+    ...(asksSevere(a.allergens) && a.noMenu === undefined ? (['allergy'] as const) : []),
+    ...(a.cardio === 'high' && cuts && startedOn < '2027-01-01' ? (['cardio'] as const) : []),
+  ];
 }

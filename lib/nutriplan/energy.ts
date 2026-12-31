@@ -2,7 +2,7 @@
  * Cuántas calorías gasta la persona: la ecuación oficial, su propio dato o lo
  * que se deduce de su registro y su peso. Puro, sin red.
  */
-import { leanShift } from './body';
+import { leanShift, neverCut } from './body';
 import type {
   ActivityLevel,
   Energy,
@@ -203,7 +203,9 @@ export function energyOf(a: NutriAnswers, measured: Measured | null = null): Ene
   };
   // Muy lejos de la ecuación es más probable un error de registro que un hecho.
   if (measured && within(measured.maintenance, formula, 0.6, 1.5)) {
-    return { maintenance: blend(start, measured), source: 'measured', level, formula };
+    const kcal = blend(start, measured);
+    // Anotar de menos se ve igual que gastar menos: a quien no se le recorta, no se le cree por debajo.
+    if (!neverCut(a) || kcal >= start.kcal) return { maintenance: kcal, source: 'measured', level, formula };
   }
   return { maintenance: round10(start.kcal), source: start.source, level, formula };
 }

@@ -52,6 +52,9 @@ export default function CountingStep({ value, cutting, worried, soften, onWorry,
   const [tried, setTried] = useState(false);
   const [done, setDone] = useState(false);
   const missing = SCOFF.some((_, i) => !answers[i]);
+  /** Por porciones y sin recorte. */
+  const quietly = () =>
+    onDone({ counting: 'private', ...(cutting && { goal: 'maintain' as const, goalWeightText: '' }) });
   const help = Object.values(answers).filter((a) => a === 'yes').length >= SCOFF_CUT;
 
   return (
@@ -118,10 +121,10 @@ export default function CountingStep({ value, cutting, worried, soften, onWorry,
           ) : (
             <div ref={arrive} tabIndex={-1} className={`${OPENED} outline-none`}>
               <div role="status" className={PANEL}>
-                <p className="text-base text-text">{SCOFF_NOTE.clear}</p>
+                <p className="text-base text-text">{worried ? COUNTING_CAUTIOUS : SCOFF_NOTE.clear}</p>
                 <StudyLinks ids={SCOFF_NOTE.evidence} />
               </div>
-              <button type="button" onClick={() => onDone({ counting: value })} className={PRIMARY}>
+              <button type="button" onClick={() => (worried ? quietly() : onDone({ counting: value }))} className={PRIMARY}>
                 Seguir
               </button>
             </div>
@@ -134,7 +137,7 @@ export default function CountingStep({ value, cutting, worried, soften, onWorry,
           <p role="status" className="rounded-lg bg-accent-soft p-4 text-base text-text">
             {COUNTING_CAUTIOUS}
           </p>
-          <button type="button" onClick={() => onDone({ counting: 'sometimes' })} className={PRIMARY}>
+          <button type="button" onClick={quietly} className={PRIMARY}>
             Seguir
           </button>
         </div>
@@ -146,7 +149,7 @@ export default function CountingStep({ value, cutting, worried, soften, onWorry,
           </p>
           <button
             type="button"
-            onClick={() => onDone({ counting: value, ...(cutting && { goal: 'maintain', goalWeightText: '' }) })}
+            onClick={quietly}
             className={PRIMARY}
           >
             Seguir

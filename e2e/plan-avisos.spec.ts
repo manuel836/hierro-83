@@ -334,6 +334,11 @@ test('con angustia y un plan en marcha: se le quitan los números y el recorte',
   await fits(page);
   await tap(page, 'Seguir');
   await title(page, 'Edad, estatura y peso');
+  // Tampoco el recorte, ni se ofrece otra vez quitarlo.
+  await tap(page, 'Pregunta anterior');
+  await title(page, COUNTING);
+  await tap(page, 'Mucha angustia');
+  await expect(page.getByText(/^Ya tienes un plan/)).toHaveCount(0);
 });
 
 test('sin un plan en marcha no se ofrece quitarle nada', async ({ page }) => {
@@ -346,7 +351,7 @@ test('sin un plan en marcha no se ofrece quitarle nada', async ({ page }) => {
 test('a un plan de antes se le avisa de la alergia, y «No es mi caso» lo quita', async ({ page }) => {
   await diary(page, withoutMenu({ noMenu: undefined }));
   await page.goto('/nutricion');
-  const notice = page.getByRole('region', { name: 'Pregunta nueva sobre tu salud' });
+  const notice = page.getByRole('region', { name: 'Pregunta nueva sobre tus alergias' });
   await expect(notice).toContainText('reacción grave');
   await expect(notice.getByRole('link')).toHaveAttribute('href', '/nutricion/plan?rehacer=1');
   await fits(page);

@@ -147,7 +147,7 @@ export const SCOFF_NOTE: { intro: string; clear: string; evidence: NutriEvidence
 
 /** Cambió su respuesta después de marcar algo que preocupa. */
 export const COUNTING_CAUTIOUS =
-  'Por lo que marcaste antes, te armo el plan por porciones, sin números y con calma. Si la comida te angustia, consulta.';
+  'Por lo que marcaste antes, te armo el plan por porciones, sin números y sin recortar comida. Si la comida te angustia, consulta.';
 
 /** Prefiere no decir qué siente al contar. */
 export const COUNTING_PRIVATE = 'Está bien. Te armo el plan por porciones, sin números y sin recortar comida.';

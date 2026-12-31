@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { answeredSteps, applyCase, type Understood } from '../../lib/ai/understood';
 import { num } from '../../lib/format';
-import { tooMuchCardio } from '../../lib/nutriplan/body';
+import { atWeight, tooMuchCardio } from '../../lib/nutriplan/body';
 import {
   asksSevere,
   fromAnswers,
@@ -171,6 +171,7 @@ export default function Questionnaire({
   const [full, setFull] = useState(false);
   /** Marcó que la comida le angustia; vive mientras la página siga abierta y no se guarda. */
   const [worried, setWorried] = useState(false);
+  const [softDone, setSoftDone] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
   const movedAt = useRef(-DOUBLE_TAP_MS);
@@ -512,7 +513,13 @@ export default function Questionnaire({
     </ul>
   );
 
-  const soften = <SoftenPlan active={active} today={today} />;
+  const soften = (
+    <SoftenPlan
+      active={active && !softDone ? atWeight(active, start?.weightKg ?? active.weightKg) : null}
+      today={today}
+      onDone={() => setSoftDone(true)}
+    />
+  );
 
   const content = () => {
     switch (step) {

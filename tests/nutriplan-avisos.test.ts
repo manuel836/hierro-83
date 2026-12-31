@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { goalAdvice } from '../lib/nutriplan/body';
 import { factsOf } from '../lib/ai/facts';
 import { applyCase } from '../lib/ai/understood';
-import { asksSevere, fromAnswers, newQuestion, softened, stepsFor, toAnswers, type Draft } from '../lib/nutriplan/draft';
+import { asksSevere, fromAnswers, newQuestions, softened, stepsFor, toAnswers, type Draft } from '../lib/nutriplan/draft';
 import { activityOf, energyOf } from '../lib/nutriplan/energy';
 import { buildNutriPlan, caloriesFor, paceBlock, startError } from '../lib/nutriplan/plan';
 import { applyNutriSuggestions } from '../lib/nutriplan/apply';
@@ -183,6 +183,16 @@ describe('lo que pasa después de empezar', () => {
     expect(fromAnswers(a)).not.toHaveProperty('noCut');
   });
 
+  test('el descanso termina, y al llegar a su peso meta se mantiene', () => {
+    const recomp = underlogged(person({ ...base85, goal: 'recomp', cardio: 'extreme' }), 1);
+    const low = { ...recomp.targets, default: { ...recomp.targets.default, kcal: recomp.targets.default.kcal - 100 } };
+    const resting = { ...recomp, state: { ...recomp.state, break: { until: TODAY, resume: low } } };
+    expect(reviewNutrition(resting).map((s) => s.kind)).toContain('resume');
+    const there = underlogged(person({ ...base85, goal: 'gain', goalWeightKg: 85.1, cardio: 'extreme' }), 1);
+    const found = reviewNutrition(there).find((s) => s.kind === 'maintain')!;
+    expect('toKcal' in found && found.toKcal).toBe(there.state.maintenance);
+  });
+
   test('con porciones no se le habla en gramos', () => {
     const a = person({ ...base85, goal: 'maintain', tracking: 'portions' });
     expect(reviewNutrition(underlogged(a, 1)).map((s) => s.id)).not.toContain('protein');
@@ -232,6 +242,8 @@ describe('sin menú no se nombra ningún alimento', () => {
   });
 });
 
+const LOW_LOG = { maintenance: 0, errorKcal: 60, meanKcal: 1500, weeklyChangeKg: 0, days: 28, loggedDays: 26, weighIns: 20 };
+
 describe('planes que ya estaban', () => {
   test('se les quita el recorte y los números', async () => {
     await fc.assert(
@@ -240,9 +252,13 @@ describe('planes que ya estaban', () => {
         if (!soft) return;
         expect(startError(soft)).toBeNull();
         expect(nutriAnswersSchema.safeParse(soft).success).toBe(true);
-        const plan = buildNutriPlan(soft, { today: TODAY });
-        expect(plan.targets.default.kcal).toBeGreaterThanOrEqual(plan.energy.maintenance - 25);
-        expect(soft).toMatchObject({ tracking: 'portions', gentle: true, noCut: true, goal: 'maintain' });
+        // Aunque haya anotado la mitad de lo que come, no baja de lo que gasta según la ecuación.
+        const { formula } = energyOf(soft);
+        const low = { ...LOW_LOG, maintenance: Math.round(formula * 0.65) };
+        const plan = buildNutriPlan(soft, { today: TODAY, measured: low });
+        expect(plan.targets.default.kcal).toBeGreaterThanOrEqual(formula - 25);
+        expect(soft).toMatchObject({ tracking: 'portions', gentle: true, noCut: true });
+        expect(soft.goal).toBe(a.goal === 'gain' ? 'gain' : 'maintain');
         // Ya no hay nada más que quitar.
         expect(softened(soft)).toBeNull();
       }),
@@ -252,12 +268,15 @@ describe('planes que ya estaban', () => {
 
   test('se les avisa de la pregunta nueva, una sola vez contestada', () => {
     const old = '2026-12-20';
-    expect(newQuestion(person({ allergens: ['egg'] }), old)).toBe('allergy');
-    expect(newQuestion(person({ allergens: ['egg'], noMenu: false }), old)).toBeNull();
-    expect(newQuestion(person({ allergens: ['lactose'] }), old)).toBeNull();
-    expect(newQuestion(person({ goal: 'lose', cardio: 'high' }), old)).toBe('cardio');
-    expect(newQuestion(person({ goal: 'gain', cardio: 'high' }), old)).toBeNull();
-    expect(newQuestion(person({ goal: 'lose', cardio: 'high' }), '2027-01-05')).toBeNull();
-    expect(newQuestion(person({ goal: 'lose', cardio: 'medium' }), old)).toBeNull();
+    const asked = (over: Partial<NutriAnswers>, on = old) => newQuestions(person(over), on);
+    expect(asked({ allergens: ['egg'] })).toEqual(['allergy']);
+    expect(asked({ allergens: ['egg'], noMenu: false })).toEqual([]);
+    expect(asked({ allergens: ['lactose'] })).toEqual([]);
+    expect(asked({ goal: 'lose', cardio: 'high' })).toEqual(['cardio']);
+    expect(asked({ goal: 'gain', cardio: 'high' })).toEqual([]);
+    expect(asked({ goal: 'lose', cardio: 'high' }, '2027-01-05')).toEqual([]);
+    expect(asked({ goal: 'lose', cardio: 'medium' })).toEqual([]);
+    // Una no tapa a la otra.
+    expect(asked({ goal: 'lose', cardio: 'high', allergens: ['egg'] })).toEqual(['allergy', 'cardio']);
   });
 });

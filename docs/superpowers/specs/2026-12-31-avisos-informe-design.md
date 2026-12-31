@@ -13,7 +13,7 @@
 
 - Al marcar una alergia (la lactosa sola no cuenta) se pregunta: «¿Has tenido una reacción grave, o te recetaron adrenalina?».
 - Con «Sí», el plan va **sin menú, lista del súper ni cocina**: da metas o porciones, y la persona elige alimentos que ya sabe seguros. No se preguntan gustos, cocina ni presupuesto.
-- Se guarda si el plan va con menú o sin él (`noMenu`): equivale a la respuesta, y hace falta para no enseñar un menú. Ningún consejo del plan nombra alimentos.
+- Se guarda si el plan va con menú o sin él (`noMenu`): equivale a la respuesta, y hace falta para no enseñar un menú. Los consejos no nombran alimentos; la forma de comer elegida se describe en general.
 - Con otra alergia se vuelve a preguntar.
 
 ## Relación con la comida
@@ -33,7 +33,7 @@ Las cinco preguntas van **tal cual**, de usted, en la versión en español usada
 
 - **Nunca se recorta en las revisiones** a quien hace más de 10 horas de cardio ni a quien prefirió no decirlo (`noCut`), aunque su registro parezca pedirlo: anotar de menos se confunde con gastar menos.
 - **Si no se puede armar otro plan y ya hay uno**, se ofrece ahí mismo dejarlo por porciones y sin recorte. Solo dejar el plan haría que el diario enseñara calorías.
-- **Tras marcar angustia**, cambiar a «Nada malo» sin cerrar la página da un plan sin números.
+- **Tras marcar angustia**, cambiar a «Nada malo» sin cerrar la página da un plan sin números ni recorte.
 - **A los planes de antes** se les avisa que hay una pregunta nueva de alergia o de cardio.
 
 ## Privacidad
