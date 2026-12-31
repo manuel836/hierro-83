@@ -176,6 +176,7 @@ export default function NutricionPage() {
   const [meal, setMeal] = useState<Meal>('desayuno');
   const [favorites, setFavorites] = useState<string[]>([]);
   const [recentIds, setRecentIds] = useState<string[]>([]);
+  const [usual, setUsual] = useState<Record<string, number>>({});
   /** Plan de alimentación a la medida; null si no hay. */
   const [plan, setPlan] = useState<NutriPlanView | null>(null);
   const [review, setReview] = useState<WeekBrief | null>(null);
@@ -242,6 +243,7 @@ export default function NutricionPage() {
         foods: FoodRow[];
         favoriteIds?: string[];
         recentIds?: string[];
+        usual?: Record<string, number>;
       };
       const targetBody = (await targetRes.json()) as {
         targets?: TargetsByDay;
@@ -258,6 +260,7 @@ export default function NutricionPage() {
       setFoods(foodsBody.foods ?? []);
       setFavorites(foodsBody.favoriteIds ?? []);
       setRecentIds(foodsBody.recentIds ?? []);
+      setUsual(foodsBody.usual ?? {});
       setReview(reviewBody?.review ?? null);
       // Si esta vez no llegó, se conserva el que había.
       if (planBody) {
@@ -832,6 +835,8 @@ export default function NutricionPage() {
             <div className={panelTab === 'escribir' ? '' : 'hidden'}>
               <FoodWriter
                 foods={foods}
+                usual={usual}
+                recentIds={recentIds}
                 noNumbers={portionsOnly || !planKnown}
                 destination={`${date}:${meal}`}
                 given={given}

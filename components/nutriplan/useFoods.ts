@@ -6,6 +6,8 @@ import type { FoodRow } from '../../lib/foods/search';
 /** La biblioteca de alimentos, que solo se pide cuando hace falta. */
 export function useFoods() {
   const [foods, setFoods] = useState<FoodRow[] | null>(null);
+  /** Lo que suele comer. Es un extra: si no llega, se anota como siempre. */
+  const [habits, setHabits] = useState<{ usual?: Record<string, number>; recentIds?: string[] }>({});
   const [failed, setFailed] = useState(false);
   const busy = useRef(false);
 
@@ -16,7 +18,9 @@ export function useFoods() {
     try {
       const res = await fetch('/api/foods');
       if (!res.ok) throw new Error('foods_load_failed');
-      setFoods(((await res.json()) as { foods: FoodRow[] }).foods);
+      const body = (await res.json()) as { foods: FoodRow[] } & typeof habits;
+      setHabits({ usual: body.usual, recentIds: body.recentIds });
+      setFoods(body.foods);
     } catch {
       setFailed(true);
     }
@@ -25,5 +29,5 @@ export function useFoods() {
 
   const add = useCallback((food: FoodRow) => setFoods((prev) => [...(prev ?? []), food]), []);
 
-  return { foods, failed, load, add };
+  return { foods, habits, failed, load, add };
 }

@@ -59,3 +59,4 @@ Sin contraseñas, claves ni datos personales: el repositorio es público. Hechos
 - El vínculo de coaching lo crea el cliente (RLS), nunca el coach.
 - Fechas en UTC; la fecha local usa America/Mexico_City. Un día sin registro es vacío, no cero: queda fuera de las medias.
 - No agregar funciones que el usuario no pidió.
+- **Afinar la foto de la comida:** otros modelos, pensar más, dos fotos, decir qué es o la medida real no mejoran de forma segura (75 platos pesados, 31 dic 2026; tabla en `docs/superpowers/specs/2026-12-31-foto-precision-design.md`). Una mejora con 35 platos desapareció con 40 nuevos: comprueba siempre con platos aparte, y avisa antes de gastar (esa ronda costó unos 5 dólares).

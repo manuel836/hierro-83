@@ -138,7 +138,7 @@ describe('lo que ve el modelo', () => {
   test('lo que se come cocido no se ofrece crudo, salvo que lo diga', () => {
     const slugs = (said: string) => new Set(listedFoods(library, said).map((food) => food.slug));
     const usual = slugs('150 g de salmón con arroz y una papa');
-    for (const raw of ['salmon-atlantico-crudo', 'arroz-blanco-crudo', 'papa-cruda', 'res-sirloin-crudo', 'pollo-ala-cruda']) {
+    for (const raw of ['salmon-atlantico-crudo', 'arroz-blanco-crudo', 'papa-cruda', 'res-sirloin-crudo', 'pollo-ala-cruda', 'clara-huevo-cruda']) {
       expect(usual.has(raw), raw).toBe(false);
       expect(slugs('200 g de arroz crudo').has(raw), raw).toBe(true);
     }
@@ -147,9 +147,23 @@ describe('lo que ve el modelo', () => {
     for (const said of ['100 g de arroz en seco', '80 g de pasta sin cocer', '200 g de pollo antes de cocinar']) {
       expect(slugs(said).has('arroz-blanco-crudo'), said).toBe(true);
     }
+    // Sin la cocida en la biblioteca, la cruda se queda: si no, no habría clara.
+    const before = library.filter((food) => food.slug !== 'clara-huevo-cocida');
+    expect(listedFoods(before, 'dos claras').some((food) => food.slug === 'clara-huevo-cruda')).toBe(true);
     // Lo que se come crudo, o solo está crudo, sigue.
-    for (const kept of ['espinaca-cruda', 'platano', 'clara-huevo-cruda', 'calamar-crudo', 'salmon-silvestre-cocido']) {
+    for (const kept of ['espinaca-cruda', 'platano', 'clara-huevo-cocida', 'mora-azul', 'calamar-crudo', 'salmon-silvestre-cocido']) {
       expect(usual.has(kept), kept).toBe(true);
+    }
+  });
+
+  test('la fruta chica se cuenta por pieza, y sin cantidad es un puño', () => {
+    const grams = (slug: string, count: number | null, unit: string) =>
+      amountOf(library.find((food) => food.slug === slug)!, count, unit).grams;
+    expect(grams('fresa', 5, 'pieza')).toBe(60);
+    expect(grams('zarzamora', 5, 'pieza')).toBe(25);
+    expect(grams('frambuesa', 10, 'pieza')).toBe(19);
+    for (const slug of ['fresa', 'zarzamora', 'frambuesa', 'mora-azul', 'cereza']) {
+      expect(grams(slug, null, ''), slug).toBeGreaterThan(50);
     }
   });
 

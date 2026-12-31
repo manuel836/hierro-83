@@ -410,3 +410,21 @@ test('ayer solo queda dicho; mañana todavía no se puede', async ({ page }) => 
   await expect(card(page, 'Desayuno').getByRole('button', { name: 'Registrar' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Comí fuera u otra cosa' })).toHaveCount(0);
 });
+
+test('al escribir, lo que suele anotar se ofrece solo si no dijo cuánto', async ({ page }) => {
+  const { server } = await open(page);
+  const rice = LIBRARY[0];
+  await page.route('**/api/foods', (route) => route.fulfill({ json: { foods: LIBRARY, usual: { [rice.id]: 3 }, recentIds: [rice.id] } }));
+  const said = { said: 'eso', foodId: rice.id, portion: null, amount: 100, grams: 100 };
+  server.answer = [{ ...said, guessed: false }];
+  await ask(page, 'Comida');
+  await sheet(page).getByLabel('O escribe qué comiste').fill('eso mismo');
+  await sheet(page).getByRole('button', { name: 'Entender' }).click();
+  const offer = sheet(page).getByRole('button', { name: /^Sueles anotar/ });
+  await expect(sheet(page).getByRole('heading', { name: 'Esto entendí' })).toBeVisible();
+  await expect(offer).toHaveCount(0);
+  await sheet(page).getByRole('button', { name: 'Cambiar lo que escribí' }).click();
+  server.answer = [{ ...said, guessed: true }];
+  await sheet(page).getByRole('button', { name: 'Entender' }).click();
+  await expect(offer).toBeVisible();
+});
