@@ -3,6 +3,8 @@
  * Cada parte se guarda en su tabla y se aplica entera o nada; si una falla, la otra queda
  * hecha y la siguiente lectura enseña lo que falta. RLS: cada quien lo suyo.
  */
+import { driftOf, heavyCardio, lastWeek, type CardioLog } from '../cardio/cardio';
+import { listCardioSince } from '../cardio/store';
 import type { DbClient } from '../db/client';
 import { NutritionError } from '../nutrition/errors';
 import { reviewNutrition } from '../nutriplan/review';
@@ -141,6 +143,7 @@ function viewOf(halves: Halves): WeekReview {
             training: ours?.saved?.suggestions ?? [],
             nutrition: food?.saved?.suggestions ?? [],
           }),
+    cardio: null,
     ask: [],
     reported: [],
     facts: [],
@@ -195,13 +198,27 @@ async function restOf(client: DbClient, userId: string, today: string) {
   return { sleep, water };
 }
 
+/** Las 4 semanas que mira `driftOf`; incluyen la que se cuenta. Un extra: sin ellas la revisión sale igual. */
+const cardioOf = (client: DbClient, userId: string, today: string): Promise<CardioLog[]> =>
+  listCardioSince(client, userId, addDays(today, -28)).catch(() => []);
+
+/** Si lo anotado ya no se parece a lo que dice su plan de comida. */
+function driftFor({ nutrition, today }: Halves, logs: CardioLog[]): WeekReview['cardio'] {
+  if (!nutrition) return null;
+  const { id: planId, answers, startedOn, state } = nutrition.plan;
+  const drift = driftOf(logs, answers.cardio, startedOn, today);
+  // Medido o dicho por la persona, su gasto ya incluye el cardio; con tantas horas aún cambia que no convenga recortar.
+  if (!drift || (state.source !== 'formula' && drift.level !== 'extreme')) return null;
+  return { ...drift, planId };
+}
+
 /** Lo que ya se sabe de la semana: sirve para preguntar menos y para proponer. */
-async function gather(client: DbClient, userId: string, halves: Halves) {
+async function gather(client: DbClient, userId: string, halves: Halves, cardio: Promise<CardioLog[]>) {
   const { today, training, nutrition } = halves;
   /** La semana de entreno que se revisa; null si solo toca la comida. */
   const week = training && isOpen(training.status) ? training.week : null;
   const foodWeek = nutrition && isOpen(nutrition.status) ? nutrition.week : null;
-  const [trends, food, log, { sleep, water }] = await Promise.all([
+  const [trends, food, log, { sleep, water }, logs] = await Promise.all([
     training ? readTrends(client, userId, training) : [],
     nutrition && foodWeek !== null
       ? nutriWeekData(client, userId, nutrition, foodWeek, today)
@@ -209,6 +226,7 @@ async function gather(client: DbClient, userId: string, halves: Halves) {
     // Un extra: si fallan sus videos, la revisión sale igual.
     week === null ? [] : listTechnique(client, userId).catch(() => []),
     restOf(client, userId, today),
+    cardio,
   ]);
 
   const trained = (training?.done ?? []).filter((s) =>
@@ -247,6 +265,7 @@ async function gather(client: DbClient, userId: string, halves: Halves) {
         videos,
         sleep,
         water,
+        cardio: lastWeek(logs, today),
       },
       nutrition?.plan.answers.tracking === 'portions',
     ),
@@ -260,12 +279,15 @@ export async function getWeek(
 ): Promise<WeekReview> {
   const halves = await loadHalves(client, userId, now);
   const view = viewOf(halves);
-  if (view.status !== 'questions') return withoutWater(client, userId, view);
-  const [{ ask, facts }, reported] = await Promise.all([
-    gather(client, userId, halves),
+  const asks = view.status === 'questions';
+  const logs = asks || halves.nutrition ? cardioOf(client, userId, halves.today) : Promise.resolve([]);
+  if (!asks) return withoutWater(client, userId, { ...view, cardio: driftFor(halves, await logs) });
+  const [{ ask, facts }, reported, cardio] = await Promise.all([
+    gather(client, userId, halves, logs),
     view.training && halves.training ? reportedPain(client, halves.training) : [],
+    logs.then((read) => driftFor(halves, read)),
   ]);
-  return { ...view, ask, facts, reported };
+  return { ...view, ask, facts, reported, cardio };
 }
 
 const changed = () => new ApiError(409, 'review_changed');
@@ -303,7 +325,8 @@ export async function submitWeek(
   if (!isOpen(view.status) || !matches(sent.training, view.training) || !matches(sent.nutrition, view.nutrition)) {
     throw changed();
   }
-  const known = await gather(client, userId, halves);
+  const logs = cardioOf(client, userId, halves.today);
+  const known = await gather(client, userId, halves, logs);
   // Ya se sabe menos que cuando se preguntó, p. ej. si borró una serie.
   if (missing(known.ask, said).length > 0) throw changed();
   // Las noches que anotó mandan sobre lo que recuerde.
@@ -314,13 +337,15 @@ export async function submitWeek(
   const { food } = known;
   const forTraining = toTraining(answers);
   const forFood = toNutrition(answers, known.strength);
+  // Su plan puede decir menos cardio del que anota: aun así, con más de 10 horas no se le recorta.
+  const heavy = heavyCardio(await logs, halves.today);
   const joined = joinReviews({
     answers,
     training:
       training &&
       proposeReview(training, { answers: forTraining, trends: known.trends, slower: known.slower }),
     nutrition: food && {
-      suggestions: reviewNutrition({ ...food, current: forFood, water: consultLately(halves) ? null : withGoal(known.water) }),
+      suggestions: reviewNutrition({ ...food, ...(heavy && { answers: { ...food.answers, noCut: true } }), current: forFood, water: consultLately(halves) ? null : withGoal(known.water) }),
       deficit: food.targets.default.kcal <= food.state.maintenance - 100,
       knowsMeet: food.answers.meet !== null && food.answers.meet.date >= halves.today,
     },
@@ -346,6 +371,7 @@ export async function submitWeek(
   return {
     ...view,
     status: 'suggestions',
+    cardio: driftFor(halves, await logs),
     // Tal como salieron: lo guardado no dice cuál fue la señal de salud.
     suggestions: orderOf(joined),
     training: view.training && { ...view.training, accepted: [], seen: seenOf(joined.training) },

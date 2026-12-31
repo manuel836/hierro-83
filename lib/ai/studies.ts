@@ -26,6 +26,19 @@ export interface Source {
 /** Citados solo en el documento: ninguna regla del plan los usa. */
 const EXTRA: Source[] = [
   {
+    cite: 'Petré et al., 2021',
+    title:
+      'Development of Maximal Dynamic Strength During Concurrent Resistance and Endurance Training in Untrained, Moderately Trained, and Trained Individuals: A Systematic Review and Meta-analysis',
+    url: 'https://doi.org/10.1007/s40279-021-01426-9',
+    level: 'A',
+  },
+  {
+    cite: 'Careau et al., 2021',
+    title: 'Energy compensation and adiposity in humans',
+    url: 'https://doi.org/10.1016/j.cub.2021.08.016',
+    level: 'C',
+  },
+  {
     cite: 'Zhu et al., 2019',
     title:
       'Effects of sleep restriction on metabolism-related parameters in healthy adults: A comprehensive review and meta-analysis of randomized controlled trials',

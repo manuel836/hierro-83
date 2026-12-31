@@ -507,6 +507,16 @@ aquí para no reabrirlas sin motivo.
 - **Los días libres se eligen probándolos con el generador**, no con una tabla de repartos: así respeta su equipo, su tiempo y sus
   molestias sin otra lógica que mantener.
 
+## Cardio (31 dic 2026)
+
+- **No suma calorías ni dice cuántas quemó**: las máquinas se equivocan y el cuerpo compensa (Careau 2021). Si el
+  cardio anotado ya no se parece al del cuestionario, se propone actualizar la respuesta.
+- **Con más de 10 horas anotadas no se propone comer menos**, aunque el plan diga otra cosa. Las caminatas no
+  cuentan ahí: el plan ya las lleva en los pasos.
+- **Un día sin anotar no es un día sin cardio**: para decir «menos» se piden registros en las cuatro semanas.
+- **La lista del teléfono es una sola** (`lib/offline/list.ts`) para video y cardio: la lógica de subir sin duplicar
+  es delicada y copiada se habría separado.
+
 ## Aprendizajes
 
 - **Verificación antes de completar, siempre.** Ningún "hecho"

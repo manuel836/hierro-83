@@ -1,4 +1,5 @@
 /** Lo que ya dicen sus datos de la semana, y cómo se cuenta. Puro. */
+import { cardioLine } from '../cardio/cardio';
 import { count, num } from '../format';
 import { loggedDays } from '../nutriplan/review';
 import type { NutriWeekAnswers, NutriWeekData } from '../nutriplan/types';
@@ -89,7 +90,7 @@ const unit = (value: number, decimals: number, name: string) => `${num(value, de
 const named = (lifts: Lift[]) => list.format(lifts.map((lift) => LIFT_LABELS[LIFT_SLUGS[lift]].toLowerCase()));
 
 /** Los datos en palabras. `silent`: sin calorías ni gramos. */
-export function factLines({ training, food, weight, videos, sleep, water }: WeekFacts, silent: boolean): FactLine[] {
+export function factLines({ training, food, weight, videos, sleep, water, cardio }: WeekFacts, silent: boolean): FactLine[] {
   const lines: FactLine[] = [];
   if (training) {
     const moves = [
@@ -103,6 +104,7 @@ export function factLines({ training, food, weight, videos, sleep, water }: Week
       }`,
     });
   }
+  if (cardio) lines.push({ id: 'cardio', text: cardioLine(cardio) });
   if (food) {
     const { days, full } = food;
     const means = `${unit(food.kcal, 0, 'kcal')} y ${unit(food.proteinG, 0, 'g')} de proteína en promedio.`;

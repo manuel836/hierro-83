@@ -25,6 +25,8 @@ interface TrainingCalendarProps {
   month: string;
   /** Fechas con al menos un entreno; una por entreno. */
   trained: string[];
+  /** Fechas con cardio anotado. */
+  cardio?: string[];
   selected: string | null;
   today: string;
   onSelect: (date: string | null) => void;
@@ -35,12 +37,14 @@ interface TrainingCalendarProps {
 export default function TrainingCalendar({
   month,
   trained,
+  cardio = [],
   selected,
   today,
   onSelect,
   onMonth,
 }: TrainingCalendarProps) {
   const days = new Set(trained);
+  const moved = new Set(cardio);
   const arrow =
     'flex h-12 w-12 items-center justify-center rounded-md bg-surface-muted text-text disabled:opacity-40';
 
@@ -79,6 +83,7 @@ export default function TrainingCalendar({
             if (!date) return <span key={`hueco-${i}`} />;
             const done = days.has(date);
             const active = selected === date;
+            const extra = moved.has(date);
             return (
               <button
                 key={date}
@@ -86,11 +91,11 @@ export default function TrainingCalendar({
                 onClick={() => onSelect(active ? null : date)}
                 aria-pressed={active}
                 aria-current={date === today ? 'date' : undefined}
-                aria-label={`${dayLabel(date)}, ${done ? 'entrenado' : 'sin entreno'}`}
+                aria-label={`${dayLabel(date)}, ${done ? 'entrenado' : 'sin entreno'}${extra ? ', con cardio' : ''}`}
                 className="flex h-12 items-center justify-center"
               >
                 <span
-                  className={`flex h-9 w-9 flex-col items-center justify-center rounded-full text-sm font-semibold ${
+                  className={`relative flex h-9 w-9 flex-col items-center justify-center rounded-full text-sm font-semibold ${
                     done
                       ? 'bg-accent text-on-accent'
                       : date === today
@@ -100,13 +105,16 @@ export default function TrainingCalendar({
                 >
                   <span className="leading-4">{Number(date.slice(8))}</span>
                   {done && <Check aria-hidden="true" className="h-3 w-3" />}
+                  {/* Encimado: el día mide lo mismo con punto o sin él. */}
+                  {extra && <span aria-hidden="true" className="absolute bottom-0.5 h-1 w-1 rounded-full bg-current" />}
                 </span>
               </button>
             );
           })}
       </div>
       <p className="px-2 pb-1 text-xs text-muted">
-        Los días con palomita tienen entreno. Toca un día para filtrar la lista.
+        Los días con palomita tienen entreno{cardio.length > 0 && ' y los que tienen un punto, cardio'}. Toca un día
+        para filtrar la lista.
       </p>
     </section>
   );

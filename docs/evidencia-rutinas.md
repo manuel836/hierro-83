@@ -104,6 +104,9 @@ y esfuerzo parecido, ninguna gana claramente en hipertrofia: se elige por gusto.
 - **Cardio u otro deporte.** Schumann et al. 2022
   (doi 10.1007/s40279-021-01587-7, A): no frena músculo ni fuerza máxima; la
   explosiva sí, sobre todo en la misma sesión. Se separa 3 h o más.
+  Petré et al. 2021 (doi 10.1007/s40279-021-01426-9, A; metaanálisis de 27
+  estudios): en gente entrenada la fuerza de pierna se frenó solo con el cardio
+  en la misma sesión (ES −0.66, contra −0.10 en otra).
 - **Déficit calórico**: se conserva el volumen y se espera menos ganancia de
   músculo. Práctico: no encontramos un metaanálisis verificable en PubMed.
 

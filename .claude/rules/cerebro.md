@@ -11,7 +11,7 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App
 
 - Pantallas en `app/(tabs)/` y `app/coach`; API en `app/api/**/route.ts`, que valida con `lib/validation/*` (zod) y llama a un store de `lib/*/store.ts`. Los stores reciben el cliente de datos como parámetro.
 - Base y sesión: `lib/db/`, `lib/auth/`, `lib/storage/s3.ts`, `db/migrations/`. Sin conexión: `lib/offline/`, `public/sw.js`.
-- Entreno: `lib/sessions/`, `lib/programs/`, `lib/planner/`, `lib/prs/`, `lib/stats/`, `lib/goals/`, `lib/meet/`, `lib/technique/` (video).
+- Entreno: `lib/sessions/`, `lib/cardio/`, `lib/programs/`, `lib/planner/`, `lib/prs/`, `lib/stats/`, `lib/goals/`, `lib/meet/`, `lib/technique/` (video).
 - Comida: `lib/nutrition/`, `lib/foods/`, `lib/nutriplan/`, `lib/kitchen/`, `lib/market/` (súper).
 - Ambos: `lib/weekly/` (revisión), `lib/wellbeing/` (sueño y agua), `lib/ai/`, `lib/backup/` (respaldo), `lib/limits/` (topes por cuenta; el de acceso, en `lib/auth/attempts.ts`), `lib/import/strong.ts` (exportar y borrar la cuenta).
 - Documentos: `PRODUCT.md` (alcance), `DESIGN.md` (aspecto), `DECISIONS.md` (porqués), `docs/evidencia-*.md`, `docs/mejoras.md`, `docs/superpowers/specs/` (diseños).
@@ -45,7 +45,7 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App
 
 ## Pendientes
 
-- Neon: proyecto `hierro-83`, plan gratuito, migraciones 0001 a 0016 aplicadas. Fusionar publica al momento y la vista previa usa la base de producción: aplica cada migración ANTES de marcar listo el pull request, con permiso de la persona.
-- Mejoras y su orden: `docs/mejoras.md`. Fuera de esa lista faltan cardio y la pantalla de check-ins.
+- Neon: proyecto `hierro-83`, plan gratuito, migraciones 0001 a 0017 aplicadas. Fusionar publica al momento y la vista previa usa la base de producción: aplica cada migración ANTES de marcar listo el pull request, con permiso de la persona.
+- Mejoras y su orden: `docs/mejoras.md`. Fuera de esa lista falta la pantalla de check-ins.
 - La cola vieja de Dexie se puede quitar cuando nadie traiga una versión anterior. Sin conexión no se guardan comida, peso, sueño ni agua.
 - Sin probar contra Neon real: coach, importar Strong, subir vídeos. Sin probar en un iPhone: escáner, tono y aviso del descanso, y foto de la comida.

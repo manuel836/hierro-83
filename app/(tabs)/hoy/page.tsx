@@ -14,6 +14,8 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import ProgressRing from '../../../components/ProgressRing';
 import AskBar from '../../../components/ai/AskBar';
+import CardioCard from '../../../components/cardio/CardioCard';
+import { legDay } from '../../../lib/cardio/cardio';
 import { count, num } from '../../../lib/format';
 import GoalsToday from '../../../components/goals/GoalsToday';
 import MeetCard from '../../../components/meet/MeetCard';
@@ -176,6 +178,7 @@ export default function HoyPage() {
           : 'Lo siguiente: ';
   // Puede entrenar hoy y todavía no empieza.
   const trains = !openSession && next !== null && !justDone && !trainedToday && when === '';
+  const legs = legDay(program, day, finishedDay);
   // Para la meta de agua: no baja al terminar. Sin día fijo no se sabe si hoy toca.
   const trainsToday = openSession || trainedToday || on === day ? true : on ? false : null;
   const left = Math.round(nutrition.target.kcal - nutrition.totals.kcal);
@@ -342,6 +345,8 @@ export default function HoyPage() {
               })}
             </ul>
           </Link>
+
+          <CardioCard legs={legs} />
 
           {/* Una copia guardada por la versión anterior no las trae. */}
           <GoalsToday goals={today.goals ?? []} today={today.date} />

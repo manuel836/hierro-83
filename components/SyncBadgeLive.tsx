@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import SyncBadge from './SyncBadge';
+import { getCardioShelf } from '../lib/cardio/shelf';
 import { localSyncQueue } from '../lib/db/dexie';
 import { isOnline, syncNowViaApi } from '../lib/sync/queue';
 import { quiet } from '../lib/offline/signal';
@@ -43,8 +44,9 @@ export default function SyncBadgeLive() {
   useEffect(() => {
     const handleOnline = async () => {
       await refresh();
-      // Los análisis por video van aparte de la cola.
+      // Los análisis por video y el cardio van aparte de la cola.
       if (getShelf().waiting() > 0) void getShelf().push();
+      if (getCardioShelf().waiting() > 0) void getCardioShelf().push();
       try {
         await getWorkbook().push();
         void prepareOffline();

@@ -137,5 +137,5 @@ v1 cerrada el 14 dic 2026 (paridad ponderada 58.4% frente a Tracked,
 must 81.6%; Vitest 337/337, Playwright 6/6, contraste 9/9 AA).
 Después (24 dic 2026): biblioteca ilustrada, rutinas propias, historial,
 estadísticas, programas de fuerza y nutrición ampliada.
-Pendientes: cardio, UI de check-ins y hábitos con sync. Las mejoras elegidas
+Pendientes: UI de check-ins y hábitos con sync. Las mejoras elegidas
 y su orden, en `docs/mejoras.md`.

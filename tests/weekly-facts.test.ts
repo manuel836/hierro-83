@@ -116,9 +116,10 @@ describe('en palabras', () => {
     videos: { sets: 3, slower: ['squat', 'deadlift'], faster: ['bench'] },
     sleep: null,
     water: null,
+    cardio: null,
   };
   const said = (over: Partial<WeekFacts>, silent = false) =>
-    factLines({ training: null, food: null, weight: null, videos: null, sleep: null, water: null, ...over }, silent).map((line) => line.text);
+    factLines({ training: null, food: null, weight: null, videos: null, sleep: null, water: null, cardio: null, ...over }, silent).map((line) => line.text);
 
   test('una línea por dato', () => {
     expect(factLines(facts, false)).toEqual([
@@ -128,6 +129,12 @@ describe('en palabras', () => {
       { id: 'videos', text: 'En tus videos, la barra subió más lento en sentadilla y peso muerto y más rápido en press de banca.' },
     ]);
     expect(said({})).toEqual([]);
+  });
+
+  test('el cardio va justo después del entreno', () => {
+    const lines = factLines({ ...facts, cardio: { sessions: 2, minutes: 75, counted: 60 } }, false);
+    expect(lines.map(({ id }) => id)).toEqual(['training', 'cardio', 'food', 'weight', 'videos']);
+    expect(lines[1].text).toBe('Hiciste 75\u00a0min de cardio en 2 sesiones.');
   });
 
   test('uno, ninguno y sin cambios se dicen bien', () => {
