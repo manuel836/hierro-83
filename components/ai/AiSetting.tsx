@@ -61,8 +61,8 @@ export default function AiSetting() {
     >
       <h2 className="text-lg font-semibold text-text">Ayuda con IA</h2>
       <p className="text-sm text-muted">
-        Reconoce tu comida en una foto o escrita, lee precios y etiquetas, entiende tu caso, resuelve
-        dudas y revisa tu serie en video. Corre en Google y, si falla, en Cloudflare; las imágenes del
+        Reconoce tu comida en una foto o escrita, lee precios y etiquetas, busca precios en internet,
+        entiende tu caso, resuelve dudas y revisa tu serie en video. Corre en Google y, si falla, en Cloudflare; las imágenes del
         video, solo en Google. Ninguna entrena con lo que mandas, y Google
         lo borra a los 55 días. Es solo para mayores de 18 años.
       </p>

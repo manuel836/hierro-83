@@ -1,6 +1,6 @@
 /** Permiso y uso de la IA, y guardar un ticket, contra una base falsa. */
 import { describe, expect, test, vi } from 'vitest';
-import { AI_LIMITS, AI_NOTICE, getAiAccess, setAiAccess, takeAiUse } from '../lib/ai/store';
+import { AI_HELPS, AI_LIMITS, AI_NOTICE, getAiAccess, setAiAccess, takeAiUse } from '../lib/ai/store';
 import type { DbClient } from '../lib/db/client';
 import { addTicket, getShopping } from '../lib/market/store';
 import { addDays, toLocalDate } from '../lib/stats/calendar';
@@ -42,14 +42,16 @@ describe('permiso', () => {
     expect(tables.ai_access).toHaveLength(1);
   });
 
-  test('quien aceptó antes de que el aviso mencionara el video tiene que volver a aceptar', async () => {
+  test('quien aceptó antes de que el aviso mencionara los platillos tiene que volver a aceptar', async () => {
     const at = async (allowed_at: string) => {
       const { client } = fakeDb({ ai_access: [{ user_id: USER, allowed_at }], programs: [] }, USER);
       return (await getAiAccess(client as unknown as DbClient, USER)).allowed;
     };
     expect(await at('2026-12-31T19:06:00+00:00')).toBe(false);
-    expect(await at('2026-12-31T19:18:00+00:00')).toBe(true);
-    expect(aiAccessSchema.safeParse({ allowed: true, notice: 'google-comida' }).success).toBe(false);
+    // El que mencionaba el video ya no basta: ahora pueden ir platillos, ingredientes y tiendas.
+    expect(await at('2026-12-31T19:18:00+00:00')).toBe(false);
+    expect(await at('2026-12-31T20:26:00+00:00')).toBe(true);
+    expect(aiAccessSchema.safeParse({ allowed: true, notice: 'google-video' }).success).toBe(false);
   });
 
   test('si en su última rutina dijo que tiene menos de 18, no se usa aunque haya aceptado', async () => {
@@ -92,6 +94,10 @@ describe('uso del día', () => {
 
   test('una respuesta rara no cuenta como permiso', async () => {
     await expect(takeAiUse(db({ data: null }).client, 'ask')).rejects.toMatchObject({ status: 500 });
+  });
+
+  test('buscar precios en internet gasta del tope de las fotos de precios', () => {
+    expect(AI_HELPS.prices).toBe('ticket');
   });
 
   test('los topes de la app son los de la base', () => {

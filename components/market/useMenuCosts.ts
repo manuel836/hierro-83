@@ -118,6 +118,10 @@ export function useMenuCosts(plan: WeekPlan | null, days: unknown, asked: MenuIt
   const costOf = (items: MenuItem[]): RecipeCost | null =>
     market && shop && recipeCost(items, shop.basket, shop.offers, market.prefs.stores, today);
 
+  /** El que acaba de anotar: el costo cambia al momento. */
+  const addPrice = (price: OwnPrice) =>
+    setMarket((prev) => prev && { ...prev, prices: [price, ...prev.prices.filter((p) => p.id !== price.id)] });
+
   function priceState(): PriceState {
     if (!market) return null;
     if (!connected || market.from === 'offline') return 'offline';
@@ -129,5 +133,5 @@ export function useMenuCosts(plan: WeekPlan | null, days: unknown, asked: MenuIt
     return missed && stale ? 'failed' : null;
   }
 
-  return { today, costOf, state: priceState(), retry };
+  return { today, costOf, stores: market?.prefs.stores ?? [], offers: shop?.offers ?? [], addPrice, state: priceState(), retry };
 }

@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { LABEL_PARTS, MAX_BAND_CHARS, MAX_BANDS } from '../ai/photo';
+import { MAX_SHOPS, MAX_SOUGHT } from '../ai/prices';
 import { AI_NOTICE } from '../ai/store';
+import { GOOD_BY_ID } from '../market/goods';
+import { STORE_ORDER, type StoreId } from '../market/types';
 
 /** Lo que cabe en una consulta sin gastar de más. */
 export const MAX_FOOD_TEXT = 500;
@@ -28,6 +31,20 @@ export const aiTicketSchema = z.strictObject({ photos: z.array(photo).min(1).max
 export const aiPlateSchema = z.strictObject({ photo });
 
 export const aiLabelSchema = z.strictObject({ photos: z.array(photo).min(1).max(LABEL_PARTS.length) });
+
+const unique = (values: string[]) => new Set(values).size === values.length;
+/** El mercado no tiene página donde buscar. */
+const shops = STORE_ORDER.filter((id) => id !== 'mercado') as [StoreId, ...StoreId[]];
+
+/** Solo ids: los nombres que se mandan los pone el servidor, nunca texto del cliente. */
+export const aiPricesSchema = z.strictObject({
+  goods: z
+    .array(z.string().refine((id) => GOOD_BY_ID.has(id), 'Producto desconocido'))
+    .min(1)
+    .max(MAX_SOUGHT)
+    .refine(unique),
+  stores: z.array(z.enum(shops)).min(1).max(MAX_SHOPS).refine(unique),
+});
 
 export const aiCaseSchema = z.strictObject({
   kind: z.enum(['comida', 'entreno']),

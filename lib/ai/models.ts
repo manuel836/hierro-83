@@ -37,7 +37,12 @@ export const HOW = {
   /** Las imágenes del video de técnica: solo se midieron con Google. */
   disc: { timeoutMs: 25_000, careful: true, alone: true },
   set: { timeoutMs: 45_000, careful: true, alone: true },
+  /** Precios buscando en internet: solo Google sabe. Tarda de 6 a 18 s. */
+  prices: { timeoutMs: 50_000, careful: true, alone: true },
 } as const satisfies Record<string, How>;
+
+/** Sin respaldo: buscar en internet solo lo hace Google. */
+export const searchWeb = google.searchWeb;
 
 /** Los que tienen clave, en el orden en que contestan. */
 const ready = (): Provider[] => [

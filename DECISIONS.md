@@ -206,9 +206,10 @@ aquí para no reabrirlas sin motivo.
 - **De una foto se cree qué es y cuánto pesa, no las calorías** (26 dic 2026): salen de la biblioteca. La
   pantalla dice entre cuánto y cuánto suele andar lo real, porque se midió con platos pesados. No se
   corrige con una fórmula: mejoraba los platos con que se ajustó y empeoraba los nuevos.
-- **Los precios no se buscan en internet con IA.** Google prohíbe guardar o recopilar lo que encuentra su
-  buscador, y las tiendas, que un programa lea sus páginas. PROFECO se consulta solo; lo demás lo lee la
-  IA en una foto de la persona: ticket, anaquel, folleto o captura de su tienda.
+- **Los precios de internet se enseñan, pero no se guardan** (31 dic 2026). Google deja mostrar lo que encuentra su
+  buscador a quien preguntó, tal cual y con sus enlaces; prohíbe que un programa lo saque, lo guarde o haga una
+  lista, y las tiendas, que uno lea sus páginas. Solo cuentan los de PROFECO y los que guarda la persona: escritos,
+  o leídos por la IA en su foto (ticket, anaquel, folleto o captura de la página de la tienda, no de Google).
 - **Una receta cuesta la parte que usa, no el paquete** (31 dic 2026). La tienda y el paquete son los
   que recomienda la lista del súper para la semana; si no, la sal o el aceite harían cara cualquier cena. Lo que nadie publica se
   dice y no se cuenta como gratis.

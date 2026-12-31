@@ -740,6 +740,9 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
             <CostSheet
               title={pricedMeal.title}
               cost={pricedCost}
+              stores={costs.stores}
+              offers={costs.offers}
+              onPrice={costs.addPrice}
               state={costs.state}
               today={costs.today}
               onRetry={costs.retry}
