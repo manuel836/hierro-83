@@ -43,14 +43,19 @@ import { allowsNoLoad, loadText } from '../../lib/sessions/load';
 import { rememberSets } from '../../lib/sessions/ready-copy';
 import { minutesBetween, summarizeSession } from '../../lib/sessions/summary';
 import { todayFor, todayText } from '../../lib/sessions/today-load';
+import { roughNight, type Rest } from '../../lib/wellbeing/rest';
 import { count } from '../../lib/format';
 import { techniqueLift } from '../../lib/technique/lift';
 import { analysisHref, analyzeHref } from '../../lib/technique/link';
 import { useAwake } from '../useAwake';
+import { useToday } from '../useToday';
+import { useWithCopy } from '../useWithCopy';
 import { useTodayLoad } from './useTodayLoad';
 import { useWorkout } from './useWorkout';
 
 type Side = 'both' | 'left' | 'right';
+/** Lo que se espera a saber cómo durmió; en eso nadie termina una serie. */
+const NIGHT_MS = 5_000;
 
 interface SetValue {
   weightKg: number;
@@ -203,6 +208,21 @@ export default function SessionScreen({ sessionId }: { sessionId: string | null 
 
   const open = session?.status === 'active' || session?.status === 'paused';
 
+  // El entreno abre sin esperarla. Se decide una vez: si llega tarde, cambiaría el peso de una serie ya hecha.
+  const { status: restStatus, body: restBody } = useWithCopy<{ rest: Rest }>('/api/rest');
+  const phoneDay = useToday();
+  const [night, setNight] = useState<{ rough: number | null } | null>(null);
+  useEffect(() => {
+    if (night || !phoneDay) return;
+    if (restStatus !== 'loading') {
+      setNight({ rough: roughNight(restBody?.rest?.nights ?? [], phoneDay) });
+      return;
+    }
+    const id = setTimeout(() => setNight({ rough: null }), NIGHT_MS);
+    return () => clearTimeout(id);
+  }, [night, phoneDay, restStatus, restBody]);
+  const rough = open ? (night?.rough ?? null) : null;
+
   useAwake(open);
 
   const groups = useMemo(() => {
@@ -249,6 +269,7 @@ export default function SessionScreen({ sessionId }: { sessionId: string | null 
       bodyweight: allowsNoLoad(exercise.equipment),
       adjust: todayOf(exercise.exercise_id).choice,
       left: left[exercise.exercise_id],
+      rough,
     });
   }
 

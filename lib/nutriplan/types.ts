@@ -133,6 +133,9 @@ export interface NutriAnswers {
 
 export type NutriEvidenceId =
   | 'dri-2023'
+  | 'nedeltcheva-2010'
+  | 'dennis-2010'
+  | 'chen-2024'
   | 'oneill-2023'
   | 'bajunaid-2025'
   | 'hall-2008'
@@ -472,6 +475,8 @@ export interface NutriWeekData {
   previous: NutriWeekAnswers | null;
   /** Fecha de la revisión anterior; null en la primera. */
   lastOn: string | null;
+  /** Promedio de agua al día en la semana y su meta; null o ausente si no la anota. */
+  water?: { ml: number; goalMl: number } | null;
 }
 
 /** Cambio propuesto; nada se aplica sin que la persona lo acepte. */

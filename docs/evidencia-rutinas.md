@@ -129,8 +129,15 @@ y esfuerzo parecido, ninguna gana claramente en hipertrofia: se elige por gusto.
   carga de entreno mejor que muchas mediciones. Por eso la revisión pregunta por
   energía, sueño y ganas, y lo junta con las series, los pesajes y los videos.
 - **Dormir poco.** Craven et al. 2022 (doi 10.1007/s40279-022-01706-y, A): baja
-  el rendimiento en fuerza, potencia y resistencia. Si duerme mal y trae cansancio
-  o hambre, la revisión pide dormir más antes de sumar series o comer menos.
+  la fuerza 2.85 % (IC 1.23 a 4.47) y las series largas cerca de 10 %, este último
+  dato inestable; con una sola noche recortada la baja no fue constante. Por eso,
+  tras una mala noche (menos de 6 h y 1.5 h o más bajo lo normal en la persona, o
+  menos de 5 h si no se sabe) no se le sube el peso, y tampoco se le baja: 3 % es
+  menos que un escalón de discos. El peso que marca su programa no cambia; en una
+  serie «+» se le pide dejar una en reserva. Lo que se dice dormir suele pasarse
+  (Lauderdale 2008), así que los cortes no se afinan más. Si duerme mal en la semana
+  y trae cansancio o hambre, la revisión pide dormir más antes de sumar series o
+  comer menos.
 - **Comer muy poco.** DeJong Lempke et al. 2025
   (doi 10.1136/bjsports-2025-110096, A): de 21 estudios con poca energía
   disponible, 10 vieron una peor respuesta de la masa magra, 10 casi sin cambio y

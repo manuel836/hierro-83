@@ -13,10 +13,14 @@
  *   del día, no crea otra fila.
  * - Sueño: un registro por usuario y día; un segundo registro
  *   el mismo día ACTUALIZA, no duplica. Un día sin registro
- *   no es cero horas: simplemente no hay fila.
+ *   no es cero horas: simplemente no hay fila. La tabla no
+ *   tiene llave única: si hay varias, vale la más nueva.
  */
 import type { DbClient } from '../db/client';
-import type { SleepLogInput, WaterLogInput } from '../validation/wellbeing';
+import { addDays, toLocalDate } from '../stats/calendar';
+import type { SleepLogInput, WaterLogInput, WaterSetInput } from '../validation/wellbeing';
+import { latestWeightKg } from '../weight/store';
+import { USUAL_DAYS, waterGoal, type Rest } from './rest';
 
 /** Mínimo que el store necesita del cliente de datos. */
 export type WellbeingStoreClient = DbClient;
@@ -33,7 +37,7 @@ export interface SleepDay {
 }
 
 const WATER_COLUMNS = 'id,user_id,log_date,ml';
-const SLEEP_COLUMNS = 'id,user_id,log_date,sleep_hours,readiness_score';
+const SLEEP_COLUMNS = 'id,user_id,log_date,sleep_hours,readiness_score,updated_at';
 
 interface WaterRow {
   id?: string;
@@ -46,8 +50,9 @@ interface SleepRow {
   id?: string;
   user_id: string;
   log_date: string;
-  sleep_hours: number;
+  sleep_hours: number | null;
   readiness_score?: number | null;
+  updated_at?: string;
 }
 
 /** Suma ml al total de agua del día (upsert por usuario y día). */
@@ -84,6 +89,58 @@ export async function addWaterMl(
     .single();
   if (error || !data) throw new Error('water_log_failed');
   return toWaterDay(data as WaterRow);
+}
+
+/** Deja el total del día (no suma): reintentar no cuenta dos veces. */
+export async function setWaterMl(
+  client: WellbeingStoreClient,
+  userId: string,
+  input: WaterSetInput,
+): Promise<WaterDay> {
+  if (!Number.isInteger(input.ml) || input.ml < 0 || input.ml > 10000) {
+    throw new Error('invalid_water_ml');
+  }
+  const overwrite = async (): Promise<WaterDay | null> => {
+    const { data, error } = await client
+      .from('water_logs')
+      .update({ ml: input.ml, updated_at: new Date().toISOString() })
+      .eq('user_id', userId)
+      .eq('log_date', input.logDate)
+      .select(WATER_COLUMNS);
+    if (error) throw new Error('water_log_failed');
+    const row = (data as WaterRow[] | null)?.[0];
+    return row ? toWaterDay(row) : null;
+  };
+  const updated = await overwrite();
+  if (updated) return updated;
+  const { data, error } = await client
+    .from('water_logs')
+    .insert({ user_id: userId, log_date: input.logDate, ml: input.ml })
+    .select(WATER_COLUMNS)
+    .single();
+  if (data && !error) return toWaterDay(data as WaterRow);
+  // Otra petición creó el día entre la lectura y el alta.
+  const second = error?.code === '23505' ? await overwrite() : null;
+  if (!second) throw new Error('water_log_failed');
+  return second;
+}
+
+/** Los días con agua anotada de un rango. */
+export async function getWaterDays(
+  client: WellbeingStoreClient,
+  userId: string,
+  from: string,
+  to: string,
+): Promise<WaterDay[]> {
+  const { data, error } = await client
+    .from('water_logs')
+    .select(WATER_COLUMNS)
+    .eq('user_id', userId)
+    .gte('log_date', from)
+    .lte('log_date', to)
+    .order('log_date', { ascending: true });
+  if (error) throw new Error('water_list_failed');
+  return ((data ?? []) as WaterRow[]).map(toWaterDay);
 }
 
 /** Total de agua de un día; 0 si no hay registro (no es un error). */
@@ -127,14 +184,17 @@ export async function logSleep(
   ) {
     throw new Error('invalid_readiness_score');
   }
-  const { data: existing } = await client
+  // Sin .single(): con dos filas del día fallaba y se agregaba otra.
+  const { data: found, error: failed } = await client
     .from('sleep_logs')
     .select(SLEEP_COLUMNS)
     .eq('user_id', userId)
     .eq('log_date', input.logDate)
-    .single();
-  if (existing) {
-    const row = existing as SleepRow;
+    .order('updated_at', { ascending: false })
+    .limit(1);
+  if (failed) throw new Error('sleep_log_failed');
+  const row = (found as SleepRow[] | null)?.[0];
+  if (row) {
     const { data, error } = await client
       .from('sleep_logs')
       .update({
@@ -164,7 +224,21 @@ export async function logSleep(
   return toSleepDay(data as SleepRow);
 }
 
-/** Registros de sueño de un rango, ordenados por fecha. */
+/** Borra la noche de un día, con sus filas repetidas. */
+export async function deleteSleep(
+  client: WellbeingStoreClient,
+  userId: string,
+  logDate: string,
+): Promise<void> {
+  const { error } = await client
+    .from('sleep_logs')
+    .delete()
+    .eq('user_id', userId)
+    .eq('log_date', logDate);
+  if (error) throw new Error('sleep_delete_failed');
+}
+
+/** Registros de sueño de un rango, una noche por día, ordenados por fecha. */
 export async function getSleepLogs(
   client: WellbeingStoreClient,
   userId: string,
@@ -179,7 +253,32 @@ export async function getSleepLogs(
     .lte('log_date', to)
     .order('log_date', { ascending: true });
   if (error) throw new Error('sleep_list_failed');
-  return ((data ?? []) as SleepRow[]).map(toSleepDay);
+  const newest = new Map<string, SleepRow>();
+  const stamp = (row: SleepRow) => Date.parse(row.updated_at ?? '') || 0;
+  for (const row of (data ?? []) as SleepRow[]) {
+    if (row.sleep_hours == null) continue;
+    const kept = newest.get(row.log_date);
+    if (!kept || stamp(row) >= stamp(kept)) newest.set(row.log_date, row);
+  }
+  return [...newest.values()].map(toSleepDay);
+}
+
+/** Las últimas noches y el agua de hoy: lo que usan Hoy y el entreno. */
+export async function getRest(
+  client: WellbeingStoreClient,
+  userId: string,
+  now: Date = new Date(),
+): Promise<Rest> {
+  const date = toLocalDate(now);
+  const [nights, water, weightKg] = await Promise.all([
+    getSleepLogs(client, userId, addDays(date, -USUAL_DAYS), addDays(date, 1)),
+    getWaterDays(client, userId, addDays(date, -7), addDays(date, 1)),
+    latestWeightKg(client, userId),
+  ]);
+  return {
+    nights: nights.map(({ logDate, sleepHours }) => ({ logDate, sleepHours })),
+    water: { days: water, goalMl: waterGoal(weightKg) },
+  };
 }
 
 function toSleepDay(row: SleepRow): SleepDay {

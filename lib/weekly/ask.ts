@@ -1,6 +1,6 @@
 /** Qué se pregunta, qué falta y a dónde va cada respuesta. Puro. */
 import type { NutriWeekAnswers } from '../nutriplan/types';
-import type { WeeklyAnswers } from '../planner/types';
+import type { Recovery, WeeklyAnswers } from '../planner/types';
 import type { QuestionId, WeekAnswers } from './types';
 
 export interface AskContext {
@@ -9,13 +9,16 @@ export interface AskContext {
   nutrition: { weighs: boolean } | null;
   /** Lo que ya se sabe de su fuerza; null si hay que preguntarla. */
   strength: NutriWeekAnswers['strength'] | null;
+  /** Lo que dicen las noches que anotó; null si hay que preguntarlo. */
+  sleep: Recovery | null;
 }
 
 /** Solo lo que hace falta: lo que la app ya sabe no se pregunta. */
-export function questionsFor({ training, nutrition, strength }: AskContext): QuestionId[] {
+export function questionsFor({ training, nutrition, strength, sleep }: AskContext): QuestionId[] {
   return [
     'energy',
-    ...(training ? (['sleep', 'motivation'] as const) : []),
+    ...(training && sleep === null ? (['sleep'] as const) : []),
+    ...(training ? (['motivation'] as const) : []),
     ...(nutrition && strength === null ? (['strength'] as const) : []),
     ...(training ? (['sore', 'pain', 'time'] as const) : []),
     ...(nutrition ? (['adherence', 'hunger', 'obstacle'] as const) : []),

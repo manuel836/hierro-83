@@ -5,7 +5,7 @@
  */
 import { count, num } from '../format';
 import { addDays } from '../stats/calendar';
-import { atWeight, neverCut, tooThinToLose } from './body';
+import { atWeight, neverCut, noCutFor, tooThinToLose } from './body';
 import {
   activityOf,
   blend,
@@ -629,6 +629,23 @@ function habitsOf(data: NutriReviewData, f: Facts): NutriSuggestion[] {
   return list;
 }
 
+export const WATER_REASON = why(
+  'Agua antes de comer',
+  'Tomas menos de tu meta y traes mucha hambre. Prueba un vaso o dos (hasta medio litro) antes de tus comidas: a unos les ayuda y a otros no les cambia nada. Si tu médico te limitó los líquidos, sigue su indicación.',
+  ['dennis-2010', 'chen-2024'],
+);
+
+/** Opcional y solo con mucha hambre: tomar más agua no mueve calorías ni peso por sí solo. */
+function waterTip(data: NutriReviewData, f: Facts): NutriSuggestion | null {
+  const { answers, current, state, water } = data;
+  if (answers.goal !== 'lose' || f.from_kcal > state.maintenance - 100) return null;
+  if (current.hunger !== 'high' || !water || water.ml >= 0.7 * water.goalMl) return null;
+  // Llenarse de agua para no comer es una señal de riesgo.
+  // Con el peso de hoy, no con el que empezó.
+  if (noCutFor(f.now) || current.signs.length) return null;
+  return { id: 'water', kind: 'tip', title: WATER_REASON.title, reason: WATER_REASON };
+}
+
 function keepOf(data: NutriReviewData, f: Facts): NutriSuggestion {
   const facts: string[] = [];
   if (data.state.break) {
@@ -758,5 +775,8 @@ function suggestionsFor(data: NutriReviewData, f: Facts): NutriSuggestion[] {
     list.push(...habits.filter((s) => !list.some((other) => other.id === s.id)));
   }
   if (!list.length) list.push(keepOf(data, f));
+  // Al final: es el primero que cae si no caben.
+  const water = consult ? null : waterTip(data, f);
+  if (water) list.push(water);
   return list.slice(0, MAX_SUGGESTIONS);
 }

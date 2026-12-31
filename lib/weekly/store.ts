@@ -32,9 +32,12 @@ import { addDays, daysBetween, toLocalDate } from '../stats/calendar';
 import { LIFT_SLUGS } from '../stats/powerlifting';
 import { listTechnique } from '../technique/store';
 import type { WeekDecideInput, WeekSubmitInput } from '../validation/weekly';
+import { latestWeightKg } from '../weight/store';
+import { waterGoal, weekSleep } from '../wellbeing/rest';
+import { getSleepLogs, getWaterDays } from '../wellbeing/store';
 import { missing, questionsFor, toNutrition, toTraining } from './ask';
 import { EVERY_DAYS, isOpen, joinStatus, nutritionState, WAIT_DAYS } from './due';
-import { factLines, foodOf, strengthOf, videosOf } from './facts';
+import { factLines, foodOf, strengthOf, videosOf, waterOf } from './facts';
 import { cuts, joinReviews, orderOf, type JoinInput } from './join';
 import type { Half, ReviewStatus, WeekBrief, WeekReview } from './types';
 
@@ -157,19 +160,43 @@ function latelyOf({ nutrition, today }: Halves): JoinInput['lately'] {
   };
 }
 
+/** Una revisión reciente pidió consultar: aunque esta semana diga que nada, no se le sugiere llenarse de agua. */
+const consultLately = ({ nutrition, today }: Halves): boolean =>
+  !!nutrition?.reviews.some(
+    (r) => r.answered && daysBetween(r.on, today) < 2 * EVERY_DAYS + WAIT_DAYS && r.suggestions.some((s) => s.kind === 'consult'),
+  );
+
+/** Sueño y agua anotados. Un extra: si no se pueden leer, la revisión sale igual. */
+async function restOf(client: DbClient, userId: string, today: string) {
+  const [sleep, water] = await Promise.all([
+    getSleepLogs(client, userId, addDays(today, -6), today)
+      .then((nights) => weekSleep(nights, today))
+      .catch(() => null),
+    // Días ya cerrados: el agua de hoy va a medias y bajaría el promedio.
+    Promise.all([
+      getWaterDays(client, userId, addDays(today, -7), addDays(today, -1)),
+      latestWeightKg(client, userId),
+    ])
+      .then(([days, weightKg]) => waterOf(days, waterGoal(weightKg)))
+      .catch(() => null),
+  ]);
+  return { sleep, water };
+}
+
 /** Lo que ya se sabe de la semana: sirve para preguntar menos y para proponer. */
 async function gather(client: DbClient, userId: string, halves: Halves) {
   const { today, training, nutrition } = halves;
   /** La semana de entreno que se revisa; null si solo toca la comida. */
   const week = training && isOpen(training.status) ? training.week : null;
   const foodWeek = nutrition && isOpen(nutrition.status) ? nutrition.week : null;
-  const [trends, food, log] = await Promise.all([
+  const [trends, food, log, { sleep, water }] = await Promise.all([
     training ? readTrends(client, userId, training) : [],
     nutrition && foodWeek !== null
       ? nutriWeekData(client, userId, nutrition, foodWeek, today)
       : null,
     // Un extra: si fallan sus videos, la revisión sale igual.
     week === null ? [] : listTechnique(client, userId).catch(() => []),
+    restOf(client, userId, today),
   ]);
 
   const trained = (training?.done ?? []).filter((s) =>
@@ -187,6 +214,8 @@ async function gather(client: DbClient, userId: string, halves: Halves) {
     trends,
     food,
     strength,
+    sleep: sleep?.how ?? null,
+    water,
     slower: (videos?.slower ?? []).map((lift) => LIFT_SLUGS[lift]),
     coming: training ? comingWeek(training) : { light: false, more: false, taper: false },
     lately: food ? { consult: false, less: false } : latelyOf(halves),
@@ -194,6 +223,7 @@ async function gather(client: DbClient, userId: string, halves: Halves) {
       training: week !== null,
       nutrition: food && { weighs: food.weights.length > 0 },
       strength,
+      sleep: sleep?.how ?? null,
     }),
     facts: factLines(
       {
@@ -203,6 +233,8 @@ async function gather(client: DbClient, userId: string, halves: Halves) {
             : null,
         ...(food ? foodOf(food) : { food: null, weight: null }),
         videos,
+        sleep,
+        water,
       },
       nutrition?.plan.answers.tracking === 'portions',
     ),
@@ -247,7 +279,7 @@ async function both<A, B>(a: Promise<A> | null, b: Promise<B> | null): Promise<[
 export async function submitWeek(
   client: DbClient,
   userId: string,
-  { answers, ...sent }: WeekSubmitInput,
+  { answers: said, ...sent }: WeekSubmitInput,
   now: Date = new Date(),
 ): Promise<WeekReview> {
   const halves = await loadHalves(client, userId, now);
@@ -257,7 +289,9 @@ export async function submitWeek(
   }
   const known = await gather(client, userId, halves);
   // Ya se sabe menos que cuando se preguntó, p. ej. si borró una serie.
-  if (missing(known.ask, answers).length > 0) throw changed();
+  if (missing(known.ask, said).length > 0) throw changed();
+  // Las noches que anotó mandan sobre lo que recuerde.
+  const answers = { ...said, sleep: known.sleep ?? said.sleep };
 
   const training = view.training && halves.training;
   const nutrition = view.nutrition && halves.nutrition;
@@ -270,7 +304,7 @@ export async function submitWeek(
       training &&
       proposeReview(training, { answers: forTraining, trends: known.trends, slower: known.slower }),
     nutrition: food && {
-      suggestions: reviewNutrition({ ...food, current: forFood }),
+      suggestions: reviewNutrition({ ...food, current: forFood, water: consultLately(halves) ? null : known.water }),
       deficit: food.targets.default.kcal <= food.state.maintenance - 100,
       knowsMeet: food.answers.meet !== null && food.answers.meet.date >= halves.today,
     },

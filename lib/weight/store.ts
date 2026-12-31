@@ -156,6 +156,19 @@ export async function listWeightPoints(
   return ((data ?? []) as WeightRow[]).map(toPoint);
 }
 
+/** Su pesaje más reciente; null si no tiene. */
+export async function latestWeightKg(client: DbClient, userId: string): Promise<number | null> {
+  const { data, error } = await client
+    .from('body_weight_logs')
+    .select(WEIGHT_COLUMNS)
+    .eq('user_id', userId)
+    .order('log_date', { ascending: false })
+    .limit(1);
+  if (error) throw new Error('weight_list_failed');
+  const row = (data as WeightRow[] | null)?.[0];
+  return row ? Number(row.weight_kg) : null;
+}
+
 /** Cuántos pesajes hay un día (0 o 1 por el índice único). */
 export async function countWeightLogs(
   client: WeightStoreClient,

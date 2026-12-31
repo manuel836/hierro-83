@@ -21,6 +21,7 @@ import CopyNote from '../../../components/session/CopyNote';
 import { useOpenWorkout } from '../../../components/session/useOpenWorkout';
 import { useToday } from '../../../components/useToday';
 import { useWithCopy } from '../../../components/useWithCopy';
+import RestCard from '../../../components/today/RestCard';
 import ReviewBanner from '../../../components/weekly/ReviewBanner';
 import { WEEKDAY_NAMES } from '../../../lib/planner/focus';
 import { facing, weekdayOf } from '../../../lib/programs/next';
@@ -173,6 +174,8 @@ export default function HoyPage() {
         : on && on > day
           ? `El ${WEEKDAY_NAMES[weekdayOf(on)]}: `
           : 'Lo siguiente: ';
+  // Puede entrenar hoy y todavía no empieza.
+  const trains = !openSession && next !== null && !justDone && !trainedToday && when === '';
   const left = Math.round(nutrition.target.kcal - nutrition.totals.kcal);
   const macros = [
     { label: 'Proteína', value: nutrition.totals.proteinG, goal: nutrition.target.proteinG },
@@ -293,6 +296,8 @@ export default function HoyPage() {
 
       {!outdated && (
         <>
+          <RestCard trains={trains} />
+
           <ReviewBanner review={today.weekReview} />
 
           <Link href="/historial" aria-label="Ver historial" className={`${CARD} flex flex-col gap-3`}>

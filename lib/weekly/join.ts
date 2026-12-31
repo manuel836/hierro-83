@@ -56,7 +56,7 @@ const holdTraining = (
 
 /** Por qué comer menos puede esperar una semana. */
 type Wait = 'light' | 'peak' | 'more' | 'sleep';
-const WAITS: Record<Wait, { title: string; why: string; evidence: NutriSuggestion['reason']['evidence'] }> = {
+export const WAITS: Record<Wait, { title: string; why: string; evidence: NutriSuggestion['reason']['evidence'] }> = {
   light: {
     title: 'Es semana de recuperarte',
     why: 'pero esta semana bajas la carga para recuperarte. Lo vemos en la siguiente.',
@@ -75,7 +75,7 @@ const WAITS: Record<Wait, { title: string; why: string; evidence: NutriSuggestio
   sleep: {
     title: 'Primero, dormir',
     why: 'pero dormiste mal y se nota: a dieta y sin dormir se pierde menos grasa. Lo vemos en la siguiente.',
-    evidence: ['wang-2018'],
+    evidence: ['wang-2018', 'nedeltcheva-2010'],
   },
 };
 

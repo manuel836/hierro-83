@@ -4,6 +4,7 @@
  * en schema.sql en T12). Sueño: tabla sleep_logs del schema.
  */
 import { z } from 'zod';
+import { addDays, toLocalDate } from '../stats/calendar';
 
 /** Fecha local YYYY-MM-DD real (no solo con forma válida). */
 export const logDateSchema = z
@@ -19,6 +20,11 @@ export const logDateSchema = z
     );
   });
 
+/** Para escribir: hasta mañana (hora de México), por si su reloj va adelante. */
+export const writeDateSchema = logDateSchema.refine(
+  (value) => value <= addDays(toLocalDate(new Date()), 1),
+);
+
 export const waterLogSchema = z.object({
   logDate: logDateSchema,
   ml: z.number().int().min(1).max(10000),
@@ -26,17 +32,29 @@ export const waterLogSchema = z.object({
 
 export type WaterLogInput = z.infer<typeof waterLogSchema>;
 
+/** El total del día, no lo que se suma. */
+export const waterSetSchema = z.object({
+  logDate: writeDateSchema,
+  ml: z.number().int().min(0).max(10000),
+});
+
+export type WaterSetInput = z.infer<typeof waterSetSchema>;
+
 export const waterQuerySchema = z.object({
   date: logDateSchema.optional(),
 });
 
 export const sleepLogSchema = z.object({
-  logDate: logDateSchema,
+  logDate: writeDateSchema,
   sleepHours: z.number().min(0).max(24),
   readinessScore: z.number().int().min(0).max(100).optional(),
 });
 
 export type SleepLogInput = z.infer<typeof sleepLogSchema>;
+
+export const sleepDeleteSchema = z.object({
+  date: writeDateSchema,
+});
 
 export const sleepQuerySchema = z.object({
   from: logDateSchema.optional(),

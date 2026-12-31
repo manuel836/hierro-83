@@ -13,8 +13,8 @@ espera la autorización de la persona para empezar la siguiente.
 | 6 | Foto a la etiqueta nutrimental; corregir y borrar alimentos propios | Se escribe a mano; corregir y borrar solo existe en la API | Publicada; falta usarla en el iPhone. [Diseño](superpowers/specs/2026-12-25-etiqueta-design.md) |
 | 7 | «Hoy comí fuera»: reacomodar lo que falta del día | El menú compensa, pero no hay cómo decirlo | Publicada; falta usarla en el iPhone. [Diseño](superpowers/specs/2026-12-25-comi-fuera-design.md) |
 | 8 | Una sola revisión semanal | Son dos cuestionarios; el del entreno no mira comida, peso ni videos | Publicada; falta usarla en el iPhone. [Diseño](superpowers/specs/2026-12-25-revision-unica-design.md) |
-| 9 | Respaldo automático | Solo exportando a mano; Neon regresa 6 horas como máximo | Lista para publicar; falta usarla en el iPhone. [Diseño](superpowers/specs/2026-12-31-respaldo-design.md) |
-| 10 | Anotar sueño y agua | La base los guarda, pero no hay pantalla | Espera |
+| 9 | Respaldo automático | Solo exportando a mano; Neon regresa 6 horas como máximo | Publicada; la primera copia ya existe. [Diseño](superpowers/specs/2026-12-31-respaldo-design.md) |
+| 10 | Anotar sueño y agua, con peso en el entreno, la comida y la revisión | La base los guarda, pero no hay pantalla ni cambian nada | Lista para publicar; falta usarla en el iPhone. [Diseño](superpowers/specs/2026-12-31-sueno-agua-design.md) |
 
 Fuera de la lista, a petición suya: que la rutina salga como la contó, con lo que toca cada día
 ([diseño](superpowers/specs/2026-12-26-rutina-contada-design.md)).

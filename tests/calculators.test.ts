@@ -392,6 +392,7 @@ function fakeClient(): WellbeingStoreClient & {
         return q;
       },
       order: () => q,
+      limit: () => q,
       insert: (row: Record<string, unknown>) => {
         mode = 'insert';
         insertRow = row;
