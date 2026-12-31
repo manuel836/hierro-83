@@ -5,6 +5,7 @@
  */
 import { count, num } from '../format';
 import { addDays } from '../stats/calendar';
+import { atWeight, tooThinToLose } from './body';
 import {
   activityOf,
   blend,
@@ -112,7 +113,7 @@ function factsOf(data: NutriReviewData) {
     to,
     targetKcal,
   });
-  const now = { ...answers, weightKg: weight };
+  const now = atWeight(answers, weight);
   const losing = answers.goal === 'lose' || answers.goal === 'recomp';
   /** El ritmo al que apunta el plan. */
   const expected =
@@ -251,6 +252,30 @@ function resumeRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
       'Terminó tu descanso',
       `Comiste lo que gastas, unas ${kcal(f.from_kcal)}. Ahora regresas a las metas que tenías.`,
       ['peos-2021'],
+    ),
+  };
+}
+
+/**
+ * Al bajar, el freno: ya muy delgada, se propone quedarse ahí. Decide la persona; si sigue, va
+ * después de lo que sube comida y antes de lo que podría quitarla.
+ */
+function thinRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
+  if (!f.losing || !tooThinToLose(f.now)) return null;
+  // Recomponer estando delgada va sin recorte: solo se dice si el plan aún lo trae. En un descanso
+  // ya come lo que gasta; cuenta a lo que volvería.
+  const planned = data.state.break?.resume.default.kcal ?? f.from_kcal;
+  if (data.answers.goal === 'recomp' && planned > data.state.maintenance - 75) return null;
+  const to = Math.max(round10(data.state.maintenance), KCAL_FLOOR[data.answers.sex]);
+  return {
+    id: 'thin',
+    kind: 'maintain',
+    toKcal: to,
+    title: `Mantente con ${kcal(to)}`,
+    reason: why(
+      'Hasta aquí conviene bajar',
+      `Con ${num(f.weight, 1)} kg ya no conviene bajar más. Ahora toca comer lo que gastas.`,
+      ['reds-2023'],
     ),
   };
 }
@@ -659,14 +684,17 @@ function inPortions(s: NutriSuggestion, data: NutriReviewData, f: Facts): NutriS
     pace: `${step}: bajas más despacio y con menos hambre.`,
     break: `${step} durante ${count(s.kind === 'break' ? s.weeks : 1, 'semana', 'semanas')}. Esto no baja más grasa: es para el hambre y para que puedas seguir.`,
     resume: 'Terminó tu descanso: vuelve a las porciones que tenías.',
-    maintain: `${step} para quedarte en tu peso.`,
+    maintain:
+      Math.abs(delta) < 50
+        ? 'Sigue con las porciones de hoy para quedarte en tu peso.'
+        : `${step} para quedarte en tu peso.`,
   }[s.kind];
   const title = {
     calories: step,
     pace: step,
     break: 'Descansa de la dieta',
     resume: 'Vuelve a tus porciones de antes',
-    maintain: 'Llegaste: ahora mantente',
+    maintain: s.id === 'thin' ? 'Ahora mantente' : 'Llegaste: ahora mantente',
   }[s.kind];
   return { ...s, title, reason: { ...s.reason, text } };
 }
@@ -700,8 +728,8 @@ function suggestionsFor(data: NutriReviewData, f: Facts): NutriSuggestion[] {
   // Como mucho un cambio de calorías: el primero que aplique.
   const onBreak = data.state.break !== null;
   const rules = onBreak
-    ? [stopRule, resumeRule]
-    : [stopRule, maintainRule, raiseRule, breakRule, paceRule, measureRule, recalcRule];
+    ? [stopRule, thinRule, resumeRule]
+    : [stopRule, maintainRule, raiseRule, breakRule, paceRule, thinRule, measureRule, recalcRule];
   for (const rule of rules) {
     const found = rule(data, f);
     if (!found) continue;

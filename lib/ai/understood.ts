@@ -20,9 +20,14 @@ export interface Understood {
   always: boolean;
 }
 
+/** Se preguntan aunque su caso hable de su cuerpo. */
+const ALWAYS_ASKED = ['body-fat'];
+
 /** Preguntas que ya no hace falta hacer. */
 export const answeredSteps = (items: readonly Understood[]): string[] => [
-  ...new Set(items.filter((item) => !item.always).map((item) => item.step)),
+  ...new Set(
+    items.filter((item) => !item.always && !ALWAYS_ASKED.includes(item.step)).map((item) => item.step),
+  ),
 ];
 
 const LIFTS = ['squat', 'bench-press', 'deadlift'];

@@ -3,14 +3,12 @@
 import { Check, ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import type { Draft } from '../../lib/nutriplan/draft';
 import { NUTRI_EVIDENCE } from '../../lib/nutriplan/evidence';
 import { SAFETY_ITEMS, type SafetyItem } from '../../lib/nutriplan/safety';
-import type { NutriEvidenceId, Sex } from '../../lib/nutriplan/types';
+import type { NutriEvidenceId, NutriGoal, Sex } from '../../lib/nutriplan/types';
+import { PRIMARY, SECONDARY } from './Field';
 
-const PRIMARY =
-  'flex h-14 w-full items-center justify-center gap-2 rounded-md bg-accent px-5 text-base font-semibold text-on-accent disabled:opacity-50';
-const SECONDARY =
-  'flex h-12 w-full items-center justify-center rounded-md bg-surface-muted px-5 text-sm font-semibold text-text';
 const PHONE = '800 911 2000';
 
 /** Enlaces a los estudios que respaldan un texto suelto. */
@@ -52,21 +50,28 @@ function withPhone(text: string) {
 
 interface SafetyStepProps {
   sex: Sex;
+  goal: NutriGoal;
   /** Lo marcado vive en el cuestionario y nunca se guarda. */
   marked: string[];
   onMark: (marked: string[]) => void;
-  /** Solo el efecto en el plan, sin decir por qué. */
-  onDone: (effect: { gentle: boolean; lowSodium: boolean }) => void;
+  /** Solo el efecto en el plan, sin decir por qué; y la meta, si decide no bajar. */
+  onDone: (effect: Pick<Draft, 'gentle' | 'lowSodium' | 'goal' | 'goalWeightText'>) => void;
 }
 
 /** Preguntas de seguridad: decide si se puede armar el plan y con qué cuidado. */
-export default function SafetyStep({ sex, marked, onMark, onDone }: SafetyStepProps) {
+export default function SafetyStep({ sex, goal, marked, onMark, onDone }: SafetyStepProps) {
   const [reviewing, setReviewing] = useState(false);
+  /** Aún no tiene el visto bueno: no se arma el plan. */
+  const [waiting, setWaiting] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const items = SAFETY_ITEMS.filter((item) => !item.onlyFor || item.onlyFor.includes(sex));
   const chosen = items.filter((item) => marked.includes(item.id));
   const blocks = chosen.filter((item) => item.effect === 'block');
   const has = (effect: SafetyItem['effect']) => chosen.some((item) => item.effect === effect);
+  const gentle = has('gentle');
+  // Con presión alta, bajar también pide visto bueno.
+  const cutting = has('low-sodium') && (goal === 'lose' || goal === 'recomp');
+  const effect = { gentle, lowSodium: has('low-sodium') };
 
   useEffect(() => {
     if (!reviewing) return;
@@ -99,16 +104,45 @@ export default function SafetyStep({ sex, marked, onMark, onDone }: SafetyStepPr
           <Link href="/nutricion" className={PRIMARY}>
             Volver a nutrición
           </Link>
+        ) : waiting ? (
+          <>
+            <p role="status" className="text-base text-text">
+              Habla primero con tu médico. Mientras, puedes seguir registrando tu comida y tu peso.
+            </p>
+            <Link href="/nutricion" className={PRIMARY}>
+              Volver a nutrición
+            </Link>
+          </>
         ) : (
-          <button
-            type="button"
-            onClick={() => onDone({ gentle: has('gentle'), lowSodium: has('low-sodium') })}
-            className={PRIMARY}
-          >
-            {has('gentle') ? 'Ya tengo el visto bueno de mi médico' : 'Entendido, seguir'}
-          </button>
+          <>
+            <button type="button" onClick={() => onDone(effect)} className={PRIMARY}>
+              {gentle || cutting ? 'Ya tengo el visto bueno de mi médico' : 'Entendido, seguir'}
+            </button>
+            {gentle ? (
+              <button type="button" onClick={() => setWaiting(true)} className={SECONDARY}>
+                Todavía no lo tengo
+              </button>
+            ) : (
+              cutting && (
+                <button
+                  type="button"
+                  onClick={() => onDone({ ...effect, goal: 'maintain', goalWeightText: '' })}
+                  className={SECONDARY}
+                >
+                  Todavía no: hacerlo sin bajar
+                </button>
+              )
+            )}
+          </>
         )}
-        <button type="button" onClick={() => setReviewing(false)} className={SECONDARY}>
+        <button
+          type="button"
+          onClick={() => {
+            setReviewing(false);
+            setWaiting(false);
+          }}
+          className={SECONDARY}
+        >
           Me equivoqué, corregir
         </button>
       </>

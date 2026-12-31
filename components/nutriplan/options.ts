@@ -6,8 +6,14 @@ import type { NutriAnswers } from '../../lib/nutriplan/types';
 
 type Of<K extends keyof NutriAnswers> = Option<Extract<NutriAnswers[K], string | number>>[];
 
+/** La de las calorías cuando su peso cambió. */
+export const ATE_QUESTION = {
+  title: '¿Sabes cuántas calorías comías en esos meses?',
+  help: 'Solo si las registrabas. Con lo que cambió tu peso calculo cuánto gastas.',
+};
+
 /** Título y ayuda de cada pregunta. */
-export const QUESTIONS: Record<Exclude<StepId, 'plan'>, { title: string; help?: string }> = {
+export const QUESTIONS: Record<Exclude<StepId, 'plan' | 'goal-advice'>, { title: string; help?: string }> = {
   goal: {
     title: '¿Qué quieres lograr?',
     help: 'Son unas 35 preguntas, casi todas de un toque. Puedes salir y seguir después.',
@@ -27,9 +33,10 @@ export const QUESTIONS: Record<Exclude<StepId, 'plan'>, { title: string; help?: 
     title: 'Edad, estatura y peso',
     help: 'Usa tu peso más reciente, en ayunas si puedes.',
   },
+  'weight-trend': { title: '¿Qué hizo tu peso en los últimos 3 meses?' },
   'body-fat': {
-    title: '¿Cómo ves tu cuerpo hoy?',
-    help: 'Sirve para saber qué tan rápido conviene ir y cuánta proteína necesitas.',
+    title: '¿Cuánta grasa corporal tienes?',
+    help: 'Con ella calculo mejor cuánto gastas y si te conviene subir o bajar.',
   },
   'goal-weight': {
     title: '¿Tienes un peso meta?',
@@ -120,6 +127,25 @@ export const BODY_FAT: Of<'bodyFat'> = [
   { value: 'average', label: 'Normal', hint: 'Algo de grasa, sin mucho que bajar' },
   { value: 'high', label: 'Tengo bastante por bajar' },
   { value: 'unknown', label: 'No sé' },
+];
+export const FAT_MODES: Option<NonNullable<Draft['fatMode']>>[] = [
+  { value: 'known', label: 'Sé mi porcentaje' },
+  { value: 'tape', label: 'Medirme con cinta', hint: 'Un minuto, y es mejor que a ojo' },
+  { value: 'eye', label: 'A ojo' },
+];
+export const FAT_FROM: Option<NonNullable<Draft['fatFrom']>>[] = [
+  { value: 'scan', label: 'Escáner DEXA' },
+  { value: 'device', label: 'Báscula o plicómetro' },
+];
+export const TRENDS: Option<NonNullable<Draft['trend']>>[] = [
+  { value: 'same', label: 'Siguió casi igual' },
+  { value: 'up', label: 'Subió' },
+  { value: 'down', label: 'Bajó' },
+  { value: 'unknown', label: 'No sé' },
+];
+export const YES_NO: Option<'yes' | 'no'>[] = [
+  { value: 'yes', label: 'Sí' },
+  { value: 'no', label: 'No' },
 ];
 export const EXPERIENCE: Of<'experience'> = [
   { value: 'none', label: 'No entreno con pesas' },

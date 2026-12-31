@@ -52,6 +52,15 @@ export type SupplementUse =
   | 'fat-burner'
   | 'bcaa';
 
+/** Grasa corporal medida. */
+export interface FatMeasure {
+  pct: number;
+  /** scan: DEXA; device: báscula o plicómetro; tape: cinta. */
+  from: 'scan' | 'device' | 'tape';
+  /** Peso del día en que se midió. */
+  atKg: number;
+}
+
 /**
  * Lo que contesta la persona. Las respuestas de salud no se guardan: solo lo
  * que cambian en el plan (`gentle` y `lowSodium`), sin decir por qué.
@@ -70,6 +79,8 @@ export interface NutriAnswers {
   heightCm: number;
   weightKg: number;
   bodyFat: BodyFat;
+  /** Los planes guardados antes no lo traen. */
+  fat?: FatMeasure | null;
 
   experience: LiftingExperience;
   job: Job;
@@ -192,7 +203,13 @@ export type NutriEvidenceId =
   | 'rosenbaum-2016'
   | 'westenhoefer-2013'
   | 'roberts-2018'
-  | 'block-2013';
+  | 'block-2013'
+  | 'cunningham-1980'
+  | 'tinsley-2019'
+  | 'janmahasatian-2005'
+  | 'potter-2022'
+  | 'foulis-2023'
+  | 'ode-2007';
 
 export interface NutriEvidence {
   id: NutriEvidenceId;

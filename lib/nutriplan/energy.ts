@@ -2,6 +2,7 @@
  * Cuántas calorías gasta la persona: la ecuación oficial, su propio dato o lo
  * que se deduce de su registro y su peso. Puro, sin red.
  */
+import { leanShift } from './body';
 import type {
   ActivityLevel,
   Energy,
@@ -50,6 +51,11 @@ const OVERLAP = 0.35;
 const CARDIO = { none: 0, light: 0.04, medium: 0.12, high: 0.2 };
 const PAL_PER_TRAINING_HOUR = 0.02;
 
+/** Lo que mueve el gasto en reposo cada kilo de masa magra (Cunningham 1980). */
+const KCAL_PER_LEAN_KG = 22;
+/** La grasa medida no mueve la ecuación más que esto. */
+const MAX_LEAN_ADJUST = 0.2;
+
 export function activityOf(
   a: Pick<NutriAnswers, 'job' | 'steps' | 'cardio' | 'trainingDays' | 'trainingMinutes'>,
 ): { pal: number; level: ActivityLevel } {
@@ -68,9 +74,9 @@ export function activityOf(
 
 const round10 = (n: number) => Math.round(n / 10) * 10;
 
-/** Calorías de mantenimiento según la ecuación oficial. */
+/** Calorías de mantenimiento según la ecuación oficial, corregida por la masa magra medida. */
 export function formulaMaintenance(
-  a: Pick<NutriAnswers, 'sex' | 'age' | 'heightCm' | 'weightKg'>,
+  a: Pick<NutriAnswers, 'sex' | 'age' | 'heightCm' | 'weightKg' | 'fat'>,
   pal: number,
 ): number {
   const forSex = (sex: 'male' | 'female') => {
@@ -88,9 +94,11 @@ export function formulaMaintenance(
     const share = (pal - CENTERS[next - 1]) / (CENTERS[next] - CENTERS[next - 1]);
     return at[next - 1] + share * (at[next] - at[next - 1]);
   };
-  return round10(
-    a.sex === 'unspecified' ? (forSex('male') + forSex('female')) / 2 : forSex(a.sex),
-  );
+  const equation =
+    a.sex === 'unspecified' ? (forSex('male') + forSex('female')) / 2 : forSex(a.sex);
+  const most = equation * MAX_LEAN_ADJUST;
+  const adjust = Math.max(-most, Math.min(most, KCAL_PER_LEAN_KG * pal * leanShift(a)));
+  return round10(equation + adjust);
 }
 
 const DAY = 86_400_000;

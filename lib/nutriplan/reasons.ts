@@ -1,8 +1,10 @@
 /** Los porqués del plan, consejos, suplementos y avisos. Solo textos y sus fuentes. */
 import type { NutritionTarget, TargetsByDay } from '../foods/store';
 import { count, num } from '../format';
+import { tooThinToLose } from './body';
+import { activityOf, formulaMaintenance } from './energy';
 import { METHODS } from './methods';
-import { aboutKg, bmiOf, paceBlock, type MeetForecast } from './plan';
+import { aboutKg, bmiOf, paceBlock, referenceWeight, type MeetForecast } from './plan';
 import type {
   ActivityLevel,
   Energy,
@@ -46,7 +48,27 @@ const longDate = (date: string) =>
     timeZone: 'UTC',
   });
 
-function energyReason({ energy, measured, margin }: PlanFacts): NutriReason {
+/** Lo que su masa magra le cambia a la ecuación; desde 50 kcal se explica. */
+function muscleNote(a: NutriAnswers, formula: number): Pick<NutriReason, 'text' | 'evidence'> {
+  const shift = a.fat ? formula - formulaMaintenance({ ...a, fat: null }, activityOf(a).pal) : 0;
+  if (!a.fat || Math.abs(shift) < 50) return { text: '', evidence: [] };
+  const side = shift > 0 ? 'más' : 'menos';
+  const rough = a.fat.from !== 'scan';
+  return {
+    text: ` Tienes ${side} músculo que lo usual en alguien de tu talla, y por eso gastas unas ${kcal(Math.abs(shift))} ${side}.${
+      rough ? ' Medir con cinta o aparato falla varios puntos: tu peso lo corregirá.' : ''
+    }`,
+    evidence: [
+      'cunningham-1980',
+      'janmahasatian-2005',
+      ...(shift > 0 ? (['tinsley-2019'] as const) : []),
+      ...(rough ? (['potter-2022'] as const) : []),
+      ...(a.fat.from === 'tape' ? (['foulis-2023'] as const) : []),
+    ],
+  };
+}
+
+function energyReason(a: NutriAnswers, { energy, measured, margin }: PlanFacts): NutriReason {
   const title = `Tu gasto: unas ${kcal(energy.maintenance)} al día`;
   if (energy.source === 'measured' && measured) {
     const change = measured.weeklyChangeKg;
@@ -70,14 +92,20 @@ function energyReason({ energy, measured, margin }: PlanFacts): NutriReason {
   if (energy.source === 'known') {
     return {
       title,
-      text: `Usé el dato que ya comprobaste contigo. La ecuación oficial daría ${kcal(energy.formula)}; en unas semanas lo afino con tu peso.`,
+      text: `Usé lo que me contaste de tus calorías. La ecuación oficial daría ${kcal(energy.formula)}; en unas semanas lo afino con tu peso.`,
       evidence: ['dri-2023', 'hall-2011'],
     };
   }
+  const muscle = muscleNote(a, energy.formula);
   return {
     title,
-    text: `Sale de la ecuación oficial de 2023 con tu edad, estatura, peso y una vida ${LEVEL_NAMES[energy.level]}. Es un punto de partida: en deportistas estas fórmulas fallan seguido, así que lo corrijo con tu peso y tu registro.${margin >= 50 ? ' Mientras tanto, tu meta para bajar deja un margen, porque casi todos anotamos menos de lo que comemos.' : ''}`,
-    evidence: margin >= 50 ? ['dri-2023', 'bajunaid-2025', 'burrows-2019'] : ['dri-2023', 'oneill-2023'],
+    text: `Sale de la ecuación oficial de 2023 con tu edad, estatura, peso y una vida ${LEVEL_NAMES[energy.level]}.${muscle.text} Es un punto de partida: en deportistas estas fórmulas fallan seguido, así que lo corrijo con tu peso y tu registro.${margin >= 50 ? ' Mientras tanto, tu meta para bajar deja un margen, porque casi todos anotamos menos de lo que comemos.' : ''}`,
+    evidence: [
+      ...(margin >= 50
+        ? (['dri-2023', 'bajunaid-2025', 'burrows-2019'] as const)
+        : (['dri-2023', 'oneill-2023'] as const)),
+      ...muscle.evidence,
+    ],
   };
 }
 
@@ -90,6 +118,13 @@ function goalReason(a: NutriAnswers, facts: PlanFacts): NutriReason {
     facts.margin >= 50
       ? `Son ${kcal(gap)} menos de las que gastas: unas ${num(Math.round((gap - facts.margin) / 10) * 10, 0)} de recorte y el resto de margen, por lo que se queda sin anotar.`
       : `Son ${kcal(gap)} menos de las que gastas.`;
+  if (noCut(a, facts)) {
+    return {
+      title,
+      text: `Lo mismo que gastas: ${NO_CUT}`,
+      evidence: ['reds-2023', 'naddafha-2026'],
+    };
+  }
   if (noRoom(a, facts)) {
     return {
       title,
@@ -130,11 +165,11 @@ function goalReason(a: NutriAnswers, facts: PlanFacts): NutriReason {
 function proteinReasons(a: NutriAnswers, facts: PlanFacts): NutriReason[] {
   const { targets, proteinPerKg, proteinPerMeal, slots } = facts;
   const grams = targets.default.proteinG;
-  const reference = a.weightKg / (a.heightCm / 100) ** 2 > 30;
+  const reference = referenceWeight(a) < a.weightKg;
   const per = `${num(proteinPerKg, 1)} g por kilo${reference ? ' de un peso de referencia, no del total' : ''}`;
   const mains = slots.filter((s) => s.protein > 0).length;
   const list: NutriReason[] = [
-    a.goal === 'lose' || a.goal === 'recomp'
+    isLosing(a) && !noCut(a, facts)
       ? {
           title: `Proteína: ${num(grams, 0)} g al día`,
           text: `Unos ${per}. Al comer menos de lo que gastas, más proteína ayuda a conservar músculo y quita más el hambre.`,
@@ -143,9 +178,11 @@ function proteinReasons(a: NutriAnswers, facts: PlanFacts): NutriReason[] {
       : {
           title: `Proteína: ${num(grams, 0)} g al día`,
           text:
-            a.trainingDays === 0
-              ? `Unos ${per}. Sin pesas, comer más proteína aporta poco al músculo.`
-              : `Unos ${per}. Con pesas, el músculo mejora hasta cerca de 1.6 g por kilo; pasarse mucho no suma.`,
+            noCut(a, facts)
+              ? `Unos ${per}. Sin recorte, la proteína y las pesas son lo que cambia tu cuerpo.`
+              : a.trainingDays === 0
+                ? `Unos ${per}. Sin pesas, comer más proteína aporta poco al músculo.`
+                : `Unos ${per}. Con pesas, el músculo mejora hasta cerca de 1.6 g por kilo; pasarse mucho no suma.`,
           evidence: ['morton-2018', 'nunes-2022'],
         },
     {
@@ -224,6 +261,11 @@ function meetReason(a: NutriAnswers, meet: MeetForecast): NutriReason {
 
 const isLosing = (a: NutriAnswers) => a.goal === 'lose' || a.goal === 'recomp';
 
+/** Recomponer estando muy delgada: sin recorte. */
+const noCut = (a: NutriAnswers, { energy, targets }: Pick<PlanFacts, 'energy' | 'targets'>) =>
+  a.goal === 'recomp' && tooThinToLose(a) && targets.default.kcal >= energy.maintenance - 50;
+const NO_CUT = 'con tu peso o tu grasa no conviene recortar. El músculo se gana con las pesas.';
+
 const floorText = (a: NutriAnswers, { targets }: PlanFacts) =>
   `${
     a.tracking === 'portions'
@@ -235,7 +277,7 @@ const floorText = (a: NutriAnswers, { targets }: PlanFacts) =>
 
 /** Al bajar, el mínimo ya es casi todo lo que gasta: no hay de dónde recortar. */
 const noRoom = (a: NutriAnswers, { energy, targets }: PlanFacts) =>
-  isLosing(a) && targets.default.kcal > energy.maintenance - 50;
+  isLosing(a) && !noCut(a, { energy, targets }) && targets.default.kcal > energy.maintenance - 50;
 const NO_ROOM =
   'así no bajarías. Si tu registro estaba incompleto, anota todo dos semanas y vuelvo a calcular; si no, muévete más en vez de comer menos.';
 
@@ -243,7 +285,7 @@ const LOW_ENERGY =
   'Ya tienes poca grasa. Comer de menos por mucho tiempo afecta hormonas, huesos, ánimo y fuerza: si pierdes la regla, el deseo sexual o el sueño, detente y consulta.';
 
 const littleToLose = (a: NutriAnswers) =>
-  a.goal === 'lose' && (a.bodyFat === 'lean' || bmiOf(a.weightKg, a.heightCm) < 21);
+  a.goal === 'lose' && (a.bodyFat === 'lean' || (!a.fat && bmiOf(a.weightKg, a.heightCm) < 21));
 
 /** Los porqués para quien no quiere contar: lo mismo, sin calorías ni gramos. */
 function quietReasons(a: NutriAnswers, facts: PlanFacts): NutriReason[] {
@@ -276,6 +318,13 @@ function quietReasons(a: NutriAnswers, facts: PlanFacts): NutriReason[] {
     text: `Tus porciones ya son el mínimo seguro: ${NO_ROOM}`,
     evidence: ['aha-2013', 'burrows-2019'],
   };
+  if (noCut(a, facts)) {
+    goal.recomp = {
+      title: 'Bajar grasa y ganar músculo',
+      text: `Tus porciones suman lo mismo que gastas: ${NO_CUT}`,
+      evidence: ['reds-2023', 'naddafha-2026'],
+    };
+  }
   return [
     noRoom(a, facts) ? least : goal[a.goal],
     {
@@ -296,7 +345,7 @@ export function planReasons(a: NutriAnswers, facts: PlanFacts): NutriReason[] {
   const { targets, fiberG, meet, energy } = facts;
   const quiet = a.tracking === 'portions';
   const numbers: NutriReason[] = [
-    energyReason(facts),
+    energyReason(a, facts),
     goalReason(a, facts),
     ...proteinReasons(a, facts),
     carbsReason(a, facts),
