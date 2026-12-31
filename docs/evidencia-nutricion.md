@@ -301,6 +301,23 @@ app solo calcula si el ritmo alcanza y **no da cortes de agua**.
 - **Entrenar deshidratado.** Savoie et al. 2015 (doi 10.1007/s40279-015-0349-0, A): baja la
   fuerza 5.5 % y la resistencia 8.3 %. Los vasos anotados no dicen si alguien lo está: el
   agua no mueve pesos; si ese día entrena y lleva menos de la mitad, se le recuerda tomar.
+- **Cuánta agua.** Yamada et al. 2022 (doi 10.1126/science.abm8668, A; 5,604 personas, con
+  isótopos): el agua que usa el cuerpo depende del peso, sexo, edad, actividad, temperatura,
+  humedad y altitud; explica 47 % de las diferencias. La meta es lo que se bebe: cerca de 85 %
+  entra por comida y bebida, y de eso se quita 20, 30 o 40 % según cuánta fruta, verdura y
+  caldo come. Es un punto de partida: mandan la sed y el color de la orina. Si no ha dado
+  ningún dato, 35 ml por kilo (práctico).
+- **Lo que suda al entrenar.** Barnes et al. 2019 (doi 10.1080/02640414.2019.1633159, A; 1,303
+  atletas): en deportes de equipo se suda de 0.8 a 0.95 L por hora. En pesas se usan 0.3, 0.5
+  o 0.9 L por hora según lo que diga (práctico), con tope de 1.5 L, solo el día que entrena.
+- **Pesarse antes y después.** ACSM 2007 (doi 10.1249/mss.0b013e31802ca597, A): es la forma de
+  saber cuánto suda cada quien; con esos datos manda su sudor real. No conviene tomar más de lo
+  que se suda: puede bajar el sodio de la sangre.
+- **El café cuenta.** Killer et al. 2014 (doi 10.1371/journal.pone.0084154, B): con consumo
+  moderado no deshidrata, así que cuenta todo lo que bebe.
+- **Líquidos limitados.** Si su médico cuida sus líquidos, o tiene enfermedad de riñón, corazón
+  o hígado, embarazo, lactancia, o toma diuréticos o litio, la app no calcula: usa la cantidad
+  que le dieron o se queda sin meta (práctico).
 
 ## Alimentos
 

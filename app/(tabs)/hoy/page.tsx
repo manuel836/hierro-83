@@ -176,6 +176,8 @@ export default function HoyPage() {
           : 'Lo siguiente: ';
   // Puede entrenar hoy y todavía no empieza.
   const trains = !openSession && next !== null && !justDone && !trainedToday && when === '';
+  // Para la meta de agua: no baja al terminar. Sin día fijo no se sabe si hoy toca.
+  const trainsToday = openSession || trainedToday || on === day ? true : on ? false : null;
   const left = Math.round(nutrition.target.kcal - nutrition.totals.kcal);
   const macros = [
     { label: 'Proteína', value: nutrition.totals.proteinG, goal: nutrition.target.proteinG },
@@ -296,7 +298,7 @@ export default function HoyPage() {
 
       {!outdated && (
         <>
-          <RestCard trains={trains} />
+          <RestCard trains={trains} trainsToday={trainsToday} />
 
           <ReviewBanner review={today.weekReview} />
 

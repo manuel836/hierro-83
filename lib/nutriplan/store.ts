@@ -93,6 +93,12 @@ async function latestPlan(client: DbClient, userId: string): Promise<PlanRow | n
   return row ? toPlan(row) : null;
 }
 
+/** Las respuestas del plan en curso; null si no tiene. */
+export async function activeAnswers(client: DbClient, userId: string): Promise<NutriAnswers | null> {
+  const plan = await latestPlan(client, userId);
+  return plan?.status === 'active' ? plan.answers : null;
+}
+
 async function loadPlan(client: DbClient, userId: string, planId: string): Promise<PlanRow> {
   const { data, error } = await client
     .from('nutrition_plans')

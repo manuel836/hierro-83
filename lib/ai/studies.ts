@@ -80,6 +80,32 @@ const EXTRA: Source[] = [
     url: 'https://doi.org/10.1093/advances/nmac085',
     level: 'A',
   },
+  {
+    cite: 'Yamada et al., 2022',
+    title: 'Variation in human water turnover associated with environmental and lifestyle factors',
+    url: 'https://doi.org/10.1126/science.abm8668',
+    level: 'A',
+  },
+  {
+    cite: 'Barnes et al., 2019',
+    title:
+      'Normative data for sweating rate, sweat sodium concentration, and sweat sodium loss in athletes: An update and analysis by sport',
+    url: 'https://doi.org/10.1080/02640414.2019.1633159',
+    level: 'A',
+  },
+  {
+    cite: 'Killer et al., 2014',
+    title:
+      'No Evidence of Dehydration with Moderate Daily Coffee Intake: A Counterbalanced Cross-Over Study in a Free-Living Population',
+    url: 'https://doi.org/10.1371/journal.pone.0084154',
+    level: 'B',
+  },
+  {
+    cite: 'ACSM, 2007',
+    title: 'American College of Sports Medicine position stand. Exercise and fluid replacement',
+    url: 'https://doi.org/10.1249/mss.0b013e31802ca597',
+    level: 'A',
+  },
 ];
 
 /** Por enlace, porque dos estudios pueden compartir autor y año. */

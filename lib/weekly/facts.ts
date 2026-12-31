@@ -77,7 +77,7 @@ export function foodOf(data: NutriWeekData): Pick<WeekFacts, 'food' | 'weight'> 
 const ENOUGH_DAYS = 4;
 
 /** Un día sin anotar (o en cero) no cuenta. */
-export function waterOf(days: { ml: number }[], goalMl: number): WeekFacts['water'] {
+export function waterOf(days: { ml: number }[], goalMl: number | null): WeekFacts['water'] {
   const logged = days.filter(({ ml }) => ml > 0);
   if (logged.length < ENOUGH_DAYS) return null;
   return { days: logged.length, ml: mean(logged.map(({ ml }) => ml)), goalMl };

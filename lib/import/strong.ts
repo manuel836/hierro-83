@@ -155,6 +155,7 @@ export interface ExportDump {
   aiUse: Row[];
   techniqueSets: Row[];
   liftGoals: Row[];
+  waterProfiles: Row[];
 }
 
 const LB_TO_KG = 0.45359237;
@@ -563,6 +564,7 @@ const PAGE_ORDER: Record<string, string[]> = {
   ai_access: ['user_id'],
   ai_use: ['day', 'task'],
   lift_goals: ['user_id', 'lift'],
+  water_profiles: ['user_id'],
 };
 
 type ListAnswer = PromiseLike<{ data: unknown; error: unknown }>;
@@ -728,6 +730,7 @@ export async function exportMe(
     aiUse,
     techniqueSets,
     liftGoals,
+    waterProfiles,
   ] = await Promise.all([
     listIn(client, 'program_days', 'program_id', programIds),
     listIn(client, 'coach_messages', 'coach_client_id', coachClientIds),
@@ -745,6 +748,7 @@ export async function exportMe(
     listEq(client, 'ai_use', 'user_id', userId),
     listEq(client, 'technique_sets', 'user_id', userId),
     listEq(client, 'lift_goals', 'user_id', userId),
+    listEq(client, 'water_profiles', 'user_id', userId),
   ]);
   const savedMealItems = await listIn(
     client,
@@ -789,6 +793,7 @@ export async function exportMe(
     aiUse,
     techniqueSets,
     liftGoals,
+    waterProfiles,
   };
   const used = collectStrings(own, new Set());
   return {
@@ -870,6 +875,7 @@ export async function deleteMe(
   const coachClientIds = coachClients.map((c) => c.id);
 
   // La tabla más nueva va primero: si faltara su migración, falla sin borrar nada.
+  deleted.water_profiles = await deleteEq(client, 'water_profiles', 'user_id', userId);
   deleted.lift_goals = await deleteEq(client, 'lift_goals', 'user_id', userId);
   deleted.technique_sets = await deleteEq(client, 'technique_sets', 'user_id', userId);
   // ai_use no se borra a mano (su tope dejaría de servir): se va con el perfil.
@@ -1039,6 +1045,7 @@ export async function countMyRows(
     listEq(client, 'ai_access', 'user_id', userId),
     listEq(client, 'technique_sets', 'user_id', userId),
     listEq(client, 'lift_goals', 'user_id', userId),
+    listEq(client, 'water_profiles', 'user_id', userId),
   ]);
   const templateExercises = await listIn(
     client,

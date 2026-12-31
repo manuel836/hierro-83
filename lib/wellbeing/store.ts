@@ -15,12 +15,24 @@
  *   el mismo día ACTUALIZA, no duplica. Un día sin registro
  *   no es cero horas: simplemente no hay fila. La tabla no
  *   tiene llave única: si hay varias, vale la más nueva.
+ * - Meta de agua: si no se puede saber qué contestó, no se
+ *   calcula otra: su médico pudo limitarle los líquidos.
  */
 import type { DbClient } from '../db/client';
+import { NutritionError } from '../nutrition/errors';
+import { activeAnswers } from '../nutriplan/store';
 import { addDays, toLocalDate } from '../stats/calendar';
-import type { SleepLogInput, WaterLogInput, WaterSetInput } from '../validation/wellbeing';
+import {
+  savedWaterSchema,
+  waterPlanSchema,
+  type SleepLogInput,
+  type WaterAnswersInput,
+  type WaterLogInput,
+  type WaterSetInput,
+} from '../validation/wellbeing';
 import { latestWeightKg } from '../weight/store';
-import { USUAL_DAYS, waterGoal, type Rest } from './rest';
+import { USUAL_DAYS, type Rest } from './rest';
+import { isStale, USUAL, waterGoalOf, type WaterAnswers, type WaterBasics, type WaterGoal } from './water';
 
 /** Mínimo que el store necesita del cliente de datos. */
 export type WellbeingStoreClient = DbClient;
@@ -263,6 +275,116 @@ export async function getSleepLogs(
   return [...newest.values()].map(toSleepDay);
 }
 
+/** La tabla aún no existe: la vista previa se publica antes que su migración. */
+const noTable = (error: unknown) =>
+  ['42P01', 'PGRST205'].includes((error as { code?: string }).code ?? '');
+
+/** Lo que contestó; null si no ha contestado o lo guardado no sirve. */
+export async function getWaterProfile(
+  client: WellbeingStoreClient,
+  userId: string,
+): Promise<WaterAnswers | null> {
+  const { data, error } = await client
+    .from('water_profiles')
+    .select('answers')
+    .eq('user_id', userId)
+    .limit(1);
+  if (error) {
+    if (noTable(error)) return null;
+    throw new Error('water_profile_failed');
+  }
+  const raw = (data as { answers: unknown }[] | null)?.[0]?.answers;
+  const saved = savedWaterSchema.safeParse(raw);
+  if (saved.success) return saved.data;
+  // Aunque lo demás no sirva, lo de su médico se respeta: sin una cantidad clara, sin meta.
+  const doctor = (raw as { doctor?: unknown } | undefined)?.doctor;
+  if (doctor === undefined || doctor === null) return null;
+  const amount = savedWaterSchema.shape.doctor.safeParse(doctor);
+  return { ...USUAL, basics: null, test: null, doctor: amount.data ?? 'ask', on: toLocalDate(new Date()) };
+}
+
+export async function setWaterProfile(
+  client: WellbeingStoreClient,
+  userId: string,
+  input: WaterAnswersInput,
+  now: Date = new Date(),
+): Promise<WaterAnswers> {
+  // Se copia lo del plan: si un día lo deja, su meta no se queda sin sexo, edad ni actividad.
+  const basics = input.basics ?? (input.doctor === null ? (await planData(client, userId)).plan : null);
+  const saved = { ...input, basics, on: toLocalDate(now) };
+  const answers = savedWaterSchema.safeParse(saved).success ? saved : { ...saved, basics: input.basics };
+  const { error } = await client
+    .from('water_profiles')
+    .upsert({ user_id: userId, answers, updated_at: now.toISOString() }, { onConflict: 'user_id' });
+  if (error) {
+    if (noTable(error)) throw new NutritionError(503, 'not_ready');
+    throw new Error('water_profile_failed');
+  }
+  return answers;
+}
+
+export async function deleteWaterProfile(
+  client: WellbeingStoreClient,
+  userId: string,
+): Promise<void> {
+  const { error } = await client.from('water_profiles').delete().eq('user_id', userId);
+  if (error && !noTable(error)) throw new Error('water_profile_failed');
+}
+
+interface PlanData {
+  plan: WaterBasics | null;
+  weightKg: number | null;
+  /** Lleva un cuidado de salud; el plan no guarda cuál. */
+  careful: boolean;
+}
+const NO_PLAN: PlanData = { plan: null, weightKg: null, careful: false };
+
+/** Lo del plan de comida en curso. */
+async function planData(client: DbClient, userId: string): Promise<PlanData> {
+  const answers = await activeAnswers(client, userId);
+  if (!answers) return NO_PLAN;
+  const { sex, age, job, steps, cardio, trainingDays, trainingMinutes } = answers;
+  const basics = waterPlanSchema.safeParse({
+    sex, age, job, steps, cardio, trainingDays, trainingMinutes,
+  });
+  return {
+    plan: basics.success ? basics.data : null,
+    weightKg: Number(answers.weightKg) || null,
+    careful: Boolean(answers.gentle || answers.lowSodium),
+  };
+}
+
+/** Su meta de agua y de qué sale. */
+export async function readWaterGoal(
+  client: WellbeingStoreClient,
+  userId: string,
+  today: string,
+): Promise<{
+  goal: WaterGoal;
+  answers: WaterAnswers | null;
+  plan: WaterBasics | null;
+  weightKg: number | null;
+  stale: boolean;
+}> {
+  const [answers, data, weighed] = await Promise.all([
+    getWaterProfile(client, userId),
+    planData(client, userId).catch(() => null),
+    latestWeightKg(client, userId),
+  ]);
+  // Sin saber qué dice su plan no se inventa una meta, salvo que ya haya contestado lo necesario.
+  if (!data && !answers?.basics && (answers?.doctor ?? null) === null) throw new Error('water_plan_failed');
+  const { plan, weightKg: planned, careful } = data ?? NO_PLAN;
+  // Hasta que se pese en la app, vale el peso con que armó su plan.
+  const weightKg = weighed ?? planned;
+  return {
+    goal: waterGoalOf(weightKg, plan, answers, careful),
+    answers,
+    plan,
+    weightKg,
+    stale: isStale(answers, today),
+  };
+}
+
 /** Las últimas noches y el agua de hoy: lo que usan Hoy y el entreno. */
 export async function getRest(
   client: WellbeingStoreClient,
@@ -270,14 +392,20 @@ export async function getRest(
   now: Date = new Date(),
 ): Promise<Rest> {
   const date = toLocalDate(now);
-  const [nights, water, weightKg] = await Promise.all([
+  const [nights, water, { goal, stale }] = await Promise.all([
     getSleepLogs(client, userId, addDays(date, -USUAL_DAYS), addDays(date, 1)),
     getWaterDays(client, userId, addDays(date, -7), addDays(date, 1)),
-    latestWeightKg(client, userId),
+    readWaterGoal(client, userId, date),
   ]);
   return {
     nights: nights.map(({ logDate, sleepHours }) => ({ logDate, sleepHours })),
-    water: { days: water, goalMl: waterGoal(weightKg) },
+    water: {
+      days: water,
+      goalMl: goal.baseMl,
+      trainingMl: goal.trainingMl,
+      source: goal.source,
+      stale,
+    },
   };
 }
 
