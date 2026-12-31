@@ -1,6 +1,6 @@
 /** Cliente de Gemini: qué manda, cómo entiende lo que contesta y qué hace si falla. */
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { chat, chatStream, decide, extractNumbers, GEMINI, googleKey } from '../lib/ai/google';
+import { chat, chatStream, decide, extractNumbers, GEMINI, googleKey, searchWeb } from '../lib/ai/google';
 import { AiError, type Question, type RunOptions } from '../lib/ai/types';
 
 const key = 'clave-de-prueba';
@@ -180,4 +180,47 @@ test.each([
     for (let step = await writing.next(); !step.done; step = await writing.next());
   };
   await expect(read()).rejects.toMatchObject({ code: 'ai_failed' });
+});
+
+describe('buscar en internet', () => {
+  const found = { candidates: [{ content: { parts: [{ text: 'Huevo: $77' }] }, finishReason: 'STOP' }] };
+  const search = (fetcher: typeof fetch) => searchWeb({ system: 's', user: 'u' }, { key, fetcher, timeoutMs: 1000 });
+
+  test('la clave va en su encabezado, nunca en la dirección, y puede buscar', async () => {
+    const fetcher = vi.fn(async (_url: unknown, _init?: RequestInit) => json(found));
+    await expect(search(fetcher as unknown as typeof fetch)).resolves.toEqual(found);
+    const [url, init] = fetcher.mock.calls[0];
+    expect(url).toBe(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI.careful}:generateContent`);
+    expect(String(url)).not.toContain(key);
+    const headers = new Headers(init!.headers);
+    expect(headers.get('x-goog-api-key')).toBe(key);
+    expect(headers.has('authorization')).toBe(false);
+    expect(init!.cache).toBe('no-store');
+    expect(sent(fetcher)).toEqual({
+      systemInstruction: { parts: [{ text: 's' }] },
+      contents: [{ role: 'user', parts: [{ text: 'u' }] }],
+      tools: [{ google_search: {} }],
+      generationConfig: { temperature: 0, maxOutputTokens: 3000, thinkingConfig: { thinkingLevel: 'low' } },
+    });
+  });
+
+  test.each([
+    ['saturado', async () => refusal(503, 'overloaded'), 'ai_busy'],
+    ['sin saldo', async () => refusal(402), 'ai_quota'],
+    ['rechazado', async () => refusal(400), 'ai_failed'],
+    ['sin respuesta', async () => json({ candidates: [] }), 'ai_failed'],
+    ['cortado a la mitad', async () => new Response('{"cand'), 'ai_busy'],
+    ['sin red', async () => Promise.reject(new TypeError('fetch failed')), 'ai_busy'],
+  ])('%s: un solo intento, que repetir cobra otra vez', async (_, answer, code) => {
+    const fetcher = vi.fn(answer);
+    await expect(search(fetcher)).rejects.toMatchObject({ code });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(log.mock.calls)).not.toContain(key);
+  });
+
+  test('sin clave no pregunta', async () => {
+    const fetcher = vi.fn();
+    await expect(searchWeb({ system: 's', user: 'u' }, { key: null, fetcher, timeoutMs: 100 })).rejects.toMatchObject({ code: 'ai_off' });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
 });

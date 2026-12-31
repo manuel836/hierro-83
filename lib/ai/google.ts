@@ -5,6 +5,7 @@
  * saldo contesta con error y no cobra de más.
  */
 import { z } from 'zod';
+import { searchSchema } from './prices';
 import {
   AiError,
   type AiErrorCode,
@@ -15,7 +16,7 @@ import {
   type Question,
   type RunOptions,
 } from './types';
-import { messagesOf, replyOf, replySchema, run, stream, type Call } from './wire';
+import { limitOf, messagesOf, replyOf, replySchema, run, stream, type Call } from './wire';
 
 /** Un solo lugar para cambiar de modelo. Se miden con `npm run eval:ai`. */
 export const GEMINI = {
@@ -106,6 +107,40 @@ export async function chat(input: ChatInput, options: Options): Promise<ChatRepl
 
 export async function* chatStream(input: ChatInput, options: Options): AsyncGenerator<string, ChatReply> {
   return yield* stream(callOf(input, options, { stream: true }), options);
+}
+
+/**
+ * Una pregunta que contesta buscando en Google. Va por la otra dirección: la compatible no busca. Un solo
+ * intento: repetirla cobra otra vez las búsquedas.
+ */
+export async function searchWeb(
+  { system, user }: Pick<ChatInput, 'system' | 'user'>,
+  options: Options,
+): Promise<z.infer<typeof searchSchema>> {
+  const { key = googleKey(), fetcher = fetch } = options;
+  if (!key) throw new AiError('ai_off');
+  const model = GEMINI.careful;
+  const res = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST',
+    headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: 'user', parts: [{ text: user }] }],
+      tools: [{ google_search: {} }],
+      generationConfig: { temperature: 0, maxOutputTokens: 3000, thinkingConfig: { thinkingLevel: 'low' } },
+    }),
+    signal: limitOf(options),
+    cache: 'no-store',
+  }).catch(() => {
+    throw new AiError('ai_busy');
+  });
+  if (!res.ok) throw new AiError(await failureOf(res, model));
+  const body: unknown = await res.json().catch(() => {
+    throw new AiError('ai_busy');
+  });
+  const parsed = searchSchema.safeParse(body);
+  if (!parsed.success) throw new AiError('ai_failed');
+  return parsed.data;
 }
 
 /** Una respuesta con la forma pedida; si no la trae, no sirve. */

@@ -7,18 +7,18 @@ export const AI_LIMITS = { food: 30, ticket: 8, case: 6, ask: 25 } as const;
 export type AiTask = keyof typeof AI_LIMITS;
 /**
  * Cada ayuda y en qué tope cuenta: una foto o una etiqueta son otra forma de escribir la comida, y lo
- * del video de técnica cuenta como una duda.
+ * del video de técnica cuenta como una duda. Buscar precios en internet cuenta como una foto de precios.
  */
-export const AI_HELPS = { food: 'food', plate: 'food', label: 'food', ticket: 'ticket', case: 'case', ask: 'ask', disc: 'ask', set: 'ask' } as const satisfies Record<string, AiTask>;
+export const AI_HELPS = { food: 'food', plate: 'food', label: 'food', ticket: 'ticket', case: 'case', ask: 'ask', disc: 'ask', set: 'ask', prices: 'ticket' } as const satisfies Record<string, AiTask>;
 export type AiHelp = keyof typeof AI_HELPS;
 
 /** El aviso que se enseña hoy. Va con cada permiso: una pestaña vieja enseña otro y no cuenta. */
-export const AI_NOTICE = 'google-video';
+export const AI_NOTICE = 'google-menu';
 /**
- * Desde ese momento el aviso menciona las imágenes del video de técnica. Quien aceptó antes aceptó otra cosa y se
+ * Desde ese momento el aviso menciona los platillos, ingredientes y tiendas que pueden ir a Google. Quien aceptó antes aceptó otra cosa y se
  * le vuelve a preguntar. Si cambia a quién se manda o qué, mueve esta fecha y cambia `AI_NOTICE`.
  */
-const NOTICE_SINCE = Date.parse('2026-12-31T19:18:00Z');
+const NOTICE_SINCE = Date.parse('2026-12-31T20:26:00Z');
 
 export interface AiAccess {
   /** Aceptó el aviso de hoy. */

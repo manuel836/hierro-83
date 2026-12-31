@@ -4,17 +4,24 @@ import Link from 'next/link';
 import { useRef } from 'react';
 import BottomSheet from '../BottomSheet';
 import type { PriceState } from './useMenuCosts';
+import WebPrices, { KeepPrices, MAX_SHOPS } from './WebPrices';
 import { count } from '../../lib/format';
 import { costText, type RecipeCost } from '../../lib/market/cost';
 import { GOOD_BY_ID } from '../../lib/market/goods';
 import { weightText } from '../../lib/market/needs';
-import { STORES, type Offer } from '../../lib/market/types';
+import type { OwnPrice } from '../../lib/market/store';
+import { STORES, STORE_ORDER, type Offer, type StoreId } from '../../lib/market/types';
 import { shortDate } from '../../lib/stats/calendar';
 
 interface CostSheetProps {
   /** Nombre del platillo. */
   title: string;
   cost: RecipeCost;
+  /** Las tiendas de la persona. */
+  stores: StoreId[];
+  /** Publicadas y anotadas. */
+  offers: Offer[];
+  onPrice: (price: OwnPrice) => void;
   state: PriceState;
   today: string;
   onRetry: () => void;
@@ -37,10 +44,15 @@ const from = (offer: Offer, today: string) => {
 };
 
 /** Cuánto cuesta cada ingrediente de una comida. Los precios se anotan en el súper. */
-export default function CostSheet({ title, cost, state, today, onRetry, onClose }: CostSheetProps) {
+export default function CostSheet({ title, cost, stores, offers, state, today, onPrice, onRetry, onClose }: CostSheetProps) {
   const { items, total, missing } = cost;
   /** «Reintentar» desaparece al tocarlo: el foco se queda en el aviso. */
   const note = useRef<HTMLDivElement>(null);
+  const sought = [...new Set(items.map(({ good }) => good))];
+  // Primero las tiendas de estos precios; el mercado no tiene página.
+  const shops = [...new Set([...items.flatMap(({ offer }) => offer?.store ?? []), ...stores])].filter(
+    (store) => store !== 'mercado',
+  );
 
   return (
     <BottomSheet open title={title} onClose={onClose}>
@@ -100,6 +112,20 @@ export default function CostSheet({ title, cost, state, today, onRetry, onClose 
             </li>
           ))}
         </ul>
+
+        {/* Con otros ingredientes, lo encontrado ya no vale. */}
+        <WebPrices key={sought.join()} goods={sought} stores={shops}>
+          <KeepPrices
+            options={sought.map((good) => ({
+              good: GOOD_BY_ID.get(good)!,
+              offer: items.find((item) => item.good === good)!.offer,
+            }))}
+            sought={shops.slice(0, MAX_SHOPS)}
+            stores={STORE_ORDER.filter((store) => stores.includes(store))}
+            offers={offers}
+            onSaved={onPrice}
+          />
+        </WebPrices>
 
         <div className="text-sm text-muted">
           <p>Es la parte que usa esta receta; en la tienda pagas el paquete completo.</p>

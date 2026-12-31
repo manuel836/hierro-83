@@ -45,6 +45,7 @@ const WAIT_MS: Record<AiHelp, number> = {
   ticket: 110_000,
   disc: 65_000,
   set: 80_000,
+  prices: 65_000,
 };
 const OFFLINE = 'Sin conexión. Esta ayuda necesita internet.';
 
@@ -82,7 +83,8 @@ const USES: Record<AiHelp, string> = {
   food: 'comidas y etiquetas',
   plate: 'comidas y etiquetas',
   label: 'comidas y etiquetas',
-  ticket: 'fotos de precios',
+  ticket: 'búsquedas y fotos de precios',
+  prices: 'búsquedas y fotos de precios',
   case: 'veces',
   ask: 'dudas',
   disc: 'dudas y revisiones',
@@ -132,7 +134,7 @@ function explain(code: string | undefined, task: AiHelp): string {
   if (code === 'ai_busy') return 'Está tardando más de lo normal. Inténtalo otra vez.';
   if (code === 'ai_off') return 'Esta ayuda todavía no está activada.';
   if (code === 'unauthorized') return 'Tu sesión caducó. Vuelve a entrar.';
-  if (task === 'disc') return 'No pude buscarlo. Inténtalo otra vez.';
+  if (task === 'disc' || task === 'prices') return 'No pude buscarlo. Inténtalo otra vez.';
   if (task === 'set') return 'No pude revisarla. Inténtalo otra vez.';
   return task === 'ask' ? 'No pude contestar. Inténtalo otra vez.' : 'No pude leerlo. Inténtalo otra vez.';
 }
