@@ -16,6 +16,7 @@ import {
   type ProgramDayPlan,
   type ProgramDefinition,
 } from './catalog';
+import { loadsLegs } from '../cardio/cardio';
 import { comingUp, nextUp } from './next';
 import {
   finalMaxes,
@@ -67,6 +68,8 @@ export interface ActiveProgram extends ProgramInfo {
   nextOn: string | null;
   /** Lo de los próximos siete días, si va por día: para elegir sin señal. */
   coming?: { day: ProgramDayView; on: string }[];
+  /** Si hoy ya hizo algún día del programa, y si cargó pierna. */
+  doneToday?: { on: string; legs: boolean };
 }
 
 export type CatalogEntry = Pick<
@@ -210,6 +213,7 @@ export async function listPrograms(
     const today = toLocalDate(now);
     const next = nextUp(days, current.config?.weekdays, today);
     const coming = comingUp(days, current.config?.weekdays, today);
+    const made = days.filter((d) => d.doneOn === today);
     active = {
       ...current,
       totalDays: days.length,
@@ -217,6 +221,7 @@ export async function listPrograms(
       nextDay: next?.day ?? null,
       nextOn: next?.on ?? null,
       ...(coming.length > 0 && { coming }),
+      ...(made.length > 0 && { doneToday: { on: today, legs: made.some((d) => loadsLegs(d.prescription)) } }),
     };
   }
   return {

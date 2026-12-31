@@ -5,6 +5,7 @@ import {
   CalendarDays,
   Check,
   ChevronRight,
+  HeartPulse,
   History,
   Play,
   Plus,
@@ -16,6 +17,10 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import AskLink from '../../../components/ai/AskLink';
+import { legDay } from '../../../lib/cardio/cardio';
+import CardioSheet from '../../../components/cardio/CardioSheet';
+import CardioState from '../../../components/cardio/CardioState';
+import { useCardio } from '../../../components/cardio/useCardio';
 import ProgramCard from '../../../components/ProgramCard';
 import TemplateCard from '../../../components/TemplateCard';
 import CopyNote from '../../../components/session/CopyNote';
@@ -74,6 +79,9 @@ export default function EntrenoPage() {
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const cardio = useCardio();
+  const [logging, setLogging] = useState(false);
+  const [logged, setLogged] = useState(false);
 
   // Aquí se llega después de crear o cambiar una rutina: que la del teléfono sea la misma.
   useEffect(() => {
@@ -229,7 +237,38 @@ export default function EntrenoPage() {
           <Trophy aria-hidden="true" className="h-5 w-5 shrink-0" />
           Competencia
         </Link>
+        <button
+          type="button"
+          onClick={() => {
+            setLogged(false);
+            setLogging(true);
+          }}
+          className="col-span-2 flex h-12 items-center justify-center gap-2 rounded-md bg-surface-muted text-sm font-semibold text-text"
+        >
+          <HeartPulse aria-hidden="true" className="h-5 w-5 shrink-0" />
+          Anotar cardio
+        </button>
       </div>
+
+      {logged && cardio.state !== 'refused' && (
+        <p role="status" className="text-sm font-semibold text-text">
+          Cardio anotado.
+        </p>
+      )}
+      <CardioState state={cardio.state} pending={cardio.pending} />
+      <CardioSheet
+        open={logging}
+        log={null}
+        logs={cardio.logs}
+        today={localDate}
+        legs={legDay(program, localDate, finishedDay)}
+        onSave={(log) => {
+          setLogged(true);
+          void cardio.save(log);
+        }}
+        onRemove={(id) => void cardio.remove(id)}
+        onClose={() => setLogging(false)}
+      />
 
       <AskLink from="entreno" />
 

@@ -3,6 +3,7 @@
 import { ArrowLeft, Check } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import CardioDriftNote from '../../../components/weekly/CardioDriftNote';
 import WeekQuestions from '../../../components/weekly/WeekQuestions';
 import WeekSuggestions from '../../../components/weekly/WeekSuggestions';
 import { rememberPortions } from '../../../lib/nutriplan/portions';
@@ -147,6 +148,10 @@ export default function RevisionPage() {
         <p role="alert" className="text-sm text-danger">
           {error}
         </p>
+      )}
+
+      {!failed && review?.cardio && (
+        <CardioDriftNote drift={review.cardio} />
       )}
     </main>
   );

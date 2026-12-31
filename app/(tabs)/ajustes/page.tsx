@@ -15,6 +15,7 @@ import { limitText } from '../../../lib/limits/kinds';
 import { hasUnsavedResult } from '../../../lib/meet/phone';
 import { syncNowViaApi } from '../../../lib/sync/queue';
 import { getWorkbook } from '../../../lib/sessions/workbook';
+import { getCardioShelf } from '../../../lib/cardio/shelf';
 import { getShelf } from '../../../lib/technique/shelf';
 import { count, num } from '../../../lib/format';
 
@@ -242,9 +243,13 @@ export default function AjustesPage() {
           await syncNowViaApi().catch(() => {});
         }
         if (getShelf().waiting() > 0) await getShelf().push();
+        if (getCardioShelf().waiting() > 0) await getCardioShelf().push();
         if (getWorkbook().waiting() > 0) await getWorkbook().push();
         const pending =
-          (await localSyncQueue.onlyLocalCount()) + getShelf().waiting() + getWorkbook().waiting();
+          (await localSyncQueue.onlyLocalCount()) +
+          getShelf().waiting() +
+          getCardioShelf().waiting() +
+          getWorkbook().waiting();
         const meet = hasUnsavedResult();
         setUnsynced(pending);
         setUnsavedMeet(meet);

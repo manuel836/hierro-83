@@ -1,5 +1,5 @@
 /**
- * Lo común de lo que se guarda en el teléfono y se sube después (lib/technique/shelf.ts y
+ * Lo común de lo que se guarda en el teléfono y se sube después (lib/offline/list.ts y
  * lib/sessions/workbook.ts): escribir aunque el almacenamiento esté lleno, subir de a uno y no
  * confundir una cuenta con otra. Las claves empiezan con `h83-` (lib/device.ts).
  */

@@ -45,6 +45,10 @@ La app no es consejo médico: no diagnostica ni prescribe.
   sobre todo con grasa de sobra. Hall y Chow 2011 (doi 10.3945/ajcn.111.014399, C):
   hacen falta más de 28 días de pesaje para estimar con un margen menor de 300 kcal;
   con 14 el dato es ruidoso, así que pesa menos en la mezcla.
+- **El cardio anotado no suma calorías al día.** Careau et al. 2021
+  (doi 10.1016/j.cub.2021.08.016, C): el cuerpo compensa cerca de 28 % de lo gastado con
+  actividad, y las máquinas se equivocan. El plan cuenta el cardio del cuestionario; si
+  4 semanas de registros ya no se le parecen, la revisión propone actualizar la respuesta.
 - **Casi todos registramos de menos.** Burrows et al. 2019
   (doi 10.3389/fendo.2019.00850, A; 59 estudios). Si la persona registra siempre
   igual, el error se cancela: la meta sale en las mismas calorías «registradas».

@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { passwordProblem } from '../../lib/auth/password';
+import { getCardioShelf } from '../../lib/cardio/shelf';
 import { isAnotherAccount, rememberAccount } from '../../lib/device';
 import { hasUnsavedResult } from '../../lib/meet/phone';
 import { getWorkbook } from '../../lib/sessions/workbook';
@@ -46,7 +47,8 @@ async function post(path: string, body: unknown): Promise<{ code: string; text: 
 /** Al entrar otra cuenta se borra lo de la anterior: si hay algo sin subir, primero se pregunta. */
 async function agreesToLose(email: string): Promise<boolean> {
   try {
-    if (getWorkbook().waiting() + getShelf().waiting() === 0 && !hasUnsavedResult()) return true;
+    const waiting = getWorkbook().waiting() + getShelf().waiting() + getCardioShelf().waiting();
+    if (waiting === 0 && !hasUnsavedResult()) return true;
     if (!(await isAnotherAccount(window.localStorage, email))) return true;
   } catch {
     return true;

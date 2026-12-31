@@ -138,6 +138,78 @@ describe('preguntar', () => {
   });
 });
 
+describe('el cardio anotado', () => {
+  /** Lo mismo una vez en cada una de las últimas 4 semanas. */
+  const logged = (minutes: number): Row[] =>
+    [3, 10, 17, 24].map((days) => ({
+      id: `c${days}`, user_id: USER, log_date: ago(days), type: 'bici', duration_min: minutes, distance_km: null,
+      effort: 'medium', updated_at: `${ago(days)}T18:00:00Z`, created_at: `${ago(days)}T18:00:00Z`,
+    }));
+  const open = (minutes: number, source = 'formula') => {
+    const tables = seed();
+    tables.nutrition_plans[0].state = { ...(tables.nutrition_plans[0].state as object), source } as never;
+    return db({ ...tables, cardio_logs: logged(minutes) } as Record<string, Row[]>);
+  };
+
+  test('sale el renglón, propone actualizar el plan y se conserva al contestar y decidir', async () => {
+    const { client } = open(90);
+    const from = client.from.bind(client);
+    let reads = 0;
+    client.from = ((table: string) => {
+      if (table === 'cardio_logs') reads++;
+      return from(table);
+    }) as typeof client.from;
+    const view = await getWeek(client, USER, NOW);
+    expect(reads).toBe(1);
+    expect(view.facts.map(({ id }) => id).slice(0, 2)).toEqual(['training', 'cardio']);
+    expect(view.facts[1].text).toBe('Hiciste 90\u00a0min de cardio en 1 sesión.');
+    const drift = { hours: 1.5, level: 'light', more: true, planId: view.nutrition!.id };
+    expect(view.cardio).toEqual(drift);
+    const out = await submit(client, view, fine);
+    expect(out.cardio).toEqual(drift);
+    expect((await getWeek(client, USER, NOW)).cardio).toEqual(drift);
+    expect((await decideWeek(client, USER, choose(out, [], []), NOW)).cardio).toEqual(drift);
+  });
+
+  test('con el gasto medido, o dicho por la persona, solo avisa si pasa de 10 horas', async () => {
+    expect((await getWeek(open(90, 'known').client, USER, NOW)).cardio).toBeNull();
+    expect((await getWeek(open(90, 'measured').client, USER, NOW)).cardio).toBeNull();
+    expect((await getWeek(open(600, 'measured').client, USER, NOW)).cardio).toBeNull();
+    expect((await getWeek(open(660, 'measured').client, USER, NOW)).cardio).toMatchObject({ level: 'extreme' });
+  });
+
+  test('con más de 10 horas no propone comer menos, aunque su plan diga otra cosa', async () => {
+    const lower = async (minutes: number) => {
+      const { client, tables } = open(minutes);
+      const target = tables.nutrition_targets.find((t) => t.applies_to === 'default')!.kcal as number;
+      const { suggestions } = await submit(client, await getWeek(client, USER, NOW), fine);
+      return suggestions.some(({ suggestion: s }) => 'toKcal' in s && (s.toKcal as number) < target);
+    };
+    expect(await lower(90)).toBe(true);
+    expect(await lower(660)).toBe(false);
+  });
+
+  test('sin plan de comida hay renglón, pero nada que actualizar', async () => {
+    const { client } = db({ ...seed({ food: null }), cardio_logs: logged(90) } as Record<string, Row[]>);
+    const view = await getWeek(client, USER, NOW);
+    expect(view.cardio).toBeNull();
+    expect(view.facts.map(({ id }) => id)).toContain('cardio');
+  });
+
+  test('sin poder leerlo, p. ej. si falta la columna, la revisión sale igual', async () => {
+    const { client } = open(90);
+    const from = client.from.bind(client);
+    client.from = ((table: string) => {
+      if (table === 'cardio_logs') throw new Error('column does not exist');
+      return from(table);
+    }) as typeof client.from;
+    const view = await getWeek(client, USER, NOW);
+    expect(view).toMatchObject({ status: 'questions', cardio: null });
+    expect(view.facts.map(({ id }) => id)).not.toContain('cardio');
+    expect((await submit(client, view, fine)).status).toBe('suggestions');
+  });
+});
+
 describe('contestar', () => {
   test('en la misma semana no suma series y baja calorías', async () => {
     const { client, tables } = db(seed());

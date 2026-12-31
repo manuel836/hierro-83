@@ -96,7 +96,7 @@ async function fullAccount(page: Page): Promise<string> {
        insert into sets (client_id, session_id, user_id, exercise_id, set_index, weight_kg, reps)
          select gen_random_uuid(), ses, u, case when i % 2 = 0 then own else lib end, i, 60 + i, 5 from generate_series(0, 1199) i;
        insert into session_feedback (session_id, user_id, feedback) values (ses, u, '{"energy": 4}');
-       insert into cardio_logs (user_id, session_id, log_date, duration_min) values (u, ses, current_date, 20);
+       insert into cardio_logs (user_id, session_id, log_date, duration_min, effort) values (u, ses, current_date, 20, 'hard');
        insert into program_reviews (user_id, program_id, week, answers, suggestions) values (u, prog, 1, '{}', '[]');
        insert into foods (user_id, name, serving_g, kcal, protein_g, carbs_g, fat_g, barcode)
          values (u, 'Avena de casa', 100, 380, 13, 60, 7, '0000000000123') returning id into food;

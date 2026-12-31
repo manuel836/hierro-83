@@ -2,6 +2,7 @@
  * La revisión de la semana: entreno y comida en un solo cuestionario. Cada motor
  * sigue en su lugar (lib/planner/review.ts y lib/nutriplan/review.ts).
  */
+import type { CardioDrift, CardioWeek } from '../cardio/cardio';
 import type { NutriSuggestion, NutriWeekAnswers } from '../nutriplan/types';
 import type { Recovery, Suggestion, WeeklyAnswers } from '../planner/types';
 import type { Lift } from '../technique/types';
@@ -56,6 +57,8 @@ export interface WeekFacts {
   sleep: { nights: number; hours: number; how: Recovery } | null;
   /** Promedio de los días con agua anotada; null con menos de 4. `goalMl` null: sin meta. */
   water: { days: number; ml: number; goalMl: number | null } | null;
+  /** Lo de los últimos 7 días; null sin cardio anotado. */
+  cardio: CardioWeek | null;
 }
 
 /** Un dato ya escrito, y de qué es. */
@@ -88,6 +91,8 @@ export interface Half {
 export interface WeekReview extends WeekBrief {
   training: Half | null;
   nutrition: Half | null;
+  /** La respuesta de cardio de su plan de comida que propone actualizar. */
+  cardio: (CardioDrift & { planId: string }) | null;
   /** Solo con `questions`. */
   ask: QuestionId[];
   /** Molestias que ya contó al terminar sus entrenos. */
