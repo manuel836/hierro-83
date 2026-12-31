@@ -32,7 +32,7 @@ import {
 } from '../../lib/nutriplan/plan';
 import { START_ERRORS } from '../../lib/nutriplan/safety';
 import type { NutriStart } from '../../lib/nutriplan/store';
-import type { NutriGoal } from '../../lib/nutriplan/types';
+import type { NutriAnswers, NutriGoal } from '../../lib/nutriplan/types';
 import { todayLocal } from '../../lib/programs/format';
 import CaseTeller from '../ai/CaseTeller';
 import OptionList, { type Option } from '../planner/OptionList';
@@ -45,6 +45,7 @@ import GoalAdviceStep from './GoalAdviceStep';
 import { rememberMenu } from './NoMenuCard';
 import * as O from './options';
 import PlanProposal from './PlanProposal';
+import SoftenPlan from './SoftenPlan';
 import SafetyStep, { reveal, StudyLinks } from './SafetyStep';
 import TrendStep from './TrendStep';
 
@@ -141,7 +142,16 @@ function inCentimeters(text: string | undefined): string | undefined {
 }
 
 /** Cuestionario por secciones del plan de alimentación. */
-export default function Questionnaire({ start, redo }: { start: NutriStart | null; redo: boolean }) {
+export default function Questionnaire({
+  start,
+  redo,
+  active,
+}: {
+  start: NutriStart | null;
+  redo: boolean;
+  /** Respuestas del plan activo, si hay. */
+  active: NutriAnswers | null;
+}) {
   const router = useRouter();
   const [saved] = useState(readSaved);
   const [draft, setDraft] = useState<Draft>(() => firstDraft(saved?.draft ?? {}, start, redo));
@@ -159,6 +169,8 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
   const [errors, setErrors] = useState<Errors>({});
   const [blocked, setBlocked] = useState<string | null>(null);
   const [full, setFull] = useState(false);
+  /** Marcó que la comida le angustia; vive mientras la página siga abierta y no se guarda. */
+  const [worried, setWorried] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
   const movedAt = useRef(-DOUBLE_TAP_MS);
@@ -500,6 +512,8 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
     </ul>
   );
 
+  const soften = <SoftenPlan active={active} today={today} />;
+
   const content = () => {
     switch (step) {
       case 'goal':
@@ -518,6 +532,7 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
             goal={draft.goal ?? 'maintain'}
             marked={marked}
             onMark={setMarked}
+            soften={soften}
             onDone={answer}
           />
         );
@@ -532,6 +547,9 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
             }}
             onOpen={opened}
             onDone={answer}
+            worried={worried}
+            onWorry={() => setWorried(true)}
+            soften={soften}
           />
         );
       case 'body':
@@ -585,7 +603,7 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
         );
       case 'weight-trend':
         return (
-          <TrendStep draft={draft} onChange={update} onTrend={pickTrend} onNext={() => go(1)} />
+          <TrendStep draft={draft} onChange={update} onTrend={pickTrend} onNext={() => go(1)} soften={soften} />
         );
       case 'body-fat':
         return (

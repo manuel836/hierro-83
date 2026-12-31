@@ -99,6 +99,8 @@ export interface NutriAnswers {
   allergens: Allergen[];
   /** El plan va sin menú, súper ni cocina: ella elige sus alimentos. Los planes viejos no lo traen. */
   noMenu?: boolean;
+  /** Nunca se le propone comer menos. Los planes viejos no lo traen. */
+  noCut?: boolean;
   /** Alimentos de lib/nutriplan/pool.ts, por slug. */
   excluded: string[];
   unavailable: string[];

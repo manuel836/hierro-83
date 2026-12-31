@@ -203,7 +203,11 @@ function proteinReasons(a: NutriAnswers, facts: PlanFacts): NutriReason[] {
   if (a.diet === 'vegan' || a.diet === 'vegetarian') {
     list.push({
       title: 'Proteína sin carne',
-      text: 'Con la misma proteína al día (1.6 g por kilo), jóvenes veganos ganaron lo mismo que quienes comían carne. Combina soya, frijol, lenteja y garbanzo.',
+      text: `Con la misma proteína al día (1.6 g por kilo), jóvenes veganos ganaron lo mismo que quienes comían carne. Combina ${
+        a.noMenu
+          ? 'las fuentes de proteína que ya sabes seguras'
+          : `${a.allergens.includes('soy') ? '' : 'soya, '}frijol, lenteja y garbanzo`
+      }.`,
       evidence: ['hevia-2021', 'mendes-2026', 'raj-2025'],
     });
   }
@@ -456,17 +460,30 @@ const QUIET_TIPS: Partial<Record<Obstacle, string>> = {
   'eating-out': 'Pide algo asado con verdura, salsas aparte y agua, y sigue con tu día.',
 };
 
-export function obstacleTip(id: Obstacle, quiet: boolean): NutriReason {
+/** Con una alergia grave no se nombra ningún alimento: ella sabe cuáles son seguros. */
+const NO_FOOD_TIPS: Record<Obstacle, string> = {
+  hunger: 'De lo que ya sabes seguro, empieza por lo que más te llena, y come despacio.',
+  cravings: 'Con comida ultraprocesada las personas comen de más sin darse cuenta. Compra porciones chicas de lo que ya sabes seguro.',
+  weekends: 'Mantén las mismas comidas con proteína. Un día fuera de plan no borra la semana.',
+  time: 'Prepara para tres días lo que ya sabes seguro. Cocinar en casa y planear las comidas ayuda a sostener el plan.',
+  'eating-out': 'Avisa de tu alergia antes de pedir y pregunta cómo lo cocinan. Si no te lo aseguran, no lo comas.',
+  protein: 'Sirve primero la proteína en cada comida y ten a la mano una que ya sepas segura.',
+  money: 'Compara el precio por kilo de las fuentes de proteína que ya sabes seguras y compra más de la que rinda.',
+};
+
+export function obstacleTip(id: Obstacle, a: Pick<NutriAnswers, 'tracking' | 'noMenu'>): NutriReason {
   const tip = OBSTACLE_TIPS[id];
-  return { ...tip, text: (quiet && QUIET_TIPS[id]) || tip.text };
+  const text = a.noMenu ? NO_FOOD_TIPS[id] : a.tracking === 'portions' ? QUIET_TIPS[id] : undefined;
+  const title = a.noMenu && id === 'eating-out' ? 'Para comer fuera: avisa primero' : tip.title;
+  return { ...tip, title, text: text ?? tip.text };
 }
 
 /** Consejos según lo que más le cuesta y sus hábitos. */
 export function planTips(a: NutriAnswers): NutriReason[] {
   const quiet = a.tracking === 'portions';
-  const tips = a.obstacles.map((id) => obstacleTip(id, quiet));
+  const tips = a.obstacles.map((id) => obstacleTip(id, a));
   if (a.eatingOut === 'often' && !a.obstacles.includes('eating-out')) {
-    tips.push(obstacleTip('eating-out', quiet));
+    tips.push(obstacleTip('eating-out', a));
   }
   if (a.sugaryDrinks !== 'none') {
     tips.push({
@@ -607,7 +624,7 @@ export function planWarnings(a: NutriAnswers, facts: PlanFacts): string[] {
   const list: string[] = [];
   const blocked = paceBlock(a, a.pace);
   if (blocked && (a.goal === 'lose' || a.goal === 'gain')) {
-    list.push(`Usé un ritmo más tranquilo del que elegiste. ${blocked}`);
+    list.push(`Conviene un ritmo más tranquilo del que elegiste. ${blocked}`);
   }
   if (atFloor) list.push(floorText(a, facts));
   if (a.knownMaintenance !== null && energy.source === 'formula') {

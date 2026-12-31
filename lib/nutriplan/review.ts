@@ -5,7 +5,7 @@
  */
 import { count, num } from '../format';
 import { addDays } from '../stats/calendar';
-import { atWeight, tooThinToLose } from './body';
+import { atWeight, neverCut, tooThinToLose } from './body';
 import {
   activityOf,
   blend,
@@ -517,12 +517,15 @@ export const loggedDays = ({ intake, targets, today }: NutriWeekData): IntakeDay
 function proteinTip(data: NutriReviewData): NutriSuggestion | null {
   const { answers, targets } = data;
   const goal = targets.default.proteinG;
+  // Con porciones no se le habla en gramos.
+  if (answers.tracking === 'portions') return null;
   const days = loggedDays(data);
   if (days.length < 4) return null;
   const average = mean(days.map((d) => d.proteinG));
   if (average >= 0.85 * goal) return null;
   const foods = PROTEIN_FOODS.filter(
     (f) =>
+      !answers.noMenu &&
       DIETS.indexOf(f.diet) <= DIETS.indexOf(answers.diet) &&
       !f.allergens.some((a) => answers.allergens.includes(a)) &&
       !answers.excluded.includes(f.slug) &&
@@ -574,10 +577,12 @@ function habitsOf(data: NutriReviewData, f: Facts): NutriSuggestion[] {
   const obstacle = current.obstacle === 'none' ? null : current.obstacle;
   const simplify = current.adherence === 'little';
   const quiet = stopCounting || answers.tracking === 'portions';
+  /** Si hoy deja de contar, los consejos ya van sin números. */
+  const asked = { noMenu: answers.noMenu, tracking: quiet ? ('portions' as const) : answers.tracking };
 
   if (simplify) {
     const main = obstacle ?? answers.obstacles[0];
-    const tip = main && obstacleTip(main, quiet);
+    const tip = main && obstacleTip(main, asked);
     const reason = why(
       'Hazlo más fácil',
       tip ? `${tip.title}. ${tip.text}` : 'Elige dos o tres comidas fáciles y repítelas esta semana.',
@@ -618,7 +623,7 @@ function habitsOf(data: NutriReviewData, f: Facts): NutriSuggestion[] {
     for (const tip of [proteinTip(data), dataTip(data, f)]) if (tip) list.push(tip);
   }
   if (obstacle && !simplify) {
-    const { title, text, evidence } = obstacleTip(obstacle, quiet);
+    const { title, text, evidence } = obstacleTip(obstacle, asked);
     list.push({ id: 'obstacle', kind: 'tip', title, reason: why(title, text, evidence) });
   }
   return list;
@@ -733,6 +738,8 @@ function suggestionsFor(data: NutriReviewData, f: Facts): NutriSuggestion[] {
   for (const rule of rules) {
     const found = rule(data, f);
     if (!found) continue;
+    // Anotar de menos se confunde con gastar menos: a quien no se le recorta, tampoco por eso.
+    if (neverCut(data.answers) && 'toKcal' in found && found.toKcal < f.from_kcal) continue;
     // Con algo que consultar, nada que sea comer menos.
     if (consult && ('toKcal' in found ? found.toKcal < f.from_kcal : true)) continue;
     list.push(found);

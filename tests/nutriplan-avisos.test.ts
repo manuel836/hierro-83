@@ -2,11 +2,19 @@
 import * as fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
 import { goalAdvice } from '../lib/nutriplan/body';
-import { asksSevere, fromAnswers, stepsFor, toAnswers, type Draft } from '../lib/nutriplan/draft';
+import { factsOf } from '../lib/ai/facts';
+import { applyCase } from '../lib/ai/understood';
+import { asksSevere, fromAnswers, newQuestion, softened, stepsFor, toAnswers, type Draft } from '../lib/nutriplan/draft';
 import { activityOf, energyOf } from '../lib/nutriplan/energy';
 import { buildNutriPlan, caloriesFor, paceBlock, startError } from '../lib/nutriplan/plan';
+import { applyNutriSuggestions } from '../lib/nutriplan/apply';
+import { startState } from '../lib/nutriplan/plan';
+import { POOL } from '../lib/nutriplan/pool';
+import { reviewNutrition, type NutriReviewData } from '../lib/nutriplan/review';
 import { SCOFF, SCOFF_CUT } from '../lib/nutriplan/safety';
-import type { NutriAnswers } from '../lib/nutriplan/types';
+import type { NutriPlanView } from '../lib/nutriplan/store';
+import type { NutriAnswers, Obstacle } from '../lib/nutriplan/types';
+import { addDays } from '../lib/stats/calendar';
 import { nutriAnswersSchema } from '../lib/validation/nutriplan';
 import { TODAY, person, profile, RUNS, allTexts } from './nutriplan-profiles';
 
@@ -79,7 +87,9 @@ describe('alergia grave', () => {
     expect(toAnswers(fromAnswers(answers)).noMenu).toBe(true);
     // Si quita la alergia, vuelve el menú.
     expect(toAnswers({ ...severe, allergens: ['lactose'] })).not.toHaveProperty('noMenu');
-    expect(toAnswers({ ...severe, noMenu: false })).not.toHaveProperty('noMenu');
+    // El «No» también se guarda: así no se le vuelve a avisar.
+    expect(toAnswers({ ...severe, noMenu: false }).noMenu).toBe(false);
+    expect(toAnswers({ ...severe, noMenu: undefined })).not.toHaveProperty('noMenu');
     const texts = allTexts(buildNutriPlan(answers, { today: TODAY })).join(' ');
     expect(texts).toContain('Tu plan va sin menú');
     expect(texts).not.toContain('Quité del menú');
@@ -126,5 +136,128 @@ describe('relación con la comida', () => {
       '¿Usted diría que la comida domina su vida?',
     ]);
     expect(SCOFF_CUT).toBe(2);
+  });
+});
+
+/** Cinco semanas de plan, anotando solo una parte de lo que come y sin que cambie su peso. */
+function underlogged(a: NutriAnswers, share: number, gainPerWeek = 0): NutriReviewData {
+  const plan = buildNutriPlan(a, { today: TODAY });
+  const start = addDays(TODAY, -35);
+  const days = Array.from({ length: 28 }, (_, i) => i + 1);
+  return {
+    week: 5, today: TODAY, startedOn: start, answers: a, state: startState(plan, start), targets: plan.targets,
+    intake: days.map((i) => ({ date: addDays(TODAY, -i), kcal: plan.targets.default.kcal * share, proteinG: 60 })),
+    weights: [0, ...days].map((i) => ({ logDate: addDays(TODAY, -i), weightKg: a.weightKg - (gainPerWeek * i) / 7 })),
+    current: { adherence: 'most', hunger: 'ok', energy: 'good', strength: 'same', obstacle: 'none', waterShift: false, signs: [] },
+    previous: null, lastOn: addDays(TODAY, -7),
+  };
+}
+const cutsIn = (data: NutriReviewData) =>
+  reviewNutrition(data).filter((s) => 'toKcal' in s && s.toKcal < data.targets.default.kcal);
+
+describe('lo que pasa después de empezar', () => {
+  const base85 = { heightCm: 175, weightKg: 85, trainingDays: 4, trainingMinutes: 60 } as const;
+
+  test('anotar de menos nunca acaba en un recorte para quien no debe recortar', () => {
+    for (const goal of ['maintain', 'recomp', 'gain'] as const) {
+      const a = person({ ...base85, goal, cardio: 'extreme' });
+      let data = underlogged(a, 0.75);
+      const from = data.targets.default.kcal;
+      for (let i = 0; i < 6; i += 1) {
+        expect(cutsIn(data)).toEqual([]);
+        const list = reviewNutrition(data);
+        data = { ...data, ...applyNutriSuggestions(data, list, list.map((s) => s.id)) };
+      }
+      expect(data.targets.default.kcal).toBeGreaterThanOrEqual(from);
+    }
+    // El mismo registro, con menos cardio, sí lo propone: la prueba no pasa en vacío.
+    expect(cutsIn(underlogged(person({ ...base85, goal: 'maintain', cardio: 'high' }), 0.75))).toHaveLength(1);
+  });
+
+  test('a quien prefirió no decirlo tampoco, aunque suba de peso', () => {
+    const a = toAnswers({ ...base, counting: 'private', trainingMinutes: 60 });
+    expect(a.noCut).toBe(true);
+    expect(cutsIn(underlogged(a, 1, 0.3))).toEqual([]);
+    expect(cutsIn(underlogged({ ...a, noCut: false }, 1, 0.3))).toHaveLength(1);
+    // Al rehacer se vuelve a preguntar.
+    expect(fromAnswers(a)).not.toHaveProperty('noCut');
+  });
+
+  test('con porciones no se le habla en gramos', () => {
+    const a = person({ ...base85, goal: 'maintain', tracking: 'portions' });
+    expect(reviewNutrition(underlogged(a, 1)).map((s) => s.id)).not.toContain('protein');
+    expect(reviewNutrition(underlogged({ ...a, tracking: 'macros' }, 1)).map((s) => s.id)).toContain('protein');
+  });
+});
+
+describe('sin menú no se nombra ningún alimento', () => {
+  const OBSTACLES: Obstacle[] = ['hunger', 'cravings', 'weekends', 'time', 'eating-out', 'protein', 'money'];
+  const FOODS = /huevo|at[uú]n|sardina|yogur|leche|queso|frijol|lenteja|soya|tofu|pescado|tilapia|pollo|carne|cerdo|arroz|avena|cacahuate|nuez|almendra|fruta|verdura|caldo/i;
+
+  test('ni en los consejos del plan ni en los de la revisión', () => {
+    expect(POOL.length).toBeGreaterThan(50);
+    for (const tracking of ['macros', 'portions'] as const) {
+      for (const obstacle of OBSTACLES) {
+        const a = person({ noMenu: true, allergens: ['egg', 'fish', 'milk'], obstacles: [obstacle], eatingOut: 'often', tracking });
+        const tips = buildNutriPlan(a, { today: TODAY }).tips.map((t) => `${t.title} ${t.text}`).join(' ');
+        expect(tips).not.toMatch(FOODS);
+        const data = underlogged(a, 1);
+        const list = reviewNutrition({ ...data, current: { ...data.current, obstacle } });
+        expect(list.map((s) => `${s.title} ${s.reason.text}`).join(' ')).not.toMatch(FOODS);
+      }
+    }
+  });
+
+  test('ni en el porqué de la dieta vegana; con alergia a la soya, no se le manda a comerla', () => {
+    const text = (over: Partial<NutriAnswers>) =>
+      buildNutriPlan(person({ diet: 'vegan', trainingDays: 4, trainingMinutes: 60, ...over }), { today: TODAY }).reasons.map((r) => r.text).join(' ');
+    expect(text({})).toContain('Combina soya, frijol');
+    expect(text({ allergens: ['soy'] })).toContain('Combina frijol, lenteja y garbanzo');
+    expect(text({ allergens: ['soy'], noMenu: true })).toContain('las fuentes de proteína que ya sabes seguras');
+  });
+
+  test('la IA lo sabe, sin saber por qué', () => {
+    const answers = toAnswers({ ...base, allergens: ['peanut'], noMenu: true });
+    const plan = { answers, targets: buildNutriPlan(answers, { today: TODAY }).targets } as NutriPlanView;
+    const facts = factsOf(plan, null).join(' ');
+    expect(facts).toContain('va sin menú');
+    expect(facts).not.toMatch(/alergi|cacahuate|reacci/i);
+  });
+
+  test('con otra alergia, el «No» de antes ya no vale; el «Sí», sí', () => {
+    const more = { field: 'allergens', step: 'allergens', label: '', said: '', value: ['peanut'], always: true };
+    expect(applyCase<Draft>({ allergens: ['egg'], noMenu: false }, [more])).not.toHaveProperty('noMenu');
+    expect(applyCase<Draft>({ allergens: ['egg'], noMenu: true }, [more]).noMenu).toBe(true);
+    expect(applyCase<Draft>({ allergens: ['peanut'], noMenu: false }, [more]).noMenu).toBe(false);
+  });
+});
+
+describe('planes que ya estaban', () => {
+  test('se les quita el recorte y los números', async () => {
+    await fc.assert(
+      fc.property(profile, (a) => {
+        const soft = softened(a);
+        if (!soft) return;
+        expect(startError(soft)).toBeNull();
+        expect(nutriAnswersSchema.safeParse(soft).success).toBe(true);
+        const plan = buildNutriPlan(soft, { today: TODAY });
+        expect(plan.targets.default.kcal).toBeGreaterThanOrEqual(plan.energy.maintenance - 25);
+        expect(soft).toMatchObject({ tracking: 'portions', gentle: true, noCut: true, goal: 'maintain' });
+        // Ya no hay nada más que quitar.
+        expect(softened(soft)).toBeNull();
+      }),
+      RUNS,
+    );
+  });
+
+  test('se les avisa de la pregunta nueva, una sola vez contestada', () => {
+    const old = '2026-12-20';
+    expect(newQuestion(person({ allergens: ['egg'] }), old)).toBe('allergy');
+    expect(newQuestion(person({ allergens: ['egg'], noMenu: false }), old)).toBeNull();
+    expect(newQuestion(person({ allergens: ['lactose'] }), old)).toBeNull();
+    expect(newQuestion(person({ goal: 'lose', cardio: 'high' }), old)).toBe('cardio');
+    expect(newQuestion(person({ goal: 'gain', cardio: 'high' }), old)).toBeNull();
+    expect(newQuestion(person({ goal: 'lose', cardio: 'high' }), '2027-01-05')).toBeNull();
+    expect(newQuestion(person({ goal: 'lose', cardio: 'medium' }), old)).toBeNull();
   });
 });

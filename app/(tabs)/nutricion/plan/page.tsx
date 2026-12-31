@@ -45,7 +45,7 @@ function Content() {
 
   if (!data) return <Skeleton />;
   if (data.plan && !redo) return <PlanView plan={data.plan} today={todayLocal()} />;
-  return <Questionnaire start={data.start} redo={redo} />;
+  return <Questionnaire start={data.start} redo={redo} active={data.plan?.answers ?? null} />;
 }
 
 /** Plan de alimentación: el vigente o el cuestionario para armarlo. */

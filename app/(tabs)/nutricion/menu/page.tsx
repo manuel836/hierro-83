@@ -7,6 +7,7 @@ import AteSheet from '../../../../components/nutriplan/AteSheet';
 import EatenCard from '../../../../components/nutriplan/EatenCard';
 import FoodSwapSheet from '../../../../components/nutriplan/FoodSwapSheet';
 import MenuMealCard from '../../../../components/nutriplan/MenuMealCard';
+import NewQuestion from '../../../../components/nutriplan/NewQuestion';
 import NoMenuCard, { knownNoMenu, rememberMenu } from '../../../../components/nutriplan/NoMenuCard';
 import RestNote from '../../../../components/nutriplan/RestNote';
 import { useFoods } from '../../../../components/nutriplan/useFoods';
@@ -601,6 +602,7 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
             </div>
           )}
 
+          <NewQuestion plan={plan} />
           {summary()}
 
           {data.offline && (

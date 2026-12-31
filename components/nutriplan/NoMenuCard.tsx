@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { NutriPlanView } from '../../lib/nutriplan/store';
+import { forgetLast } from '../../lib/market/week';
 import { getWithCopy } from '../../lib/offline/copy';
 import { PRIMARY, SECONDARY } from './Field';
 
@@ -15,8 +16,10 @@ const KEY = 'h83-sin-menu';
  */
 export function rememberMenu(noMenu: boolean): void {
   try {
-    if (noMenu) localStorage.setItem(KEY, '1');
-    else localStorage.removeItem(KEY);
+    if (noMenu) {
+      localStorage.setItem(KEY, '1');
+      forgetLast(localStorage);
+    } else localStorage.removeItem(KEY);
   } catch {
     // Sin almacenamiento, se sabe hasta que conteste el servidor.
   }

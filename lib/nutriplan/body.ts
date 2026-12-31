@@ -158,8 +158,11 @@ export const tooThinToLose = (a: Body): boolean => bmi(a) < 20 || tooLeanToLose(
 /** Con más de 10 horas de cardio no se recorta comida sin un profesional. */
 export const tooMuchCardio = (a: Pick<NutriAnswers, 'cardio'>): boolean => a.cardio === 'extreme';
 
+/** Ni al empezar ni en las revisiones se le propone comer menos. */
+export const neverCut = (a: Pick<NutriAnswers, 'cardio' | 'noCut'>): boolean => tooMuchCardio(a) || Boolean(a.noCut);
+
 /** Recomponer va sin recorte. */
-export const noCutFor = (a: Body & Pick<NutriAnswers, 'cardio'>): boolean => tooThinToLose(a) || tooMuchCardio(a);
+export const noCutFor = (a: Body & Pick<NutriAnswers, 'cardio' | 'noCut'>): boolean => tooThinToLose(a) || neverCut(a);
 
 export interface GoalAdvice {
   goal: NutriGoal;

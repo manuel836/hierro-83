@@ -36,6 +36,12 @@ export function StudyLinks({ ids }: { ids: NutriEvidenceId[] }) {
 /** Lo que se abre queda a la vista, sin meterse bajo el encabezado ni el menú. Va como `ref`. */
 export const reveal = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' });
 
+/** Además lleva el foco: lo que se tocó ya no está. */
+export const arrive = (el: HTMLElement | null) => {
+  reveal(el);
+  el?.focus({ preventScroll: true });
+};
+
 /** El teléfono de ayuda se puede tocar para llamar. */
 export function withPhone(text: string) {
   const [before, after] = text.split(PHONE);
@@ -58,11 +64,13 @@ interface SafetyStepProps {
   marked: string[];
   onMark: (marked: string[]) => void;
   /** Solo el efecto en el plan, sin decir por qué; y la meta, si decide no bajar. */
+  /** Para suavizar el plan que ya tiene, si no se puede armar otro. */
+  soften: React.ReactNode;
   onDone: (effect: Pick<Draft, 'gentle' | 'lowSodium' | 'goal' | 'goalWeightText'>) => void;
 }
 
 /** Preguntas de seguridad: decide si se puede armar el plan y con qué cuidado. */
-export default function SafetyStep({ sex, goal, marked, onMark, onDone }: SafetyStepProps) {
+export default function SafetyStep({ sex, goal, marked, soften, onMark, onDone }: SafetyStepProps) {
   const [reviewing, setReviewing] = useState(false);
   /** Aún no tiene el visto bueno: no se arma el plan. */
   const [waiting, setWaiting] = useState(false);
@@ -103,6 +111,8 @@ export default function SafetyStep({ sex, goal, marked, onMark, onDone }: Safety
             </div>
           ))}
         </div>
+        {/* Con el riñón enfermo, quitar el recorte no arregla la proteína: eso lo decide su médico. */}
+        {(blocks.length > 0 || waiting) && !blocks.some((item) => item.id === 'kidney') && soften}
         {blocks.length > 0 ? (
           <Link href="/nutricion" className={PRIMARY}>
             Volver a nutrición

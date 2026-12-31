@@ -218,7 +218,7 @@ test('alergia grave al cacahuate: plan sin menú que termina en el diario', asyn
 });
 
 /** Un plan sin menú, como lo contesta el servidor. */
-function withoutMenu() {
+function withoutMenu(over: Partial<NutriAnswers> = {}) {
   const answers: NutriAnswers = {
     goal: 'maintain', sex: 'male', age: 30, heightCm: 170, weightKg: 70, goalWeightKg: null,
     bodyFat: 'average', experience: 'mid', job: 'sitting', steps: '5-8k', trainingDays: 3,
@@ -227,7 +227,7 @@ function withoutMenu() {
     allergens: ['peanut'], noMenu: true, excluded: [], unavailable: [], favorites: [], cooking: 'quick',
     budget: 'normal', eatingOut: 'rarely', tracking: 'macros', knownMaintenance: null, dietedWeeks: 0,
     obstacles: [], sugaryDrinks: 'none', alcohol: 'none', caffeine: 'none', bedtime: 23,
-    supplements: [], gentle: false, lowSodium: false, meet: null,
+    supplements: [], gentle: false, lowSodium: false, meet: null, ...over,
   };
   const { targets } = buildNutriPlan(answers, { today: '2026-12-31' });
   return { id: 'p1', startedOn: '2026-12-31', updatedAt: '2026-12-31T00:00:00Z', answers, state: { maintenance: 2500, source: 'formula', caloriesSince: '2026-12-31', dietSince: '2026-12-31', break: null }, targets };
@@ -290,4 +290,69 @@ test('solo lactosa: no pregunta por la reacción', async ({ page }) => {
   await expect(page.getByText(SEVERE)).toHaveCount(0);
   await tap(page, 'Siguiente');
   await title(page, '¿Qué te gusta y qué no?');
+});
+
+/** El diario con ese plan. */
+async function diary(page: Page, plan: ReturnType<typeof withoutMenu>, sent: Body[] = []) {
+  await page.route('**/api/**', (route) => {
+    const request = route.request();
+    const { pathname } = new URL(request.url());
+    if (pathname === '/api/nutrition/plan') {
+      if (request.method() !== 'POST') return route.fulfill({ json: { plan, start: null } });
+      sent.push(request.postDataJSON());
+      return route.fulfill({ status: 201, json: { plan } });
+    }
+    const totals = { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 };
+    if (pathname === '/api/nutrition/targets') return route.fulfill({ json: { target: plan.targets.default } });
+    if (pathname === '/api/foods') return route.fulfill({ json: { foods: [] } });
+    if (pathname === '/api/meals') return route.fulfill({ json: { meals: [] } });
+    if (pathname === '/api/review') return route.fulfill({ json: { review: null } });
+    if (pathname.startsWith('/api/nutrition/')) return route.fulfill({ json: { logs: [], totals, days: [] } });
+    return route.fulfill({ json: {} });
+  });
+}
+
+test('con angustia y un plan en marcha: se le quitan los números y el recorte', async ({ page }) => {
+  const sent: Body[] = [];
+  await diary(page, withoutMenu({ goal: 'lose', weightKg: 90, noMenu: undefined, allergens: [] }), sent);
+  await page.goto('/nutricion/plan?rehacer=1');
+  await page.getByRole('button', { name: /^Bajar grasa/ }).click();
+  await tap(page, 'Hombre');
+  await toCounting(page);
+  await tap(page, 'Mucha angustia');
+  await expect(page.getByText(/^Ya tienes un plan/)).toBeVisible();
+  await fits(page);
+  await tap(page, 'Sí, quitarlos de mi plan');
+  await expect(page.getByText(/^Listo: tu plan va por porciones/)).toBeVisible();
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ replace: true, answers: { goal: 'maintain', tracking: 'portions', gentle: true, noCut: true, goalWeightKg: null } });
+  await expect(page.getByRole('link', { name: 'Volver a nutrición' })).toBeVisible();
+
+  // Cambiar la respuesta sin cerrar la página no devuelve los números.
+  await tap(page, 'Nada malo');
+  await expect(page.getByText(/^Por lo que marcaste antes/)).toBeVisible();
+  await fits(page);
+  await tap(page, 'Seguir');
+  await title(page, 'Edad, estatura y peso');
+});
+
+test('sin un plan en marcha no se ofrece quitarle nada', async ({ page }) => {
+  await open(page);
+  await toCounting(page);
+  await tap(page, 'Mucha angustia');
+  await expect(page.getByText(/^Ya tienes un plan/)).toHaveCount(0);
+});
+
+test('a un plan de antes se le avisa de la alergia, y «No es mi caso» lo quita', async ({ page }) => {
+  await diary(page, withoutMenu({ noMenu: undefined }));
+  await page.goto('/nutricion');
+  const notice = page.getByRole('region', { name: 'Pregunta nueva sobre tu salud' });
+  await expect(notice).toContainText('reacción grave');
+  await expect(notice.getByRole('link')).toHaveAttribute('href', '/nutricion/plan?rehacer=1');
+  await fits(page);
+  await notice.getByRole('button', { name: 'No es mi caso' }).click();
+  await expect(notice).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Plan de alimentación' })).toBeVisible();
+  await expect(notice).toHaveCount(0);
 });

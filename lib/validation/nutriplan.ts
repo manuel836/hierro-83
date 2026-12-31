@@ -87,6 +87,7 @@ export const nutriAnswersSchema = z.strictObject({
     )
     .refine(unique),
   noMenu: z.boolean().optional(),
+  noCut: z.boolean().optional(),
   excluded: slugs,
   unavailable: slugs,
   favorites: slugs,

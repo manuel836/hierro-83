@@ -263,7 +263,9 @@ export function toAnswers(draft: Draft): NutriAnswers {
       methodBlock(method, { diet, gentle }) || (method === 'structured' && goesWithoutMenu(draft)) ? 'flexible' : method,
     diet,
     allergens: draft.allergens ?? [],
-    ...(goesWithoutMenu(draft) && { noMenu: true }),
+    // También el «No»: así se sabe que ya se preguntó.
+    ...(asksSevere(draft.allergens) && draft.noMenu !== undefined && { noMenu: draft.noMenu }),
+    ...(draft.counting === 'private' && { noCut: true }),
     excluded,
     unavailable,
     favorites: (draft.favorites ?? []).filter(
@@ -297,7 +299,7 @@ export function fromAnswers(answers: NutriAnswers): Draft {
   const { age, heightCm, weightKg, goalWeightKg, knownMaintenance, meet, fat: _fat, ...rest } =
     answers;
   // La salud se vuelve a preguntar cada vez: pudo cambiar.
-  const { gentle: _gentle, lowSodium: _lowSodium, ...draft } = rest;
+  const { gentle: _gentle, lowSodium: _lowSodium, noCut: _noCut, ...draft } = rest;
   return {
     ...draft,
     ageText: text(age),
@@ -307,4 +309,32 @@ export function fromAnswers(answers: NutriAnswers): Draft {
     knownText: text(knownMaintenance),
     ...(meet && { meetDate: meet.date, meetLimitText: String(meet.limitKg) }),
   };
+}
+
+/**
+ * Su plan de hoy sin números ni recorte, para quien ya no debe seguir así y no puede armar otro.
+ * null si ya va así.
+ */
+export function softened(a: NutriAnswers): NutriAnswers | null {
+  if (a.tracking === 'portions' && a.goal !== 'lose' && a.goal !== 'recomp' && a.noCut) return null;
+  return {
+    ...a,
+    goal: 'maintain',
+    goalWeightKg: null,
+    meet: null,
+    pace: 'slow',
+    method: methodBlock(a.method, { diet: a.diet, gentle: true }) ? 'flexible' : a.method,
+    tracking: 'portions',
+    knownMaintenance: null,
+    gentle: true,
+    noCut: true,
+  };
+}
+
+/** Los planes de antes no contestaron esto, y puede cambiar lo que les conviene. */
+export function newQuestion(a: NutriAnswers, startedOn: string): 'allergy' | 'cardio' | null {
+  if (asksSevere(a.allergens) && a.noMenu === undefined) return 'allergy';
+  // Hasta el 31 dic 2026, «más de 5 horas» incluía más de 10.
+  const cuts = a.goal === 'lose' || a.goal === 'recomp';
+  return a.cardio === 'high' && cuts && startedOn < '2027-01-01' ? 'cardio' : null;
 }

@@ -36,7 +36,9 @@ export default function AllergyStep({ draft, onChange, onOpen, onNext }: Allergy
           if (asks && !severe) onOpen();
           setTried(false);
           // Sin alergia la respuesta ya no vale: con otra se vuelve a preguntar.
-          onChange({ allergens, ...(!asks && { noMenu: undefined }) });
+          const more = allergens.length > list.length;
+          // Con una alergia más, el «No» de antes ya no dice si esta ha sido grave.
+          onChange({ allergens, ...((!asks || (more && draft.noMenu === false)) && { noMenu: undefined }) });
         }}
       />
       {severe && (

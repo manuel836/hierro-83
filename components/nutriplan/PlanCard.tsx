@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useEffect } from 'react';
 import type { NutriPlanView } from '../../lib/nutriplan/store';
 import type { WeekBrief } from '../../lib/weekly/types';
+import NewQuestion from './NewQuestion';
 import ReviewBanner from '../weekly/ReviewBanner';
 import { rememberMenu } from './NoMenuCard';
 
@@ -21,6 +22,7 @@ export default function PlanCard({ plan, review }: { plan: NutriPlanView | null;
 
   return (
     <div className="flex flex-col gap-2">
+      {plan && <NewQuestion plan={plan} />}
       {plan && <ReviewBanner review={review} area="nutrition" />}
       <section aria-label="Plan de alimentación" className="rounded-lg border border-border bg-surface">
         <Link href={menu ? '/nutricion/menu' : '/nutricion/plan'} className={ROW}>

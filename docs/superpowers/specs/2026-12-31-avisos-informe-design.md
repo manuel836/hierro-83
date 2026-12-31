@@ -13,7 +13,8 @@
 
 - Al marcar una alergia (la lactosa sola no cuenta) se pregunta: «¿Has tenido una reacción grave, o te recetaron adrenalina?».
 - Con «Sí», el plan va **sin menú, lista del súper ni cocina**: da metas o porciones, y la persona elige alimentos que ya sabe seguros. No se preguntan gustos, cocina ni presupuesto.
-- Se guarda solo el efecto (`noMenu`), no la respuesta.
+- Se guarda si el plan va con menú o sin él (`noMenu`): equivale a la respuesta, y hace falta para no enseñar un menú. Ningún consejo del plan nombra alimentos.
+- Con otra alergia se vuelve a preguntar.
 
 ## Relación con la comida
 
@@ -28,6 +29,13 @@
 
 Las cinco preguntas van **tal cual**, de usted, en la versión en español usada con jóvenes mexicanos (Sánchez-Armass et al. 2012) y comprobada contra entrevista clínica: con 2 puntos detectó 78 % de los casos y descartó bien a 84 % de los demás (Sánchez-Armass et al. 2017). El informe sugería la de España; esta se midió en México. No es un diagnóstico, y salir bien no descarta el problema: se dice en pantalla.
 
+## Lo que ya estaba en marcha
+
+- **Nunca se recorta en las revisiones** a quien hace más de 10 horas de cardio ni a quien prefirió no decirlo (`noCut`), aunque su registro parezca pedirlo: anotar de menos se confunde con gastar menos.
+- **Si no se puede armar otro plan y ya hay uno**, se ofrece ahí mismo dejarlo por porciones y sin recorte. Solo dejar el plan haría que el diario enseñara calorías.
+- **Tras marcar angustia**, cambiar a «Nada malo» sin cerrar la página da un plan sin números.
+- **A los planes de antes** se les avisa que hay una pregunta nueva de alergia o de cardio.
+
 ## Privacidad
 
-Ni lo que siente al contar ni las cinco respuestas se guardan, ni siquiera en el teléfono, ni van a la IA: solo su efecto (porciones y calma), que puede venir de otras causas. Sin migración.
+Ni lo que siente al contar ni las cinco respuestas se guardan, ni siquiera en el teléfono, ni van a la IA: solo su efecto (porciones, calma o sin recorte). «Sin recorte» solo sale de «Prefiero no decirlo» o de haber quitado los números a un plan. Sin migración.
