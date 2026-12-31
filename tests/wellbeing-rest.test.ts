@@ -9,8 +9,9 @@ import { sleepLogSchema, waterSetSchema } from '../lib/validation/wellbeing';
 import { SLEEP } from '../lib/weekly/join';
 import { getWeek, submitWeek } from '../lib/weekly/store';
 import type { Half, WeekAnswers, WeekReview } from '../lib/weekly/types';
-import { drinkFirst, hoursText, roughNight, usualHours, waterGoal, waterOn, weekSleep, type Night } from '../lib/wellbeing/rest';
+import { drinkFirst, hoursText, roughNight, usualHours, waterOn, weekSleep, type Night } from '../lib/wellbeing/rest';
 import { deleteSleep, getRest, getSleepLogs, logSleep, setWaterMl } from '../lib/wellbeing/store';
+import { waterGoalOf } from '../lib/wellbeing/water';
 import { fakeDb, type Row } from './fake-db';
 import { ago, db, NOW, seed, TODAY, USER, type Setup } from './weekly-seed';
 
@@ -50,7 +51,8 @@ describe('mala noche', () => {
   });
 
   test('meta de agua, recordatorio y horas escritas', () => {
-    expect([waterGoal(null), waterGoal(30), waterGoal(80), waterGoal(150)]).toEqual([2000, 1500, 2750, 3500]);
+    const general = (kg: number | null) => waterGoalOf(kg, null, null).baseMl;
+    expect([general(null), general(30), general(80), general(150)]).toEqual([2000, 1500, 2750, 3500]);
     const water = { days: [{ logDate: ago(1), ml: 500 }], goalMl: 2000 };
     expect(drinkFirst(water, 999)).toBe(true);
     expect(drinkFirst(water, 1000)).toBe(false);
@@ -121,9 +123,12 @@ describe('guardar y leer', () => {
     }, USER);
     expect(await getRest(client, USER, NOW)).toEqual({
       nights: [{ logDate: ago(14), sleepHours: 8 }, { logDate: TODAY, sleepHours: 5 }],
-      water: { days: expect.arrayContaining([{ logDate: TODAY, ml: 250 }]), goalMl: 2750 },
+      water: {
+        days: expect.arrayContaining([{ logDate: TODAY, ml: 250 }]),
+        goalMl: 2750, trainingMl: 0, source: 'general', stale: false,
+      },
     });
-    expect((await getRest(fakeDb({}, USER).client, USER, NOW)).water).toEqual({ days: [], goalMl: 2000 });
+    expect((await getRest(fakeDb({}, USER).client, USER, NOW)).water).toEqual({ days: [], goalMl: 2000, trainingMl: 0, source: 'general', stale: false });
   });
 });
 

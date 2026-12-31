@@ -2,9 +2,9 @@
  * Sueño y agua: qué cuenta como mala noche, cómo durmió en la semana y cuánta agua le toca. Puro.
  * Un día sin anotar no es cero: no cuenta. Porqués en docs/superpowers/specs/2026-12-31-sueno-agua-design.md.
  */
-import { waterGoalMl } from '../calculators/calculators';
 import type { Recovery } from '../planner/types';
 import { addDays } from '../stats/calendar';
+import type { WaterSource } from './water';
 
 /** `logDate`: el día en que despertó. */
 export interface Night {
@@ -17,7 +17,16 @@ export interface Rest {
   /** Las últimas 14 noches y la de hoy, de la más vieja a la más nueva. */
   nights: Night[];
   /** Los últimos 7 días con agua anotada, cada uno con su fecha: el día lo pone el teléfono. */
-  water: { days: { logDate: string; ml: number }[]; goalMl: number };
+  water: {
+    days: { logDate: string; ml: number }[];
+    /** La de un día sin entrenar; null: sin meta, por su médico. */
+    goalMl: number | null;
+    /** Lo que sigue falta en las copias viejas del teléfono. Lo que se suma el día que entrena. */
+    trainingMl?: number;
+    source?: WaterSource;
+    /** Contestó hace mucho: el clima pudo cambiar. */
+    stale?: boolean;
+  };
 }
 
 /** Noches anotadas para saber lo normal en la persona, y para calificar su semana. */
@@ -66,18 +75,16 @@ export function weekSleep(
   return { nights: week.length, hours, how };
 }
 
-/** Su meta de agua, en cuartos de litro. Sin peso anotado, 2 litros. */
-export function waterGoal(weightKg: number | null): number {
-  const ml = weightKg ? waterGoalMl(weightKg) : 2000;
-  return Math.min(3500, Math.max(1500, Math.round(ml / 250) * 250));
-}
+/** Su meta de hoy; null: sin meta. */
+export const waterToday = ({ goalMl, trainingMl = 0 }: Rest['water'], trains: boolean): number | null =>
+  goalMl === null ? null : goalMl + (trains ? trainingMl : 0);
 
 export const waterOn = ({ days }: Rest['water'], day: string): number =>
   days.find(({ logDate }) => logDate === day)?.ml ?? 0;
 
 /** Lleva menos de la mitad. A quien no anota su agua no se le recuerda. */
 export const drinkFirst = (water: Rest['water'], ml: number): boolean =>
-  ml < water.goalMl / 2 && (ml > 0 || water.days.some((day) => day.ml > 0));
+  water.goalMl !== null && ml < water.goalMl / 2 && (ml > 0 || water.days.some((day) => day.ml > 0));
 
 /** «5 h 30 min». */
 export function hoursText(hours: number): string {

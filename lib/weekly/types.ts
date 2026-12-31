@@ -54,8 +54,8 @@ export interface WeekFacts {
   videos: { sets: number; slower: Lift[]; faster: Lift[] } | null;
   /** Promedio de las noches anotadas en 7 días; null con menos de 4. */
   sleep: { nights: number; hours: number; how: Recovery } | null;
-  /** Promedio de los días con agua anotada; null con menos de 4. */
-  water: { days: number; ml: number; goalMl: number } | null;
+  /** Promedio de los días con agua anotada; null con menos de 4. `goalMl` null: sin meta. */
+  water: { days: number; ml: number; goalMl: number | null } | null;
 }
 
 /** Un dato ya escrito, y de qué es. */

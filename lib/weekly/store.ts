@@ -32,14 +32,14 @@ import { addDays, daysBetween, toLocalDate } from '../stats/calendar';
 import { LIFT_SLUGS } from '../stats/powerlifting';
 import { listTechnique } from '../technique/store';
 import type { WeekDecideInput, WeekSubmitInput } from '../validation/weekly';
-import { latestWeightKg } from '../weight/store';
-import { waterGoal, weekSleep } from '../wellbeing/rest';
-import { getSleepLogs, getWaterDays } from '../wellbeing/store';
+import { weekSleep } from '../wellbeing/rest';
+import { getSleepLogs, getWaterDays, readWaterGoal } from '../wellbeing/store';
+import { usualWater } from '../wellbeing/water';
 import { missing, questionsFor, toNutrition, toTraining } from './ask';
 import { EVERY_DAYS, isOpen, joinStatus, nutritionState, WAIT_DAYS } from './due';
 import { factLines, foodOf, strengthOf, videosOf, waterOf } from './facts';
 import { cuts, joinReviews, orderOf, type JoinInput } from './join';
-import type { Half, ReviewStatus, WeekBrief, WeekReview } from './types';
+import type { Half, ReviewStatus, WeekBrief, WeekFacts, WeekReview } from './types';
 
 type OpenFood = OpenNutriReview &
   ReturnType<typeof nutritionState> & { saved?: OpenNutriReview['reviews'][number] };
@@ -166,6 +166,15 @@ const consultLately = ({ nutrition, today }: Halves): boolean =>
     (r) => r.answered && daysBetween(r.on, today) < 2 * EVERY_DAYS + WAIT_DAYS && r.suggestions.some((s) => s.kind === 'consult'),
   );
 
+/** El consejo de agua ya guardado se quita si después dijo que su médico cuida sus líquidos, o si no se sabe. */
+async function withoutWater(client: DbClient, userId: string, view: WeekReview): Promise<WeekReview> {
+  const isWater = ({ area, suggestion }: WeekReview['suggestions'][number]) => area === 'nutrition' && suggestion.id === 'water';
+  if (!view.suggestions.some(isWater)) return view;
+  const goal = await readWaterGoal(client, userId, toLocalDate(new Date())).then((read) => read.goal, () => null);
+  if (goal && goal.baseMl !== null && goal.source !== 'doctor') return view;
+  return { ...view, suggestions: view.suggestions.filter((one) => !isWater(one)) };
+}
+
 /** Sueño y agua anotados. Un extra: si no se pueden leer, la revisión sale igual. */
 async function restOf(client: DbClient, userId: string, today: string) {
   const [sleep, water] = await Promise.all([
@@ -175,9 +184,12 @@ async function restOf(client: DbClient, userId: string, today: string) {
     // Días ya cerrados: el agua de hoy va a medias y bajaría el promedio.
     Promise.all([
       getWaterDays(client, userId, addDays(today, -7), addDays(today, -1)),
-      latestWeightKg(client, userId),
+      readWaterGoal(client, userId, today),
     ])
-      .then(([days, weightKg]) => waterOf(days, waterGoal(weightKg)))
+      .then(([days, { goal, plan, answers }]) =>
+        // Con la cantidad de su médico tampoco se le aconseja tomar más.
+        waterOf(days, goal.source === 'doctor' ? null : usualWater(goal, (plan ?? answers?.basics)?.trainingDays ?? 0)),
+      )
       .catch(() => null),
   ]);
   return { sleep, water };
@@ -248,7 +260,7 @@ export async function getWeek(
 ): Promise<WeekReview> {
   const halves = await loadHalves(client, userId, now);
   const view = viewOf(halves);
-  if (view.status !== 'questions') return view;
+  if (view.status !== 'questions') return withoutWater(client, userId, view);
   const [{ ask, facts }, reported] = await Promise.all([
     gather(client, userId, halves),
     view.training && halves.training ? reportedPain(client, halves.training) : [],
@@ -274,6 +286,10 @@ async function both<A, B>(a: Promise<A> | null, b: Promise<B> | null): Promise<[
     (second as PromiseFulfilledResult<B | null>).value,
   ];
 }
+
+/** Sin meta, por su médico, no hay consejo de agua. */
+const withGoal = (water: WeekFacts['water']) =>
+  water && water.goalMl !== null ? { ...water, goalMl: water.goalMl } : null;
 
 /** Guarda las respuestas y propone. Contestar otra vez antes de decidir sustituye lo anterior. */
 export async function submitWeek(
@@ -304,7 +320,7 @@ export async function submitWeek(
       training &&
       proposeReview(training, { answers: forTraining, trends: known.trends, slower: known.slower }),
     nutrition: food && {
-      suggestions: reviewNutrition({ ...food, current: forFood, water: consultLately(halves) ? null : known.water }),
+      suggestions: reviewNutrition({ ...food, current: forFood, water: consultLately(halves) ? null : withGoal(known.water) }),
       deficit: food.targets.default.kcal <= food.state.maintenance - 100,
       knowsMeet: food.answers.meet !== null && food.answers.meet.date >= halves.today,
     },

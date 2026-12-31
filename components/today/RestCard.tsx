@@ -1,9 +1,10 @@
 'use client';
 
 import { Minus, Plus } from 'lucide-react';
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { num } from '../../lib/format';
-import { drinkFirst, hoursText, lastNight, roughNight, usualHours, waterOn, type Night, type Rest } from '../../lib/wellbeing/rest';
+import { drinkFirst, hoursText, lastNight, roughNight, usualHours, waterOn, waterToday, type Night, type Rest } from '../../lib/wellbeing/rest';
 import { useToday } from '../useToday';
 import { useWithCopy } from '../useWithCopy';
 import { dropWater, flushWater, setWater, useWater } from './waterQueue';
@@ -28,8 +29,15 @@ function answeredBefore(today: string): boolean {
   }
 }
 
-/** En Hoy: cuánto durmió y cuánta agua lleva. `trains`: hoy le falta entrenar. */
-export default function RestCard({ trains }: { trains: boolean }) {
+interface RestCardProps {
+  /** Hoy le falta entrenar. */
+  trains: boolean;
+  /** Hoy es día de entreno, aunque ya haya terminado; null: no se sabe. */
+  trainsToday: boolean | null;
+}
+
+/** En Hoy: cuánto durmió y cuánta agua lleva. */
+export default function RestCard({ trains, trainsToday }: RestCardProps) {
   const today = useToday();
   const { status, body, copy, load, retry } = useWithCopy<{ rest: Rest }>('/api/rest');
   const rest = body?.rest;
@@ -56,7 +64,7 @@ export default function RestCard({ trains }: { trains: boolean }) {
     return (
       <div role="status">
         <span className="sr-only">Cargando tu sueño y tu agua…</span>
-        <div className={`animate-pulse rounded-lg bg-surface-muted ${today && answeredBefore(today) ? 'h-[16.5rem]' : 'h-[26.5rem]'}`} />
+        <div className={`animate-pulse rounded-lg bg-surface-muted ${today && answeredBefore(today) ? 'h-[20rem]' : 'h-[30rem]'}`} />
       </div>
     );
   }
@@ -73,7 +81,7 @@ export default function RestCard({ trains }: { trains: boolean }) {
   return (
     <section aria-label="Sueño y agua" className={`${CARD} flex flex-col gap-4`}>
       <Sleep nights={rest.nights} today={today} reload={load} />
-      <Drink water={rest.water} copy={copy} today={today} trains={trains} reload={load} />
+      <Drink water={rest.water} copy={copy} today={today} trains={trains} trainsToday={trainsToday} reload={load} />
     </section>
   );
 }
@@ -182,16 +190,20 @@ interface DrinkProps {
   copy: boolean;
   today: string;
   trains: boolean;
+  trainsToday: boolean | null;
   reload: () => Promise<void>;
 }
 
-function Drink({ water, copy, today, trains, reload }: DrinkProps) {
+function Drink({ water, copy, today, trains, trainsToday, reload }: DrinkProps) {
   const queued = useWater();
   const pending = queued?.date === today ? queued : null;
   const ml = pending?.ml ?? waterOn(water, today);
-  const { goalMl } = water;
+  // Las copias viejas del teléfono no traen lo nuevo.
+  const { trainingMl = 0, source, stale } = water;
+  const goalMl = waterToday(water, trainsToday === true);
   const locked = copy && !pending;
-  const liters = `${num(ml / 1000)} de ${num(goalMl / 1000)} L`;
+  const liters = goalMl === null ? `${num(ml / 1000)} L` : `${num(ml / 1000)} de ${num(goalMl / 1000)} L`;
+  const extra = goalMl !== null && trainingMl > 0 ? num(trainingMl / 1000) : null;
 
   // Recién guardado, se vuelve a leer; lo tocado se queda hasta que llegue una lectura posterior y en vivo.
   const confirmed = pending !== null && !pending.dirty;
@@ -223,17 +235,24 @@ function Drink({ water, copy, today, trains, reload }: DrinkProps) {
         <h2 className="text-base font-bold text-text">Agua</h2>
         <p className="numeric text-base text-text">{liters}</p>
       </div>
-      <div
-        role="progressbar"
-        aria-label="Agua de hoy"
-        aria-valuemin={0}
-        aria-valuemax={goalMl}
-        aria-valuenow={Math.min(ml, goalMl)}
-        aria-valuetext={liters}
-        className="h-2 overflow-hidden rounded-full bg-surface-muted"
-      >
-        <div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, (ml / goalMl) * 100)}%` }} />
-      </div>
+      {goalMl !== null && (
+        <div
+          role="progressbar"
+          aria-label="Agua de hoy"
+          aria-valuemin={0}
+          aria-valuemax={goalMl}
+          aria-valuenow={Math.min(ml, goalMl)}
+          aria-valuetext={liters}
+          className="h-2 overflow-hidden rounded-full bg-surface-muted"
+        >
+          <div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, (ml / goalMl) * 100)}%` }} />
+        </div>
+      )}
+      {extra && trainsToday !== false && (
+        <p className="text-xs text-muted">
+          {trainsToday ? `Hoy entrenas: +${extra} L.` : `Si entrenas hoy, suma ${extra} L.`}
+        </p>
+      )}
       <div className="grid grid-cols-3 gap-2 whitespace-nowrap [&>button]:px-1">
         <button type="button" aria-label="Quitar 250 ml" disabled={locked || ml <= 0} onClick={() => add(-250)} className={PLAIN}>
           −250 ml
@@ -256,14 +275,29 @@ function Drink({ water, copy, today, trains, reload }: DrinkProps) {
           </button>
         </div>
       )}
-      {trains && !locked && drinkFirst(water, ml) && (
+      {trains && !locked && source !== 'doctor' && drinkFirst({ ...water, goalMl }, ml) && (
         <p role="status" className="text-sm font-semibold text-text">
           Llevas poca agua. Si hoy entrenas, toma medio litro una o dos horas antes.
         </p>
       )}
       <p className="text-xs text-muted">
-        Cuenta todo lo que bebes. Si tu médico te limitó los líquidos, sigue su indicación.
+        {source === 'check'
+          ? 'Para darte una meta, primero contesta una pregunta de salud.'
+          : goalMl === null
+          ? 'Sin meta: sigue lo que te dijo tu médico.'
+          : source === 'doctor'
+            ? 'Es la cantidad que te dio tu médico. Cuenta todo lo que bebes.'
+            : 'Cuenta todo lo que bebes. Si tu médico te limitó los líquidos, sigue su indicación.'}
       </p>
+      <Link href="/hoy/agua" className="flex min-h-11 items-center self-start text-sm font-semibold text-accent">
+        {stale
+          ? '¿Cambió el clima? Revisar mi meta'
+          : source === 'quiz' || source === 'doctor'
+            ? 'Mi meta de agua'
+            : source === 'check'
+              ? 'Poner mi meta'
+              : 'Afinar mi meta'}
+      </Link>
     </div>
   );
 }

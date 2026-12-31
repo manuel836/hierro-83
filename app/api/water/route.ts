@@ -13,8 +13,7 @@ import { addWaterMl, getWaterMl, setWaterMl } from '../../../lib/wellbeing/store
  * registro). POST /api/water — suma ml al total del día.
  * PUT /api/water — deja el total del día.
  * Errores genéricos: 400 `invalid_input`, 401 `unauthorized`,
- * 500 `server_error`. El objetivo (35 ml/kg, lib/calculators)
- * lo calcula el cliente con su último peso.
+ * 500 `server_error`. La meta está en /api/water/goal.
  */
 function todayLocal(): string {
   return new Intl.DateTimeFormat('en-CA', {

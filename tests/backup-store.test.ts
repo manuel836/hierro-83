@@ -154,6 +154,7 @@ const FULL: Tables = {
   ],
   program_reviews: [{ id: id(25), user_id: ME, program_id: PROGRAM, week: 1 }],
   lift_goals: [{ user_id: ME, lift: 'squat', target_kg: 180 }],
+  water_profiles: [{ user_id: ME, answers: { doctor: null } }],
   workout_sessions: [{
     id: SESSION, client_id: SESSION, user_id: ME, template_id: TEMPLATE, program_day_id: DAY,
     status: 'completed', started_at: AT, ended_at: AT, deleted_at: null,
@@ -326,9 +327,9 @@ describe('recuperar', () => {
   test('si se perdió todo, vuelve completo, y repetirlo no agrega nada', async () => {
     const { db, tables } = fakeDb({ ...LIBRARY, profiles: [{ ...FULL.profiles[0], gym_profile: {} }] });
     const before = await counts(db, copy);
-    expect(before).toEqual({ entrenos: 8, rutinas: 9, comida: 11, cuerpo: 4 });
+    expect(before).toEqual({ entrenos: 8, rutinas: 9, comida: 11, cuerpo: 5 });
     const { restored } = await restore(db, ME, copy, GROUPS);
-    expect(restored).toBe(32);
+    expect(restored).toBe(33);
     const mine = structuredClone(FULL);
     mine.programs = [{ ...mine.programs[0], coach_id: null }];
     mine.program_days = mine.program_days.slice(0, 1);
@@ -557,7 +558,7 @@ describe('recuperar', () => {
     seed.sets = seed.sets.map((set) => ({ ...set, video_url: `${ME}/v.mp4` }));
     const { db, tables } = fakeDb(seed);
     const old = await copyOf(seed);
-    expect((await restore(db, NEW_ME, old, GROUPS)).restored).toBe(32);
+    expect((await restore(db, NEW_ME, old, GROUPS)).restored).toBe(33);
     const mine = (table: string) => tables[table].filter((row) => row.user_id === NEW_ME);
     const oldIds = new Set(TABLES.flatMap(({ field }) => old[field].flatMap((row) => [row.id, row.client_id])));
     for (const { table, owned, pk } of TABLES) {

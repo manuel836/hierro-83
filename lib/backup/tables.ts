@@ -127,6 +127,7 @@ export const TABLES: BackupTable[] = [
   { field: 'shopPrices', table: 'shop_prices', group: 'comida', pk: ID, owned: true, key: ['client_id'], links: [] },
   { field: 'shopPrefs', table: 'shop_prefs', group: 'comida', pk: ['user_id'], owned: true, key: [], links: [] },
 
+  { field: 'waterProfiles', table: 'water_profiles', group: 'cuerpo', pk: ['user_id'], owned: true, key: [], links: [] },
   { field: 'weightLogs', table: 'body_weight_logs', group: 'cuerpo', pk: ID, owned: true, key: ['log_date'], links: [] },
   { field: 'measurements', table: 'body_measurements', group: 'cuerpo', pk: ID, owned: true, links: [] },
   { field: 'sleepLogs', table: 'sleep_logs', group: 'cuerpo', pk: ID, owned: true, key: ['log_date'], links: [] },

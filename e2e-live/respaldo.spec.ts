@@ -39,6 +39,7 @@ const TABLES: Record<string, string> = {
   body_measurements: 'user_id = $1',
   sleep_logs: 'user_id = $1',
   water_logs: 'user_id = $1',
+  water_profiles: 'user_id = $1',
 };
 
 let db: pg.Client;
@@ -116,6 +117,7 @@ async function fullAccount(page: Page): Promise<string> {
          values (gen_random_uuid(), u, 'soriana', 'arroz', 1000, false, 32.5, current_date);
        insert into shop_prefs (user_id, prefs) values (u, '{"stores": ["soriana"]}');
        insert into lift_goals (user_id, lift, target_kg, due_on, set_on) values (u, 'squat', 200, current_date + 90, current_date);
+       insert into water_profiles (user_id, answers) values (u, '{"doctor": "ask"}');
      end $do$;`,
   );
   return user;
