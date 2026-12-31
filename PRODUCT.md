@@ -154,7 +154,8 @@ propia + favoritos/recientes, objetivos 2,600/200/270/80,
 tendencia de peso 90 → 83 kg, PRs por ejercicio y rango de reps,
 resumen de sesión vs última vez, offline-first con sync, cuenta y
 ajustes (kg, español), importar Strong/Hevy/Liftoff (CSV) y
-exportar/eliminar datos, historial y calendario, panel de coach
+exportar/eliminar datos, copia diaria automática y recuperar lo que
+falte, historial y calendario, panel de coach
 (programar, revisar sesión, check-ins, mensajería).
 
 **Should en v1 donde quepa sin retrasar el core loop:**

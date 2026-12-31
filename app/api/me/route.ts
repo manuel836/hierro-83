@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getServerClient } from '../../../lib/db/server';
+import { backupReady, userShelf } from '../../../lib/backup/shelf';
 import { ApiError } from '../../../lib/sessions/store';
 import { signOut } from '../../../lib/auth/session';
 import {
@@ -17,8 +18,9 @@ import {
  * GET: perfil (nombre, unidades, idioma). PATCH: actualizar
  * unidades/idioma/nombre. DELETE { confirm: true }: borra
  * todos los datos propios y anonimiza el texto de las
- * revisiones escritas como coach. También borra sus fotos y
- * vídeos. El usuario de Neon Auth NO se elimina aquí (requiere
+ * revisiones escritas como coach. También borra sus fotos,
+ * vídeos y copias de seguridad; si las copias no se pudieron
+ * borrar, lo dice (`backupsLeft`). El usuario de Neon Auth NO se elimina aquí (requiere
  * permisos de administrador): si vuelve a entrar, empieza de cero.
  */
 
@@ -44,6 +46,18 @@ function apiErrorResponse(e: unknown) {
     );
   }
   return NextResponse.json({ error: 'server_error' }, { status: 500 });
+}
+
+/** false: quedaron copias. No detiene el borrado: el almacén puede estar bloqueado por su tope. */
+async function removeBackups(userId: string): Promise<boolean> {
+  if (!backupReady()) return true;
+  try {
+    await userShelf(userId).removeAll();
+    return true;
+  } catch {
+    console.error('[respaldo] no se borraron las copias de una cuenta');
+    return false;
+  }
 }
 
 export async function GET() {
@@ -94,12 +108,16 @@ export async function DELETE(request: Request) {
   try {
     // Primero los archivos: si falla, los datos siguen y se puede reintentar.
     await authed.client.storage.removeAll();
+    await removeBackups(authed.userId);
     const result = await deleteMe(authed.client, authed.userId);
+    // Otra vez: otro teléfono pudo guardar la de hoy mientras tanto.
+    const clean = await removeBackups(authed.userId);
     // Sin perfil, una sesión abierta ya no puede guardar nada.
     await signOut('all');
     return NextResponse.json({
       deleted: result.deleted,
       anonymizedReviews: result.anonymizedReviews,
+      ...(clean ? {} : { backupsLeft: true }),
       note: 'Datos borrados. La cuenta de autenticación se elimina por separado con permisos de administrador.',
     });
   } catch (e) {

@@ -5,6 +5,7 @@
     "@aws-sdk/s3-request-presigner": "^3.1197.0",
     "@litertjs/core": "2.6.0",
     "@supabase/postgrest-js": "^2.121.0",
+    "@vercel/blob": "^3.0.1",
     "@vercel/functions": "^4.0.8",
     "@vercel/queue": "^0.12.1",
     "barcode-detector": "^3.2.6",

@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, Download, LogOut, Upload, UserRound } from 'lucide-react';
 import AiSetting from '../../../components/ai/AiSetting';
+import BackupSection from '../../../components/backup/BackupSection';
+import { CHOICE_OFF, CHOICE_ON, FIELD, GROUP, ICON, ROW } from '../../../components/backup/styles';
 import RestAlertSettings from '../../../components/rest/RestAlertSettings';
 import ThemePicker from '../../../components/ThemePicker';
 import { db, localSyncQueue } from '../../../lib/db/dexie';
@@ -53,13 +55,6 @@ interface ImportSummary {
 
 const MAX_CSV_BYTES = 5 * 1024 * 1024;
 
-const GROUP = 'flex flex-col divide-y divide-border rounded-lg border border-border bg-surface px-4';
-const ROW = 'flex min-h-[4rem] w-full cursor-pointer list-none items-center gap-3 py-2 text-left [&::-webkit-details-marker]:hidden';
-const ICON = 'h-5 w-5 shrink-0 text-accent';
-const FIELD = 'h-12 rounded-md border border-border-input bg-surface px-3 text-base text-text';
-const CHOICE_ON = 'h-12 min-w-0 flex-1 rounded-md bg-accent text-sm font-semibold text-on-accent';
-const CHOICE_OFF = 'h-12 min-w-0 flex-1 rounded-md bg-surface-muted text-sm font-semibold text-text';
-
 export default function AjustesPage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [name, setName] = useState('');
@@ -85,6 +80,8 @@ export default function AjustesPage() {
   const [deleteConfirmed, setDeleteConfirmed] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(false);
+  /** Se borró la cuenta, pero sus copias de respaldo no. */
+  const [backupsLeft, setBackupsLeft] = useState(false);
 
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
@@ -213,6 +210,8 @@ export default function AjustesPage() {
         body: JSON.stringify({ confirm: true }),
       });
       if (!res.ok) throw new Error('delete_failed');
+      const body = (await res.json().catch(() => null)) as { backupsLeft?: boolean } | null;
+      setBackupsLeft(body?.backupsLeft === true);
       await forgetDevice();
       setDeleteStep('done');
     } catch {
@@ -346,6 +345,8 @@ export default function AjustesPage() {
 
       <AiSetting />
 
+      <BackupSection />
+
       <section aria-label="Datos" className={GROUP}>
         <h2 className="py-3 text-lg font-bold text-text">Datos</h2>
         <details className="group">
@@ -438,7 +439,8 @@ export default function AjustesPage() {
                 {exporting ? 'Exportando…' : 'Exportar datos (JSON)'}
               </span>
               <span className="block text-sm text-muted">
-                Todos tus datos: entrenos, nutrición, peso, programas y coaching.
+                Todos tus datos: entrenos, nutrición, peso, programas y coaching. Con ese archivo puedes
+                recuperar lo que falte, en Respaldo.
               </span>
             </span>
           </button>
@@ -448,9 +450,10 @@ export default function AjustesPage() {
         </div>
         <p className="py-3 text-xs text-muted">
           Tus datos se guardan en tu dispositivo (funciona sin conexión) y en la nube con acceso solo
-          para tu cuenta. Puedes exportarlos o borrarlos cuando quieras. Si borras la cuenta, se
-          eliminan todos tus datos; las revisiones que escribiste como coach se conservan sin tu
-          texto, para no borrar el historial de tu cliente.
+          para tu cuenta. Además se guarda una copia diaria aparte. Puedes exportarlos o borrarlos
+          cuando quieras. Si borras la cuenta, se eliminan todos tus datos y sus copias; las revisiones
+          que escribiste como coach se conservan sin tu texto, para no borrar el historial de tu
+          cliente.
         </p>
       </section>
 
@@ -503,16 +506,17 @@ export default function AjustesPage() {
         </div>
         <div>
         {deleteStep === 'done' ? (
-          <p className="py-3 text-sm text-text">
-            Tus datos se han borrado y tu sesión se cerró en todos tus
-            dispositivos.
+          <p role="status" className="py-3 text-sm text-text">
+            {backupsLeft
+              ? 'Tus datos se borraron, pero las copias de respaldo no se pudieron borrar todavía. Vuelve a entrar en unos días y borra otra vez la cuenta para quitarlas.'
+              : 'Tus datos se han borrado y tu sesión se cerró en todos tus dispositivos.'}
           </p>
         ) : deleteStep === 'confirm' ? (
           <div className="flex flex-col gap-3 py-4">
             <h3 className="text-base font-bold text-danger">Borrar mi cuenta</h3>
             <p className="text-sm text-text">
               Esto borra para siempre tus entrenos, nutrición, peso,
-              programas y datos de coaching. No se puede deshacer.
+              programas, datos de coaching y las copias de respaldo. No se puede deshacer.
               Exporta tus datos antes si quieres conservarlos.
             </p>
             <label className="flex min-h-12 items-center gap-2 text-sm text-text">

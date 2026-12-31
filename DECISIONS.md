@@ -385,6 +385,15 @@ aquí para no reabrirlas sin motivo.
 - **«Ya está en tu historial» solo si ya subió.** Antes de eso dice que quedó en el teléfono; si ni cupo ni subió, el
   resultado sigue en la pantalla para reintentar.
 
+## Respaldo automático (31 dic 2026)
+
+- **Fuera de Neon, en Vercel Blob privado**: en el mismo proyecto, perderlo sería perder los datos y su copia.
+- **La copia la hace la app al abrirse**, con la sesión de la persona. Un proceso nocturno pediría una credencial que lee
+  los datos de todos, y sin abrir la app no hay nada nuevo que copiar.
+- **Recuperar solo agrega lo que falta**, y antes dice cuánto. Volver todo a un día borraría lo hecho después.
+- **Sin migración**: cada paso se puede repetir sin duplicar, en vez de una transacción en la base.
+- **Borrar la cuenta no depende del almacén**: si falla, los datos se borran igual y se dice que faltan las copias.
+
 ## Peso del día (25 dic 2026)
 
 - **Lo normal es seguir el plan.** La evidencia no dice que ajustar a diario dé más fuerza, y en gente fuerte

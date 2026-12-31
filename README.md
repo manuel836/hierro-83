@@ -110,7 +110,8 @@ npm run contrast   # contraste AA de la paleta
 - **Coach:** panel para programar, revisar sesiones, check-ins y
   mensajería.
 - **Datos:** importar historial desde Strong (CSV) y exportar/eliminar
-  los datos propios.
+  los datos propios. Una copia diaria se guarda sola fuera de la base
+  (Vercel Blob), y de ella o del archivo exportado se recupera lo que falte.
 
 ## Reglas que no se negocian
 

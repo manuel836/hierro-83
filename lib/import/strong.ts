@@ -103,9 +103,22 @@ export interface Profile {
   gymId: string | null;
 }
 
+/** Lo de la biblioteca compartida que usan los datos: recargarla cambia los ids. */
+export interface LibraryRow {
+  id: string;
+  slug: string | null;
+  name: string;
+}
+
+export interface Library {
+  exercises: LibraryRow[];
+  foods: LibraryRow[];
+}
+
 export interface ExportDump {
   exportedAt: string;
   userId: string;
+  library: Library;
   profile: Row | null;
   exercises: Row[];
   templates: Row[];
@@ -540,18 +553,58 @@ export async function importStrong(
   };
 }
 
+const EXPORT_PAGE = 500;
+
+/** Por qué se ordena cada tabla sin `id`; con otro orden, una página repetiría o saltaría filas. */
+const PAGE_ORDER: Record<string, string[]> = {
+  session_feedback: ['session_id'],
+  favorite_foods: ['food_id'],
+  shop_prefs: ['user_id'],
+  ai_access: ['user_id'],
+  ai_use: ['day', 'task'],
+  lift_goals: ['user_id', 'lift'],
+};
+
+type ListAnswer = PromiseLike<{ data: unknown; error: unknown }>;
+interface ListQuery extends ListAnswer {
+  order(column: string): ListQuery;
+  // Los clientes falsos de las pruebas no las traen todas: ahí llega todo de una vez.
+  gt?: (column: string, value: unknown) => ListQuery;
+  limit?: (count: number) => ListQuery;
+  range?: (from: number, to: number) => ListAnswer;
+}
+
+/** Todas las filas: el Data API puede recortar la respuesta, y aquí faltaría sin aviso. */
+async function listAll(table: string, build: () => unknown): Promise<Row[]> {
+  const order = PAGE_ORDER[table];
+  const rows: Row[] = [];
+  for (;;) {
+    let query = build() as ListQuery;
+    for (const column of order ?? ['id']) query = query.order(column);
+    const paged = order ? query.range : query.gt && query.limit;
+    let answer: ListAnswer = query;
+    if (paged && order) {
+      answer = query.range!(rows.length, rows.length + EXPORT_PAGE - 1);
+    } else if (paged) {
+      // Desde la última y no por posición: borrar a media lectura recorrería las demás.
+      if (rows.length) query = query.gt!('id', rows[rows.length - 1].id);
+      answer = query.limit!(EXPORT_PAGE);
+    }
+    const { data, error } = await answer;
+    if (error) throw new Error('export_failed');
+    const page = (data ?? []) as Row[];
+    rows.push(...page);
+    if (!paged || page.length < EXPORT_PAGE) return rows;
+  }
+}
+
 async function listEq(
   client: ImportStoreClient,
   table: string,
   col: string,
   val: unknown,
 ): Promise<Row[]> {
-  const { data, error } = await client
-    .from(table)
-    .select('*')
-    .eq(col, val);
-  if (error) throw new Error('export_failed');
-  return (data ?? []) as Row[];
+  return listAll(table, () => client.from(table).select('*').eq(col, val));
 }
 
 async function listOr(
@@ -559,9 +612,7 @@ async function listOr(
   table: string,
   expr: string,
 ): Promise<Row[]> {
-  const { data, error } = await client.from(table).select('*').or(expr);
-  if (error) throw new Error('export_failed');
-  return (data ?? []) as Row[];
+  return listAll(table, () => client.from(table).select('*').or(expr));
 }
 
 async function listIn(
@@ -573,14 +624,37 @@ async function listIn(
   const rows: Row[] = [];
   // La lista viaja en la URL: por lotes para no pasar su límite.
   for (let i = 0; i < vals.length; i += 150) {
-    const { data, error } = await client
-      .from(table)
-      .select('*')
-      .in(col, vals.slice(i, i + 150));
-    if (error) throw new Error('export_failed');
-    rows.push(...((data ?? []) as Row[]));
+    const batch = vals.slice(i, i + 150);
+    rows.push(...(await listAll(table, () => client.from(table).select('*').in(col, batch))));
   }
   return rows;
+}
+
+/** La biblioteca compartida completa, solo con lo que sirve para reconocerla. */
+export async function listLibrary(client: ImportStoreClient): Promise<Library> {
+  const list = async (table: 'exercises' | 'foods') =>
+    (
+      await listAll(table, () =>
+        client.from(table).select('id,slug,name').or('user_id.is.null'),
+      )
+    ).map(
+      (row): LibraryRow => ({
+        id: row.id as string,
+        slug: (row.slug as string | null) ?? null,
+        name: row.name as string,
+      }),
+    );
+  const [exercises, foods] = await Promise.all([list('exercises'), list('foods')]);
+  return { exercises, foods };
+}
+
+/** Todos los textos de un valor, también dentro de jsonb. */
+function collectStrings(value: unknown, found: Set<string>): Set<string> {
+  if (typeof value === 'string') found.add(value);
+  else if (value && typeof value === 'object') {
+    for (const inner of Object.values(value)) collectStrings(inner, found);
+  }
+  return found;
 }
 
 /** Exporta TODOS los datos del usuario como JSON (F06). */
@@ -588,8 +662,9 @@ export async function exportMe(
   client: ImportStoreClient,
   userId: string,
 ): Promise<ExportDump> {
-  const [profileRows, exercises, templates, sessions, sets, personalRecords, foods] =
+  const [library, profileRows, exercises, templates, sessions, sets, personalRecords, foods] =
     await Promise.all([
+      listLibrary(client),
       listEq(client, 'profiles', 'id', userId),
       listEq(client, 'exercises', 'user_id', userId),
       listEq(client, 'workout_templates', 'user_id', userId),
@@ -677,9 +752,7 @@ export async function exportMe(
     'meal_id',
     savedMeals.map((m) => m.id),
   );
-  return {
-    exportedAt: new Date().toISOString(),
-    userId,
+  const own = {
     profile: profileRows[0] ?? null,
     exercises,
     templates,
@@ -716,6 +789,17 @@ export async function exportMe(
     aiUse,
     techniqueSets,
     liftGoals,
+  };
+  const used = collectStrings(own, new Set());
+  return {
+    exportedAt: new Date().toISOString(),
+    userId,
+    // Para recuperar aunque la biblioteca se recargue con otros ids.
+    library: {
+      exercises: library.exercises.filter((row) => used.has(row.id)),
+      foods: library.foods.filter((row) => used.has(row.id)),
+    },
+    ...own,
   };
 }
 
