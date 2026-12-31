@@ -591,6 +591,9 @@ test('propiedades con miles de semanas al azar', async () => {
         // Con algo que consultar no se propone volver a comer menos.
         if (after.some((s) => s.kind === 'resume')) {
           expect(acceptAll(later, after).targets).toEqual(data.targets);
+        } else if (after.some((s) => s.id === 'thin')) {
+          // Ya muy delgada, tras el descanso se propone quedarse: nunca comer menos.
+          expect(toKcal(byId(after, 'thin'))).toBeGreaterThanOrEqual(out.targets.default.kcal - 5);
         } else {
           expect(after[0].kind).toBe('consult');
         }

@@ -1,6 +1,7 @@
 /** Aplica solo las sugerencias aceptadas. Puro, no muta. */
 import type { TargetsByDay } from '../foods/store';
 import { addDays } from '../stats/calendar';
+import { atWeight } from './body';
 import { shiftTargets, targetsFor } from './plan';
 import { currentWeight } from './review';
 import type { NutriAnswers, NutriSuggestion, NutriWeekData, PlanState } from './types';
@@ -20,7 +21,7 @@ export function applyNutriSuggestions(
   const state = structuredClone(data.state);
   let targets = structuredClone(data.targets);
   const accepted = suggestions.filter((s) => acceptedIds.includes(s.id));
-  if (accepted.length) answers.weightKg = currentWeight(data);
+  if (accepted.length) Object.assign(answers, atWeight(answers, currentWeight(data)));
 
   const move = (toKcal: number) => {
     targets = shiftTargets(targets, toKcal - targets.default.kcal, answers.method);

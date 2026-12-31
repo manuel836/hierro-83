@@ -17,6 +17,7 @@ import { listWeightPoints } from '../weight/store';
 import { seenOf } from '../reviews';
 import { applyNutriSuggestions } from './apply';
 import { measureMaintenance } from './energy';
+import { checkedFat } from './body';
 import { buildNutriPlan, startError, startState } from './plan';
 import { REQUIRED_TEXT } from './review';
 import type {
@@ -297,7 +298,8 @@ export async function createNutriPlan(
   input: NutriCreateInput,
   now: Date = new Date(),
 ): Promise<NutriPlanView> {
-  const { id, answers, startedOn, replace } = input;
+  const { id, startedOn, replace } = input;
+  const answers = checkedFat(input.answers);
   const today = toLocalDate(now);
   // Un día de margen: el teléfono puede estar en otra zona horaria.
   if (startedOn < addDays(today, -1) || startedOn > addDays(today, 1)) {

@@ -121,7 +121,12 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
   const [draft, setDraft] = useState<Draft>(() => firstDraft(saved?.draft ?? {}, start, redo));
   // La salud no se guarda: al volver se pregunta otra vez y luego se sigue donde iba.
   const [resume, setResume] = useState<StepId | null>(
-    saved && !HEALTH.includes(saved.step) ? saved.step : null,
+    // Un borrador de antes de que se preguntara por su peso regresa hasta ahí.
+    saved && !HEALTH.includes(saved.step)
+      ? saved.step !== 'body' && saved.draft.trend === undefined
+        ? 'weight-trend'
+        : saved.step
+      : null,
   );
   const [step, setStep] = useState<StepId>(() => {
     if (!saved) return 'goal';
@@ -693,7 +698,17 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
           <form
             noValidate
             onSubmit={(e) =>
-              submit(e, {}, { known: rangeError(draft.knownText, LIMITS.knownMaintenance, 'kcal') })
+              submit(
+                e,
+                {},
+                {
+                  known:
+                    rangeError(draft.knownText, LIMITS.knownMaintenance, 'kcal') ??
+                    (ate && toAnswers(draft).knownMaintenance === null
+                      ? 'Con esas calorías tu peso no habría cambiado así. Revísalas o toca «No lo sé».'
+                      : undefined),
+                },
+              )
             }
             className="flex flex-col gap-3"
           >

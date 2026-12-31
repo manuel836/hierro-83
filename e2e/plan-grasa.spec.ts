@@ -3,6 +3,8 @@
  * meta recomendada y visto bueno médico. API simulada (page.route).
  */
 import { expect, test, type Page } from '@playwright/test';
+import { activityOf, formulaMaintenance } from '../lib/nutriplan/energy';
+import type { NutriAnswers } from '../lib/nutriplan/types';
 
 const DRAFT_KEY = 'h83-nutriplan-draft';
 const BASE = { goal: 'lose', sex: 'male', ageText: '30', heightText: '170', weightText: '80' };
@@ -185,6 +187,32 @@ test('bajó sin buscarlo: no puede seguir y no se guarda', async ({ page }) => {
   await expect(page.getByText('Dime si lo buscabas.')).toBeVisible();
 });
 
+test('un porcentaje que no cabe en su cuerpo no avanza', async ({ page }) => {
+  await open(page, { weightText: '110' });
+  await toFat(page);
+  await option(page, 'Sé mi porcentaje');
+  await page.getByLabel('Porcentaje de grasa').fill('10');
+  await tap(page, 'Báscula o plicómetro');
+  await tap(page, 'Siguiente');
+  await expect(page.getByText(/^No cuadra con tu peso y tu estatura/)).toBeVisible();
+  await fits(page);
+  await page.getByLabel('Porcentaje de grasa').fill('30');
+  await tap(page, 'Siguiente');
+  await title(page, '¿Tienes un peso meta?');
+});
+
+test('un borrador de antes regresa a la pregunta de su peso', async ({ page }) => {
+  await page.addInitScript(
+    ([key, value]) => localStorage.setItem(key, value),
+    [DRAFT_KEY, JSON.stringify({ draft: { ...BASE, bodyFat: 'average', experience: 'mid', trainingDays: 4 }, step: 'job' })] as const,
+  );
+  await open(page);
+  await title(page, 'Por tu seguridad');
+  await tap(page, 'Nada de esto');
+  await tap(page, 'No');
+  await title(page, '¿Qué hizo tu peso en los últimos 3 meses?');
+});
+
 test('presión alta: puede hacer el plan sin bajar', async ({ page }) => {
   const sent = await open(page, { goalWeightText: '72' });
   await title(page, 'Por tu seguridad');
@@ -263,9 +291,15 @@ test('bajó 4 kg a propósito: de lo que comía sale su gasto', async ({ page })
   }
   await title(page, '¿Sabes cuántas calorías comías en esos meses?');
   await expect(page.getByLabel('Calorías que comías al día')).toHaveValue('');
+  // Lo que no cuadra con su cuerpo se dice, no se ignora.
+  await page.getByLabel('Calorías que comías al día').fill('1100');
+  await tap(page, 'Siguiente');
+  await expect(page.getByText(/^Con esas calorías tu peso no habría cambiado así/)).toBeVisible();
   await page.getByLabel('Calorías que comías al día').fill('2500');
   await fits(page);
   await tap(page, 'Siguiente');
   const answers = await finish(page, sent);
-  expect(answers.knownMaintenance).toBe(2840);
+  // 2500 + 4 × 7700 / 91 = 2838; la mitad la pone la ecuación.
+  const a = answers as unknown as NutriAnswers;
+  expect(answers.knownMaintenance).toBe(Math.round((2838.46 + formulaMaintenance(a, activityOf(a).pal)) / 20) * 10);
 });

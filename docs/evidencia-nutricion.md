@@ -58,19 +58,22 @@ La app no es consejo médico: no diagnostica ni prescribe.
   persona con la usual para su sexo, estatura y peso (Janmahasatian et al. 2005,
   doi 10.2165/00003088-200544100-00004, C) y cada kilo de diferencia mueve 22 kcal × actividad
   (Cunningham 1980, doi 10.1093/ajcn/33.11.2372, C). Con la grasa usual nada cambia; el tope
-  es 20 % del gasto. En fisicoculturistas y deportistas musculosos el gasto en reposo se
-  predijo bien con ecuaciones de masa magra (Tinsley et al. 2019, doi 10.1139/apnm-2018-0412,
-  C).
+  es 20 % del gasto. En 27 deportistas muy musculosos casi todas las ecuaciones se
+  quedaron cortas; la de Cunningham fue de las dos que podrían servir (Tinsley et al. 2019,
+  doi 10.1139/apnm-2018-0412, C).
 - **Medir falla.** Con cinta el error fue de ±3.7 puntos de grasa en hombres y ±4.8 en mujeres
   (Potter et al. 2022, doi 10.3389/fphys.2022.868627, C). Por eso con cinta, báscula o
-  plicómetro solo cuenta 70 % de la diferencia, y toda con DEXA.
+  plicómetro solo cuenta 70 % de la diferencia, y toda con DEXA; alrededor de cada corte los
+  números cambian poco a poco, y una medida que no cabe en su estatura y su peso no cuenta.
+  Las fórmulas de la cinta son las de Foulis et al. 2023 (doi 10.3389/fphys.2023.1183836, C).
 - **El índice de masa corporal es solo un freno.** En deportistas marca sobrepeso a muchos que
   tienen poca grasa (Ode et al. 2007, doi 10.1249/01.mss.0000247008.19127.3e, C). Debajo de
   18.5 no hay plan para bajar ni recomponer; debajo de 20 no se ofrece bajar y recomponer va
-  sin recorte; con la grasa medida ya no decide si queda poca grasa por bajar.
+  sin recorte; debajo de 23 no hay ritmo rápido ni se aconseja bajar, aunque tenga grasa.
 - **Práctico (grasa corporal):** el 70 %; poca grasa bajo 15 % en hombres y 23 % en mujeres,
   bastante desde 25 y 33 %; con menos de 8 y 16 % no se ofrece bajar (sin decir el sexo, el
-  punto medio); que de cada cambio de peso 25 % sea masa magra, y la meta que se recomienda.
+  punto medio); que de cada cambio de peso 25 % sea masa magra, la meta que se recomienda,
+  y que lo que comía hace meses valga la mitad y la ecuación la otra.
 
 ## Bajar de peso
 

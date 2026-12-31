@@ -3,7 +3,7 @@
  * conviene. Los cortes son criterio práctico (docs/evidencia-nutricion.md). Puro.
  */
 import { num } from '../format';
-import type { NutriAnswers, NutriEvidenceId, NutriGoal, Sex } from './types';
+import type { FatMeasure, NutriAnswers, NutriEvidenceId, NutriGoal, Sex } from './types';
 
 type Body = Pick<NutriAnswers, 'sex' | 'heightCm' | 'weightKg' | 'fat'>;
 
@@ -17,6 +17,8 @@ export const FAT_LIMITS: Record<Sex, readonly [number, number]> = {
 const LEAN_UNDER = { male: 15, female: 23, unspecified: 19 } as const;
 /** Desde aquí es bastante. */
 const HIGH_FROM = { male: 25, female: 33, unspecified: 29 } as const;
+/** La medida falla unos 4 puntos: alrededor de cada corte se pasa poco a poco. */
+const BLUR = 3;
 /** Con menos de esto ya no conviene bajar. */
 const TOO_LEAN = { male: 8, female: 16, unspecified: 12 } as const;
 
@@ -96,6 +98,60 @@ export function tooLeanToLose(a: Pick<NutriAnswers, 'sex' | 'weightKg' | 'fat'>)
   return pct !== null && pct < TOO_LEAN[a.sex];
 }
 
+/** ¿Le queda poca grasa? Con la medida, contando que falla. */
+export const littleFat = (a: Pick<NutriAnswers, 'sex' | 'weightKg' | 'fat' | 'bodyFat'>): boolean =>
+  a.fat ? fatPctNow(a)! < LEAN_UNDER[a.sex] + BLUR : a.bodyFat === 'lean';
+
+/** Un valor que depende de la grasa: fijo por nivel si es a ojo; medida, sin escalones. */
+export function byFat(
+  a: Pick<NutriAnswers, 'sex' | 'weightKg' | 'fat' | 'bodyFat'>,
+  value: { lean: number; average: number; high: number },
+): number {
+  const pct = fatPctNow(a);
+  if (pct === null) return value[a.bodyFat === 'unknown' ? 'average' : a.bodyFat];
+  const between = (from: number, to: number, cut: number) =>
+    from + Math.max(0, Math.min(1, (pct - cut + BLUR) / (2 * BLUR))) * (to - from);
+  const [low, high] = [LEAN_UNDER[a.sex], HIGH_FROM[a.sex]];
+  return pct < (low + high) / 2
+    ? between(value.lean, value.average, low)
+    : between(value.average, value.high, high);
+}
+
+/** Masa magra entre estatura al cuadrado que se cree; con escáner, más. */
+const LEAN_INDEX = {
+  low: { male: 14, female: 11, unspecified: 12 },
+  high: { male: 30, female: 25, unspecified: 27.5 },
+  scan: { male: 36, female: 30, unspecified: 33 },
+} as const;
+
+/** ¿Ese porcentaje cabe en un cuerpo de esa estatura y ese peso? */
+export function fatIsPlausible(
+  a: Pick<NutriAnswers, 'sex' | 'heightCm' | 'weightKg'>,
+  { pct, from }: Pick<FatMeasure, 'pct' | 'from'>,
+): boolean {
+  const [low, high] = FAT_LIMITS[a.sex];
+  const index = (a.weightKg * (1 - pct / 100)) / (a.heightCm / 100) ** 2;
+  return (
+    pct >= low &&
+    pct <= high &&
+    index >= LEAN_INDEX.low[a.sex] &&
+    index <= LEAN_INDEX[from === 'scan' ? 'scan' : 'high'][a.sex]
+  );
+}
+
+/** Las respuestas con otro peso: el nivel de grasa se pone al día con la medida. */
+export function atWeight(a: NutriAnswers, weightKg: number): NutriAnswers {
+  const now = { ...a, weightKg };
+  return a.fat ? { ...now, bodyFat: fatLevel(a.sex, fatPctNow(now)!) } : now;
+}
+
+/** Lo que llega al empezar: la medida es de hoy, manda sobre el nivel, y si no cuadra no cuenta. */
+export function checkedFat(a: NutriAnswers): NutriAnswers {
+  if (!a.fat) return a;
+  if (!fatIsPlausible(a, a.fat)) return { ...a, fat: null, bodyFat: 'unknown' };
+  return { ...a, fat: { ...a.fat, atKg: a.weightKg }, bodyFat: fatLevel(a.sex, a.fat.pct) };
+}
+
 /** El freno para bajar: muy delgada por su índice de masa corporal o por su grasa. */
 export const tooThinToLose = (a: Body): boolean => bmi(a) < 20 || tooLeanToLose(a);
 
@@ -119,11 +175,13 @@ export function goalAdvice(a: NutriAnswers): GoalAdvice | null {
   if (a.goal === 'gain') {
     // Con IMC bajo 20 no se ofrece bajar, tenga la grasa que tenga.
     if (level !== 'high' || bmi(a) < 20) return null;
-    return novice
+    // Con un peso normal no se propone bajar: le quedaría poco para el freno.
+    const slim = bmi(a) < 23;
+    return novice || slim
       ? {
           goal: 'recomp',
           title: 'Mejor las dos cosas a la vez',
-          text: `Tienes bastante grasa${cited} y llevas poco o nada con las pesas: te conviene más ganar músculo mientras bajas grasa que subir de peso.`,
+          text: `Tienes bastante grasa${cited}${slim ? ', aunque tu peso va con tu estatura' : ' y llevas poco o nada con las pesas'}: te conviene más ganar músculo mientras bajas grasa que subir de peso.`,
           evidence: ['naddafha-2026'],
           required: false,
         }
@@ -147,13 +205,14 @@ export function goalAdvice(a: NutriAnswers): GoalAdvice | null {
     };
   }
   if (level === 'lean') {
-    const heavy = bmi(a) >= 25;
+    // A ojo no se sabe si su peso es músculo.
+    const heavy = pct !== null && bmi(a) >= 25;
     return {
       goal: 'gain',
       title: 'Mejor ganar músculo',
       text: `Ya tienes poca grasa${cited}: te conviene más ganar músculo que bajar. ${
         heavy
-          ? 'En las tablas tu peso sale «alto» por el músculo, no por grasa.'
+          ? 'En las tablas tu peso sale «alto», pero por esa medida es músculo y no grasa.'
           : 'Con poca grasa, bajar suele costar músculo.'
       }`,
       evidence: [

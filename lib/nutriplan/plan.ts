@@ -1,7 +1,7 @@
 /** Metas del día, reparto por comidas y límites de seguridad. Puro, sin red. */
 import type { NutritionTarget, TargetsByDay } from '../foods/store';
 import { addDays } from '../stats/calendar';
-import { leanKg, tooThinToLose } from './body';
+import { byFat, leanKg, littleFat, tooThinToLose } from './body';
 import { activityOf, energyOf, formulaMaintenance, KCAL_PER_KG } from './energy';
 import { METHODS, methodBlock } from './methods';
 import { planReasons, planTips, planWarnings, supplementAdvice } from './reasons';
@@ -59,8 +59,7 @@ export function paceBlock(a: NutriAnswers, pace: Pace): string | null {
     if (pace !== 'fast') return null;
     if (a.gentle) return 'Por lo que contestaste de tu salud, conviene ir con calma.';
     if (a.age >= 60) return 'Desde los 60 años conviene cuidar más el músculo.';
-    // Con la grasa medida, el índice de masa corporal ya no dice si le queda poca.
-    if (a.bodyFat === 'lean' || (!a.fat && bmi < 23)) return 'Con poca grasa por bajar, ir rápido cuesta músculo.';
+    if (littleFat(a) || bmi < 23) return 'Con poca grasa por bajar, ir rápido cuesta músculo.';
     if (a.dietedWeeks >= 12) return 'Ya llevas meses a dieta: apretar más te cansaría.';
     if (a.sleep === 'less-6') return 'Durmiendo poco, una parte menor de lo que bajas es grasa: primero descansa.';
   }
@@ -86,8 +85,8 @@ const DEFICIT: Record<Pace, { share: number; cap: number }> = {
   fast: { share: 0.25, cap: 750 },
 };
 /** Lo más que se baja por semana, como parte del peso. */
-const MAX_WEEKLY_LOSS = { lean: 0.005, average: 0.008, unknown: 0.008, high: 0.01 } as const;
-const RECOMP_DEFICIT = { lean: 0.05, average: 0.1, unknown: 0.1, high: 0.15 } as const;
+const MAX_WEEKLY_LOSS = { lean: 0.005, average: 0.008, high: 0.01 };
+const RECOMP_DEFICIT = { lean: 0.05, average: 0.1, high: 0.15 };
 /** Parte del gasto que se suma para ganar músculo. */
 const SURPLUS: Record<LiftingExperience, Record<Pace, number>> = {
   none: { slow: 0.05, normal: 0.1, fast: 0.15 },
@@ -107,9 +106,9 @@ const MARGIN = 0.065;
 const MOST = { share: 0.25, cap: 750 };
 
 const carefulShare = (a: NutriAnswers) => (a.age >= 60 || a.gentle ? 0.85 : 1);
-const leanShare = (a: NutriAnswers) => (a.bodyFat === 'lean' ? 0.6 : 1);
+const leanShare = (a: NutriAnswers) => byFat(a, { lean: 0.6, average: 1, high: 1 });
 const marginOf = (a: NutriAnswers, maintenance: number) =>
-  maintenance * MARGIN * (carefulShare(a) * leanShare(a) < 1 ? 0.5 : 1);
+  maintenance * MARGIN * (carefulShare(a) < 1 ? 0.5 : byFat(a, { lean: 0.5, average: 1, high: 1 }));
 
 /** Calorías para el objetivo a partir del gasto, nunca bajo el mínimo. Sin `source`, sin margen. */
 export function caloriesFor(
@@ -132,17 +131,17 @@ export function caloriesFor(
   const lean = leanShare(a);
   const deficit =
     a.goal === 'recomp'
-      ? Math.min(maintenance * RECOMP_DEFICIT[a.bodyFat], 400) * careful
+      ? Math.min(maintenance * byFat(a, RECOMP_DEFICIT), 400) * careful
       : Math.min(
           maintenance * DEFICIT[pace].share * careful * lean,
           DEFICIT[pace].cap * careful * lean,
-          (MAX_WEEKLY_LOSS[a.bodyFat] * a.weightKg * KCAL_PER_KG) / 7,
+          (byFat(a, MAX_WEEKLY_LOSS) * a.weightKg * KCAL_PER_KG) / 7,
         );
   if (source !== 'formula') return safe(maintenance - deficit);
   const most = Math.min(
     maintenance * MOST.share,
     MOST.cap,
-    (MAX_WEEKLY_LOSS[a.bodyFat] * a.weightKg * KCAL_PER_KG) / 7,
+    (byFat(a, MAX_WEEKLY_LOSS) * a.weightKg * KCAL_PER_KG) / 7,
   );
   return safe(maintenance - Math.max(deficit, Math.min(deficit + marginOf(a, maintenance), most)));
 }
@@ -193,12 +192,11 @@ export function referenceWeight(
 
 /** Gramos de proteína por kilo del peso de referencia. */
 export function proteinPerKg(a: NutriAnswers): number {
-  const lean = a.bodyFat === 'lean';
   if (a.trainingDays === 0) {
     return { lose: 1.6, recomp: 1.8, gain: 1.6, maintain: 1.2 }[a.goal];
   }
-  if (a.goal === 'lose') return (lean ? 2.4 : 2) + (safePace(a) === 'fast' ? 0.2 : 0);
-  if (a.goal === 'recomp') return lean ? 2.2 : 2;
+  if (a.goal === 'lose') return byFat(a, { lean: 2.4, average: 2, high: 2 }) + (safePace(a) === 'fast' ? 0.2 : 0);
+  if (a.goal === 'recomp') return byFat(a, { lean: 2.2, average: 2, high: 2 });
   return a.goal === 'gain' ? 1.8 : 1.6;
 }
 

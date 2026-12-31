@@ -5,7 +5,7 @@
  */
 import { count, num } from '../format';
 import { addDays } from '../stats/calendar';
-import { tooThinToLose } from './body';
+import { atWeight, tooThinToLose } from './body';
 import {
   activityOf,
   blend,
@@ -113,7 +113,7 @@ function factsOf(data: NutriReviewData) {
     to,
     targetKcal,
   });
-  const now = { ...answers, weightKg: weight };
+  const now = atWeight(answers, weight);
   const losing = answers.goal === 'lose' || answers.goal === 'recomp';
   /** El ritmo al que apunta el plan. */
   const expected =
@@ -256,9 +256,14 @@ function resumeRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
   };
 }
 
-/** Al bajar, el freno: ya muy delgada, se propone quedarse ahí. Decide la persona. */
+/**
+ * Al bajar, el freno: ya muy delgada, se propone quedarse ahí. Decide la persona; si sigue, va
+ * después de lo que sube comida y antes de lo que podría quitarla.
+ */
 function thinRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
-  if (data.answers.goal !== 'lose' || !tooThinToLose(f.now)) return null;
+  if (!f.losing || !tooThinToLose(f.now)) return null;
+  // Recomponer estando delgada va sin recorte: solo se dice si el plan aún lo trae.
+  if (data.answers.goal === 'recomp' && f.from_kcal > data.state.maintenance - 75) return null;
   const to = Math.max(round10(data.state.maintenance), KCAL_FLOOR[data.answers.sex]);
   return {
     id: 'thin',
@@ -275,11 +280,11 @@ function thinRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
 
 function maintainRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
   const { goal, goalWeightKg } = data.answers;
-  if (goalWeightKg === null || !data.weights.length) return thinRule(data, f);
+  if (goalWeightKg === null || !data.weights.length) return null;
   const reached =
     (goal === 'lose' && f.weight <= goalWeightKg + 0.2) ||
     (goal === 'gain' && f.weight >= goalWeightKg - 0.2);
-  if (!reached) return thinRule(data, f);
+  if (!reached) return null;
   const to = Math.max(round10(data.state.maintenance), KCAL_FLOOR[data.answers.sex]);
   return {
     id: 'maintain',
@@ -677,7 +682,10 @@ function inPortions(s: NutriSuggestion, data: NutriReviewData, f: Facts): NutriS
     pace: `${step}: bajas más despacio y con menos hambre.`,
     break: `${step} durante ${count(s.kind === 'break' ? s.weeks : 1, 'semana', 'semanas')}. Esto no baja más grasa: es para el hambre y para que puedas seguir.`,
     resume: 'Terminó tu descanso: vuelve a las porciones que tenías.',
-    maintain: `${step} para quedarte en tu peso.`,
+    maintain:
+      Math.abs(delta) < 50
+        ? 'Sigue con las porciones de hoy para quedarte en tu peso.'
+        : `${step} para quedarte en tu peso.`,
   }[s.kind];
   const title = {
     calories: step,
@@ -719,7 +727,7 @@ function suggestionsFor(data: NutriReviewData, f: Facts): NutriSuggestion[] {
   const onBreak = data.state.break !== null;
   const rules = onBreak
     ? [stopRule, thinRule, resumeRule]
-    : [stopRule, maintainRule, raiseRule, breakRule, paceRule, measureRule, recalcRule];
+    : [stopRule, maintainRule, raiseRule, breakRule, paceRule, thinRule, measureRule, recalcRule];
   for (const rule of rules) {
     const found = rule(data, f);
     if (!found) continue;

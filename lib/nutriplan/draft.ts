@@ -1,6 +1,6 @@
 /** Borrador del cuestionario: qué se pregunta y cómo se vuelve un perfil. Puro. */
-import { FAT_LIMITS, fatLevel, goalAdvice, tapePct } from './body';
-import { KCAL_PER_KG } from './energy';
+import { checkedFat, FAT_LIMITS, goalAdvice, tapePct } from './body';
+import { activityOf, formulaMaintenance, KCAL_PER_KG, knownIsPlausible } from './energy';
 import { methodBlock } from './methods';
 import type { FatMeasure, NutriAnswers, Sex } from './types';
 
@@ -190,16 +190,21 @@ function fatOf(draft: Draft, sex: Sex, heightCm: number, weightKg: number): FatM
 /** Los días que abarcan los 3 meses. */
 const TREND_DAYS = 91;
 
-/** Las calorías con las que se mantiene: las que dio o, si su peso cambió, las que salen de ahí. */
-function knownOf(draft: Draft): number | null {
+/**
+ * Las calorías con las que se mantiene: las que dio o, si su peso cambió, las que salen de ahí. Eso
+ * es un recuerdo de tres meses y casi todos anotamos de menos: vale la mitad y la ecuación la otra.
+ * Lo que no cuadra con la ecuación no cuenta.
+ */
+function knownOf(draft: Draft, answers: NutriAnswers): number | null {
   const known = readNumber(draft.knownText);
   if (draft.trend !== 'up' && draft.trend !== 'down') return known;
   const kg = readNumber(draft.trendKgText);
   // Lo que comía no es su mantenimiento: sin los kilos no dice nada.
   if (known === null || !inRange(kg, LIMITS.trendKg)) return null;
   const gained = draft.trend === 'up' ? kg! : -kg!;
-  const value = Math.round((known - (gained * KCAL_PER_KG) / TREND_DAYS) / 10) * 10;
-  return inRange(value, LIMITS.knownMaintenance) ? value : null;
+  const value = known - (gained * KCAL_PER_KG) / TREND_DAYS;
+  const formula = formulaMaintenance(answers, activityOf(answers).pal);
+  return knownIsPlausible(value, formula) ? Math.round((value + formula) / 20) * 10 : null;
 }
 
 export function toAnswers(draft: Draft): NutriAnswers {
@@ -207,7 +212,6 @@ export function toAnswers(draft: Draft): NutriAnswers {
   const trainingDays = draft.trainingDays ?? 0;
   const trains = trainingDays > 0;
   const goalWeight = readNumber(draft.goalWeightText);
-  const known = knownOf(draft);
   const sex = draft.sex ?? 'unspecified';
   const heightCm = readNumber(draft.heightText) ?? 0;
   const weightKg = readNumber(draft.weightText) ?? 0;
@@ -218,7 +222,7 @@ export function toAnswers(draft: Draft): NutriAnswers {
   const method = draft.method ?? 'flexible';
   const excluded = draft.excluded ?? [];
   const unavailable = draft.unavailable ?? [];
-  return {
+  const answers: NutriAnswers = checkedFat({
     goal,
     pace: draft.pace ?? 'normal',
     goalWeightKg: goal === 'lose' || goal === 'gain' ? goalWeight : null,
@@ -227,7 +231,7 @@ export function toAnswers(draft: Draft): NutriAnswers {
     age: Math.floor(readNumber(draft.ageText) ?? 0),
     heightCm,
     weightKg,
-    bodyFat: fat ? fatLevel(sex, fat.pct) : (draft.bodyFat ?? 'unknown'),
+    bodyFat: draft.bodyFat ?? 'unknown',
     fat,
     experience: draft.experience ?? 'none',
     job: draft.job ?? 'sitting',
@@ -253,7 +257,7 @@ export function toAnswers(draft: Draft): NutriAnswers {
     budget: draft.budget ?? 'normal',
     eatingOut: draft.eatingOut ?? 'rarely',
     tracking: draft.counting === 'yes' ? 'portions' : (draft.tracking ?? 'macros'),
-    knownMaintenance: draft.counting === 'yes' ? null : known,
+    knownMaintenance: null,
     dietedWeeks: goal === 'lose' || goal === 'recomp' ? (draft.dietedWeeks ?? 0) : 0,
     obstacles: draft.obstacles ?? [],
     sugaryDrinks: draft.sugaryDrinks ?? 'none',
@@ -263,7 +267,8 @@ export function toAnswers(draft: Draft): NutriAnswers {
     supplements: draft.supplements ?? [],
     gentle,
     lowSodium: draft.lowSodium ?? false,
-  };
+  });
+  return draft.counting === 'yes' ? answers : { ...answers, knownMaintenance: knownOf(draft, answers) };
 }
 
 const text = (value: number | null) => (value === null ? '' : String(value));

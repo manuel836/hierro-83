@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { num } from '../../lib/format';
-import { FAT_LIMITS, tapePct } from '../../lib/nutriplan/body';
+import { FAT_LIMITS, fatIsPlausible, tapePct } from '../../lib/nutriplan/body';
 import { inRange, LIMITS, readNumber, type Draft } from '../../lib/nutriplan/draft';
 import type { Sex } from '../../lib/nutriplan/types';
 import OptionList from '../planner/OptionList';
@@ -27,6 +27,13 @@ const rangeError = (text: string | undefined, limits: readonly [number, number],
     ? undefined
     : `Escribe un número entre ${num(limits[0])} y ${num(limits[1])} ${unit}.`;
 
+/** ¿Cabe esa grasa en su peso y su estatura? */
+const fits = (draft: Draft, sex: Sex, pct: number, from: 'scan' | 'device' | 'tape') =>
+  fatIsPlausible(
+    { sex, heightCm: readNumber(draft.heightText) ?? 0, weightKg: readNumber(draft.weightText) ?? 0 },
+    { pct, from },
+  );
+
 /** Lo que sale con la cinta; null mientras falte una medida. */
 function measure(draft: Draft, sex: Sex): { pct: number | null } | null {
   const heightCm = readNumber(draft.heightText);
@@ -35,7 +42,8 @@ function measure(draft: Draft, sex: Sex): { pct: number | null } | null {
   const hipCm = readNumber(draft.hipText);
   if (!heightCm || !inRange(waistCm, LIMITS.waistCm) || !inRange(neckCm, LIMITS.neckCm)) return null;
   if (sex !== 'male' && !inRange(hipCm, LIMITS.hipCm)) return null;
-  return { pct: tapePct(sex, { heightCm, waistCm: waistCm!, neckCm: neckCm!, hipCm }) };
+  const pct = tapePct(sex, { heightCm, waistCm: waistCm!, neckCm: neckCm!, hipCm });
+  return { pct: pct !== null && fits(draft, sex, pct, 'tape') ? pct : null };
 }
 
 /** Su grasa corporal: la que ya sabe, con cinta o a ojo. */
@@ -53,9 +61,14 @@ export default function BodyFatStep({ draft, errors, onChange, onMode, onEye, on
     opened.current?.scrollIntoView({ block: 'start' });
   }, [mode]);
 
+  const pctError = () => {
+    const range = rangeError(draft.fatPctText, FAT_LIMITS[sex], '%');
+    if (range || fits(draft, sex, readNumber(draft.fatPctText)!, draft.fatFrom ?? 'scan')) return range;
+    return 'No cuadra con tu peso y tu estatura. Revísalo, mídete con cinta o elige «A ojo».';
+  };
   const submitKnown = (event: React.FormEvent) =>
     onSubmit(event, {
-      pct: rangeError(draft.fatPctText, FAT_LIMITS[sex], '%'),
+      pct: pctError(),
       from: draft.fatFrom ? undefined : 'Elige con qué lo mediste.',
     });
   const submitTape = (event: React.FormEvent) =>
