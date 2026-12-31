@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { mayTry } from '../../../../lib/auth/attempts';
+import { fromOtherSite } from '../../../../lib/auth/origin';
 import { signOut, verifyCode } from '../../../../lib/auth/session';
 import { getServerClient } from '../../../../lib/db/server';
 
 const bodySchema = z.object({
-  email: z.string().trim().email(),
+  email: z.string().trim().max(254).email(),
   code: z.string().trim().regex(/^\d{4,10}$/),
 });
 
@@ -14,9 +16,13 @@ const bodySchema = z.object({
  * `profiles`, la base rechaza todo lo que el usuario guarde.
  */
 export async function POST(request: Request) {
+  if (fromOtherSite(request)) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: 'invalid_code' }, { status: 400 });
+  }
+  if (!mayTry(request, 'verify', parsed.data.email)) {
+    return NextResponse.json({ error: 'too_many' }, { status: 429 });
   }
   try {
     const session = await verifyCode(parsed.data.email, parsed.data.code);

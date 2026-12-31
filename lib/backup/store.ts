@@ -4,6 +4,7 @@
  */
 import type { DbClient } from '../db/client';
 import { exportMe, listLibrary, type ExportDump } from '../import/strong';
+import { takeRequest } from '../limits/store';
 import { NutritionError } from '../nutrition/errors';
 import { todayLocal } from '../programs/format';
 import { recomputePrs } from '../prs/recompute';
@@ -94,6 +95,7 @@ async function backUp(client: DbClient, userId: string, shelf: Shelf, now: Date)
   // Antes de leer la base: casi siempre ya está.
   const days = await shelf.days();
   if (days.includes(day)) return { day, made: false };
+  await takeRequest(client, 'backup');
   const copy = await readOwn(client, userId);
   if (!copy) return { day, made: false };
   if (!(await shelf.write(day, await packCopy(copy)))) return { day, made: false };

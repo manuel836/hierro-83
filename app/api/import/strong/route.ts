@@ -3,6 +3,8 @@ import { getServerClient } from '../../../../lib/db/server';
 import { ApiError } from '../../../../lib/sessions/store';
 import { importStrong } from '../../../../lib/import/strong';
 import { importBodySchema } from '../../../../lib/validation/import';
+import { takeRequest } from '../../../../lib/limits/store';
+import { NutritionError } from '../../../../lib/nutrition/errors';
 
 /**
  * POST /api/import/strong — importar un CSV de Strong (F06).
@@ -34,11 +36,15 @@ export async function POST(request: Request) {
   }
 
   try {
+    await takeRequest(client, 'import');
     const summary = await importStrong(client, user.id, parsed.data.csv, {
       weightUnit: parsed.data.weightUnit,
     });
     return NextResponse.json({ summary }, { status: 201 });
   } catch (e) {
+    if (e instanceof NutritionError) {
+      return NextResponse.json({ error: e.code }, { status: e.status });
+    }
     if (e instanceof ApiError) {
       return NextResponse.json(
         { error: e.code, ...(e.details ? e.details : {}) },

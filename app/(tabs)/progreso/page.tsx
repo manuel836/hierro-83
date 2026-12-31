@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import ProgressChart from '../../../components/ProgressChart';
 import GoalsCard from '../../../components/goals/GoalsCard';
 import StrengthStats from '../../../components/StrengthStats';
+import { renewal } from '../../../components/ai/useAi';
 import type { ProgressChartPr } from '../../../components/ProgressChart';
 import type {
   MeasurementPoint,
@@ -17,6 +18,7 @@ import {
   type WeightPointWithMean,
 } from '../../../lib/weight/weight';
 import { count } from '../../../lib/format';
+import { limitText } from '../../../lib/limits/kinds';
 import type { MeasurementMetric, PhotoSide } from '../../../lib/validation/weight';
 
 const METRICS: MeasurementMetric[] = [
@@ -230,6 +232,10 @@ export default function ProgresoPage() {
       });
       if (permit.status === 400) {
         setPhotoError('Elige una foto JPG o PNG de hasta 5 MB.');
+        return;
+      }
+      if (permit.status === 429) {
+        setPhotoError(limitText(renewal()));
         return;
       }
       if (!permit.ok) throw new Error('upload_denied');

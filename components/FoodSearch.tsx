@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, ChevronDown, ScanBarcode, Star } from 'lucide-react';
 import LabelReader from './ai/LabelReader';
+import { renewal } from './ai/useAi';
 import BarcodeScanner from './BarcodeScanner';
 import FoodPortion from './FoodPortion';
 import FoodForm from './foods/FoodForm';
 import { draftFromFood, draftFromProposal, newDraft, withLabel, type Draft } from '../lib/foods/draft';
 import { searchFoods, type FoodRow } from '../lib/foods/search';
 import { num } from '../lib/format';
+import { limitText } from '../lib/limits/kinds';
 import type { FoodProposal } from '../lib/foods/openfoodfacts';
 import type { FoodCreateInput, FoodPatchInput } from '../lib/validation/food';
 
@@ -82,6 +84,8 @@ export default function FoodSearch({
   const [looking, setLooking] = useState(false);
   const [notice, setNotice] = useState('');
   const [failedCode, setFailedCode] = useState('');
+  /** Con el tope del día alcanzado: qué decir, sin ofrecer reintento. */
+  const [limit, setLimit] = useState('');
   const closePortion = useCallback(() => setSelected(null), []);
 
   const filtered = useMemo(() => searchFoods(foods, { q: query }), [foods, query]);
@@ -114,12 +118,15 @@ export default function FoodSearch({
   }
 
   /** Lo que se sabe de un código; si ya es suyo, sin preguntar. Lanza si no se pudo consultar. */
-  async function findCode(code: string): Promise<{ food?: FoodRow; proposal?: FoodProposal; partial?: boolean }> {
+  async function findCode(
+    code: string,
+  ): Promise<{ food?: FoodRow; proposal?: FoodProposal; partial?: boolean; limit?: string }> {
     // Un UPC de 12 dígitos es el mismo con un cero delante.
     const plain = (one: string) => one.replace(/^0(?=\d{12}$)/, '');
     const mine = own.find((food) => food.barcode && plain(food.barcode) === plain(code));
     if (mine) return { food: mine };
     const res = await fetch(`/api/foods/barcode/${code}`);
+    if (res.status === 429) return { limit: limitText(renewal()) };
     const { food, proposal } = (await res.json()) as { food?: FoodRow; proposal?: FoodProposal };
     if (!food && !proposal && res.status !== 404) throw new Error('lookup_failed');
     return { food, proposal, partial: !res.ok };
@@ -131,9 +138,13 @@ export default function FoodSearch({
     setLooking(true);
     const mine = turn.current;
     try {
-      const { food, proposal, partial } = await findCode(code);
+      const { food, proposal, partial, limit = '' } = await findCode(code);
       if (mine !== turn.current) return;
-      if (food) {
+      if (limit) {
+        setLooking(false);
+        setLimit(limit);
+        setFailedCode(code);
+      } else if (food) {
         select(food);
       } else if (proposal) {
         open(
@@ -149,6 +160,7 @@ export default function FoodSearch({
     } catch {
       if (mine !== turn.current) return;
       setLooking(false);
+      setLimit('');
       setFailedCode(code);
     }
   }
@@ -263,14 +275,16 @@ export default function FoodSearch({
       </p>
       {failedCode && (
         <div role="alert" className="flex flex-col gap-2">
-          <p className="text-base text-text">No se pudo consultar el código {failedCode}.</p>
-          <button
-            type="button"
-            onClick={() => void lookup(failedCode)}
-            className="h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent"
-          >
-            Reintentar
-          </button>
+          <p className="text-base text-text">{limit || `No se pudo consultar el código ${failedCode}.`}</p>
+          {!limit && (
+            <button
+              type="button"
+              onClick={() => void lookup(failedCode)}
+              className="h-12 rounded-md bg-accent px-5 text-sm font-semibold text-on-accent"
+            >
+              Reintentar
+            </button>
+          )}
         </div>
       )}
 

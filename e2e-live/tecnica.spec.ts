@@ -2,13 +2,19 @@
  * Recorrido real del análisis por video ligado al entreno: se abre desde una serie, sus medidas
  * se guardan en la base, se ven en el historial, se comparan, se exportan y se borran.
  */
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse } from '@playwright/test';
 import type { LoggedSet } from '../lib/technique/log';
 import { newAccount, openedSession, uploaded } from './cuenta';
 
-const PERSON = path.join(__dirname, '../e2e/fixtures/persona.webm');
+/** Desde memoria queda con fecha de ahora: la del archivo cae, según el día, junto a otra serie. */
+const PERSON = {
+  name: 'persona.webm',
+  mimeType: 'video/webm',
+  buffer: readFileSync(path.join(__dirname, '../e2e/fixtures/persona.webm')),
+};
 const LIFT = 'Sentadilla trasera con barra';
 
 const ok = async (response: APIResponse) => {

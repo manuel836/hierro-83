@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getServerClient } from '../../../../../lib/db/server';
+import { takeRequest } from '../../../../../lib/limits/store';
+import { NutritionError } from '../../../../../lib/nutrition/errors';
 import {
   requestSetVideoUpload,
   videoUploadSchema,
@@ -43,6 +45,7 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
   try {
+    await takeRequest(client, 'upload');
     const result = await requestSetVideoUpload(
       client,
       user.id,
@@ -51,6 +54,9 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     );
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
+    if (err instanceof NutritionError) {
+      return NextResponse.json({ error: err.code }, { status: err.status });
+    }
     if (err instanceof Error && err.message === 'set_not_found') {
       return NextResponse.json({ error: 'not_found' }, { status: 404 });
     }

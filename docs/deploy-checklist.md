@@ -62,13 +62,12 @@ mes. La base se duerme tras 5 minutos sin uso y despierta sola. Si se
 agota el tráfico o el cómputo, se detiene hasta el mes siguiente; los
 datos no se borran. Las copias diarias viven en Vercel, no en Neon.
 
-## 4. Rate limiting + CSP con nonces (pendientes de T14 — NO fingir que existen)
+## 4. Límite de peticiones y CSP
 
-- [ ] **Rate limiting: NO EXISTE en v1** (grep vacío en T14), salvo en la
-      ayuda con IA, que cuenta usos por persona y día.
-      Riesgo bajo para uso personal, pero es bloqueador antes de
-      exponer la app a terceros. Añadirlo antes del primer deploy
-      público (o dejar el deploy solo para Manuel).
+- [x] **Límite de peticiones:** topes por cuenta (migración 0014) y freno al
+      acceso (`lib/auth/attempts.ts`). Opcional y más exacto: una regla en
+      Vercel → Firewall, 15 peticiones cada 10 minutos por IP en
+      `/api/auth/send-code` y `/api/auth/verify-code`.
 - [ ] **CSP con nonces: NO EXISTE en v1.** La CSP actual usa
       `'unsafe-inline'` en script/style (deuda documentada en
       `next.config.mjs` y `DECISIONS.md`); solo aplica en

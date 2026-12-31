@@ -71,7 +71,7 @@ const askStatus = () =>
     }));
 
 /** Los usos de cada quien se renuevan a medianoche UTC: aquí, en su hora y con su punto final. */
-const renewal = () =>
+export const renewal = () =>
   new Date(Math.ceil(Date.now() / 86_400_000) * 86_400_000)
     .toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })
     .replace(/\.?$/, '.');

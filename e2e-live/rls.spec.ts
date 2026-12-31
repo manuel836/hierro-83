@@ -117,6 +117,27 @@ test('el cliente da acceso a su coach y se lo puede quitar', async () => {
   expect(await count('check_ins')).toBe(1);
 });
 
+test('un coach que ya terminó no escribe ni recibe nada nuevo', async () => {
+  await db.query(linkAsClient);
+  await actAs(BETO);
+  await db.query(`insert into session_reviews (session_id, coach_id, client_id, feedback)
+    values ('${SESSION}', '${BETO}', '${ANA}', 'Buen trabajo')`);
+  await db.query(`insert into check_ins (coach_client_id, client_id, coach_id, due_date)
+    values ('${LINK}', '${ANA}', '${BETO}', '2026-01-08')`);
+  await db.query(`insert into coach_messages (coach_client_id, sender_id, body) values ('${LINK}', '${BETO}', 'hola')`);
+  await db.query(`update session_reviews set next_session_note = 'más lento'`);
+  await actAs(ANA);
+  await db.query(`update coach_clients set status = 'former'`);
+  await denied(`insert into coach_messages (coach_client_id, sender_id, body) values ('${LINK}', '${ANA}', 'gracias')`);
+  await denied(`update check_ins set answers = '{"a": 1}', status = 'completed'`);
+  await actAs(BETO);
+  await denied(`insert into coach_messages (coach_client_id, sender_id, body) values ('${LINK}', '${BETO}', 'sigo aquí')`);
+  await denied(`update session_reviews set next_session_note = 'otra nota'`);
+  // Lo de antes se sigue leyendo, y puede quitar su texto.
+  expect(await count('coach_messages')).toBe(1);
+  expect((await db.query(`update session_reviews set feedback = '', next_session_note = ''`)).rowCount).toBe(1);
+});
+
 test('no se puede usar el ejercicio propio de otra persona', async () => {
   const { rows } = await db.query(`insert into exercises (user_id, name)
     values ('${ANA}', 'Secreto') returning id`);
@@ -482,4 +503,33 @@ test('las metas son solo de su dueño, una por levantamiento, ni el coach', asyn
   await db.query(`delete from profiles where id = '${ANA}'`);
   await db.query('reset role');
   expect(await count(`lift_goals where user_id = '${ANA}'`)).toBe(0);
+});
+
+test('los topes no se leen ni se tocan a mano, y cada quien gasta solo el suyo', async () => {
+  const take = async () => (await db.query(`select take_request('export') as left`)).rows[0].left;
+  const forbidden = async () => {
+    await denied('select * from request_use');
+    await denied(`insert into request_use values ('${ANA}', current_date, 'export', 1)`);
+    await denied('update request_use set uses = 1');
+    await denied('delete from request_use');
+  };
+  expect(await take()).toBe(19);
+  await forbidden();
+
+  await actAs(BETO);
+  expect(await take()).toBe(19);
+  await forbidden();
+  // La función no recibe a quién cobrarle: Beto lo gasta todo y a Ana no le toca.
+  for (let i = 18; i >= 0; i--) expect(await take()).toBe(i);
+  await db.query('savepoint intento');
+  await expect(take()).rejects.toMatchObject({ code: 'PT429' });
+  await db.query('rollback to intento');
+  await expect(db.query(`select take_request('sets')`)).rejects.toMatchObject({ code: 'PT400' });
+  await db.query('rollback to intento');
+  await actAs(ANA);
+  expect(await take()).toBe(18);
+
+  await actAs(null);
+  await denied('select * from request_use');
+  await denied(`select take_request('export')`);
 });

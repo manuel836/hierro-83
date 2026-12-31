@@ -12,6 +12,8 @@ const ERRORS: Record<string, string> = {
   invalid_code: 'El código no es correcto o ya venció.',
   too_many_attempts: 'Demasiados intentos. Pide un código nuevo.',
 };
+/** El firewall de Vercel contesta 429 sin JSON. */
+const SLOW_DOWN = 'Demasiados intentos. Espera 10 minutos y vuelve a intentarlo.';
 
 async function post(path: string, body: unknown): Promise<string | null> {
   try {
@@ -21,6 +23,10 @@ async function post(path: string, body: unknown): Promise<string | null> {
       body: JSON.stringify(body),
     });
     if (res.ok) return null;
+    if (res.status === 429) {
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      return body?.error === 'too_many_attempts' ? ERRORS.too_many_attempts : SLOW_DOWN;
+    }
     const { error } = (await res.json()) as { error?: string };
     return ERRORS[error ?? ''] ?? 'No se pudo entrar. Reintenta más tarde.';
   } catch {

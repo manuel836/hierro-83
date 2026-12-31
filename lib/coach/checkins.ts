@@ -208,6 +208,8 @@ export async function answerCheckIn(
     .eq('id', checkInId)
     .select()
     .single();
+  // La base no deja contestarle a quien ya no es su coach (migración 0015).
+  if (error?.code === '42501') throw new ApiError(409, 'check_in_closed');
   if (error || !data) throw new ApiError(500, 'server_error');
   return toCheckIn(data as Row);
 }

@@ -145,4 +145,5 @@ export const NOT_COPIED: Record<string, string> = {
   coach_messages: 'La copia de uno guardaría lo que escribió el otro.',
   ai_access: 'El permiso se da otra vez.',
   ai_use: 'Es el tope del día; solo lo cambia la base.',
+  request_use: 'Es el tope del día; ni se puede leer, y se va con el perfil.',
 };
