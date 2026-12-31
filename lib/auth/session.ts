@@ -1,4 +1,5 @@
 import { createRemoteJWKSet, errors, jwtVerify } from 'jose';
+import { randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
 
 /**
@@ -19,7 +20,10 @@ export interface Session {
   token: string;
 }
 
-export type VerifyResult = Session | 'invalid_code' | 'too_many_attempts';
+/** `busy`: Neon frena. `down`: falla o contesta algo que no se esperaba. */
+export type AuthFailure = 'busy' | 'down';
+export type PasswordResult = 'saved' | 'invalid_code' | AuthFailure;
+export type EnterResult = Session | 'wrong_login' | AuthFailure;
 
 function authBaseUrl(): string {
   const url = process.env.NEON_AUTH_BASE_URL;
@@ -154,35 +158,105 @@ export async function getSession(): Promise<Session | null> {
   return refreshed;
 }
 
-/** Envía por correo un código de acceso de un solo uso. */
-export async function sendCode(email: string): Promise<boolean> {
-  const res = await callAuth('/email-otp/send-verification-otp', {
-    body: { email, type: 'sign-in' },
-  });
-  if (!res.ok) console.error('sendCode: Neon Auth respondió', res.status);
-  return res.ok;
+/** POST a Neon Auth; lo que sea culpa suya sale ya como `busy` o `down`. */
+async function askAuth(
+  path: string,
+  body: unknown,
+): Promise<{ res: Response; code: string } | AuthFailure> {
+  let res: Response;
+  try {
+    res = await callAuth(path, { body });
+  } catch (error) {
+    console.error(`${path}: Neon Auth no respondió`, error);
+    return 'down';
+  }
+  const { code = '' } = res.ok
+    ? {}
+    : ((await res.json().catch(() => null)) ?? ({} as { code?: string }));
+  if (res.status === 429 && code !== 'TOO_MANY_ATTEMPTS') {
+    console.error(`${path}: Neon Auth respondió 429`);
+    return 'busy';
+  }
+  if (res.status === 404) {
+    console.error(`${path}: Neon Auth respondió 404; ¿está apagado correo y contraseña en Neon Auth?`);
+    return 'down';
+  }
+  if (res.status >= 500) return unexpected(path, res.status, code);
+  return { res, code };
 }
 
-/** Cambia el código por una sesión y guarda sus cookies. */
-export async function verifyCode(
+function unexpected(path: string, status: number, code: string): 'down' {
+  console.error(`${path}: Neon Auth respondió`, status, code);
+  return 'down';
+}
+
+/**
+ * Envía el código para poner una contraseña. Contesta igual exista o no la cuenta.
+ * En una cuenta nueva primero la crea con una contraseña que nadie conoce: así nadie deja
+ * puesta la suya en el correo de otra persona.
+ */
+export async function sendCode(
+  email: string,
+  kind: 'new' | 'reset',
+): Promise<'sent' | AuthFailure> {
+  if (kind === 'new') {
+    const path = '/sign-up/email';
+    // No abre sesión: sus cookies se ignoran.
+    const answer = await askAuth(path, {
+      name: '',
+      email,
+      password: randomBytes(32).toString('base64url'),
+    });
+    if (typeof answer === 'string') return answer;
+    const { res, code } = answer;
+    if (!res.ok && !code.startsWith('USER_ALREADY_EXISTS')) {
+      return unexpected(path, res.status, code);
+    }
+  }
+  const path = '/email-otp/request-password-reset';
+  const answer = await askAuth(path, { email });
+  if (typeof answer === 'string') return answer;
+  return answer.res.ok ? 'sent' : unexpected(path, answer.res.status, answer.code);
+}
+
+/** Pone la contraseña con el código del correo. No abre sesión. */
+export async function setPassword(
   email: string,
   otp: string,
-): Promise<VerifyResult> {
-  const res = await callAuth('/sign-in/email-otp', { body: { email, otp } });
-  if (!res.ok) {
-    const { code } = (await res.json().catch(() => ({}))) as { code?: string };
-    if (code === 'TOO_MANY_ATTEMPTS' || res.status === 429) {
-      return 'too_many_attempts';
-    }
-    if (code === 'INVALID_OTP' || code === 'OTP_EXPIRED') return 'invalid_code';
-    throw new Error(`Neon Auth respondió ${res.status} ${code ?? ''}`);
+  password: string,
+): Promise<PasswordResult> {
+  const path = '/email-otp/reset-password';
+  const answer = await askAuth(path, { email, otp, password });
+  if (typeof answer === 'string') return answer;
+  const { res, code } = answer;
+  if (res.ok) return 'saved';
+  // Sin distinguirlos: solo hay intentos que agotar si el correo tiene cuenta.
+  if (['INVALID_OTP', 'OTP_EXPIRED', 'TOO_MANY_ATTEMPTS'].includes(code)) return 'invalid_code';
+  return unexpected(path, res.status, code);
+}
+
+/** Cambia correo y contraseña por una sesión y guarda sus cookies. */
+export async function enter(email: string, password: string): Promise<EnterResult> {
+  const path = '/sign-in/email';
+  const answer = await askAuth(path, { email, password });
+  if (typeof answer === 'string') return answer;
+  const { res, code } = answer;
+  if (code === 'INVALID_EMAIL_OR_PASSWORD' || code === 'EMAIL_NOT_VERIFIED') {
+    return 'wrong_login';
   }
-  // Un token de una cuenta anterior no debe sobrevivir al cambio.
-  (await cookies()).delete(TOKEN_COOKIE);
-  const session = await storeUpstreamSession(res);
-  const created = session ? await refresh(session) : null;
-  if (!created) throw new Error('Neon Auth no abrió la sesión');
-  return created;
+  if (!res.ok) return unexpected(path, res.status, code);
+  try {
+    // Un token de una cuenta anterior no debe sobrevivir al cambio.
+    (await cookies()).delete(TOKEN_COOKIE);
+    const session = await storeUpstreamSession(res);
+    const created = session ? await refresh(session) : null;
+    if (created) return created;
+    console.error(`${path}: Neon Auth no abrió la sesión`);
+  } catch (error) {
+    console.error(`${path}:`, error);
+  }
+  await signOut();
+  return 'down';
 }
 
 /** Cierra la sesión, aquí o en todos los dispositivos, y borra las cookies. */

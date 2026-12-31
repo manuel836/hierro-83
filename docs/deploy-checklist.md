@@ -18,9 +18,11 @@ en tu equipo (README, «Probar en tu equipo»).
       ```
 - [ ] En la consola: Data API → **Refresh schema cache**. Sin esto, la
       API no ve las tablas nuevas. Repetirlo tras cada migración.
-- [ ] Better Auth → **desactivar** correo y contraseña: la app no lo usa y
-      permite registrar un correo ajeno sin verificarlo. El código por
-      correo sigue funcionando. Desactivar también localhost.
+- [ ] Better Auth → correo y contraseña **encendido**, con verificación
+      obligatoria por código y cierre de las demás sesiones al cambiar la
+      contraseña, y **sin** mandar correo al registrarse (llegarían dos
+      códigos y uno no sirve). Apagado, tampoco se envían los códigos (contesta 404).
+      Desactivar localhost.
 - [ ] Añadir el dominio de producción a los de confianza:
       `npx neon@latest neon-auth domain add https://hierro-83.vercel.app`.
       Si no, el envío del código falla con `INVALID_ORIGIN`.
@@ -67,7 +69,7 @@ datos no se borran. Las copias diarias viven en Vercel, no en Neon.
 - [x] **Límite de peticiones:** topes por cuenta (migración 0014) y freno al
       acceso (`lib/auth/attempts.ts`). Opcional y más exacto: una regla en
       Vercel → Firewall, 15 peticiones cada 10 minutos por IP en
-      `/api/auth/send-code` y `/api/auth/verify-code`.
+      `/api/auth/send-code`, `/api/auth/verify-code` y `/api/auth/enter`.
 - [ ] **CSP con nonces: NO EXISTE en v1.** La CSP actual usa
       `'unsafe-inline'` en script/style (deuda documentada en
       `next.config.mjs` y `DECISIONS.md`); solo aplica en
@@ -89,8 +91,8 @@ datos no se borran. Las copias diarias viven en Vercel, no en Neon.
 ## 8. Verificación en vivo (después del primer deploy)
 
 - [ ] La raíz `/` redirige a `/hoy`.
-- [ ] Entrar con código funciona en el teléfono, también con la app
-      instalada.
+- [ ] Crear cuenta con el código del correo y entrar con contraseña
+      funciona en el teléfono, también con la app instalada.
 - [ ] Subir una foto de progreso y verla; otra cuenta no la ve.
 - [ ] Abrir la app una vez con señal, poner modo avión, abrirla otra
       vez, empezar, registrar y terminar. Al volver la señal queda

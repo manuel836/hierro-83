@@ -1,5 +1,5 @@
 /**
- * Recorrido real: entrar con código, entrenar, comer, pesarse, subir
+ * Recorrido real: crear la cuenta, entrenar, comer, pesarse, subir
  * una foto, salir y borrar la cuenta. Usa el backend local
  * (`npm run dev:backend`) y su buzón; crea cuentas en cada corrida.
  */

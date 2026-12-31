@@ -1,44 +1,53 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { mayTry } from '../../../../lib/auth/attempts';
+import { giveBack, mayTry } from '../../../../lib/auth/attempts';
+import { openSession, refused } from '../../../../lib/auth/open';
 import { fromOtherSite } from '../../../../lib/auth/origin';
-import { signOut, verifyCode } from '../../../../lib/auth/session';
-import { getServerClient } from '../../../../lib/db/server';
+import { passwordProblem } from '../../../../lib/auth/password';
+import { setPassword } from '../../../../lib/auth/session';
 
 const bodySchema = z.object({
   email: z.string().trim().max(254).email(),
-  code: z.string().trim().regex(/^\d{4,10}$/),
+  // Pegado del correo puede traer espacios o guiones.
+  code: z.string().transform((text) => text.replace(/[\s-]/g, '')).pipe(z.string().regex(/^\d{4,10}$/)),
+  password: z.string(),
 });
 
 /**
- * POST /api/auth/verify-code — abre la sesión con el código recibido
- * y prepara el perfil (ensure_profile, migración 0003): sin fila en
- * `profiles`, la base rechaza todo lo que el usuario guarde.
+ * POST /api/auth/verify-code — pone la contraseña nueva con el código
+ * recibido y abre la sesión con ella.
  */
 export async function POST(request: Request) {
   if (fromOtherSite(request)) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
+    // La versión anterior de la app no la manda: su código no está mal.
+    if (parsed.error.issues.some((issue) => issue.path[0] === 'password')) {
+      return NextResponse.json({ error: 'outdated' }, { status: 400 });
+    }
     return NextResponse.json({ error: 'invalid_code' }, { status: 400 });
   }
-  if (!mayTry(request, 'verify', parsed.data.email)) {
+  const { email, code, password } = parsed.data;
+  // Antes de gastar el código.
+  if (passwordProblem(password, email)) {
+    return NextResponse.json({ error: 'weak_password' }, { status: 400 });
+  }
+  if (!mayTry(request, 'verify', email)) {
     return NextResponse.json({ error: 'too_many' }, { status: 429 });
   }
+  let saved: Awaited<ReturnType<typeof setPassword>> = 'down';
   try {
-    const session = await verifyCode(parsed.data.email, parsed.data.code);
-    if (session === 'invalid_code') {
-      return NextResponse.json({ error: session }, { status: 400 });
-    }
-    if (session === 'too_many_attempts') {
-      return NextResponse.json({ error: session }, { status: 429 });
-    }
-    const { error } = await getServerClient(session).rpc('ensure_profile');
-    if (!error) return NextResponse.json({ ok: true });
-    console.error('verify-code: ensure_profile falló', error.message);
+    saved = await setPassword(email, code, password);
   } catch (error) {
     console.error('verify-code:', error);
   }
-  // Una sesión sin perfil no puede guardar nada: mejor no dejarla abierta.
-  await signOut();
-  return NextResponse.json({ error: 'server_error' }, { status: 500 });
+  if (saved !== 'saved') {
+    if (saved === 'busy' || saved === 'down') giveBack(request, 'verify', email);
+    return refused(saved);
+  }
+  const opened = await openSession(email, password);
+  if (opened === 'ok') return NextResponse.json({ ok: true });
+  if (opened === 'busy' || opened === 'down') giveBack(request, 'verify', email);
+  // La contraseña ya cambió: solo falta entrar con ella.
+  return NextResponse.json({ error: 'saved' }, { status: 502 });
 }

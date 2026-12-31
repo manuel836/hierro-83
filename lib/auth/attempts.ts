@@ -25,6 +25,12 @@ export class Attempts {
     return true;
   }
 
+  /** Devuelve un intento ya contado; nunca baja de 0 ni crea la llave. */
+  giveBack(key: string, now = Date.now()): void {
+    const entry = this.seen.get(key);
+    if (entry && entry.until > now && entry.count > 0) entry.count -= 1;
+  }
+
   private sweep(now: number) {
     for (const [key, { until }] of this.seen) if (until <= now) this.seen.delete(key);
     // Si todas siguen vigentes, salen las más antiguas.
@@ -41,13 +47,31 @@ const byConnection = new Attempts(30);
 const limits = {
   send: { here: new Attempts(5), anywhere: new Attempts(40) },
   verify: { here: new Attempts(15), anywhere: new Attempts(120) },
+  enter: { here: new Attempts(10), anywhere: new Attempts(100) },
 };
 
-export function mayTry(request: Request, what: 'send' | 'verify', email: string): boolean {
+type What = keyof typeof limits;
+
+/** La conexión y las llaves del correo. Vercel siempre pone aquí la dirección real; en local no existe. */
+function keys(request: Request, email: string) {
   const mail = email.trim().toLowerCase();
-  // Vercel siempre pone aquí la dirección real, mande lo que mande la persona. En local no existe.
   const address = request.headers.get('x-real-ip');
+  return { address, here: `${address ?? ''} ${mail}`, anywhere: mail };
+}
+
+export function mayTry(request: Request, what: What, email: string): boolean {
+  const { address, here, anywhere } = keys(request, email);
   // En orden: lo que ya se rechazó aquí no le cuenta al correo ni ocupa memoria.
   if (address && !byConnection.take(address)) return false;
-  return limits[what].here.take(`${address ?? ''} ${mail}`) && limits[what].anywhere.take(mail);
+  return limits[what].here.take(here) && limits[what].anywhere.take(anywhere);
+}
+
+/**
+ * Si Neon falla, el intento no cuenta contra el correo. El de la conexión sí:
+ * nadie insiste sin fin.
+ */
+export function giveBack(request: Request, what: What, email: string): void {
+  const { here, anywhere } = keys(request, email);
+  limits[what].here.giveBack(here);
+  limits[what].anywhere.giveBack(anywhere);
 }
