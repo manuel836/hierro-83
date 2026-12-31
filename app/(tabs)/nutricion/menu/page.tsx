@@ -3,6 +3,8 @@
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { Fragment, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import CostSheet from '../../../../components/market/CostSheet';
+import { useMenuCosts } from '../../../../components/market/useMenuCosts';
 import AteSheet from '../../../../components/nutriplan/AteSheet';
 import EatenCard from '../../../../components/nutriplan/EatenCard';
 import FoodSwapSheet from '../../../../components/nutriplan/FoodSwapSheet';
@@ -94,6 +96,8 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
   const daysRef = useRef(days);
   const [open, setOpen] = useState<Set<SlotId>>(new Set());
   const [swapping, setSwapping] = useState<{ slot: SlotId; item: MenuItem } | null>(null);
+  /** La comida cuyos precios está viendo. */
+  const [pricing, setPricing] = useState<SlotId | null>(null);
   /** La comida de la que está diciendo qué comió; cerrada, conserva lo escrito. */
   const [eating, setEating] = useState<{ slot: SlotId; open: boolean } | null>(null);
   const library = useFoods();
@@ -182,6 +186,7 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
   useEffect(() => {
     setSwapping(null);
     setEating(null);
+    setPricing(null);
     wasToday.current = date === today();
     const { pathname } = window.location;
     window.history.replaceState(null, '', wasToday.current ? pathname : `${pathname}?fecha=${date}`);
@@ -257,6 +262,10 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
         : [],
     [context, swapping],
   );
+
+  const pricedMeal = meals.find((m) => m.slot === pricing);
+  const costs = useMenuCosts(plan, days, pricedMeal?.items ?? null);
+  const pricedCost = pricedMeal && costs.costOf(pricedMeal.items);
 
   function notify(text: string, undo?: () => void) {
     clearTimeout(toastTimer.current);
@@ -645,6 +654,8 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
                     noted={notedIn(slot).length > 0 ? ateTitle(ateFrom(notedIn(slot))) : ''}
                     sending={!!sending[key]}
                     error={errors[key] ?? ''}
+                    cost={open.has(slot) ? costs.costOf(meal.items) : null}
+                    onCost={() => setPricing(slot)}
                     onToggle={onToggle}
                     onItem={(item) => setSwapping({ slot, item })}
                     onOther={() => otherDish(meal)}
@@ -722,6 +733,17 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
                 settle(eating.slot, (s) => markAte(s, eating.slot, slots, data.logs, data.fromMenu, true))
               }
               onClose={() => setEating({ ...eating, open: false })}
+            />
+          )}
+
+          {pricedMeal && pricedCost && (
+            <CostSheet
+              title={pricedMeal.title}
+              cost={pricedCost}
+              state={costs.state}
+              today={costs.today}
+              onRetry={costs.retry}
+              onClose={() => setPricing(null)}
             />
           )}
 

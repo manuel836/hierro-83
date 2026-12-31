@@ -154,6 +154,8 @@ const USUAL_CUP: Record<string, number> = {
 const TOO_MANY_PIECES = 50;
 
 const round1 = (value: number) => Math.round(value * 10) / 10;
+/** Una pizca de algo ligero no son cero gramos: el diario no los acepta. */
+const weighed = (grams: number) => Math.max(0.1, round1(grams));
 
 /** «1/2 taza» son 0.5; «10 piezas», 10. */
 const countOf = (label: string) => readNumber(/^[\d/]+/.exec(label)?.[0] ?? '1') ?? 1;
@@ -171,14 +173,14 @@ export function amountOf(
 
   const inGrams = (grams: number, guessed: boolean): Amount => ({
     portion: null,
-    amount: round1(grams),
-    grams: round1(grams),
+    amount: weighed(grams),
+    grams: weighed(grams),
     guessed,
   });
   const inPortion = (at: number, count: number, guessed: boolean): Amount => {
     const { label, grams } = portions[at];
     const amount = Math.round((count / countOf(label)) * 100) / 100;
-    return { portion: at, amount, grams: round1(amount * grams), guessed };
+    return { portion: at, amount, grams: weighed(amount * grams), guessed };
   };
   const find = (test: (label: string, portion: FoodPortionDef) => boolean) =>
     portions.findIndex((portion) => test(normalize(portion.label), portion));
