@@ -1,9 +1,11 @@
 /** Borrador del cuestionario: qué se pregunta y cómo se vuelve un perfil. Puro. */
+import { FAT_LIMITS, fatLevel, goalAdvice, tapePct } from './body';
+import { KCAL_PER_KG } from './energy';
 import { methodBlock } from './methods';
-import type { NutriAnswers } from './types';
+import type { FatMeasure, NutriAnswers, Sex } from './types';
 
 /** Campos que se escriben: se guardan como texto mientras se teclean. */
-type Typed = 'age' | 'heightCm' | 'weightKg' | 'goalWeightKg' | 'knownMaintenance' | 'meet';
+type Typed = 'age' | 'heightCm' | 'weightKg' | 'goalWeightKg' | 'knownMaintenance' | 'meet' | 'fat';
 
 export type Draft = Partial<Omit<NutriAnswers, Typed>> & {
   ageText?: string;
@@ -11,8 +13,19 @@ export type Draft = Partial<Omit<NutriAnswers, Typed>> & {
   weightText?: string;
   /** Vacío: sin meta de peso. */
   goalWeightText?: string;
-  /** Vacío: no lo sabe. */
+  /** Vacío: no lo sabe. Si su peso cambió, son las calorías que comía. */
   knownText?: string;
+  /** Cómo dice su grasa: la sabe, se mide con cinta o a ojo. */
+  fatMode?: 'known' | 'tape' | 'eye';
+  fatPctText?: string;
+  fatFrom?: 'scan' | 'device';
+  waistText?: string;
+  neckText?: string;
+  hipText?: string;
+  /** Qué hizo su peso en los últimos 3 meses. No se guarda con el plan. */
+  trend?: 'same' | 'up' | 'down' | 'unknown';
+  trendKgText?: string;
+  lostOnPurpose?: boolean;
   meetDate?: string;
   meetLimitText?: string;
   /** ¿Contar calorías le ha causado ansiedad, culpa o atracones? */
@@ -25,7 +38,9 @@ export type StepId =
   | 'safety'
   | 'counting'
   | 'body'
+  | 'weight-trend'
   | 'body-fat'
+  | 'goal-advice'
   | 'goal-weight'
   | 'meet'
   | 'experience'
@@ -75,16 +90,19 @@ export function stepsFor(draft: Draft): { id: StepId; section: SectionId }[] {
   const changes = draft.goal === 'lose' || draft.goal === 'gain';
   const losing = draft.goal === 'lose' || draft.goal === 'recomp';
   const trains = (draft.trainingDays ?? 1) > 0;
+  const moved = draft.trend === 'up' || draft.trend === 'down';
   const list: [SectionId, StepId, boolean][] = [
     ['goal', 'goal', true],
     ['health', 'sex', true],
     ['health', 'safety', true],
     ['health', 'counting', true],
     ['body', 'body', true],
+    ['body', 'weight-trend', true],
+    ['body', 'experience', true],
     ['body', 'body-fat', true],
+    ['body', 'goal-advice', goalAdvice(toAnswers(draft)) !== null],
     ['body', 'goal-weight', changes],
     ['body', 'meet', draft.goal !== 'gain'],
-    ['day', 'experience', true],
     ['day', 'training-days', true],
     ['day', 'training-minutes', trains],
     ['day', 'train-time', trains],
@@ -92,7 +110,8 @@ export function stepsFor(draft: Draft): { id: StepId; section: SectionId }[] {
     ['day', 'job', true],
     ['day', 'steps', true],
     ['day', 'sleep', true],
-    ['day', 'known', draft.counting !== 'yes'],
+    // Si su peso cambió y no sabe cuánto, sus calorías no dirían con cuántas se mantiene.
+    ['day', 'known', draft.counting !== 'yes' && (!moved || inRange(readNumber(draft.trendKgText), LIMITS.trendKg))],
     ['day', 'dieted', losing],
     ['day', 'pace', changes],
     // Primero la dieta: algunas formas de comer dependen de ella.
@@ -136,17 +155,63 @@ export const LIMITS = {
   goalWeightKg: [35, 250],
   knownMaintenance: [1000, 6000],
   meetLimitKg: [40, 200],
+  waistCm: [50, 200],
+  neckCm: [25, 60],
+  hipCm: [60, 200],
+  trendKg: [0.5, 40],
 } as const;
 
 export const inRange = (value: number | null, [low, high]: readonly [number, number]) =>
   value !== null && value >= low && value <= high;
+
+/** La grasa medida según el camino elegido; null si va a ojo o le falta algo. */
+function fatOf(draft: Draft, sex: Sex, heightCm: number, weightKg: number): FatMeasure | null {
+  if (!weightKg) return null;
+  if (draft.fatMode === 'known') {
+    const pct = readNumber(draft.fatPctText);
+    return draft.fatFrom && inRange(pct, FAT_LIMITS[sex])
+      ? { pct: pct!, from: draft.fatFrom, atKg: weightKg }
+      : null;
+  }
+  if (draft.fatMode !== 'tape' || !heightCm) return null;
+  const waistCm = readNumber(draft.waistText);
+  const neckCm = readNumber(draft.neckText);
+  const hipCm = readNumber(draft.hipText);
+  if (!inRange(waistCm, LIMITS.waistCm) || !inRange(neckCm, LIMITS.neckCm)) return null;
+  const pct = tapePct(sex, {
+    heightCm,
+    waistCm: waistCm!,
+    neckCm: neckCm!,
+    hipCm: inRange(hipCm, LIMITS.hipCm) ? hipCm : null,
+  });
+  return pct === null ? null : { pct, from: 'tape', atKg: weightKg };
+}
+
+/** Los días que abarcan los 3 meses. */
+const TREND_DAYS = 91;
+
+/** Las calorías con las que se mantiene: las que dio o, si su peso cambió, las que salen de ahí. */
+function knownOf(draft: Draft): number | null {
+  const known = readNumber(draft.knownText);
+  if (draft.trend !== 'up' && draft.trend !== 'down') return known;
+  const kg = readNumber(draft.trendKgText);
+  // Lo que comía no es su mantenimiento: sin los kilos no dice nada.
+  if (known === null || !inRange(kg, LIMITS.trendKg)) return null;
+  const gained = draft.trend === 'up' ? kg! : -kg!;
+  const value = Math.round((known - (gained * KCAL_PER_KG) / TREND_DAYS) / 10) * 10;
+  return inRange(value, LIMITS.knownMaintenance) ? value : null;
+}
 
 export function toAnswers(draft: Draft): NutriAnswers {
   const goal = draft.goal ?? 'maintain';
   const trainingDays = draft.trainingDays ?? 0;
   const trains = trainingDays > 0;
   const goalWeight = readNumber(draft.goalWeightText);
-  const known = readNumber(draft.knownText);
+  const known = knownOf(draft);
+  const sex = draft.sex ?? 'unspecified';
+  const heightCm = readNumber(draft.heightText) ?? 0;
+  const weightKg = readNumber(draft.weightText) ?? 0;
+  const fat = fatOf(draft, sex, heightCm, weightKg);
   const limit = readNumber(draft.meetLimitText);
   const gentle = draft.gentle ?? false;
   const diet = draft.diet ?? 'omnivore';
@@ -158,11 +223,12 @@ export function toAnswers(draft: Draft): NutriAnswers {
     pace: draft.pace ?? 'normal',
     goalWeightKg: goal === 'lose' || goal === 'gain' ? goalWeight : null,
     meet: goal !== 'gain' && draft.meetDate && limit ? { date: draft.meetDate, limitKg: limit } : null,
-    sex: draft.sex ?? 'unspecified',
+    sex,
     age: Math.floor(readNumber(draft.ageText) ?? 0),
-    heightCm: readNumber(draft.heightText) ?? 0,
-    weightKg: readNumber(draft.weightText) ?? 0,
-    bodyFat: draft.bodyFat ?? 'unknown',
+    heightCm,
+    weightKg,
+    bodyFat: fat ? fatLevel(sex, fat.pct) : (draft.bodyFat ?? 'unknown'),
+    fat,
     experience: draft.experience ?? 'none',
     job: draft.job ?? 'sitting',
     steps: draft.steps ?? 'unknown',
@@ -204,7 +270,9 @@ const text = (value: number | null) => (value === null ? '' : String(value));
 
 /** Respuestas guardadas de vuelta a borrador, para rehacer el plan. */
 export function fromAnswers(answers: NutriAnswers): Draft {
-  const { age, heightCm, weightKg, goalWeightKg, knownMaintenance, meet, ...rest } = answers;
+  // La grasa se vuelve a medir; queda el nivel.
+  const { age, heightCm, weightKg, goalWeightKg, knownMaintenance, meet, fat: _fat, ...rest } =
+    answers;
   // La salud se vuelve a preguntar cada vez: pudo cambiar.
   const { gentle: _gentle, lowSodium: _lowSodium, ...draft } = rest;
   return {

@@ -40,6 +40,14 @@ export const nutriAnswersSchema = z.strictObject({
   heightCm: between(LIMITS.heightCm),
   weightKg: between(LIMITS.weightKg),
   bodyFat: z.enum(['unknown', 'lean', 'average', 'high']),
+  fat: z
+    .strictObject({
+      pct: z.number().min(4).max(65),
+      from: z.enum(['scan', 'device', 'tape']),
+      atKg: between(LIMITS.weightKg),
+    })
+    .nullable()
+    .optional(),
 
   experience: z.enum(['none', 'new', 'mid', 'advanced']),
   job: z.enum(['sitting', 'standing', 'moving', 'heavy']),

@@ -1,6 +1,7 @@
 /** Metas del día, reparto por comidas y límites de seguridad. Puro, sin red. */
 import type { NutritionTarget, TargetsByDay } from '../foods/store';
 import { addDays } from '../stats/calendar';
+import { leanKg, tooThinToLose } from './body';
 import { activityOf, energyOf, formulaMaintenance, KCAL_PER_KG } from './energy';
 import { METHODS, methodBlock } from './methods';
 import { planReasons, planTips, planWarnings, supplementAdvice } from './reasons';
@@ -38,10 +39,11 @@ export function startError(a: NutriAnswers): string | null {
   const losing = a.goal === 'lose' || a.goal === 'recomp';
   if (a.age < MIN_AGE) return 'under_age';
   if (losing && bmi < 18.5) return 'underweight';
+  if (a.goal === 'lose' && tooThinToLose(a)) return 'thin';
   if (a.goalWeightKg !== null) {
     if (a.goal === 'lose') {
       if (a.goalWeightKg >= a.weightKg) return 'goal_mismatch';
-      if (bmiOf(a.goalWeightKg, a.heightCm) < 18.5) return 'goal_too_low';
+      if (bmiOf(a.goalWeightKg, a.heightCm) < 20) return 'goal_too_low';
     }
     if (a.goal === 'gain' && a.goalWeightKg <= a.weightKg) return 'goal_mismatch';
   }
@@ -57,7 +59,8 @@ export function paceBlock(a: NutriAnswers, pace: Pace): string | null {
     if (pace !== 'fast') return null;
     if (a.gentle) return 'Por lo que contestaste de tu salud, conviene ir con calma.';
     if (a.age >= 60) return 'Desde los 60 años conviene cuidar más el músculo.';
-    if (a.bodyFat === 'lean' || bmi < 23) return 'Con poca grasa por bajar, ir rápido cuesta músculo.';
+    // Con la grasa medida, el índice de masa corporal ya no dice si le queda poca.
+    if (a.bodyFat === 'lean' || (!a.fat && bmi < 23)) return 'Con poca grasa por bajar, ir rápido cuesta músculo.';
     if (a.dietedWeeks >= 12) return 'Ya llevas meses a dieta: apretar más te cansaría.';
     if (a.sleep === 'less-6') return 'Durmiendo poco, una parte menor de lo que bajas es grasa: primero descansa.';
   }
@@ -121,7 +124,8 @@ export function caloriesFor(
     kcal: Math.max(floor, round10(kcal)),
     atFloor: round10(kcal) < floor,
   });
-  if (a.goal === 'maintain') return safe(maintenance);
+  // Muy delgada, recomponer va sin recorte ni margen.
+  if (a.goal === 'maintain' || (a.goal === 'recomp' && tooThinToLose(a))) return safe(maintenance);
   const pace = safePace(a);
   if (a.goal === 'gain') return safe(maintenance * (1 + SURPLUS[a.experience][pace]));
   const careful = carefulShare(a);
@@ -171,12 +175,20 @@ export const aboutKg = (kg: number) => Math.round(Math.abs(kg) * 20) / 20;
 
 // ---------------------------------------------------------------- Macros
 
+/** Masa magra como parte del peso de referencia, con la grasa medida. */
+const REFERENCE_LEAN = { male: 0.75, female: 0.68, unspecified: 0.715 } as const;
+
 /**
  * Peso para calcular proteína y grasa. Con mucho sobrepeso, el peso total
- * infla la cuenta: se usa el que tendría con un índice de masa corporal de 30.
+ * infla la cuenta: con la grasa medida sale de la masa magra; sin ella, se usa
+ * el que tendría con un índice de masa corporal de 30.
  */
-export function referenceWeight(a: Pick<NutriAnswers, 'weightKg' | 'heightCm'>): number {
-  return Math.min(a.weightKg, 30 * (a.heightCm / 100) ** 2);
+export function referenceWeight(
+  a: Pick<NutriAnswers, 'sex' | 'weightKg' | 'heightCm' | 'fat'>,
+): number {
+  const lean = leanKg(a);
+  const cap = lean === null ? 30 * (a.heightCm / 100) ** 2 : lean / REFERENCE_LEAN[a.sex];
+  return Math.min(a.weightKg, cap);
 }
 
 /** Gramos de proteína por kilo del peso de referencia. */

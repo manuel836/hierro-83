@@ -5,6 +5,7 @@
  */
 import { count, num } from '../format';
 import { addDays } from '../stats/calendar';
+import { tooThinToLose } from './body';
 import {
   activityOf,
   blend,
@@ -255,13 +256,30 @@ function resumeRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
   };
 }
 
+/** Al bajar, el freno: ya muy delgada, se propone quedarse ahí. Decide la persona. */
+function thinRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
+  if (data.answers.goal !== 'lose' || !tooThinToLose(f.now)) return null;
+  const to = Math.max(round10(data.state.maintenance), KCAL_FLOOR[data.answers.sex]);
+  return {
+    id: 'thin',
+    kind: 'maintain',
+    toKcal: to,
+    title: `Mantente con ${kcal(to)}`,
+    reason: why(
+      'Hasta aquí conviene bajar',
+      `Con ${num(f.weight, 1)} kg ya no conviene bajar más. Ahora toca comer lo que gastas.`,
+      ['reds-2023'],
+    ),
+  };
+}
+
 function maintainRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
   const { goal, goalWeightKg } = data.answers;
-  if (goalWeightKg === null || !data.weights.length) return null;
+  if (goalWeightKg === null || !data.weights.length) return thinRule(data, f);
   const reached =
     (goal === 'lose' && f.weight <= goalWeightKg + 0.2) ||
     (goal === 'gain' && f.weight >= goalWeightKg - 0.2);
-  if (!reached) return null;
+  if (!reached) return thinRule(data, f);
   const to = Math.max(round10(data.state.maintenance), KCAL_FLOOR[data.answers.sex]);
   return {
     id: 'maintain',
@@ -666,7 +684,7 @@ function inPortions(s: NutriSuggestion, data: NutriReviewData, f: Facts): NutriS
     pace: step,
     break: 'Descansa de la dieta',
     resume: 'Vuelve a tus porciones de antes',
-    maintain: 'Llegaste: ahora mantente',
+    maintain: s.id === 'thin' ? 'Ahora mantente' : 'Llegaste: ahora mantente',
   }[s.kind];
   return { ...s, title, reason: { ...s.reason, text } };
 }
@@ -700,7 +718,7 @@ function suggestionsFor(data: NutriReviewData, f: Facts): NutriSuggestion[] {
   // Como mucho un cambio de calorías: el primero que aplique.
   const onBreak = data.state.break !== null;
   const rules = onBreak
-    ? [stopRule, resumeRule]
+    ? [stopRule, thinRule, resumeRule]
     : [stopRule, maintainRule, raiseRule, breakRule, paceRule, measureRule, recalcRule];
   for (const rule of rules) {
     const found = rule(data, f);

@@ -87,6 +87,11 @@ const LIST: NutriEvidence[] = [
   ref('westenhoefer-2013', 'Westenhoefer et al., 2013', 'Cognitive and weight-related correlates of flexible and rigid restrained eating behaviour', 'https://doi.org/10.1016/j.eatbeh.2012.10.015', 'C'),
   ref('roberts-2018', 'Roberts et al., 2018', 'Measured energy content of frequently purchased restaurant meals: multi-country cross sectional study', 'https://doi.org/10.1136/bmj.k4864', 'C'),
   ref('block-2013', 'Block et al., 2013', 'Consumers’ estimation of calorie content at fast food restaurants: cross sectional observational study', 'https://doi.org/10.1136/bmj.f2907', 'C'),
+  ref('cunningham-1980', 'Cunningham, 1980', 'A reanalysis of the factors influencing basal metabolic rate in normal adults', 'https://doi.org/10.1093/ajcn/33.11.2372', 'C'),
+  ref('tinsley-2019', 'Tinsley et al., 2019', 'Resting metabolic rate in muscular physique athletes: validity of existing methods and development of new prediction equations', 'https://doi.org/10.1139/apnm-2018-0412', 'C'),
+  ref('janmahasatian-2005', 'Janmahasatian et al., 2005', 'Quantification of lean bodyweight', 'https://doi.org/10.2165/00003088-200544100-00004', 'C'),
+  ref('potter-2022', 'Potter et al., 2022', 'Circumference-Based Predictions of Body Fat Revisited: Preliminary Results From a US Marine Corps Body Composition Survey', 'https://doi.org/10.3389/fphys.2022.868627', 'C'),
+  ref('ode-2007', 'Ode et al., 2007', 'Body mass index as a predictor of percent fat in college athletes and nonathletes', 'https://doi.org/10.1249/01.mss.0000247008.19127.3e', 'C'),
 ];
 
 export const NUTRI_EVIDENCE = Object.fromEntries(LIST.map((e) => [e.id, e])) as Record<

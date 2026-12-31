@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import * as fc from 'fast-check';
 import foodsUsda from '../data/foods-usda.json';
 import { DISHES, type MealKind } from '../lib/nutriplan/dishes';
+import { goalAdvice } from '../lib/nutriplan/body';
 import { fromAnswers, readNumber, stepsFor, toAnswers, type Draft } from '../lib/nutriplan/draft';
 import { REST_REASONS } from '../lib/nutriplan/ate';
 import { NUTRI_EVIDENCE } from '../lib/nutriplan/evidence';
@@ -83,6 +84,10 @@ describe('evidencia, alimentos y platillos', () => {
     for (const a of await fc.sample(profile, { numRuns: 300 })) {
       add(buildNutriPlan(a, { today: TODAY, measured: MEASURED }).reasons);
     }
+    // Lo que solo sale con la grasa medida: su porqué y la meta recomendada.
+    const lean = person({ goal: 'lose', heightCm: 170, weightKg: 80, fat: { pct: 12, from: 'tape', atKg: 80 } });
+    add(buildNutriPlan(lean, { today: TODAY }).reasons);
+    add([goalAdvice(lean)!]);
     const known = Object.keys(NUTRI_EVIDENCE) as NutriEvidenceId[];
     expect([...used].filter((id) => !known.includes(id))).toEqual([]);
     expect(known.filter((id) => !used.has(id))).toEqual([]);
@@ -191,8 +196,9 @@ describe('textos', () => {
   });
 
   test('el aviso del mínimo dice la meta que de verdad quedó', () => {
-    // 753.07 − 974.7 + 942.5 + 592.2 = 1313 de gasto: la meta no puede ser 1,500.
-    const a = person({ age: 90, heightCm: 145, weightKg: 42, goal: 'lose' });
+    // 753.07 − 974.7 + 942.5 + 606.3 = 1327 de gasto: la meta no puede ser 1,500.
+    // Con IMC 20.5: debajo de 20 ya no hay plan para bajar.
+    const a = person({ age: 90, heightCm: 145, weightKg: 43, goal: 'lose' });
     const plan = buildNutriPlan(a, { today: TODAY });
     const said = plan.warnings.join(' ').match(/Dejé tu meta en ([\d,]+) kcal/);
     if (said) {

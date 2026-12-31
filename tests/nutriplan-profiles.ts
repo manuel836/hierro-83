@@ -105,6 +105,7 @@ export const profile: fc.Arbitrary<NutriAnswers> = rawProfile
       method: methodBlock(r.method, r) ? 'flexible' : r.method,
       dietedWeeks: r.goal === 'lose' || r.goal === 'recomp' ? r.dietedWeeks : 0,
       knownMaintenance: known,
+      fat: null,
       excluded: [],
       unavailable: [],
       favorites: [],

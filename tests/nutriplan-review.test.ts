@@ -740,7 +740,8 @@ function simulate(seed: number, tracking: NutriAnswers['tracking']) {
       lastOn: day > 6 ? addDays(today, -7) : null,
     };
     const list = reviewNutrition(data);
-    changed += changes(list).length;
+    // El freno por quedar muy delgada no es un vaivén de la cuenta.
+    changed += changes(list).filter((s) => s.id !== 'thin').length;
     ({ answers, state, targets } = acceptAll(data, list));
   }
   const rate = (weight - half) / 8;

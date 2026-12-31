@@ -92,8 +92,16 @@ export const START_ERRORS: Record<string, { text: string; evidence: NutriEvidenc
     text: 'Con tu estatura, tu peso ya está por debajo de lo saludable: no te propongo bajar más. Elige mantenerte o ganar músculo, y consulta si bajaste sin querer.',
     evidence: ['reds-2023'],
   },
+  thin: {
+    text: 'Con tu peso o tu grasa de hoy no conviene bajar más. Elige mantenerte, ganar músculo o las dos cosas a la vez, y consulta si bajaste sin querer.',
+    evidence: ['reds-2023'],
+  },
+  unintended_loss: {
+    text: 'Bajar de peso sin buscarlo puede tener muchas causas. Antes de cambiar tu dieta, consulta a tu médico.',
+    evidence: [],
+  },
   goal_too_low: {
-    text: 'Esa meta de peso queda por debajo de lo saludable para tu estatura. Elige una más alta.',
+    text: 'Esa meta de peso queda más abajo de lo que conviene para tu estatura. Elige una más alta.',
     evidence: ['reds-2023'],
   },
   goal_mismatch: {

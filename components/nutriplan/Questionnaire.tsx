@@ -30,22 +30,23 @@ import {
 } from '../../lib/nutriplan/plan';
 import { COUNTING_NOTE, START_ERRORS } from '../../lib/nutriplan/safety';
 import type { NutriStart } from '../../lib/nutriplan/store';
+import type { NutriGoal } from '../../lib/nutriplan/types';
 import { todayLocal } from '../../lib/programs/format';
 import CaseTeller from '../ai/CaseTeller';
 import OptionList, { type Option } from '../planner/OptionList';
+import BodyFatStep, { type FatErrors } from './BodyFatStep';
+import Field, { PRIMARY, SECONDARY } from './Field';
 import FoodPicks from './FoodPicks';
+import GoalAdviceStep from './GoalAdviceStep';
 import * as O from './options';
 import PlanProposal from './PlanProposal';
 import SafetyStep, { StudyLinks } from './SafetyStep';
+import TrendStep from './TrendStep';
 
 const DRAFT_KEY = 'h83-nutriplan-draft';
 /** Lo que dura un doble toque: el segundo no cae en la pregunta siguiente. */
 const DOUBLE_TAP_MS = 350;
 const HEALTH: StepId[] = ['goal', 'sex', 'safety', 'counting'];
-const PRIMARY =
-  'flex h-14 w-full items-center justify-center gap-2 rounded-md bg-accent px-5 text-base font-semibold text-on-accent disabled:opacity-50';
-const SECONDARY =
-  'flex h-12 w-full items-center justify-center rounded-md bg-surface-muted px-5 text-sm font-semibold text-text';
 /** El botón de seguir se queda a la vista en las listas largas. */
 const STICKY = 'sticky bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-[11] bg-bg py-2';
 const SHORT_LEVELS = {
@@ -99,51 +100,8 @@ function firstDraft(saved: Draft, start: NutriStart | null, redo: boolean): Draf
   };
 }
 
-interface FieldProps {
-  label: string;
-  unit?: string;
-  value: string;
-  error?: string;
-  type?: 'text' | 'date';
-  inputMode?: 'numeric' | 'decimal';
-  onChange: (value: string) => void;
-  onBlur?: () => void;
-}
-
-/** Campo con etiqueta, unidad y su error debajo. */
-function Field({ label, unit, value, error, type = 'text', inputMode, onChange, onBlur }: FieldProps) {
-  const id = `plan-${label.replaceAll(' ', '-')}`;
-  return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-sm font-semibold text-text">
-        {label}
-      </label>
-      <div className="flex items-center gap-2">
-        <input
-          id={id}
-          type={type}
-          inputMode={inputMode}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onBlur={onBlur}
-          aria-invalid={Boolean(error)}
-          aria-describedby={error ? `${id}-error` : undefined}
-          className={`numeric h-14 min-w-0 flex-1 rounded-md border bg-surface px-4 text-xl text-text ${
-            error ? 'border-danger' : 'border-border-input'
-          }`}
-        />
-        {unit && <span className="w-10 text-base text-muted">{unit}</span>}
-      </div>
-      {error && (
-        <p id={`${id}-error`} role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
-type Errors = Partial<Record<'age' | 'height' | 'weight' | 'goal' | 'known' | 'date' | 'limit', string>>;
+type Errors = FatErrors &
+  Partial<Record<'age' | 'height' | 'weight' | 'goal' | 'known' | 'date' | 'limit', string>>;
 
 const rangeError = (text: string | undefined, limits: readonly [number, number], unit: string) =>
   inRange(readNumber(text), limits)
@@ -183,7 +141,13 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
 
   useEffect(() => {
     if (!touched.current) return;
-    const { gentle: _gentle, lowSodium: _lowSodium, counting: _counting, ...kept } = draft;
+    const {
+      gentle: _gentle,
+      lowSodium: _lowSodium,
+      counting: _counting,
+      lostOnPurpose: _lost,
+      ...kept
+    } = draft;
     try {
       localStorage.setItem(DRAFT_KEY, JSON.stringify({ draft: kept, step: resume ?? step, told }));
     } catch {
@@ -213,9 +177,9 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
     setFull(false);
     setStep(id);
   };
-  const go = (delta: number, next: Draft = draft, skip: StepId[] = told) => {
+  const go = (delta: number, next: Draft = draft, skip: StepId[] = told, from: StepId = step) => {
     const list = stepsFor(next);
-    const at = list.findIndex((s) => s.id === step);
+    const at = list.findIndex((s) => s.id === from);
     let to = Math.min(list.length - 1, Math.max(0, at + delta));
     // Solo al avanzar: hacia atrás se ven todos para poder corregirlos.
     while (
@@ -243,6 +207,43 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
     setDraft(next);
     go(1, next);
   };
+  /** Con otra respuesta, lo que comía y los kilos ya no dicen lo mismo. */
+  const pickTrend = (trend: NonNullable<Draft['trend']>) => {
+    const changes = trend === 'up' || trend === 'down';
+    // La primera vez, «casi igual» no borra las calorías que ya dio.
+    const reset = draft.trend !== trend && (draft.trend !== undefined || changes);
+    const patch: Draft = {
+      trend,
+      ...(reset && { knownText: '', trendKgText: '', lostOnPurpose: undefined }),
+    };
+    const skip = reset ? told.filter((id) => id !== 'known') : told;
+    if (reset) setTold(skip);
+    if (changes) {
+      movedAt.current = performance.now();
+      update(patch);
+      return;
+    }
+    const next = { ...draft, ...patch };
+    setDraft(next);
+    go(1, next, skip);
+  };
+  /** Cambia a la meta recomendada: su aviso ya no sale y se sigue con lo que iba después. */
+  const acceptGoal = (goal: NutriGoal) => {
+    const next: Draft = { ...draft, goal, goalWeightText: '' };
+    // El peso meta se borró: se vuelve a preguntar.
+    const skip = told.filter((id) => id !== 'goal-weight');
+    setTold(skip);
+    setDraft(next);
+    if (draft.lowSodium && !draft.gentle && (goal === 'lose' || goal === 'recomp')) {
+      // Con presión alta, bajar pide visto bueno: pasa por ahí y luego sigue donde iba.
+      const list = stepsFor(next);
+      setResume(list[list.findIndex((s) => s.id === 'body-fat') + 1].id);
+      show('safety');
+      return;
+    }
+    setResume(null);
+    go(1, next, skip, 'body-fat');
+  };
   /** Lo que aceptó de su caso: se anota y se salta lo ya contestado. */
   const accept = (items: Understood[]) => {
     const next = applyCase(draft, items);
@@ -256,7 +257,16 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
     if (skip.includes('goal')) go(1, next, skip);
   };
 
-  const question = step === 'plan' ? null : O.QUESTIONS[step];
+  // Si su peso cambió, se le pregunta lo que comía y no con cuánto se mantiene.
+  const ate =
+    (draft.trend === 'up' || draft.trend === 'down') &&
+    inRange(readNumber(draft.trendKgText), LIMITS.trendKg);
+  const question =
+    step === 'plan' || step === 'goal-advice'
+      ? null
+      : step === 'known' && ate
+        ? O.ATE_QUESTION
+        : O.QUESTIONS[step];
   const heading = (text: string, help?: string) => (
     <div className="flex flex-col gap-1">
       <h1
@@ -480,6 +490,7 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
         return (
           <SafetyStep
             sex={draft.sex ?? 'unspecified'}
+            goal={draft.goal ?? 'maintain'}
             marked={marked}
             onMark={setMarked}
             onDone={answer}
@@ -556,8 +567,36 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
             )}
           </form>
         );
+      case 'weight-trend':
+        return (
+          <TrendStep draft={draft} onChange={update} onTrend={pickTrend} onNext={() => go(1)} />
+        );
       case 'body-fat':
-        return single('bodyFat', O.BODY_FAT);
+        return (
+          <BodyFatStep
+            draft={draft}
+            errors={errors}
+            onChange={update}
+            onMode={(fatMode) => {
+              // Lo que se abre cae bajo el dedo: un doble toque no lo elige.
+              movedAt.current = performance.now();
+              setErrors({});
+              update({ fatMode });
+            }}
+            onEye={(bodyFat) => answer({ bodyFat })}
+            onSubmit={(e, found) => submit(e, {}, found)}
+          />
+        );
+      case 'goal-advice':
+        return (
+          <GoalAdviceStep
+            draft={draft}
+            heading={heading}
+            onAccept={acceptGoal}
+            onKeep={() => go(1)}
+            onChoose={() => show('goal')}
+          />
+        );
       case 'goal-weight':
         return (
           <form
@@ -659,7 +698,7 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
             className="flex flex-col gap-3"
           >
             <Field
-              label="Calorías con las que te mantienes"
+              label={ate ? 'Calorías que comías al día' : 'Calorías con las que te mantienes'}
               unit="kcal"
               inputMode="numeric"
               value={draft.knownText ?? ''}
