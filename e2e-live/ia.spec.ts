@@ -275,8 +275,8 @@ test('contar tu caso salta lo ya dicho, y la salud se pregunta siempre', async (
     await page.getByRole('button', { name: button, exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: next })).toBeVisible();
   };
-  await answer('Nada de esto', '¿Contar calorías te ha causado ansiedad, culpa o atracones?');
-  await answer('No', 'Edad, estatura y peso');
+  await answer('Nada de esto', '¿Qué sientes cuando cuentas o vigilas lo que comes?');
+  await answer('Nada malo', 'Edad, estatura y peso');
   // La edad vuelve a salir, ya puesta, para confirmarla.
   await expect(page.getByLabel('Edad')).toHaveValue('27');
 });

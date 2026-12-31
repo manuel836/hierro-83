@@ -7,6 +7,7 @@ import AiGate from '../../../components/ai/AiGate';
 import AnswerCard, { type AskAnswer } from '../../../components/ai/AnswerCard';
 import PhotoButton from '../../../components/ai/PhotoButton';
 import { useAi } from '../../../components/ai/useAi';
+import { useNoMenu } from '../../../components/nutriplan/NoMenuCard';
 import { hand } from '../../../lib/ai/handoff';
 import { ACTIONS } from '../../../lib/ai/topics';
 import { count } from '../../../lib/format';
@@ -43,6 +44,7 @@ export default function DudasPage() {
   const lastTurn = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const answered = turns.filter((t) => t.answer).length;
+  const noMenu = useNoMenu(turns.some((t) => t.answer && ACTIONS[t.answer.topic]?.to === 'precios'));
 
   // Se lee en el navegador para que la página siga siendo estática.
   useEffect(() => {
@@ -160,7 +162,12 @@ export default function DudasPage() {
                   {turn.answer ? (
                     <AnswerCard
                       answer={turn.answer}
-                      onAction={action && (() => follow(action.to, turn.question))}
+                      // Sin menú no hay lista del súper a donde llevar los precios.
+                      onAction={
+                        action && !(noMenu && action.to === 'precios')
+                          ? () => follow(action.to, turn.question)
+                          : undefined
+                      }
                     />
                   ) : (
                     turn.partial && (

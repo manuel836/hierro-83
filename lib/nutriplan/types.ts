@@ -9,7 +9,8 @@ export type BodyFat = 'unknown' | 'lean' | 'average' | 'high';
 export type LiftingExperience = 'none' | 'new' | 'mid' | 'advanced';
 export type Job = 'sitting' | 'standing' | 'moving' | 'heavy';
 export type Steps = 'unknown' | 'under-5k' | '5-8k' | '8-12k' | 'over-12k';
-export type Cardio = 'none' | 'light' | 'medium' | 'high';
+/** `high` es de 5 a 10 horas; `extreme`, más de 10. */
+export type Cardio = 'none' | 'light' | 'medium' | 'high' | 'extreme';
 export type TrainTime = 'fasted' | 'morning' | 'midday' | 'evening' | 'night' | 'varies';
 export type SleepHours = 'less-6' | '6-7' | '7-plus';
 export type Diet = 'omnivore' | 'pescatarian' | 'vegetarian' | 'vegan';
@@ -96,6 +97,10 @@ export interface NutriAnswers {
   method: EatingMethod;
   diet: Diet;
   allergens: Allergen[];
+  /** El plan va sin menú, súper ni cocina: ella elige sus alimentos. Los planes viejos no lo traen. */
+  noMenu?: boolean;
+  /** Nunca se le propone comer menos. Los planes viejos no lo traen. */
+  noCut?: boolean;
   /** Alimentos de lib/nutriplan/pool.ts, por slug. */
   excluded: string[];
   unavailable: string[];
@@ -209,6 +214,9 @@ export type NutriEvidenceId =
   | 'janmahasatian-2005'
   | 'potter-2022'
   | 'foulis-2023'
+  | 'sanchez-armass-2012'
+  | 'sanchez-armass-2017'
+  | 'levinson-2017'
   | 'ode-2007';
 
 export interface NutriEvidence {

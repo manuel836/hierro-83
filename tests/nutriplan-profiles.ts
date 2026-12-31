@@ -55,7 +55,7 @@ export const rawProfile = fc.record({
   steps: one<NutriAnswers['steps']>('unknown', 'under-5k', '5-8k', '8-12k', 'over-12k'),
   trainingDays: one<NutriAnswers['trainingDays']>(0, 1, 2, 3, 4, 5, 6, 7),
   minutes: one<NutriAnswers['trainingMinutes']>(30, 45, 60, 75, 90, 120),
-  cardio: one<NutriAnswers['cardio']>('none', 'light', 'medium', 'high'),
+  cardio: one<NutriAnswers['cardio']>('none', 'light', 'medium', 'high', 'extreme'),
   trainTime: one<NutriAnswers['trainTime']>('fasted', 'morning', 'midday', 'evening', 'night', 'varies'),
   sleep: one<NutriAnswers['sleep']>('less-6', '6-7', '7-plus'),
   dayPattern: one<NutriAnswers['dayPattern']>('same', 'training-more'),

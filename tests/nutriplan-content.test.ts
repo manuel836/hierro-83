@@ -11,7 +11,7 @@ import { METHODS } from '../lib/nutriplan/methods';
 import { buildNutriPlan, macrosFor, startError } from '../lib/nutriplan/plan';
 import { fits, POOL, POOL_BY_SLUG } from '../lib/nutriplan/pool';
 import { supplementAdvice } from '../lib/nutriplan/reasons';
-import { COUNTING_NOTE, SAFETY_ITEMS, START_ERRORS } from '../lib/nutriplan/safety';
+import { FOOD_HELP, SAFETY_ITEMS, SCOFF_NOTE, START_ERRORS } from '../lib/nutriplan/safety';
 import type { Allergen, Diet, Measured, NutriEvidenceId } from '../lib/nutriplan/types';
 import { TODAY, person, lifts, some, profile, RUNS, days, allTexts, forAll } from './nutriplan-profiles';
 
@@ -73,7 +73,7 @@ const MEASURED: Measured = {
 
 describe('evidencia, alimentos y platillos', () => {
   test('todo id citado existe, toda referencia se usa y las url son únicas', async () => {
-    const used = new Set<NutriEvidenceId>(COUNTING_NOTE.evidence);
+    const used = new Set<NutriEvidenceId>([...FOOD_HELP.evidence, ...SCOFF_NOTE.evidence]);
     const add = (items: { evidence: NutriEvidenceId[] }[]) =>
       items.forEach((item) => item.evidence.forEach((id) => used.add(id)));
     add(Object.values(METHODS));

@@ -3,10 +3,11 @@
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { num } from '../../lib/format';
 import { describePlan } from '../../lib/nutriplan/plan';
 import type { NutriPlanView } from '../../lib/nutriplan/store';
+import { rememberMenu } from './NoMenuCard';
 import PlanDetails, { longDate } from './PlanDetails';
 
 const PRIMARY =
@@ -23,6 +24,9 @@ export default function PlanView({ plan, today }: { plan: NutriPlanView; today: 
   const { answers, state, targets } = plan;
   const described = describePlan(answers, state, targets, today);
   const pause = state.break;
+  const noMenu = Boolean(answers.noMenu);
+
+  useEffect(() => rememberMenu(noMenu), [noMenu]);
 
   async function leave() {
     setLeaving('sending');
@@ -31,8 +35,10 @@ export default function PlanView({ plan, today }: { plan: NutriPlanView; today: 
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ planId: plan.id }),
     }).catch(() => null);
-    if (res?.ok) router.push('/nutricion');
-    else setLeaving('failed');
+    if (res?.ok) {
+      rememberMenu(false);
+      router.push('/nutricion');
+    } else setLeaving('failed');
   }
 
   return (
@@ -63,8 +69,8 @@ export default function PlanView({ plan, today }: { plan: NutriPlanView; today: 
         today={today}
       />
 
-      <Link href="/nutricion/menu" className={PRIMARY}>
-        Ver mi menú
+      <Link href={noMenu ? '/nutricion' : '/nutricion/menu'} className={PRIMARY}>
+        {noMenu ? 'Ir a mi diario' : 'Ver mi menú'}
       </Link>
       <Link href="/nutricion/plan?rehacer=1" className={SECONDARY}>
         Rehacer mi plan
@@ -80,7 +86,7 @@ export default function PlanView({ plan, today }: { plan: NutriPlanView; today: 
       ) : (
         <div role="alert" className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">
           <p className="text-base text-text">
-            Dejas de ver el menú y las revisiones. Tus metas del diario se quedan como están.
+            Dejas de ver {noMenu ? '' : 'el menú y '}las revisiones. Tus metas del diario se quedan como están.
           </p>
           {leaving === 'failed' && (
             <p className="text-sm text-danger">No se pudo guardar. Inténtalo de nuevo.</p>

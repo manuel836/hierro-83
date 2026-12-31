@@ -18,6 +18,9 @@ const MARKS = 'hierro83-super-marcas';
 /** Una compra por semana: al sexto día la lista vuelve a salir limpia. */
 const MARK_DAYS = 6;
 
+/** Olvida la última lista: era de un plan con menú. */
+export const forgetLast = (storage: Pick<Storage, 'removeItem'>): void => storage.removeItem(LAST);
+
 export type WeekPlan = Pick<NutriPlanView, 'answers' | 'targets'>;
 
 /**

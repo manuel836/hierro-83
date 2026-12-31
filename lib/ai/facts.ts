@@ -35,6 +35,7 @@ export function factsOf(plan: NutriPlanView | null, program: ActiveProgram | nul
     if (answers.diet === 'vegetarian') facts.push('Es vegetariana: come huevo y lácteos.');
     if (answers.diet === 'vegan') facts.push('Es vegana.');
     if (answers.diet === 'pescatarian') facts.push('Come pescado, no carne.');
+    if (answers.noMenu) facts.push('Su plan va sin menú: elige ella sus alimentos. No le propongas platillos, recetas ni alimentos concretos.');
     if (answers.budget === 'tight') facts.push('Su presupuesto es ajustado.');
     if (answers.tracking === 'portions') {
       facts.push('Lleva su comida por porciones, sin números.');

@@ -2,7 +2,7 @@
  * Cuántas calorías gasta la persona: la ecuación oficial, su propio dato o lo
  * que se deduce de su registro y su peso. Puro, sin red.
  */
-import { leanShift } from './body';
+import { leanShift, neverCut } from './body';
 import type {
   ActivityLevel,
   Energy,
@@ -48,7 +48,7 @@ const JOB = { sitting: 0, standing: 0.08, moving: 0.12, heavy: 0.3 };
 const STEPS = { unknown: 0.05, 'under-5k': 0, '5-8k': 0.07, '8-12k': 0.14, 'over-12k': 0.22 };
 /** Los pasos del trabajo ya van en el trabajo: del menor de los dos solo cuenta una parte. */
 const OVERLAP = 0.35;
-const CARDIO = { none: 0, light: 0.04, medium: 0.12, high: 0.2 };
+const CARDIO = { none: 0, light: 0.04, medium: 0.12, high: 0.2, extreme: 0.34 };
 const PAL_PER_TRAINING_HOUR = 0.02;
 
 /** Lo que mueve el gasto en reposo cada kilo de masa magra (Cunningham 1980). */
@@ -203,7 +203,9 @@ export function energyOf(a: NutriAnswers, measured: Measured | null = null): Ene
   };
   // Muy lejos de la ecuación es más probable un error de registro que un hecho.
   if (measured && within(measured.maintenance, formula, 0.6, 1.5)) {
-    return { maintenance: blend(start, measured), source: 'measured', level, formula };
+    const kcal = blend(start, measured);
+    // Anotar de menos se ve igual que gastar menos: a quien no se le recorta, no se le cree por debajo.
+    if (!neverCut(a) || kcal >= start.kcal) return { maintenance: kcal, source: 'measured', level, formula };
   }
   return { maintenance: round10(start.kcal), source: start.source, level, formula };
 }

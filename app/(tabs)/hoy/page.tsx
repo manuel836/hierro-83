@@ -350,7 +350,7 @@ export default function HoyPage() {
               <ChevronRight aria-hidden="true" className="h-5 w-5 text-muted" />
             </div>
             {silent ? (
-              <p className="text-base text-muted">Sigue tus porciones del día. Aquí está tu guía y tu menú.</p>
+              <p className="text-base text-muted">Sigue tus porciones del día. Aquí está tu guía.</p>
             ) : nutrition.status === 'empty' ? (
               <p className="text-base text-muted">
                 Sin registros hoy. Tu objetivo es {num(nutrition.target.kcal, 0)} kcal y{' '}

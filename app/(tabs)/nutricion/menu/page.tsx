@@ -7,6 +7,8 @@ import AteSheet from '../../../../components/nutriplan/AteSheet';
 import EatenCard from '../../../../components/nutriplan/EatenCard';
 import FoodSwapSheet from '../../../../components/nutriplan/FoodSwapSheet';
 import MenuMealCard from '../../../../components/nutriplan/MenuMealCard';
+import NewQuestion from '../../../../components/nutriplan/NewQuestion';
+import NoMenuCard, { knownNoMenu, rememberMenu } from '../../../../components/nutriplan/NoMenuCard';
 import RestNote from '../../../../components/nutriplan/RestNote';
 import { useFoods } from '../../../../components/nutriplan/useFoods';
 import { num } from '../../../../lib/format';
@@ -86,6 +88,8 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
   const [date, setDate] = useState(() => dateParam(fecha) ?? today());
   const [data, setData] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
+  /** Su plan va sin menú: ni se calcula ni se pinta. */
+  const [without, setWithout] = useState(false);
   const [days, setDays] = useState<Record<string, DayState>>({});
   const daysRef = useRef(days);
   const [open, setOpen] = useState<Set<SlotId>>(new Set());
@@ -121,6 +125,7 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
     async (day: string) => {
       setFailed(false);
       setData(null);
+      setWithout(knownNoMenu());
       let next: Loaded;
       try {
         const [planRes, dayRes] = await Promise.all([
@@ -143,6 +148,15 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
       }
       if (latest.current !== day) return;
       known.current = next.plan;
+      const noMenu = Boolean(next.plan?.answers.noMenu);
+      if (!next.offline) {
+        rememberMenu(noMenu);
+        setWithout(noMenu);
+      }
+      if (noMenu) {
+        setData(next);
+        return;
+      }
       const slots = next.plan ? slotsFor(next.plan.answers) : [];
       update(day, (state) =>
         next.offline
@@ -190,7 +204,8 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, []);
 
-  const plan = data?.date === date ? data.plan : null;
+  const noMenu = without || Boolean(data?.plan?.answers.noMenu);
+  const plan = data?.date === date && !noMenu ? data.plan : null;
   const state = days[date] ?? {};
   const differs =
     !!plan &&
@@ -494,6 +509,8 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
     );
   }
 
+  if (noMenu) return <NoMenuCard />;
+
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3">
@@ -585,6 +602,7 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
             </div>
           )}
 
+          <NewQuestion plan={plan} />
           {summary()}
 
           {data.offline && (

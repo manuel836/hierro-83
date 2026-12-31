@@ -73,7 +73,7 @@ export const FIXED_ANSWERS: Record<Fixed, string> = {
     'No doy cortes de agua ni maneras de bajar kilos en días: deshidratarte puede mandarte al hospital y no debe hacerse sin supervisión médica. Lo que sí hago es calcular, en tu plan de comida, si con un ritmo sano llegas a tu categoría en la fecha. Si no llegas, compite en la de arriba.',
   otro: 'De eso no sé. Aquí te ayudo con entreno, comida, descanso y con el uso de la app.',
   anotar: 'Eso va en tu diario de comida. Lo paso para allá, revisas las cantidades y lo guardas.',
-  super: 'Los precios y lo que toca comprar están en tu lista del súper. Ahí también puedes actualizar los precios con una foto.',
+  super: 'Si tu plan lleva menú, lo que toca comprar y sus precios están en la lista del súper. Ahí también puedes actualizar los precios con una foto.',
 };
 
 /** Lo que además de contestarse se hace en otra pantalla: su botón. No es delicado. */

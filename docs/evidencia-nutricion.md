@@ -260,7 +260,21 @@ app solo calcula si el ritmo alcanza y **no da cortes de agua**.
 - Pide visto bueno médico, va más despacio y no ofrece ayunos ni cetogénica con
   diabetes, medicinas para bajar de peso (Mozaffarian et al. 2025,
   doi 10.1016/j.ajcnut.2025.04.023, A) u otra enfermedad crónica.
-- Las respuestas de salud no se guardan: solo su efecto (ritmo tranquilo, poca sal).
+- **Relación con la comida.** De 105 personas con un trastorno de la alimentación, cerca de 75 %
+  usaba una app para contar calorías y 73 % de ellas sentía que contribuía a su problema
+  (Levinson et al. 2017, doi 10.1016/j.eatbeh.2017.08.003, C). Con mucha angustia al contar, no
+  hay plan. Con culpa a veces, cinco preguntas (SCOFF) en la versión usada con jóvenes mexicanos
+  (Sánchez-Armass et al. 2012, doi 10.1590/s0036-36342012000400007, C): con 2 o más «sí» tampoco.
+  Contra una entrevista clínica, ese corte detectó a 78 % de los casos y descartó bien a 84 % de
+  los demás, en universitarios (Sánchez-Armass et al. 2017, doi 10.1007/s40519-016-0259-7, C):
+  no diagnostica, y salir bien no descarta el problema.
+- **Más de 10 horas de cardio a la semana.** No hay plan para bajar y recomponer va sin recorte,
+  por el riesgo de comer menos de lo que el cuerpo necesita (Comité Olímpico Internacional 2023,
+  doi 10.1136/bjsports-2023-106994, A). Las 10 horas, y las 5 para no ir rápido, son criterio
+  prudente, no de un ensayo.
+- **Alergia grave.** El plan va sin menú, lista del súper ni cocina: la app no puede saber si un
+  producto trae trazas. Criterio prudente.
+- Las respuestas de salud no se guardan: solo su efecto (ritmo tranquilo, poca sal, sin menú).
   Las señales de la revisión tampoco: se usan para calcular y se descartan.
 - El mínimo de calorías vale para todos los días y todos los objetivos, aunque el gasto
   medido o el que diga la persona sea menor: casi siempre es un registro incompleto.

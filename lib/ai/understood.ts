@@ -42,7 +42,12 @@ export function applyCase<T extends object>(draft: T, items: readonly Understood
       next.maxes = { ...(next.maxes as object | undefined), [field]: value };
     } else if (ADDED.includes(field)) {
       const added = value as string[];
-      next[field] = [...new Set([...((next[field] as string[] | undefined) ?? []), ...added])];
+      const had = (next[field] as string[] | undefined) ?? [];
+      next[field] = [...new Set([...had, ...added])];
+      // Con una alergia más, el «No» de antes ya no dice si esta ha sido grave.
+      if (field === 'allergens' && next.noMenu === false && added.some((one) => !had.includes(one))) {
+        delete next.noMenu;
+      }
       // Lo último que dijo manda: no puede gustarle y no comerlo a la vez.
       const other = field === 'favorites' ? 'excluded' : field === 'excluded' ? 'favorites' : null;
       if (other && next[other]) {

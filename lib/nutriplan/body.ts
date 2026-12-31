@@ -155,6 +155,15 @@ export function checkedFat(a: NutriAnswers): NutriAnswers {
 /** El freno para bajar: muy delgada por su índice de masa corporal o por su grasa. */
 export const tooThinToLose = (a: Body): boolean => bmi(a) < 20 || tooLeanToLose(a);
 
+/** Con más de 10 horas de cardio no se recorta comida sin un profesional. */
+export const tooMuchCardio = (a: Pick<NutriAnswers, 'cardio'>): boolean => a.cardio === 'extreme';
+
+/** Ni al empezar ni en las revisiones se le propone comer menos. */
+export const neverCut = (a: Pick<NutriAnswers, 'cardio' | 'noCut'>): boolean => tooMuchCardio(a) || Boolean(a.noCut);
+
+/** Recomponer va sin recorte. */
+export const noCutFor = (a: Body & Pick<NutriAnswers, 'cardio' | 'noCut'>): boolean => tooThinToLose(a) || neverCut(a);
+
 export interface GoalAdvice {
   goal: NutriGoal;
   title: string;
@@ -174,7 +183,7 @@ export function goalAdvice(a: NutriAnswers): GoalAdvice | null {
 
   if (a.goal === 'gain') {
     // Con IMC bajo 20 no se ofrece bajar, tenga la grasa que tenga.
-    if (level !== 'high' || bmi(a) < 20) return null;
+    if (level !== 'high' || bmi(a) < 20 || tooMuchCardio(a)) return null;
     // Con un peso normal no se propone bajar: le quedaría poco para el freno.
     const slim = bmi(a) < 23;
     return novice || slim

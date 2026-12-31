@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import CookStage from '../../../../components/kitchen/CookStage';
 import PlanStage from '../../../../components/kitchen/PlanStage';
 import { CARD } from '../../../../components/kitchen/styles';
+import NoMenuCard, { knownNoMenu, rememberMenu } from '../../../../components/nutriplan/NoMenuCard';
 import { PRIMARY } from '../../../../components/technique/styles';
 import { useToday } from '../../../../components/useToday';
 import { useWithCopy } from '../../../../components/useWithCopy';
@@ -36,12 +37,25 @@ function storage(): DayStorage | null {
 export default function KitchenPage() {
   const today = useToday();
   const { status, body, copy, retry } = useWithCopy<{ plan: NutriPlanView | null }>('/api/nutrition/plan');
-  const plan = body?.plan ?? null;
+  /** Lo que ya se sabía en este teléfono; la respuesta del servidor manda. */
+  const [without, setWithout] = useState(false);
+  const fresh = status === 'ready' && !copy;
+  const said = Boolean(body?.plan?.answers.noMenu);
+  const noMenu = said || (!fresh && without);
+  const plan = noMenu ? null : (body?.plan ?? null);
   /** null: todavía no se lee del teléfono. */
   const [kept, setKept] = useState<KitchenState | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   /** Los días del menú antes de cambiarlos, para «Deshacer». */
   const [before, setBefore] = useState<Map<string, DayState> | null>(null);
+
+  useEffect(() => setWithout(knownNoMenu()), []);
+
+  useEffect(() => {
+    if (!fresh && !said) return;
+    rememberMenu(said);
+    setWithout(said);
+  }, [fresh, said]);
 
   useEffect(() => {
     if (today) setKept(loadKitchen(storage(), today));
@@ -100,6 +114,8 @@ export default function KitchenPage() {
     keep({ ...kept!, started: { ...started!, done: since ? rest : { ...rest, [id]: Date.now() } } });
   }
 
+  if (noMenu) return <NoMenuCard />;
+
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
       <div className="flex items-center gap-3">
@@ -134,7 +150,8 @@ export default function KitchenPage() {
         </button>
       </div>
 
-      {started && day === cooked ? (
+      {/* Lo empezado puede ser de un plan anterior: espera a saber cuál es el de ahora. */}
+      {started && day === cooked && status !== 'loading' ? (
         <CookStage
           started={started}
           today={today}

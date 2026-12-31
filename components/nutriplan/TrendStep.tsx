@@ -14,10 +14,12 @@ interface TrendStepProps {
   onChange: (patch: Draft) => void;
   onTrend: (trend: NonNullable<Draft['trend']>) => void;
   onNext: () => void;
+  /** Para suavizar el plan que ya tiene, si no se puede armar otro. */
+  soften: React.ReactNode;
 }
 
 /** Qué hizo su peso en los últimos 3 meses; si bajó sin buscarlo, primero el médico. */
-export default function TrendStep({ draft, onChange, onTrend, onNext }: TrendStepProps) {
+export default function TrendStep({ draft, onChange, onTrend, onNext, soften }: TrendStepProps) {
   const [tried, setTried] = useState(false);
   const { trend, lostOnPurpose } = draft;
   const changed = trend === 'up' || trend === 'down';
@@ -80,6 +82,7 @@ export default function TrendStep({ draft, onChange, onTrend, onNext }: TrendSte
               <div role="alert" className="rounded-lg bg-accent-soft p-4">
                 <p className="text-base text-text">{START_ERRORS.unintended_loss.text}</p>
               </div>
+              {soften}
               <Link href="/nutricion" className={PRIMARY}>
                 Volver a nutrición
               </Link>

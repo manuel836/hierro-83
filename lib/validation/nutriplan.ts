@@ -54,7 +54,7 @@ export const nutriAnswersSchema = z.strictObject({
   steps: z.enum(['unknown', 'under-5k', '5-8k', '8-12k', 'over-12k']),
   trainingDays: z.literal([0, 1, 2, 3, 4, 5, 6, 7]),
   trainingMinutes: z.literal([0, 30, 45, 60, 75, 90, 120]),
-  cardio: z.enum(['none', 'light', 'medium', 'high']),
+  cardio: z.enum(['none', 'light', 'medium', 'high', 'extreme']),
   trainTime: z.enum(['fasted', 'morning', 'midday', 'evening', 'night', 'varies']),
   sleep: z.enum(['less-6', '6-7', '7-plus']),
   dayPattern: z.enum(['same', 'training-more']),
@@ -86,6 +86,8 @@ export const nutriAnswersSchema = z.strictObject({
       ]),
     )
     .refine(unique),
+  noMenu: z.boolean().optional(),
+  noCut: z.boolean().optional(),
   excluded: slugs,
   unavailable: slugs,
   favorites: slugs,

@@ -9,6 +9,7 @@ import GoodRow from '../../../../components/market/GoodRow';
 import GoodSheet from '../../../../components/market/GoodSheet';
 import StorePrefsSheet from '../../../../components/market/StorePrefsSheet';
 import { useOffers } from '../../../../components/market/useOffers';
+import NoMenuCard, { knownNoMenu, rememberMenu } from '../../../../components/nutriplan/NoMenuCard';
 import { useToday } from '../../../../components/useToday';
 import { takeHanded } from '../../../../lib/ai/handoff';
 import { num } from '../../../../lib/format';
@@ -115,6 +116,8 @@ export default function ShoppingPage(props: { searchParams: Promise<{ desde?: st
   const [data, setData] = useState<Loaded | null>(null);
   const [last, setLast] = useState<LastResult | null>(null);
   const [failed, setFailed] = useState(false);
+  /** Su plan va sin menú: no hay lista que hacer. */
+  const [without, setWithout] = useState(false);
   /** Lo marcado hoy en esta pantalla; antes, y al otro día, se lee del teléfono. */
   const [marked, setMarked] = useState<{ on: string; marks: Marks } | null>(null);
   /** Lo que había antes de «Desmarcar todo». */
@@ -135,7 +138,10 @@ export default function ShoppingPage(props: { searchParams: Promise<{ desde?: st
 
   const load = useCallback(async () => {
     setFailed(false);
-    const kept = loadLast(storage());
+    const known = knownNoMenu();
+    setWithout(known);
+    // Lo guardado puede ser de un plan anterior, con menú.
+    const kept = known ? null : loadLast(storage());
     if (kept) {
       // Lo guardado se ve al instante; lo nuevo lo reemplaza cuando llega.
       setLast((prev) => prev ?? kept);
@@ -143,7 +149,11 @@ export default function ShoppingPage(props: { searchParams: Promise<{ desde?: st
       setData((prev) => prev ?? { plan, prefs, prices, saved: { on, why: 'loading' } });
     }
     try {
-      setData(await fetchList());
+      const next = await fetchList();
+      const noMenu = Boolean(next.plan?.answers.noMenu);
+      rememberMenu(noMenu);
+      setWithout(noMenu);
+      setData(next);
     } catch (error) {
       const why = error instanceof ServerError ? 'error' : 'offline';
       if (kept) setData((prev) => prev && { ...prev, saved: { on: kept.on, why } });
@@ -158,7 +168,8 @@ export default function ShoppingPage(props: { searchParams: Promise<{ desde?: st
     return () => window.removeEventListener('online', onOnline);
   }, [load]);
 
-  const plan = data?.plan ?? null;
+  const noMenu = without || Boolean(data?.plan?.answers.noMenu);
+  const plan = noMenu ? null : (data?.plan ?? null);
   const city = data?.prefs.city ?? null;
   const needs = useMemo(
     () => (plan ? needsFor(weekMenus(plan, start, storage())).sort(byAisle) : []),
@@ -258,6 +269,8 @@ export default function ShoppingPage(props: { searchParams: Promise<{ desde?: st
       />
     );
   }
+
+  if (noMenu) return <NoMenuCard />;
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">

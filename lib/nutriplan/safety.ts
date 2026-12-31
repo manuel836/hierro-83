@@ -96,6 +96,10 @@ export const START_ERRORS: Record<string, { text: string; evidence: NutriEvidenc
     text: 'Con tu peso o tu grasa de hoy no conviene bajar más. Elige mantenerte, ganar músculo o las dos cosas a la vez, y consulta si bajaste sin querer.',
     evidence: ['reds-2023'],
   },
+  much_cardio: {
+    text: 'Con más de 10 horas de cardio a la semana, comer de menos puede afectar tus hormonas, tus huesos y tu rendimiento. No te propongo bajar sin un profesional que te siga de cerca.',
+    evidence: ['reds-2023'],
+  },
   unintended_loss: {
     text: 'Bajar de peso sin buscarlo puede tener muchas causas. Antes de cambiar tu dieta, consulta a tu médico.',
     evidence: [],
@@ -114,8 +118,36 @@ export const START_ERRORS: Record<string, { text: string; evidence: NutriEvidenc
   },
 };
 
-/** Lo que se dice al preguntar si contar calorías le ha hecho daño. */
-export const COUNTING_NOTE: { text: string; evidence: NutriEvidenceId[] } = {
-  text: 'En los estudios, registrar lo que comes no causó por sí solo problemas con la comida, pero quien ya batalla con ella suele registrar más. Si te angustia, te armo el plan sin números.',
-  evidence: ['roth-2024', 'moody-2025'],
+/**
+ * SCOFF: cinco preguntas para saber si conviene consultar. Van tal cual se usaron con jóvenes
+ * mexicanos (Sánchez-Armass 2012): no se corrigen ni se pasan a «tú». No se guardan.
+ */
+export const SCOFF: readonly string[] = [
+  '¿Usted se provoca el vómito porque se siente lleno(a)?',
+  '¿Le preocupa que haya perdido el control sobre la cantidad de comida que ingiere?',
+  '¿Cree que está gordo(a) aunque los demás digan que está demasiado delgado(a)?',
+  '¿Ha perdido recientemente más de 7 kg en un periodo de 3 meses?',
+  '¿Usted diría que la comida domina su vida?',
+];
+/** Desde dos «sí» conviene consultar (Sánchez-Armass 2017). */
+export const SCOFF_CUT = 2;
+
+/** Cuando la comida ya angustia: no hay plan, hay a dónde acudir. */
+export const FOOD_HELP: { text: string; evidence: NutriEvidenceId[] } = {
+  text: 'Gracias por decirlo. Contar no es la mejor ayuda ahora, así que no te armo un plan. Habla con tu médico o con un profesional de salud mental. La Línea de la Vida (800 911 2000) orienta gratis las 24 horas.',
+  evidence: ['levinson-2017', 'roth-2024'],
 };
+
+/** Antes y después de las cinco preguntas. */
+export const SCOFF_NOTE: { intro: string; clear: string; evidence: NutriEvidenceId[] } = {
+  intro: 'Cinco preguntas cortas para saber si conviene consultar. No se guardan.',
+  clear: 'Te armo el plan por porciones, sin números y con calma. Estas preguntas no descartan un problema: si la comida te angustia, consulta.',
+  evidence: ['sanchez-armass-2012', 'sanchez-armass-2017'],
+};
+
+/** Cambió su respuesta después de marcar algo que preocupa. */
+export const COUNTING_CAUTIOUS =
+  'Por lo que marcaste antes, te armo el plan por porciones, sin números y sin recortar comida. Si la comida te angustia, consulta.';
+
+/** Prefiere no decir qué siente al contar. */
+export const COUNTING_PRIVATE = 'Está bien. Te armo el plan por porciones, sin números y sin recortar comida.';

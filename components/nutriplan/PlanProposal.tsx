@@ -73,7 +73,10 @@ export default function PlanProposal({ draft, start, today, heading, onDone }: P
   }
 
   // Al cambiar la dieta, la forma de comer elegida puede dejar de valer.
-  const blocked = draft.method && methodBlock(draft.method, answers);
+  const blocked =
+    draft.method &&
+    (methodBlock(draft.method, answers) ??
+      (answers.noMenu && draft.method === 'structured' ? 'Tu plan va sin menú.' : null));
   const notices = blocked
     ? [`Usé la forma «${METHODS.flexible.name}» y no «${METHODS[draft.method!].name}». ${blocked}`]
     : [];
