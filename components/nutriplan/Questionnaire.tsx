@@ -372,14 +372,15 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
 
   const paces = () => {
     const answers = toAnswers(draft);
-    const { maintenance } = energyOf(answers, start?.measured ?? null);
+    const { maintenance, source } = energyOf(answers, start?.measured ?? null);
     return (
       <div role="group" aria-label={question?.title} className="flex flex-col gap-2">
         {O.PACES[draft.goal === 'gain' ? 'gain' : 'lose'].map(({ value, label }) => {
           const reason = paceBlock(answers, value);
           const { kcal } = caloriesFor({ ...answers, pace: value }, maintenance);
+          const target = caloriesFor({ ...answers, pace: value }, maintenance, source).kcal;
           const weekly = `unos ${num(aboutKg(weeklyChange(kcal, maintenance)))} kg por semana`;
-          const detail = answers.tracking === 'portions' ? weekly : `${num(kcal, 0)} kcal al día · ${weekly}`;
+          const detail = answers.tracking === 'portions' ? weekly : `${num(target, 0)} kcal al día · ${weekly}`;
           const on = draft.pace === value && !reason;
           return (
             <button

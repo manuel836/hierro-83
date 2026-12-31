@@ -353,8 +353,10 @@ function paceRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
   const used = safePace(f.now);
   if (used === 'slow') return null;
   const pace: Pace = used === 'fast' ? 'normal' : 'slow';
-  const wanted = caloriesFor({ ...f.now, pace }, state.maintenance).kcal;
-  const to = moveBy(data, Math.min(MAX_STEP, wanted - f.from_kcal));
+  // Lo que separa un ritmo del otro, tenga o no margen la meta de hoy.
+  const at = (p: Pace) => caloriesFor({ ...f.now, pace: p }, state.maintenance).kcal;
+  const relief = Math.min(MAX_STEP, at(pace) - at(used), state.maintenance - f.from_kcal);
+  const to = moveBy(data, relief);
   if (to === null || to - f.from_kcal < 50) return null;
   return {
     id: 'pace',
@@ -429,19 +431,25 @@ function measureRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
   );
 }
 
+/** Desde este día los planes nacen con la cuenta afinada. */
+const REFINED_ON = '2027-01-01';
+
 /**
- * Un plan hecho antes de afinar la cuenta (31 dic 2026) arrancó con más gasto del que hoy se
- * calcularía. Se propone una vez, solo si nadie ha medido el suyo y no va bajando como debe.
+ * Un plan de antes de afinar la cuenta puede traer calorías de más. Se propone solo en su primera
+ * revisión desde entonces, y si ni su registro ni su báscula dicen ya cómo va.
  */
 function recalcRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
   const { current, state } = data;
-  if (!f.losing || state.source !== 'formula') return null;
+  if (!f.losing || state.source !== 'formula' || data.startedOn >= REFINED_ON) return null;
+  if (data.lastOn !== null && data.lastOn >= REFINED_ON) return null;
+  if (f.measured || current.waterShift || (f.age >= MIN_DAYS && !settled(data))) return null;
   if (current.adherence === 'little' || current.signs.length || current.strength === 'down') return null;
   if (current.hunger === 'high' || current.energy === 'poor') return null;
   if (f.rate !== null && f.rate < 0.75 * f.expected) return null;
   const now = energyOf({ ...f.now, knownMaintenance: null }).maintenance;
-  if (state.maintenance - now < 100) return null;
-  const to = moveBy(data, Math.max(-MAX_STEP, caloriesFor(f.now, now).kcal - f.from_kcal));
+  const delta = caloriesFor(f.now, now, 'formula').kcal - f.from_kcal;
+  if (delta > -100) return null;
+  const to = moveBy(data, Math.max(-MAX_STEP, delta));
   if (to === null || f.from_kcal - to < 90) return null;
   return {
     ...calories(
@@ -450,7 +458,7 @@ function recalcRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
       now,
       why(
         'Afiné la cuenta de tu gasto',
-        `Tu plan partió de ${kcal(state.maintenance)} al día y hoy calculo ${kcal(now)}: tus pasos y tu trabajo contaban en parte doble, y para bajar ahora dejo un margen. Tu peso dirá si hay que moverlo.`,
+        `Hoy calculo que gastas ${kcal(now)} al día, y tu meta para bajar ahora deja un margen, porque casi todos anotamos menos de lo que comemos. Tu peso dirá si hay que moverla.`,
         ['dri-2023', 'bajunaid-2025', 'burrows-2019'],
       ),
     ),
@@ -641,7 +649,10 @@ function inPortions(s: NutriSuggestion, data: NutriReviewData, f: Facts): NutriS
   }
   const rate = f.rate === null ? '' : ` Tu peso cambia ${num(f.rate, 2)} kg por semana.`;
   const text = {
-    calories: `${step}.${rate} Lo previsto eran ${num(f.expected, 2)} kg por semana.`,
+    calories:
+      s.kind === 'calories' && s.recalculated
+        ? `${step}. Afiné la cuenta y ahora dejo un margen, porque casi todos comemos un poco más de lo que creemos. Tu peso dirá si hay que moverlo.`
+        : `${step}.${rate} Lo previsto eran ${num(f.expected, 2)} kg por semana.`,
     pace: `${step}: bajas más despacio y con menos hambre.`,
     break: `${step} durante ${count(s.kind === 'break' ? s.weeks : 1, 'semana', 'semanas')}. Esto no baja más grasa: es para el hambre y para que puedas seguir.`,
     resume: 'Terminó tu descanso: vuelve a las porciones que tenías.',

@@ -72,17 +72,10 @@ function energyReason(a: NutriAnswers, { energy, measured }: PlanFacts): NutriRe
       evidence: ['dri-2023', 'hall-2011'],
     };
   }
-  if (energy.maintenance < energy.formula) {
-    return {
-      title: `Parto de ${kcal(energy.maintenance)} al día`,
-      text: `La ecuación oficial da ${kcal(energy.formula)} con tu edad, estatura, peso y una vida ${LEVEL_NAMES[energy.level]}. Empiezo 8 % abajo porque casi todos anotamos menos de lo que comemos. Es un punto de partida: lo corrijo con tu peso y tu registro.`,
-      evidence: ['dri-2023', 'bajunaid-2025', 'burrows-2019'],
-    };
-  }
   return {
     title,
-    text: `Sale de la ecuación oficial de 2023 con tu edad, estatura, peso y una vida ${LEVEL_NAMES[energy.level]}. Es un punto de partida: en deportistas estas fórmulas fallan seguido, así que lo corrijo con tu peso y tu registro.`,
-    evidence: ['dri-2023', 'oneill-2023'],
+    text: `Sale de la ecuación oficial de 2023 con tu edad, estatura, peso y una vida ${LEVEL_NAMES[energy.level]}. Es un punto de partida: en deportistas estas fórmulas fallan seguido, así que lo corrijo con tu peso y tu registro.${isLosing(a) ? ' Mientras tanto, tu meta para bajar deja un margen, porque casi todos anotamos menos de lo que comemos.' : ''}`,
+    evidence: isLosing(a) ? ['dri-2023', 'bajunaid-2025', 'burrows-2019'] : ['dri-2023', 'oneill-2023'],
   };
 }
 
@@ -91,6 +84,12 @@ function goalReason(a: NutriAnswers, facts: PlanFacts): NutriReason {
   const target = targets.default.kcal;
   const gap = Math.abs(target - energy.maintenance);
   const title = `Tu meta: ${kcal(target)} al día`;
+  /** El recorte buscado; lo demás de la diferencia es el margen por lo que se queda sin anotar. */
+  const cut = Math.round((Math.abs(weeklyChangeKg) * 1100) / 10) * 10;
+  const less =
+    energy.source === 'formula' && gap - cut >= 50
+      ? `Son ${kcal(gap)} menos de las que gastas: unas ${num(cut, 0)} de recorte y el resto de margen, por lo que se queda sin anotar.`
+      : `Son ${kcal(gap)} menos de las que gastas.`;
   if (noRoom(a, facts)) {
     return {
       title,
@@ -102,13 +101,13 @@ function goalReason(a: NutriAnswers, facts: PlanFacts): NutriReason {
     case 'lose':
       return {
         title,
-        text: `Son ${kcal(gap)} menos de las que gastas, cerca de ${num(aboutKg(weeklyChangeKg))} kg por semana. Con más de 500 kcal de déficit el músculo deja de crecer, y bajar más despacio lo protege mejor.`,
+        text: `${less} Espera cerca de ${num(aboutKg(weeklyChangeKg))} kg por semana. Con más de 500 kcal de déficit el músculo deja de crecer, y bajar más despacio lo protege mejor.`,
         evidence: ['murphy-2022', 'garthe-2011', 'issn-diets-2026'],
       };
     case 'recomp':
       return {
         title,
-        text: `Son ${kcal(gap)} menos de las que gastas. Bajar grasa y ganar músculo a la vez se puede, sobre todo si empiezas o tienes bastante grasa por bajar; con años de pesas es lento.`,
+        text: `${less} Bajar grasa y ganar músculo a la vez se puede, sobre todo si empiezas o tienes bastante grasa por bajar; con años de pesas es lento.`,
         evidence: ['naddafha-2026', 'murphy-2022'],
       };
     case 'gain':

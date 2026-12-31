@@ -181,18 +181,6 @@ export function knownIsPlausible(known: number, formula: number): boolean {
   return within(known, formula, 0.7, 1.4);
 }
 
-/**
- * Para bajar se empieza 8 % abajo de la ecuación. Casi todos anotamos de menos y el gasto cae algo
- * al comer menos: sin margen, cerca de 1 de cada 3 no bajaría nada aunque la ecuación acierte de
- * promedio (docs/evidencia-nutricion.md). Con sus propios datos el margen ya no hace falta.
- */
-const LOSING_MARGIN = 0.92;
-
-/** De dónde se parte sin datos propios: la ecuación, con margen si va a bajar. */
-export function startingPoint(a: Pick<NutriAnswers, 'goal'>, formula: number): number {
-  return a.goal === 'lose' || a.goal === 'recomp' ? round10(formula * LOSING_MARGIN) : formula;
-}
-
 /** El mejor dato disponible: medido, comprobado por la persona o la ecuación. */
 export function energyOf(a: NutriAnswers, measured: Measured | null = null): Energy {
   const { level, pal } = activityOf(a);
@@ -202,7 +190,7 @@ export function energyOf(a: NutriAnswers, measured: Measured | null = null): Ene
       ? a.knownMaintenance
       : null;
   const start = {
-    kcal: known ?? startingPoint(a, formula),
+    kcal: known ?? formula,
     source: known === null ? ('formula' as const) : ('known' as const),
   };
   // Muy lejos de la ecuación es más probable un error de registro que un hecho.

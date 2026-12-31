@@ -28,11 +28,14 @@ La app no es consejo médico: no diagnostica ni prescribe.
   doi 10.1038/s43016-024-01089-5, C; su corrección no toca la ecuación). Pero el promedio
   no es cada persona: esa misma ecuación explica 70 % de las diferencias, y sus autores
   avisan que se queda corta en deportistas.
-- **Por qué al bajar se empieza 8 % abajo.** 27 % de lo que la gente reporta comer no
+- **Por qué la meta para bajar lleva un margen.** 27 % de lo que la gente reporta comer no
   cuadra con su gasto (Bajunaid 2025) y casi todos registramos de menos (Burrows 2019).
   Simulando 40,000 personas con esas fallas (gasto real ±12 %, 10 % sin anotar, 3 % menos
-  gasto a dieta), sin margen 34 de cada 100 no bajaba nada; con 8 %, 16, y las que bajaban
-  de más pasaban de 2 a 7. Con datos propios el margen deja de usarse.
+  gasto a dieta), sin margen 34 de cada 100 no bajaba nada; con 6.5 % del gasto, 16, y las
+  que bajaban de más pasaban de 2 a 7. El margen va en la meta, nunca en el gasto: con el
+  gasto se descansa, se mantiene y se para. Recorte y margen juntos no pasan de 25 %, 750 kcal
+  ni del tope por peso, y con poca grasa, desde los 60 o con una enfermedad, es la mitad. Con
+  datos propios deja de usarse.
 - **Por qué no las de siempre.** O'Neill et al. 2023 (doi 10.1007/s40279-023-01896-z,
   A; 29 estudios de deportistas): Mifflin, Owen y FAO se desvían de lo medido; la
   más precisa acertó dentro del 10 % en 80 de cada 100 personas. Por eso la app la
@@ -47,7 +50,7 @@ La app no es consejo médico: no diagnostica ni prescribe.
   igual, el error se cancela: la meta sale en las mismas calorías «registradas».
 - **Práctico:** cuánto suman trabajo, pasos y entreno al nivel de actividad; que del menor
   entre trabajo y pasos cuente 35 %, porque los pasos del trabajo ya van en el trabajo; los
-  centros de cada nivel; el 8 %, que sale de la simulación y no de un ensayo; el
+  centros de cada nivel; el 6.5 %, que sale de la simulación y no de un ensayo; el
   error de partida de cada estimación; no contar los días con menos del 60 % de la
   meta (parecen incompletos).
 

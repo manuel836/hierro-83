@@ -93,10 +93,21 @@ const SURPLUS: Record<LiftingExperience, Record<Pace, number>> = {
   advanced: { slow: 0.03, normal: 0.05, fast: 0.05 },
 };
 
-/** Calorías para el objetivo a partir del gasto, nunca bajo el mínimo. */
+/**
+ * Mientras no hay datos propios, la meta para bajar lleva un margen: casi todos anotamos de menos
+ * y el gasto cae algo a dieta. Sin él, cerca de 1 de cada 3 no bajaría nada aunque la ecuación
+ * acierte de promedio (docs/evidencia-nutricion.md). El gasto no se toca: con él se descansa, se
+ * mantiene y se para. A quien conviene ir con cuidado le toca la mitad.
+ */
+const MARGIN = 0.065;
+/** Recorte y margen juntos nunca pasan de esto contra el gasto, ni del tope por peso. */
+const MOST = { share: 0.25, cap: 750 };
+
+/** Calorías para el objetivo a partir del gasto, nunca bajo el mínimo. Sin `source`, sin margen. */
 export function caloriesFor(
   a: NutriAnswers,
   maintenance: number,
+  source: Energy['source'] = 'measured',
 ): { kcal: number; atFloor: boolean } {
   const floor = KCAL_FLOOR[a.sex];
   // Manda aunque el gasto calculado sea menor: uno tan bajo casi siempre sale
@@ -118,7 +129,24 @@ export function caloriesFor(
           DEFICIT[pace].cap * careful * lean,
           (MAX_WEEKLY_LOSS[a.bodyFat] * a.weightKg * KCAL_PER_KG) / 7,
         );
-  return safe(maintenance - deficit);
+  if (source !== 'formula') return safe(maintenance - deficit);
+  const margin = maintenance * MARGIN * (careful * lean < 1 ? 0.5 : 1);
+  const most = Math.min(
+    maintenance * MOST.share,
+    MOST.cap,
+    (MAX_WEEKLY_LOSS[a.bodyFat] * a.weightKg * KCAL_PER_KG) / 7,
+  );
+  return safe(maintenance - Math.max(deficit, Math.min(deficit + margin, most)));
+}
+
+/**
+ * Calorías con las que se espera el cambio de peso: la meta sin el margen, que cubre lo que se
+ * queda sin anotar. En metas movidas a mano, lo que haya.
+ */
+function expectedKcal(a: NutriAnswers, energy: Energy, kcal: number): number {
+  const plain = caloriesFor(a, energy.maintenance).kcal;
+  const margin = plain - caloriesFor(a, energy.maintenance, energy.source).kcal;
+  return Math.min(Math.max(kcal, plain), kcal + margin);
 }
 
 /** Cambio de peso que se espera con esas calorías, en kg por semana. */
@@ -429,7 +457,7 @@ function compose(
   context: { today: string; atFloor: boolean; measured: Measured | null },
 ): NutriPlan {
   const base = targets.default;
-  const change = a.goal === 'maintain' ? 0 : weeklyChange(base.kcal, energy.maintenance);
+  const change = a.goal === 'maintain' ? 0 : weeklyChange(expectedKcal(a, energy, base.kcal), energy.maintenance);
   // En el mínimo puede no quedar nada que recortar: no se promete bajar.
   const weeklyChangeKg = a.goal === 'gain' ? change : Math.min(0, change);
   const slots = slotsFor(a);
@@ -477,7 +505,7 @@ export function buildNutriPlan(
   if (error) throw new Error(error);
   const measured = context.measured ?? null;
   const energy = energyOf(a, measured);
-  const { kcal, atFloor } = caloriesFor(a, energy.maintenance);
+  const { kcal, atFloor } = caloriesFor(a, energy.maintenance, energy.source);
   return compose(a, energy, targetsFor(a, kcal), { today: context.today, atFloor, measured });
 }
 

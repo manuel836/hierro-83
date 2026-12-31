@@ -45,20 +45,20 @@ describe('gasto y calorías calculados a mano', () => {
   test.each<[string, Partial<NutriAnswers>, number, number]>([
     // 753.07 − 324.9 + 1170 + 1128 = 2726.17
     ['hombre inactivo, mantener', { goal: 'maintain' }, 2730, 2730],
-    // PAL 1.5845, entre inactiva 2055.8 y algo activa 2217.9: 2201.7; × 0.92 al bajar = 2024; 17 % = 343
-    ['mujer algo activa, bajar rápido', { ...LOW, sex: 'female', age: 25, heightCm: 165, weightKg: 60, goal: 'lose', pace: 'fast' }, 2020, 1680],
-    // PAL 1.662, entre 2945.4 y 3144.5: 3016.3; × 0.92 = 2778; 17 % = 472.6
-    ['hombre activo, bajar', { ...ACTIVE, age: 40, heightCm: 175, weightKg: 90, goal: 'lose' }, 2780, 2310],
-    // PAL 1.877, entre 2375.1 y 2596.9: 2488; × 0.92 = 2291; recomposición: 10 %
-    ['mujer muy activa, recomposición', { ...VERY, sex: 'female', age: 35, heightCm: 160, weightKg: 70, goal: 'recomp' }, 2290, 2060],
-    // 584.9 − 350.5 + 903.76 + 679.18 = 1817.34; × 0.92 = 1674; despacio: 10 % = 167
-    ['mujer inactiva, bajar despacio', { sex: 'female', age: 50, heightCm: 158, weightKg: 58, goal: 'lose', pace: 'slow' }, 1670, 1500],
+    // PAL 1.5845, entre inactiva 2055.8 y algo activa 2217.9: 2201.7; rápido no va (IMC 22): 17 % = 374
+    ['mujer algo activa, bajar rápido', { ...LOW, sex: 'female', age: 25, heightCm: 165, weightKg: 60, goal: 'lose', pace: 'fast' }, 2200, 1830],
+    // PAL 1.662, entre 2945.4 y 3144.5: 3016.3; tope de 500
+    ['hombre activo, bajar', { ...ACTIVE, age: 40, heightCm: 175, weightKg: 90, goal: 'lose' }, 3020, 2520],
+    // PAL 1.877, entre 2375.1 y 2596.9: 2488; recomposición: 10 %
+    ['mujer muy activa, recomposición', { ...VERY, sex: 'female', age: 35, heightCm: 160, weightKg: 70, goal: 'recomp' }, 2490, 2240],
+    // 584.9 − 350.5 + 903.76 + 679.18 = 1817.34; despacio: 10 % = 182
+    ['mujer inactiva, bajar despacio', { sex: 'female', age: 50, heightCm: 158, weightKg: 58, goal: 'lose', pace: 'slow' }, 1820, 1640],
     // promedio de 2520.17 y 2166.7 = 2343.4
     ['sin decir el sexo, mantener', { sex: 'unspecified', heightCm: 170, weightKg: 70 }, 2340, 2340],
     // PAL 1.877, entre 3563.8 y 4042.7: 3807.6; avanzado no sube rápido: 5 %
     ['hombre muy activo, subir', { ...VERY, age: 22, heightCm: 185, weightKg: 100, goal: 'gain', pace: 'fast', experience: 'advanced' }, 3810, 4000],
-    // PAL 1.5845, entre 2265.8 y 2463.2: 2443.4; × 0.92 = 2245; desde los 60: 17 % × 0.85 = 324
-    ['hombre de 60, bajar', { ...LOW, age: 60, heightCm: 170, weightKg: 75, goal: 'lose' }, 2240, 1920],
+    // PAL 1.5845, entre 2265.8 y 2463.2: 2443.4; desde los 60: 17 % × 0.85 = 353
+    ['hombre de 60, bajar', { ...LOW, age: 60, heightCm: 170, weightKg: 75, goal: 'lose' }, 2440, 2090],
     // 2726 × 1.07 = 2921
     ['hombre inactivo, subir con experiencia media', { goal: 'gain', experience: 'mid' }, 2730, 2920],
   ])('%s', (_name, over, maintenance, kcal) => {
@@ -67,14 +67,35 @@ describe('gasto y calorías calculados a mano', () => {
     expect(caloriesFor(a, maintenance).kcal).toBe(kcal);
   });
 
-  test('para bajar se parte 8 % abajo de la ecuación; en lo demás, de la ecuación', () => {
-    const start = (goal: NutriAnswers['goal']) => energyOf(person({ goal }));
-    expect(start('maintain')).toMatchObject({ maintenance: 2730, formula: 2730 });
-    expect(start('gain').maintenance).toBe(2730);
-    expect(start('lose')).toMatchObject({ maintenance: 2510, formula: 2730 });
-    expect(start('recomp').maintenance).toBe(2510);
-    // Quien ya comprobó su dato no lleva margen.
-    expect(energyOf(person({ goal: 'lose', knownMaintenance: 2600 })).maintenance).toBe(2600);
+  test('sin datos propios, la meta para bajar lleva un margen; el gasto, no', () => {
+    // 2730: 17 % = 464 y 6.5 % = 177. Medido o comprobado, solo el recorte.
+    const a = person({ goal: 'lose' });
+    expect(energyOf(a).maintenance).toBe(2730);
+    expect(caloriesFor(a, 2730).kcal).toBe(2270);
+    expect(caloriesFor(a, 2730, 'formula').kcal).toBe(2090);
+    expect(caloriesFor(a, 2730, 'known').kcal).toBe(2270);
+    // A quien conviene ir con cuidado, la mitad: 17 % × 0.85 = 394 y 3.25 % = 89.
+    expect(caloriesFor(person({ goal: 'lose', gentle: true }), 2730, 'formula').kcal).toBe(2250);
+    for (const goal of ['maintain', 'gain'] as const) {
+      const b = person({ goal });
+      expect(caloriesFor(b, 2730, 'formula').kcal).toBe(caloriesFor(b, 2730).kcal);
+    }
+    // Lo que se promete bajar es el recorte, no el margen.
+    expect(buildNutriPlan(a, { today: TODAY }).weeklyChangeKg).toBeCloseTo(-0.42, 1);
+  });
+
+  test('recorte y margen juntos no pasan de 25 %, 750 kcal ni del tope por peso', async () => {
+    await fc.assert(
+      fc.asyncProperty(profile, async (p) => {
+        const a = { ...p, knownMaintenance: null, goal: p.goal === 'recomp' ? 'recomp' : 'lose' } as NutriAnswers;
+        const { formula, source } = energyOf(a);
+        const gap = formula - caloriesFor(a, formula, source).kcal;
+        expect(gap).toBeLessThanOrEqual(Math.min(formula * 0.25, 750) + 5);
+        expect(gap / 1100).toBeLessThanOrEqual(a.weightKg * 0.01 + 0.005);
+        expect(gap).toBeGreaterThanOrEqual(formula - caloriesFor(a, formula).kcal);
+      }),
+      RUNS,
+    );
   });
 
   test('un poco más de actividad nunca suma cientos de calorías de golpe', () => {
@@ -123,11 +144,11 @@ describe('gasto y calorías calculados a mano', () => {
     expect(wrong.slice(0, 5), `${wrong.length} combinaciones mal`).toEqual([]);
   });
 
-  test('fecha de la meta: 5 kg a 0.43 kg por semana son 82 días', () => {
+  test('fecha de la meta: 5 kg a 0.45 kg por semana son 78 días', () => {
     const a = person({ ...ACTIVE, age: 40, heightCm: 175, weightKg: 90, goal: 'lose', goalWeightKg: 85 });
     const plan = buildNutriPlan(a, { today: TODAY });
-    expect(plan.weeklyChangeKg).toBe(-0.43);
-    expect(plan.goalDate).toBe('2027-03-16');
+    expect(plan.weeklyChangeKg).toBe(-0.45);
+    expect(plan.goalDate).toBe('2027-03-12');
   });
 
   test.each<[number, number, string, number]>([
@@ -199,7 +220,10 @@ describe('propiedades del plan', () => {
         expect(t.kcal).toBeLessThanOrEqual(Math.max(m, floor) + 25);
         const cap = a.goal === 'lose' && safePace(a) === 'fast' ? 750 : 500;
         expect(m - kcal).toBeLessThanOrEqual(cap);
-        expect(m - t.kcal).toBeLessThanOrEqual(cap + 25);
+        // Con el margen de quien aún no tiene datos propios: 25 %, 750 kcal y 1 % del peso.
+        const most = plan.energy.source === 'formula' ? Math.max(m - kcal, Math.min(m * 0.25, 750)) : cap;
+        expect(m - t.kcal).toBeLessThanOrEqual(most + 25);
+        expect((m - t.kcal - 25) / 1100).toBeLessThanOrEqual(a.weightKg * 0.01 + 0.005);
         expect((m - kcal) / 1100).toBeLessThanOrEqual(a.weightKg * 0.01 + 0.005);
         expect(plan.weeklyChangeKg).toBeLessThanOrEqual(0.02);
       }

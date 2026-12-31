@@ -219,7 +219,7 @@ export interface NutriReason {
 export type ActivityLevel = 'inactive' | 'low' | 'active' | 'very';
 
 export interface Energy {
-  /** Calorías anotadas al día con las que se mantendría: si va a bajar, la ecuación menos un margen. */
+  /** Calorías al día con las que se mantendría. */
   maintenance: number;
   source: 'formula' | 'known' | 'measured';
   level: ActivityLevel;

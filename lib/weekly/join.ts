@@ -89,7 +89,7 @@ function holdFood(was: NutriSuggestion, wait: Wait): NutriSuggestion {
     title: back ? 'Sigue en tu descanso' : 'Come igual por ahora',
     reason: {
       title,
-      text: `${back ? 'Tocaba volver a tu dieta' : 'Tus datos pedían comer un poco menos'}, ${why}`,
+      text: `${back ? 'Tocaba volver a tu dieta' : was.kind === 'calories' && was.recalculated ? 'La cuenta afinada pedía comer un poco menos' : 'Tus datos pedían comer un poco menos'}, ${why}`,
       evidence,
     },
   };
