@@ -1,7 +1,7 @@
 /** Metas del día, reparto por comidas y límites de seguridad. Puro, sin red. */
 import type { NutritionTarget, TargetsByDay } from '../foods/store';
 import { addDays } from '../stats/calendar';
-import { byFat, leanKg, littleFat, tooThinToLose } from './body';
+import { byFat, leanKg, littleFat, noCutFor, tooMuchCardio, tooThinToLose } from './body';
 import { activityOf, energyOf, formulaMaintenance, KCAL_PER_KG } from './energy';
 import { METHODS, methodBlock } from './methods';
 import { planReasons, planTips, planWarnings, supplementAdvice } from './reasons';
@@ -40,6 +40,7 @@ export function startError(a: NutriAnswers): string | null {
   if (a.age < MIN_AGE) return 'under_age';
   if (losing && bmi < 18.5) return 'underweight';
   if (a.goal === 'lose' && tooThinToLose(a)) return 'thin';
+  if (a.goal === 'lose' && tooMuchCardio(a)) return 'much_cardio';
   if (a.goalWeightKg !== null) {
     if (a.goal === 'lose') {
       if (a.goalWeightKg >= a.weightKg) return 'goal_mismatch';
@@ -58,6 +59,9 @@ export function paceBlock(a: NutriAnswers, pace: Pace): string | null {
     if (pace !== 'slow' && bmi < 20) return 'Con tu peso actual solo conviene bajar despacio.';
     if (pace !== 'fast') return null;
     if (a.gentle) return 'Por lo que contestaste de tu salud, conviene ir con calma.';
+    if (a.cardio === 'high' || a.cardio === 'extreme') {
+      return 'Con más de 5 horas de cardio a la semana, ir rápido te dejaría sin energía.';
+    }
     if (a.age >= 60) return 'Desde los 60 años conviene cuidar más el músculo.';
     if (littleFat(a) || bmi < 23) return 'Con poca grasa por bajar, ir rápido cuesta músculo.';
     if (a.dietedWeeks >= 12) return 'Ya llevas meses a dieta: apretar más te cansaría.';
@@ -123,8 +127,8 @@ export function caloriesFor(
     kcal: Math.max(floor, round10(kcal)),
     atFloor: round10(kcal) < floor,
   });
-  // Muy delgada, recomponer va sin recorte ni margen.
-  if (a.goal === 'maintain' || (a.goal === 'recomp' && tooThinToLose(a))) return safe(maintenance);
+  // Muy delgada o con mucho cardio, recomponer va sin recorte ni margen.
+  if (a.goal === 'maintain' || (a.goal === 'recomp' && noCutFor(a))) return safe(maintenance);
   const pace = safePace(a);
   if (a.goal === 'gain') return safe(maintenance * (1 + SURPLUS[a.experience][pace]));
   const careful = carefulShare(a);

@@ -51,7 +51,7 @@ async function fits(page: Page) {
 async function toBody(page: Page) {
   await title(page, 'Por tu seguridad');
   await tap(page, 'Nada de esto');
-  await tap(page, 'No');
+  await tap(page, 'Nada malo');
   await title(page, 'Edad, estatura y peso');
 }
 
@@ -181,7 +181,7 @@ test('bajó sin buscarlo: no puede seguir y no se guarda', async ({ page }) => {
   await page.reload();
   await title(page, 'Por tu seguridad');
   await tap(page, 'Nada de esto');
-  await tap(page, 'No');
+  await tap(page, 'Nada malo');
   await title(page, '¿Qué hizo tu peso en los últimos 3 meses?');
   await tap(page, 'Siguiente');
   await expect(page.getByText('Dime si lo buscabas.')).toBeVisible();
@@ -209,7 +209,7 @@ test('un borrador de antes regresa a la pregunta de su peso', async ({ page }) =
   await open(page);
   await title(page, 'Por tu seguridad');
   await tap(page, 'Nada de esto');
-  await tap(page, 'No');
+  await tap(page, 'Nada malo');
   await title(page, '¿Qué hizo tu peso en los últimos 3 meses?');
 });
 
@@ -221,7 +221,7 @@ test('presión alta: puede hacer el plan sin bajar', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Ya tengo el visto bueno de mi médico' })).toBeVisible();
   await fits(page);
   await tap(page, 'Todavía no: hacerlo sin bajar');
-  await tap(page, 'No');
+  await tap(page, 'Nada malo');
   const answers = await finish(page, sent);
   expect(answers).toMatchObject({ goal: 'maintain', lowSodium: true, gentle: false, goalWeightKg: null });
 });
@@ -232,7 +232,7 @@ test('presión alta y quería subir: si acepta bajar, antes pide el visto bueno'
   await tap(page, 'Presión alta', 'checkbox');
   await tap(page, 'Seguir');
   await tap(page, 'Entendido, seguir');
-  await tap(page, 'No');
+  await tap(page, 'Nada malo');
   await tap(page, 'Siguiente');
   await option(page, 'No sé');
   await option(page, 'De 1 a 3 años');
@@ -246,7 +246,7 @@ test('presión alta y quería subir: si acepta bajar, antes pide el visto bueno'
   await tap(page, 'Seguir');
   await expect(page.getByRole('button', { name: 'Entendido, seguir' })).toHaveCount(0);
   await tap(page, 'Ya tengo el visto bueno de mi médico');
-  await tap(page, 'No');
+  await tap(page, 'Nada malo');
   // Sigue donde iba.
   await title(page, '¿Tienes un peso meta?');
 });

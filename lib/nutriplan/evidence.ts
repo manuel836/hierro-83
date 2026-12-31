@@ -92,6 +92,9 @@ const LIST: NutriEvidence[] = [
   ref('janmahasatian-2005', 'Janmahasatian et al., 2005', 'Quantification of lean bodyweight', 'https://doi.org/10.2165/00003088-200544100-00004', 'C'),
   ref('potter-2022', 'Potter et al., 2022', 'Circumference-Based Predictions of Body Fat Revisited: Preliminary Results From a US Marine Corps Body Composition Survey', 'https://doi.org/10.3389/fphys.2022.868627', 'C'),
   ref('foulis-2023', 'Foulis et al., 2023', 'Body composition changes during 8 weeks of military training are not accurately captured by circumference-based assessments', 'https://doi.org/10.3389/fphys.2023.1183836', 'C'),
+  ref('sanchez-armass-2012', 'Sánchez-Armass et al., 2012', 'Evaluation of the psychometric performance of the SCOFF questionnaire in a Mexican young adult sample', 'https://doi.org/10.1590/s0036-36342012000400007', 'C'),
+  ref('sanchez-armass-2017', 'Sánchez-Armass et al., 2017', 'Validation of the SCOFF questionnaire for screening of eating disorders among Mexican university students', 'https://doi.org/10.1007/s40519-016-0259-7', 'C'),
+  ref('levinson-2017', 'Levinson et al., 2017', 'My Fitness Pal calorie tracker usage in the eating disorders', 'https://doi.org/10.1016/j.eatbeh.2017.08.003', 'C'),
   ref('ode-2007', 'Ode et al., 2007', 'Body mass index as a predictor of percent fat in college athletes and nonathletes', 'https://doi.org/10.1249/01.mss.0000247008.19127.3e', 'C'),
 ];
 

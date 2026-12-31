@@ -27,7 +27,8 @@ export const QUESTIONS: Record<Exclude<StepId, 'plan' | 'goal-advice'>, { title:
     help: 'Marca lo que tengas. Tus respuestas no se guardan.',
   },
   counting: {
-    title: '¿Contar calorías te ha causado ansiedad, culpa o atracones?',
+    title: '¿Qué sientes cuando cuentas o vigilas lo que comes?',
+    help: 'Tu respuesta no se guarda.',
   },
   body: {
     title: 'Edad, estatura y peso',
@@ -118,9 +119,11 @@ export const SEXES: Of<'sex'> = [
   { value: 'unspecified', label: 'Prefiero no decirlo', hint: 'Uso el promedio de las dos' },
 ];
 export const COUNTING: Option<NonNullable<Draft['counting']>>[] = [
-  { value: 'no', label: 'No' },
-  { value: 'sometimes', label: 'A veces' },
-  { value: 'yes', label: 'Sí', hint: 'Te armo el plan por porciones, sin números' },
+  { value: 'no', label: 'Nada malo' },
+  { value: 'sometimes', label: 'A veces, culpa o ansiedad' },
+  { value: 'yes', label: 'Mucha angustia' },
+  { value: 'never', label: 'Nunca lo he hecho' },
+  { value: 'private', label: 'Prefiero no decirlo' },
 ];
 export const BODY_FAT: Of<'bodyFat'> = [
   { value: 'lean', label: 'Se me marca el abdomen' },
@@ -179,7 +182,8 @@ export const CARDIO: Of<'cardio'> = [
   { value: 'none', label: 'No' },
   { value: 'light', label: '1 a 2 horas por semana' },
   { value: 'medium', label: '3 a 5 horas por semana' },
-  { value: 'high', label: 'Más de 5 horas por semana' },
+  { value: 'high', label: '5 a 10 horas por semana' },
+  { value: 'extreme', label: 'Más de 10 horas por semana' },
 ];
 export const JOBS: Of<'job'> = [
   { value: 'sitting', label: 'Casi todo sentado', hint: 'Oficina, clases, manejar' },

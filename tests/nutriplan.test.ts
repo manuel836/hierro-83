@@ -293,7 +293,7 @@ describe('propiedades del plan', () => {
     const order = {
       job: ['sitting', 'standing', 'moving', 'heavy'],
       steps: ['under-5k', 'unknown', '5-8k', '8-12k', 'over-12k'],
-      cardio: ['none', 'light', 'medium', 'high'],
+      cardio: ['none', 'light', 'medium', 'high', 'extreme'],
       trainingDays: [0, 1, 2, 3, 4, 5, 6, 7],
       trainingMinutes: [0, 30, 45, 60, 75, 90, 120],
     } as const;

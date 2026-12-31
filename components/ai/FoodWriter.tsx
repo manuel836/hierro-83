@@ -12,6 +12,7 @@ import { count, num, parseNumber } from '../../lib/format';
 import AiGate from './AiGate';
 import { useAi } from './useAi';
 import WrittenRow, { type Row } from './WrittenRow';
+import { useNoMenu } from '../nutriplan/NoMenuCard';
 
 interface FoodWriterProps {
   foods: FoodRow[];
@@ -100,6 +101,8 @@ export default function FoodWriter({
   const [doubling, setDoubling] = useState(false);
   /** La foto no era de comida, sino de algo que va en otra parte. */
   const [other, setOther] = useState<keyof typeof ELSEWHERE | null>(null);
+  /** Sin menú no hay lista del súper a donde llevar los precios. */
+  const noList = useNoMenu(other === 'precios') && other === 'precios';
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const busy = useRef(false);
@@ -316,9 +319,11 @@ export default function FoodWriter({
     </>
   ) : other ? (
     <>
-      <p role="alert" className="text-base text-text">{ELSEWHERE[other].text}</p>
+      <p role="alert" className="text-base text-text">
+        {noList ? 'En esa foto hay precios, no comida. Tu plan va sin lista del súper.' : ELSEWHERE[other].text}
+      </p>
       {/* Irse a la lista tiraría la comida que está revisando. */}
-      {!(reviewing && other === 'precios') && (
+      {!noList && !(reviewing && other === 'precios') && (
         <button type="button" onClick={takeElsewhere} className={reviewing ? SECONDARY : PRIMARY}>
           {ELSEWHERE[other].label}
         </button>

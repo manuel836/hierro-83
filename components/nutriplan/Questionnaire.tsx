@@ -6,7 +6,9 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { answeredSteps, applyCase, type Understood } from '../../lib/ai/understood';
 import { num } from '../../lib/format';
+import { tooMuchCardio } from '../../lib/nutriplan/body';
 import {
+  asksSevere,
   fromAnswers,
   inRange,
   LIMITS,
@@ -28,19 +30,22 @@ import {
   startError,
   weeklyChange,
 } from '../../lib/nutriplan/plan';
-import { COUNTING_NOTE, START_ERRORS } from '../../lib/nutriplan/safety';
+import { START_ERRORS } from '../../lib/nutriplan/safety';
 import type { NutriStart } from '../../lib/nutriplan/store';
 import type { NutriGoal } from '../../lib/nutriplan/types';
 import { todayLocal } from '../../lib/programs/format';
 import CaseTeller from '../ai/CaseTeller';
 import OptionList, { type Option } from '../planner/OptionList';
+import AllergyStep from './AllergyStep';
 import BodyFatStep, { type FatErrors } from './BodyFatStep';
+import CountingStep from './CountingStep';
 import Field, { PRIMARY, SECONDARY } from './Field';
 import FoodPicks from './FoodPicks';
 import GoalAdviceStep from './GoalAdviceStep';
+import { rememberMenu } from './NoMenuCard';
 import * as O from './options';
 import PlanProposal from './PlanProposal';
-import SafetyStep, { StudyLinks } from './SafetyStep';
+import SafetyStep, { reveal, StudyLinks } from './SafetyStep';
 import TrendStep from './TrendStep';
 
 const DRAFT_KEY = 'h83-nutriplan-draft';
@@ -83,6 +88,27 @@ function clearSaved() {
   }
 }
 
+/** Con bajar de peso y más de 10 horas de cardio no se sigue: hay que cambiar algo. */
+const cardioStops = (draft: Draft) => {
+  const answers = toAnswers(draft);
+  return answers.goal === 'lose' && tooMuchCardio(answers);
+};
+/** Falta saber si su alergia ha sido grave. */
+const severityPending = ({ allergens, noMenu }: Draft) => asksSevere(allergens) && noMenu === undefined;
+/** Lo que se pregunta aunque ya lo haya contado. */
+const mustAsk = (id: StepId, draft: Draft) =>
+  id === 'safety' ||
+  id === 'counting' ||
+  (id === 'cardio' && cardioStops(draft)) ||
+  (id === 'allergens' && severityPending(draft));
+
+/** Un borrador de antes regresa hasta lo que entonces no se preguntaba. */
+function resumeFrom({ draft, step }: Saved): StepId {
+  if (step !== 'body' && draft.trend === undefined) return 'weight-trend';
+  const order = stepsFor(draft).map((s) => s.id);
+  return severityPending(draft) && order.indexOf(step) > order.indexOf('allergens') ? 'allergens' : step;
+}
+
 /** Lo que ya se sabe de la persona; lo que ella escribió manda. */
 function firstDraft(saved: Draft, start: NutriStart | null, redo: boolean): Draft {
   const training = start?.training;
@@ -121,12 +147,7 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
   const [draft, setDraft] = useState<Draft>(() => firstDraft(saved?.draft ?? {}, start, redo));
   // La salud no se guarda: al volver se pregunta otra vez y luego se sigue donde iba.
   const [resume, setResume] = useState<StepId | null>(
-    // Un borrador de antes de que se preguntara por su peso regresa hasta ahí.
-    saved && !HEALTH.includes(saved.step)
-      ? saved.step !== 'body' && saved.draft.trend === undefined
-        ? 'weight-trend'
-        : saved.step
-      : null,
+    saved && !HEALTH.includes(saved.step) ? resumeFrom(saved) : null,
   );
   const [step, setStep] = useState<StepId>(() => {
     if (!saved) return 'goal';
@@ -187,13 +208,7 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
     const at = list.findIndex((s) => s.id === from);
     let to = Math.min(list.length - 1, Math.max(0, at + delta));
     // Solo al avanzar: hacia atrás se ven todos para poder corregirlos.
-    while (
-      delta > 0 &&
-      to < list.length - 1 &&
-      skip.includes(list[to].id) &&
-      list[to].id !== 'safety' &&
-      list[to].id !== 'counting'
-    ) {
+    while (delta > 0 && to < list.length - 1 && skip.includes(list[to].id) && !mustAsk(list[to].id, next)) {
       to += 1;
     }
     const target = list[to].id;
@@ -203,6 +218,10 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
       return;
     }
     show(target);
+  };
+  /** Se abrió algo bajo el dedo: un doble toque no lo elige. */
+  const opened = () => {
+    movedAt.current = performance.now();
   };
   /** Respuesta única: guarda y avanza. */
   const answer = (patch: Draft) => {
@@ -224,7 +243,7 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
     const skip = reset ? told.filter((id) => id !== 'known') : told;
     if (reset) setTold(skip);
     if (changes) {
-      movedAt.current = performance.now();
+      opened();
       update(patch);
       return;
     }
@@ -302,7 +321,7 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
       onSelect={(value) => answer({ [key]: value } as Draft)}
     />
   );
-  const multi = <K extends 'allergens' | 'supplements' | 'obstacles'>(
+  const multi = <K extends 'supplements' | 'obstacles'>(
     key: K,
     options: Option<NonNullable<Draft[K]>[number]>[],
     none: string,
@@ -427,7 +446,8 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
         const method = METHODS[id];
         const reason = methodBlock(id, {
           diet: draft.diet ?? 'omnivore',
-          gentle: draft.gentle ?? false,
+          // También cuenta la calma que pide su relación con la comida.
+          gentle: toAnswers(draft).gentle,
         });
         // El primero es el estudio principal de esa forma de comer.
         const { level } = NUTRI_EVIDENCE[method.evidence[0]];
@@ -503,25 +523,16 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
         );
       case 'counting':
         return (
-          <>
-            <OptionList
-              label={question?.title ?? ''}
-              options={O.COUNTING}
-              selected={draft.counting ?? null}
-              onSelect={(counting) =>
-                counting === 'no' ? answer({ counting }) : update({ counting })
-              }
-            />
-            {draft.counting && draft.counting !== 'no' && (
-              <>
-                <div role="status" className="flex flex-col gap-2 rounded-lg bg-accent-soft p-4">
-                  <p className="text-base text-text">{COUNTING_NOTE.text}</p>
-                  <StudyLinks ids={COUNTING_NOTE.evidence} />
-                </div>
-                <div className={STICKY}>{nextButton()}</div>
-              </>
-            )}
-          </>
+          <CountingStep
+            value={draft.counting}
+            cutting={draft.goal === 'lose' || draft.goal === 'recomp'}
+            onPick={(counting) => {
+              opened();
+              update({ counting });
+            }}
+            onOpen={opened}
+            onDone={answer}
+          />
         );
       case 'body':
         return (
@@ -583,8 +594,7 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
             errors={errors}
             onChange={update}
             onMode={(fatMode) => {
-              // Lo que se abre cae bajo el dedo: un doble toque no lo elige.
-              movedAt.current = performance.now();
+              opened();
               setErrors({});
               update({ fatMode });
             }}
@@ -686,7 +696,38 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
       case 'train-time':
         return single('trainTime', O.TRAIN_TIMES);
       case 'cardio':
-        return single('cardio', O.CARDIO);
+        return (
+          <>
+            <OptionList
+              label={question?.title ?? ''}
+              options={O.CARDIO}
+              selected={draft.cardio ?? null}
+              onSelect={(cardio) => {
+                if (!cardioStops({ ...draft, cardio })) return answer({ cardio });
+                opened();
+                update({ cardio });
+              }}
+            />
+            {cardioStops(draft) && (
+              <div ref={reveal} className="flex scroll-mb-28 scroll-mt-20 flex-col gap-3">
+                <div role="alert" className="flex flex-col gap-2 rounded-lg bg-accent-soft p-4">
+                  <p className="text-base text-text">{START_ERRORS.much_cardio.text}</p>
+                  <StudyLinks ids={START_ERRORS.much_cardio.evidence} />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => answer({ goal: 'maintain', goalWeightText: '' })}
+                  className={PRIMARY}
+                >
+                  Mantener mi peso
+                </button>
+                <button type="button" onClick={() => show('goal')} className={SECONDARY}>
+                  Elegir otro objetivo
+                </button>
+              </div>
+            )}
+          </>
+        );
       case 'job':
         return single('job', O.JOBS);
       case 'steps':
@@ -737,7 +778,7 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
       case 'diet':
         return single('diet', O.DIETS);
       case 'allergens':
-        return multi('allergens', O.ALLERGENS, 'Ninguna');
+        return <AllergyStep draft={draft} onChange={update} onOpen={opened} onNext={() => go(1)} />;
       case 'foods':
         return (
           <>
@@ -789,8 +830,10 @@ export default function Questionnaire({ start, redo }: { start: NutriStart | nul
             today={today}
             heading={heading}
             onDone={() => {
+              const noMenu = Boolean(toAnswers(draft).noMenu);
+              rememberMenu(noMenu);
               clearSaved();
-              router.push('/nutricion/menu');
+              router.push(noMenu ? '/nutricion' : '/nutricion/menu');
             }}
           />
         );

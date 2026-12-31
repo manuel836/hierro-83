@@ -48,7 +48,7 @@ const JOB = { sitting: 0, standing: 0.08, moving: 0.12, heavy: 0.3 };
 const STEPS = { unknown: 0.05, 'under-5k': 0, '5-8k': 0.07, '8-12k': 0.14, 'over-12k': 0.22 };
 /** Los pasos del trabajo ya van en el trabajo: del menor de los dos solo cuenta una parte. */
 const OVERLAP = 0.35;
-const CARDIO = { none: 0, light: 0.04, medium: 0.12, high: 0.2 };
+const CARDIO = { none: 0, light: 0.04, medium: 0.12, high: 0.2, extreme: 0.34 };
 const PAL_PER_TRAINING_HOUR = 0.02;
 
 /** Lo que mueve el gasto en reposo cada kilo de masa magra (Cunningham 1980). */

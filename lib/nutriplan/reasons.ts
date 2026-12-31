@@ -1,7 +1,7 @@
 /** Los porqués del plan, consejos, suplementos y avisos. Solo textos y sus fuentes. */
 import type { NutritionTarget, TargetsByDay } from '../foods/store';
 import { count, num } from '../format';
-import { tooThinToLose } from './body';
+import { noCutFor, tooMuchCardio } from './body';
 import { activityOf, formulaMaintenance } from './energy';
 import { METHODS } from './methods';
 import { aboutKg, bmiOf, paceBlock, referenceWeight, type MeetForecast } from './plan';
@@ -121,7 +121,7 @@ function goalReason(a: NutriAnswers, facts: PlanFacts): NutriReason {
   if (noCut(a, facts)) {
     return {
       title,
-      text: `Lo mismo que gastas: ${NO_CUT}`,
+      text: `Lo mismo que gastas: ${noCutText(a)}`,
       evidence: ['reds-2023', 'naddafha-2026'],
     };
   }
@@ -263,8 +263,9 @@ const isLosing = (a: NutriAnswers) => a.goal === 'lose' || a.goal === 'recomp';
 
 /** Recomponer estando muy delgada: sin recorte. */
 const noCut = (a: NutriAnswers, { energy, targets }: Pick<PlanFacts, 'energy' | 'targets'>) =>
-  a.goal === 'recomp' && tooThinToLose(a) && targets.default.kcal >= energy.maintenance - 50;
-const NO_CUT = 'con tu peso o tu grasa no conviene recortar. El músculo se gana con las pesas.';
+  a.goal === 'recomp' && noCutFor(a) && targets.default.kcal >= energy.maintenance - 50;
+const noCutText = (a: NutriAnswers) =>
+  `${tooMuchCardio(a) ? 'con tanto cardio' : 'con tu peso o tu grasa'} no conviene recortar. El músculo se gana con las pesas.`;
 
 const floorText = (a: NutriAnswers, { targets }: PlanFacts) =>
   `${
@@ -321,7 +322,7 @@ function quietReasons(a: NutriAnswers, facts: PlanFacts): NutriReason[] {
   if (noCut(a, facts)) {
     goal.recomp = {
       title: 'Bajar grasa y ganar músculo',
-      text: `Tus porciones suman lo mismo que gastas: ${NO_CUT}`,
+      text: `Tus porciones suman lo mismo que gastas: ${noCutText(a)}`,
       evidence: ['reds-2023', 'naddafha-2026'],
     };
   }
@@ -493,7 +494,7 @@ export function planTips(a: NutriAnswers): NutriReason[] {
   if (a.lowSodium && a.method !== 'dash') {
     tips.push({
       title: 'Menos sal',
-      text: 'Bajar la sal baja la presión, y más cuanto más se reduce. En tu menú evité embutidos, quesos salados y enlatados con sal.',
+      text: `Bajar la sal baja la presión, y más cuanto más se reduce.${a.noMenu ? '' : ' En tu menú evité embutidos, quesos salados y enlatados con sal.'}`,
       evidence: ['huang-2020'],
     });
   }
@@ -625,7 +626,9 @@ export function planWarnings(a: NutriAnswers, facts: PlanFacts): string[] {
   if (littleToLose(a)) list.push(LOW_ENERGY);
   if (a.allergens.length > 0) {
     list.push(
-      'Quité del menú los alimentos de tu alergia, pero no puedo saber si un producto trae trazas: lee siempre la etiqueta.',
+      a.noMenu
+        ? 'Tu plan va sin menú: elige alimentos que ya sabes seguros y lee siempre la etiqueta.'
+        : 'Quité del menú los alimentos de tu alergia, pero no puedo saber si un producto trae trazas: lee siempre la etiqueta.',
     );
   }
   return list;

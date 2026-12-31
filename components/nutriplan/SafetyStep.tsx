@@ -33,8 +33,11 @@ export function StudyLinks({ ids }: { ids: NutriEvidenceId[] }) {
   );
 }
 
+/** Lo que se abre queda a la vista, sin meterse bajo el encabezado ni el menú. Va como `ref`. */
+export const reveal = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' });
+
 /** El teléfono de ayuda se puede tocar para llamar. */
-function withPhone(text: string) {
+export function withPhone(text: string) {
   const [before, after] = text.split(PHONE);
   if (after === undefined) return text;
   return (

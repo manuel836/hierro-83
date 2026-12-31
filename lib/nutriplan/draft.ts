@@ -28,8 +28,8 @@ export type Draft = Partial<Omit<NutriAnswers, Typed>> & {
   lostOnPurpose?: boolean;
   meetDate?: string;
   meetLimitText?: string;
-  /** ¿Contar calorías le ha causado ansiedad, culpa o atracones? */
-  counting?: 'no' | 'sometimes' | 'yes';
+  /** Qué siente al contar o vigilar lo que come. No se guarda: solo su efecto. */
+  counting?: 'no' | 'never' | 'sometimes' | 'yes' | 'private';
 };
 
 export type StepId =
@@ -85,11 +85,22 @@ export const SECTION_LABELS: Record<SectionId, string> = {
   plan: 'Tu plan',
 };
 
+/** Con quien contar le hace mal o prefiere no decirlo: sin números y con calma. */
+const isQuiet = ({ counting }: Draft) => counting === 'sometimes' || counting === 'yes' || counting === 'private';
+
+/** Sin menú por una alergia grave; la lactosa sola es intolerancia. */
+export const goesWithoutMenu = ({ noMenu, allergens }: Pick<Draft, 'noMenu' | 'allergens'>): boolean =>
+  Boolean(noMenu) && asksSevere(allergens);
+export const asksSevere = (allergens: Draft['allergens']): boolean =>
+  Boolean(allergens?.some((one) => one !== 'lactose'));
+
 /** Preguntas en orden; cambian con las respuestas. La seguridad va al principio. */
 export function stepsFor(draft: Draft): { id: StepId; section: SectionId }[] {
   const changes = draft.goal === 'lose' || draft.goal === 'gain';
   const losing = draft.goal === 'lose' || draft.goal === 'recomp';
   const trains = (draft.trainingDays ?? 1) > 0;
+  const quiet = isQuiet(draft);
+  const menu = !goesWithoutMenu(draft);
   const moved = draft.trend === 'up' || draft.trend === 'down';
   const list: [SectionId, StepId, boolean][] = [
     ['goal', 'goal', true],
@@ -100,7 +111,7 @@ export function stepsFor(draft: Draft): { id: StepId; section: SectionId }[] {
     ['body', 'weight-trend', true],
     ['body', 'experience', true],
     ['body', 'body-fat', true],
-    ['body', 'goal-advice', goalAdvice(toAnswers(draft)) !== null],
+    ['body', 'goal-advice', draft.counting !== 'private' && goalAdvice(toAnswers(draft)) !== null],
     ['body', 'goal-weight', changes],
     ['body', 'meet', draft.goal !== 'gain'],
     ['day', 'training-days', true],
@@ -111,14 +122,14 @@ export function stepsFor(draft: Draft): { id: StepId; section: SectionId }[] {
     ['day', 'steps', true],
     ['day', 'sleep', true],
     // Si su peso cambió y no sabe cuánto, sus calorías no dirían con cuántas se mantiene.
-    ['day', 'known', draft.counting !== 'yes' && (!moved || inRange(readNumber(draft.trendKgText), LIMITS.trendKg))],
+    ['day', 'known', !quiet && (!moved || inRange(readNumber(draft.trendKgText), LIMITS.trendKg))],
     ['day', 'dieted', losing],
     ['day', 'pace', changes],
     // Primero la dieta: algunas formas de comer dependen de ella.
     ['food', 'diet', true],
     ['food', 'method', true],
     ['food', 'allergens', true],
-    ['food', 'foods', true],
+    ['food', 'foods', menu],
     ['food', 'meals', true],
     ['food', 'hungry', true],
     [
@@ -126,10 +137,10 @@ export function stepsFor(draft: Draft): { id: StepId; section: SectionId }[] {
       'day-pattern',
       trains && draft.trainingDays !== 7 && draft.method !== 'keto' && draft.method !== 'low-carb',
     ],
-    ['food', 'cooking', true],
-    ['food', 'budget', true],
+    ['food', 'cooking', menu],
+    ['food', 'budget', menu],
     ['food', 'eating-out', true],
-    ['habits', 'tracking', draft.counting !== 'yes'],
+    ['habits', 'tracking', !quiet],
     ['habits', 'obstacles', true],
     ['habits', 'drinks', true],
     ['habits', 'alcohol', true],
@@ -209,7 +220,10 @@ function knownOf(draft: Draft, answers: NutriAnswers): number | null {
 }
 
 export function toAnswers(draft: Draft): NutriAnswers {
-  const goal = draft.goal ?? 'maintain';
+  const wanted = draft.goal ?? 'maintain';
+  // Si prefiere no decir qué siente al contar, no se le recorta comida.
+  const goal = draft.counting === 'private' && (wanted === 'lose' || wanted === 'recomp') ? 'maintain' : wanted;
+  const quiet = isQuiet(draft);
   const trainingDays = draft.trainingDays ?? 0;
   const trains = trainingDays > 0;
   const goalWeight = readNumber(draft.goalWeightText);
@@ -218,7 +232,7 @@ export function toAnswers(draft: Draft): NutriAnswers {
   const weightKg = readNumber(draft.weightText) ?? 0;
   const fat = fatOf(draft, sex, heightCm, weightKg);
   const limit = readNumber(draft.meetLimitText);
-  const gentle = draft.gentle ?? false;
+  const gentle = Boolean(draft.gentle) || quiet;
   const diet = draft.diet ?? 'omnivore';
   const method = draft.method ?? 'flexible';
   const excluded = draft.excluded ?? [];
@@ -244,9 +258,12 @@ export function toAnswers(draft: Draft): NutriAnswers {
     sleep: draft.sleep ?? '7-plus',
     dayPattern: trains && trainingDays < 7 ? (draft.dayPattern ?? 'same') : 'same',
     // Al cambiar la dieta o la salud, una forma de comer puede dejar de valer.
-    method: methodBlock(method, { diet, gentle }) ? 'flexible' : method,
+    // «Menú fijo» no cabe en un plan sin menú.
+    method:
+      methodBlock(method, { diet, gentle }) || (method === 'structured' && goesWithoutMenu(draft)) ? 'flexible' : method,
     diet,
     allergens: draft.allergens ?? [],
+    ...(goesWithoutMenu(draft) && { noMenu: true }),
     excluded,
     unavailable,
     favorites: (draft.favorites ?? []).filter(
@@ -257,7 +274,7 @@ export function toAnswers(draft: Draft): NutriAnswers {
     cooking: draft.cooking ?? 'quick',
     budget: draft.budget ?? 'normal',
     eatingOut: draft.eatingOut ?? 'rarely',
-    tracking: draft.counting === 'yes' ? 'portions' : (draft.tracking ?? 'macros'),
+    tracking: quiet ? 'portions' : (draft.tracking ?? 'macros'),
     knownMaintenance: null,
     dietedWeeks: goal === 'lose' || goal === 'recomp' ? (draft.dietedWeeks ?? 0) : 0,
     obstacles: draft.obstacles ?? [],
@@ -269,7 +286,7 @@ export function toAnswers(draft: Draft): NutriAnswers {
     gentle,
     lowSodium: draft.lowSodium ?? false,
   });
-  return draft.counting === 'yes' ? answers : { ...answers, knownMaintenance: knownOf(draft, answers) };
+  return quiet ? answers : { ...answers, knownMaintenance: knownOf(draft, answers) };
 }
 
 const text = (value: number | null) => (value === null ? '' : String(value));
