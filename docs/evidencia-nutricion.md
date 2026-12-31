@@ -19,7 +19,20 @@ La app no es consejo médico: no diagnostica ni prescribe.
 - **Ecuación.** National Academies, *Dietary Reference Intakes for Energy* 2023
   (doi 10.17226/26818): ocho ecuaciones de adultos por sexo y nivel de actividad,
   hechas con agua doblemente marcada. Los coeficientes se tomaron de la tabla que
-  publica Health Canada. Cortes de actividad: 1.53, 1.68 y 1.85.
+  publica Health Canada. Cortes de actividad: 1.53, 1.68 y 1.85. Entre el centro de un
+  nivel y el del siguiente se interpola: por escalones, media hora más de pesas podía
+  sumar 200 kcal de golpe.
+- **¿Se pasa de calorías?** La ecuación sola, no: para alguien que trabaja sentado y hace
+  pesas cuatro días da casi el promedio medido en gente de su tamaño, según otra ecuación
+  hecha con 6,497 mediciones de agua doblemente marcada (Bajunaid et al. 2025,
+  doi 10.1038/s43016-024-01089-5, C; su corrección no toca la ecuación). Pero el promedio
+  no es cada persona: esa misma ecuación explica 70 % de las diferencias, y sus autores
+  avisan que se queda corta en deportistas.
+- **Por qué al bajar se empieza 8 % abajo.** 27 % de lo que la gente reporta comer no
+  cuadra con su gasto (Bajunaid 2025) y casi todos registramos de menos (Burrows 2019).
+  Simulando 40,000 personas con esas fallas (gasto real ±12 %, 10 % sin anotar, 3 % menos
+  gasto a dieta), sin margen 34 de cada 100 no bajaba nada; con 8 %, 16, y las que bajaban
+  de más pasaban de 2 a 7. Con datos propios el margen deja de usarse.
 - **Por qué no las de siempre.** O'Neill et al. 2023 (doi 10.1007/s40279-023-01896-z,
   A; 29 estudios de deportistas): Mifflin, Owen y FAO se desvían de lo medido; la
   más precisa acertó dentro del 10 % en 80 de cada 100 personas. Por eso la app la
@@ -32,7 +45,9 @@ La app no es consejo médico: no diagnostica ni prescribe.
 - **Casi todos registramos de menos.** Burrows et al. 2019
   (doi 10.3389/fendo.2019.00850, A; 59 estudios). Si la persona registra siempre
   igual, el error se cancela: la meta sale en las mismas calorías «registradas».
-- **Práctico:** cuánto suman trabajo, pasos y entreno al nivel de actividad; el
+- **Práctico:** cuánto suman trabajo, pasos y entreno al nivel de actividad; que del menor
+  entre trabajo y pasos cuente 35 %, porque los pasos del trabajo ya van en el trabajo; los
+  centros de cada nivel; el 8 %, que sale de la simulación y no de un ensayo; el
   error de partida de cada estimación; no contar los días con menos del 60 % de la
   meta (parecen incompletos).
 

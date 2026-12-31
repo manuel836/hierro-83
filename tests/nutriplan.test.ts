@@ -45,26 +45,54 @@ describe('gasto y calorías calculados a mano', () => {
   test.each<[string, Partial<NutriAnswers>, number, number]>([
     // 753.07 − 324.9 + 1170 + 1128 = 2726.17
     ['hombre inactivo, mantener', { goal: 'maintain' }, 2730, 2730],
-    // 575.77 − 175.25 + 1089 + 728.4 = 2217.92; rápido no va (IMC 22): 17 % = 377.4
-    ['mujer algo activa, bajar rápido', { ...LOW, sex: 'female', age: 25, heightCm: 165, weightKg: 60, goal: 'lose', pace: 'fast' }, 2220, 1840],
-    // 1004.82 − 433.2 + 1141 + 1431.9 = 3144.52; tope de 500
-    ['hombre activo, bajar', { ...ACTIVE, age: 40, heightCm: 175, weightKg: 90, goal: 'lose' }, 3140, 2640],
-    // 511.83 − 245.35 + 1451.2 + 879.2 = 2596.88; recomposición: 10 %
-    ['mujer muy activa, recomposición', { ...VERY, sex: 'female', age: 35, heightCm: 160, weightKg: 70, goal: 'recomp' }, 2600, 2340],
-    // 584.9 − 350.5 + 903.76 + 679.18 = 1817.34; despacio: 10 % = 182
-    ['mujer inactiva, bajar despacio', { sex: 'female', age: 50, heightCm: 158, weightKg: 58, goal: 'lose', pace: 'slow' }, 1820, 1640],
+    // PAL 1.5845, entre inactiva 2055.8 y algo activa 2217.9: 2201.7; × 0.92 al bajar = 2024; 17 % = 343
+    ['mujer algo activa, bajar rápido', { ...LOW, sex: 'female', age: 25, heightCm: 165, weightKg: 60, goal: 'lose', pace: 'fast' }, 2020, 1680],
+    // PAL 1.662, entre 2945.4 y 3144.5: 3016.3; × 0.92 = 2778; 17 % = 472.6
+    ['hombre activo, bajar', { ...ACTIVE, age: 40, heightCm: 175, weightKg: 90, goal: 'lose' }, 2780, 2310],
+    // PAL 1.877, entre 2375.1 y 2596.9: 2488; × 0.92 = 2291; recomposición: 10 %
+    ['mujer muy activa, recomposición', { ...VERY, sex: 'female', age: 35, heightCm: 160, weightKg: 70, goal: 'recomp' }, 2290, 2060],
+    // 584.9 − 350.5 + 903.76 + 679.18 = 1817.34; × 0.92 = 1674; despacio: 10 % = 167
+    ['mujer inactiva, bajar despacio', { sex: 'female', age: 50, heightCm: 158, weightKg: 58, goal: 'lose', pace: 'slow' }, 1670, 1500],
     // promedio de 2520.17 y 2166.7 = 2343.4
     ['sin decir el sexo, mantener', { sex: 'unspecified', heightCm: 170, weightKg: 70 }, 2340, 2340],
-    // −517.88 − 238.26 + 2887.85 + 1911 = 4042.71; avanzado no sube rápido: 5 %
-    ['hombre muy activo, subir', { ...VERY, age: 22, heightCm: 185, weightKg: 100, goal: 'gain', pace: 'fast', experience: 'advanced' }, 4040, 4240],
-    // 581.47 − 649.8 + 1411 + 1120.5 = 2463.17; desde los 60: 17 % × 0.85 = 355.5
-    ['hombre de 60, bajar', { ...LOW, age: 60, heightCm: 170, weightKg: 75, goal: 'lose' }, 2460, 2100],
+    // PAL 1.877, entre 3563.8 y 4042.7: 3807.6; avanzado no sube rápido: 5 %
+    ['hombre muy activo, subir', { ...VERY, age: 22, heightCm: 185, weightKg: 100, goal: 'gain', pace: 'fast', experience: 'advanced' }, 3810, 4000],
+    // PAL 1.5845, entre 2265.8 y 2463.2: 2443.4; × 0.92 = 2245; desde los 60: 17 % × 0.85 = 324
+    ['hombre de 60, bajar', { ...LOW, age: 60, heightCm: 170, weightKg: 75, goal: 'lose' }, 2240, 1920],
     // 2726 × 1.07 = 2921
     ['hombre inactivo, subir con experiencia media', { goal: 'gain', experience: 'mid' }, 2730, 2920],
   ])('%s', (_name, over, maintenance, kcal) => {
     const a = person(over);
     expect(energyOf(a).maintenance).toBe(maintenance);
     expect(caloriesFor(a, maintenance).kcal).toBe(kcal);
+  });
+
+  test('para bajar se parte 8 % abajo de la ecuación; en lo demás, de la ecuación', () => {
+    const start = (goal: NutriAnswers['goal']) => energyOf(person({ goal }));
+    expect(start('maintain')).toMatchObject({ maintenance: 2730, formula: 2730 });
+    expect(start('gain').maintenance).toBe(2730);
+    expect(start('lose')).toMatchObject({ maintenance: 2510, formula: 2730 });
+    expect(start('recomp').maintenance).toBe(2510);
+    // Quien ya comprobó su dato no lleva margen.
+    expect(energyOf(person({ goal: 'lose', knownMaintenance: 2600 })).maintenance).toBe(2600);
+  });
+
+  test('un poco más de actividad nunca suma cientos de calorías de golpe', () => {
+    for (const sex of ['male', 'female', 'unspecified'] as const) {
+      for (const weightKg of [50, 70, 90, 120]) {
+        const at = (pal: number) => formulaMaintenance({ sex, age: 30, heightCm: 170, weightKg }, pal);
+        // De 0.01 en 0.01, que es media hora de pesas a la semana.
+        for (let pal = 1.4; pal < 2.1; pal += 0.01) expect(at(pal + 0.01) - at(pal)).toBeLessThanOrEqual(40);
+      }
+    }
+  });
+
+  test('los pasos del trabajo no se cuentan dos veces', () => {
+    const pal = (over: Partial<NutriAnswers>) => activityOf(person(over)).pal;
+    // Mesero con 10 mil pasos: antes 1.66, con los dos completos.
+    expect(pal({ job: 'moving', steps: '8-12k' })).toBeCloseTo(1.4 + 0.14 + 0.35 * 0.12, 3);
+    expect(pal({ job: 'moving', steps: 'under-5k' })).toBe(1.52);
+    expect(pal({ job: 'sitting', steps: '8-12k' })).toBe(1.54);
   });
 
   test('macros: 90 kg bajando con 2640 kcal dan 180 P, 300 C, 80 G', () => {
@@ -83,8 +111,10 @@ describe('gasto y calorías calculados a mano', () => {
         for (const c of Object.keys(cardio) as (keyof typeof cardio)[])
           for (const trainingDays of [0, 1, 2, 3, 4, 5, 6, 7] as const)
             for (const trainingMinutes of [0, 30, 45, 60, 75, 90, 120] as const) {
-              const n = (140 + job[j] + steps[s] + cardio[c]) * 30 + trainingDays * trainingMinutes;
-              const level = n < 153 * 30 ? 'inactive' : n < 168 * 30 ? 'low' : n < 185 * 30 ? 'active' : 'very';
+              // En milésimas × 60 × 100: del menor entre trabajo y pasos cuenta el 35 %.
+              const [more, less] = [Math.max(job[j], steps[s]), Math.min(job[j], steps[s])];
+              const n = ((140 + more + cardio[c]) * 100 + less * 35) * 30 + trainingDays * trainingMinutes * 100;
+              const level = n < 153 * 3000 ? 'inactive' : n < 168 * 3000 ? 'low' : n < 185 * 3000 ? 'active' : 'very';
               const got = activityOf({ job: j, steps: s, cardio: c, trainingDays, trainingMinutes });
               if (got.level !== level) {
                 wrong.push(`${j}/${s}/${c}/${trainingDays}x${trainingMinutes}: ${got.pal} → ${got.level}, era ${level}`);
@@ -93,11 +123,11 @@ describe('gasto y calorías calculados a mano', () => {
     expect(wrong.slice(0, 5), `${wrong.length} combinaciones mal`).toEqual([]);
   });
 
-  test('fecha de la meta: 5 kg a 0.45 kg por semana son 78 días', () => {
+  test('fecha de la meta: 5 kg a 0.43 kg por semana son 82 días', () => {
     const a = person({ ...ACTIVE, age: 40, heightCm: 175, weightKg: 90, goal: 'lose', goalWeightKg: 85 });
     const plan = buildNutriPlan(a, { today: TODAY });
-    expect(plan.weeklyChangeKg).toBe(-0.45);
-    expect(plan.goalDate).toBe('2027-03-12');
+    expect(plan.weeklyChangeKg).toBe(-0.43);
+    expect(plan.goalDate).toBe('2027-03-16');
   });
 
   test.each<[number, number, string, number]>([
@@ -250,7 +280,7 @@ describe('propiedades del plan', () => {
         expect(spend({ weightKg: a.weightKg + 5 })).toBeGreaterThanOrEqual(base);
         expect(spend({ heightCm: a.heightCm + 5 })).toBeGreaterThanOrEqual(base);
         expect(spend({ age: a.age + 5 })).toBeLessThanOrEqual(base);
-        expect(formulaMaintenance(a, 'very')).toBeGreaterThanOrEqual(formulaMaintenance(a, 'inactive'));
+        expect(formulaMaintenance(a, 2)).toBeGreaterThanOrEqual(formulaMaintenance(a, 1.4));
       }),
       RUNS,
     );

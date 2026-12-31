@@ -33,12 +33,20 @@ const EER: Record<'male' | 'female', Record<ActivityLevel, Equation>> = {
   },
 };
 const LEVELS: ActivityLevel[] = ['inactive', 'low', 'active', 'very'];
+/**
+ * Cada ecuación vale para el centro de su nivel; entre dos centros se interpola. Por escalones,
+ * un punto de más sumaba 200 kcal de golpe a quien apenas pasaba el corte. Los cortes son los
+ * cuartiles de lo medido; los centros de las orillas salen de suponer una campana.
+ */
+const CENTERS = [1.4, 1.605, 1.765, 1.985];
 
 // Cuánto suma cada cosa al nivel de actividad (PAL). Los cortes son los de la
 // ecuación; estos sumandos son criterio práctico a partir de los MET usuales.
 const BASE_PAL = 1.4;
 const JOB = { sitting: 0, standing: 0.08, moving: 0.12, heavy: 0.3 };
 const STEPS = { unknown: 0.05, 'under-5k': 0, '5-8k': 0.07, '8-12k': 0.14, 'over-12k': 0.22 };
+/** Los pasos del trabajo ya van en el trabajo: del menor de los dos solo cuenta una parte. */
+const OVERLAP = 0.35;
 const CARDIO = { none: 0, light: 0.04, medium: 0.12, high: 0.2 };
 const PAL_PER_TRAINING_HOUR = 0.02;
 
@@ -47,9 +55,13 @@ export function activityOf(
 ): { pal: number; level: ActivityLevel } {
   const hours = (a.trainingDays * a.trainingMinutes) / 60;
   const sum =
-    BASE_PAL + JOB[a.job] + STEPS[a.steps] + CARDIO[a.cardio] + hours * PAL_PER_TRAINING_HOUR;
+    BASE_PAL +
+    Math.max(JOB[a.job], STEPS[a.steps]) +
+    OVERLAP * Math.min(JOB[a.job], STEPS[a.steps]) +
+    CARDIO[a.cardio] +
+    hours * PAL_PER_TRAINING_HOUR;
   // Sin redondear, 1.85 sale 1.8499999 y cae del otro lado del corte.
-  const pal = Math.round(sum * 1000) / 1000;
+  const pal = Math.round(sum * 10_000) / 10_000;
   const level = pal < 1.53 ? 'inactive' : pal < 1.68 ? 'low' : pal < 1.85 ? 'active' : 'very';
   return { pal, level };
 }
@@ -59,17 +71,22 @@ const round10 = (n: number) => Math.round(n / 10) * 10;
 /** Calorías de mantenimiento según la ecuación oficial. */
 export function formulaMaintenance(
   a: Pick<NutriAnswers, 'sex' | 'age' | 'heightCm' | 'weightKg'>,
-  level: ActivityLevel,
+  pal: number,
 ): number {
   const forSex = (sex: 'male' | 'female') => {
-    // En personas muy pequeñas las rectas se cruzan: más actividad nunca resta.
-    const upTo = LEVELS.slice(0, LEVELS.indexOf(level) + 1);
-    return Math.max(
-      ...upTo.map((id) => {
-        const [base, age, height, weight] = EER[sex][id];
-        return base - age * a.age + height * a.heightCm + weight * a.weightKg;
-      }),
-    );
+    let most = 0;
+    const at = LEVELS.map((id) => {
+      const [base, age, height, weight] = EER[sex][id];
+      // En personas muy pequeñas las rectas se cruzan: más actividad nunca resta.
+      most = Math.max(most, base - age * a.age + height * a.heightCm + weight * a.weightKg);
+      return most;
+    });
+    const last = CENTERS.length - 1;
+    if (pal <= CENTERS[0]) return at[0];
+    if (pal >= CENTERS[last]) return at[last];
+    const next = CENTERS.findIndex((center) => center > pal);
+    const share = (pal - CENTERS[next - 1]) / (CENTERS[next] - CENTERS[next - 1]);
+    return at[next - 1] + share * (at[next] - at[next - 1]);
   };
   return round10(
     a.sex === 'unspecified' ? (forSex('male') + forSex('female')) / 2 : forSex(a.sex),
@@ -164,16 +181,28 @@ export function knownIsPlausible(known: number, formula: number): boolean {
   return within(known, formula, 0.7, 1.4);
 }
 
+/**
+ * Para bajar se empieza 8 % abajo de la ecuación. Casi todos anotamos de menos y el gasto cae algo
+ * al comer menos: sin margen, cerca de 1 de cada 3 no bajaría nada aunque la ecuación acierte de
+ * promedio (docs/evidencia-nutricion.md). Con sus propios datos el margen ya no hace falta.
+ */
+const LOSING_MARGIN = 0.92;
+
+/** De dónde se parte sin datos propios: la ecuación, con margen si va a bajar. */
+export function startingPoint(a: Pick<NutriAnswers, 'goal'>, formula: number): number {
+  return a.goal === 'lose' || a.goal === 'recomp' ? round10(formula * LOSING_MARGIN) : formula;
+}
+
 /** El mejor dato disponible: medido, comprobado por la persona o la ecuación. */
 export function energyOf(a: NutriAnswers, measured: Measured | null = null): Energy {
-  const { level } = activityOf(a);
-  const formula = formulaMaintenance(a, level);
+  const { level, pal } = activityOf(a);
+  const formula = formulaMaintenance(a, pal);
   const known =
     a.knownMaintenance !== null && knownIsPlausible(a.knownMaintenance, formula)
       ? a.knownMaintenance
       : null;
   const start = {
-    kcal: known ?? formula,
+    kcal: known ?? startingPoint(a, formula),
     source: known === null ? ('formula' as const) : ('known' as const),
   };
   // Muy lejos de la ecuación es más probable un error de registro que un hecho.

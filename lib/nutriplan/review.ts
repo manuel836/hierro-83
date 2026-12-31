@@ -5,7 +5,15 @@
  */
 import { count, num } from '../format';
 import { addDays } from '../stats/calendar';
-import { activityOf, blend, formulaMaintenance, KCAL_PER_KG, measureMaintenance, MIN_DAYS } from './energy';
+import {
+  activityOf,
+  blend,
+  energyOf,
+  formulaMaintenance,
+  KCAL_PER_KG,
+  measureMaintenance,
+  MIN_DAYS,
+} from './energy';
 import { bmiOf, caloriesFor, KCAL_FLOOR, safePace, shiftTargets, weeklyChange } from './plan';
 import { obstacleTip } from './reasons';
 import type {
@@ -381,7 +389,7 @@ function measureRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
   } else {
     const { measured } = f;
     if (!measured) return null;
-    const formula = formulaMaintenance(f.now, activityOf(answers).level);
+    const formula = formulaMaintenance(f.now, activityOf(answers).pal);
     // Muy lejos de la ecuación es más probable un error de registro.
     if (measured.maintenance < formula * 0.6 || measured.maintenance > formula * 1.5) return null;
     maintenance = blend({ kcal: state.maintenance, source: state.source }, measured);
@@ -419,6 +427,35 @@ function measureRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
     maintenance ?? round10(state.maintenance + to - f.from_kcal),
     why('Ajuste con tus datos', basis, ['hall-2011', 'burrows-2019']),
   );
+}
+
+/**
+ * Un plan hecho antes de afinar la cuenta (31 dic 2026) arrancó con más gasto del que hoy se
+ * calcularía. Se propone una vez, solo si nadie ha medido el suyo y no va bajando como debe.
+ */
+function recalcRule(data: NutriReviewData, f: Facts): NutriSuggestion | null {
+  const { current, state } = data;
+  if (!f.losing || state.source !== 'formula') return null;
+  if (current.adherence === 'little' || current.signs.length || current.strength === 'down') return null;
+  if (current.hunger === 'high' || current.energy === 'poor') return null;
+  if (f.rate !== null && f.rate < 0.75 * f.expected) return null;
+  const now = energyOf({ ...f.now, knownMaintenance: null }).maintenance;
+  if (state.maintenance - now < 100) return null;
+  const to = moveBy(data, Math.max(-MAX_STEP, caloriesFor(f.now, now).kcal - f.from_kcal));
+  if (to === null || f.from_kcal - to < 90) return null;
+  return {
+    ...calories(
+      data,
+      to,
+      now,
+      why(
+        'Afiné la cuenta de tu gasto',
+        `Tu plan partió de ${kcal(state.maintenance)} al día y hoy calculo ${kcal(now)}: tus pasos y tu trabajo contaban en parte doble, y para bajar ahora dejo un margen. Tu peso dirá si hay que moverlo.`,
+        ['dri-2023', 'bajunaid-2025', 'burrows-2019'],
+      ),
+    ),
+    recalculated: true,
+  } as NutriSuggestion;
 }
 
 // ---------------------------------------------------------------- Consejos
@@ -650,7 +687,7 @@ function suggestionsFor(data: NutriReviewData, f: Facts): NutriSuggestion[] {
   const onBreak = data.state.break !== null;
   const rules = onBreak
     ? [stopRule, resumeRule]
-    : [stopRule, maintainRule, raiseRule, breakRule, paceRule, measureRule];
+    : [stopRule, maintainRule, raiseRule, breakRule, paceRule, measureRule, recalcRule];
   for (const rule of rules) {
     const found = rule(data, f);
     if (!found) continue;

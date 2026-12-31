@@ -32,7 +32,7 @@ export function applyNutriSuggestions(
       case 'calories':
         move(s.toKcal);
         state.maintenance = s.maintenance;
-        state.source = 'measured';
+        if (!s.recalculated) state.source = 'measured';
         break;
       case 'pace':
         answers.pace = s.pace;

@@ -168,7 +168,8 @@ const LOW_CARBS_G = 130;
 /** Reparte unas calorías en macros; las kcal son la suma exacta de los macros. */
 export function macrosFor(a: NutriAnswers, kcal: number): NutritionTarget {
   const reference = referenceWeight(a);
-  const proteinG = round5(Math.min(proteinPerKg(a) * reference, (kcal * 0.4) / 4));
+  // El tope se redondea hacia abajo: hacia arriba, con pocas calorías, pasaba del 40 %.
+  const proteinG = Math.min(round5(proteinPerKg(a) * reference), Math.floor((kcal * 0.4) / 20) * 5);
   const left = kcal - proteinG * 4;
   let carbsG: number;
   let fatG: number;
@@ -487,12 +488,12 @@ export function describePlan(
   targets: TargetsByDay,
   today: string,
 ): NutriPlan {
-  const { level } = activityOf(a);
+  const { level, pal } = activityOf(a);
   const energy: Energy = {
     maintenance: state.maintenance,
     source: state.source,
     level,
-    formula: formulaMaintenance(a, level),
+    formula: formulaMaintenance(a, pal),
   };
   const atFloor =
     (a.goal === 'lose' || a.goal === 'recomp') &&

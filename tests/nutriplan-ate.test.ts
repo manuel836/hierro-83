@@ -256,7 +256,7 @@ describe('cómo se dice', () => {
     expect(names()).toBe('No comiste nada');
   });
 
-  const day = context(answers({ method: 'mexican' }));
+  const day = context(answers({ method: 'mexican', knownText: '3040' }));
   const ate = (slot: SlotId, kcal: number): Done => ({
     ate: { [slot]: { kcal, proteinG: kcal * 0.045, carbsG: kcal * 0.11, fatG: kcal * 0.042 } },
     logged: {},

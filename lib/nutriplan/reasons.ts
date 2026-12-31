@@ -72,6 +72,13 @@ function energyReason(a: NutriAnswers, { energy, measured }: PlanFacts): NutriRe
       evidence: ['dri-2023', 'hall-2011'],
     };
   }
+  if (energy.maintenance < energy.formula) {
+    return {
+      title: `Parto de ${kcal(energy.maintenance)} al día`,
+      text: `La ecuación oficial da ${kcal(energy.formula)} con tu edad, estatura, peso y una vida ${LEVEL_NAMES[energy.level]}. Empiezo 8 % abajo porque casi todos anotamos menos de lo que comemos. Es un punto de partida: lo corrijo con tu peso y tu registro.`,
+      evidence: ['dri-2023', 'bajunaid-2025', 'burrows-2019'],
+    };
+  }
   return {
     title,
     text: `Sale de la ecuación oficial de 2023 con tu edad, estatura, peso y una vida ${LEVEL_NAMES[energy.level]}. Es un punto de partida: en deportistas estas fórmulas fallan seguido, así que lo corrijo con tu peso y tu registro.`,

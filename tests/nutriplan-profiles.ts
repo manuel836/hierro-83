@@ -30,9 +30,9 @@ export const person = (over: Partial<NutriAnswers> = {}): NutriAnswers => ({
   ...over,
 });
 export const lifts = { trainingDays: 4, trainingMinutes: 60 } as const;
-export const LOW = { job: 'standing', steps: '5-8k', ...lifts } as const; // PAL 1.63
-export const ACTIVE = { job: 'moving', steps: '8-12k', ...lifts } as const; // PAL 1.74
-export const VERY = { job: 'heavy', steps: 'over-12k', trainingDays: 5, trainingMinutes: 60 } as const; // PAL 2.02
+export const LOW = { job: 'standing', steps: '5-8k', ...lifts } as const; // PAL 1.58
+export const ACTIVE = { job: 'moving', steps: '8-12k', ...lifts } as const; // PAL 1.66
+export const VERY = { job: 'heavy', steps: 'over-12k', trainingDays: 5, trainingMinutes: 60 } as const; // PAL 1.88
 
 // ------------------------------------------------------------ Generadores
 

@@ -118,6 +118,7 @@ export interface NutriAnswers {
 export type NutriEvidenceId =
   | 'dri-2023'
   | 'oneill-2023'
+  | 'bajunaid-2025'
   | 'hall-2008'
   | 'hall-2011'
   | 'burrows-2019'
@@ -218,7 +219,7 @@ export interface NutriReason {
 export type ActivityLevel = 'inactive' | 'low' | 'active' | 'very';
 
 export interface Energy {
-  /** Calorías al día con las que se mantendría. */
+  /** Calorías anotadas al día con las que se mantendría: si va a bajar, la ecuación menos un margen. */
   maintenance: number;
   source: 'formula' | 'known' | 'measured';
   level: ActivityLevel;
@@ -454,7 +455,8 @@ export type NutriSuggestion = {
   title: string;
   reason: NutriReason;
 } & (
-  | { kind: 'calories'; fromKcal: number; toKcal: number; maintenance: number }
+  /** `recalculated`: viene de la ecuación afinada, no de haber medido su gasto. */
+  | { kind: 'calories'; fromKcal: number; toKcal: number; maintenance: number; recalculated?: true }
   | { kind: 'pace'; pace: Pace; fromKcal: number; toKcal: number }
   | { kind: 'break'; weeks: 1 | 2; toKcal: number }
   | { kind: 'resume'; toKcal: number }
