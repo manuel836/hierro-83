@@ -12,6 +12,8 @@ type ByGood = Record<string, Published>;
 /** PROFECO admite 60 consultas por minuto; se deja margen para otra persona. */
 const QUERIES_PER_WINDOW = 50;
 const WINDOW_MS = 60_000;
+/** Lo que ya se preguntó en este minuto, entre todas las pantallas. */
+let spent = { from: 0, queries: 0 };
 const TIMEOUT_MS = 20_000;
 
 interface Options {
@@ -79,15 +81,15 @@ export function useOffers({ goods, city, today, online, known }: Options) {
       let incomplete = false;
       let silent = 0;
       let done = published.length - pending.length;
-      let window = { from: Date.now(), queries: 0 };
       for (const chunk of priceChunks(pending)) {
         setProgress({ done, total: published.length });
         const queries = queriesFor(chunk, city);
-        if (window.queries + queries > QUERIES_PER_WINDOW) {
-          await sleep(window.from + WINDOW_MS - Date.now());
-          window = { from: Date.now(), queries: 0 };
+        if (Date.now() - spent.from >= WINDOW_MS) spent = { from: Date.now(), queries: 0 };
+        if (spent.queries + queries > QUERIES_PER_WINDOW) {
+          await sleep(spent.from + WINDOW_MS - Date.now());
+          spent = { from: Date.now(), queries: 0 };
         }
-        window.queries += queries;
+        spent.queries += queries;
         const answer = stopped ? null : await ask(chunk, city);
         if (stopped) return;
         const late = answer?.late ?? chunk;

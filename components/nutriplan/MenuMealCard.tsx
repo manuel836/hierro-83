@@ -2,7 +2,8 @@
 
 import { Check, ChevronDown } from 'lucide-react';
 import Link from 'next/link';
-import { num } from '../../lib/format';
+import { count, num } from '../../lib/format';
+import { costText, type RecipeCost } from '../../lib/market/cost';
 import type { MenuItem, MenuMeal } from '../../lib/nutriplan/types';
 import type { Meal } from '../../lib/validation/nutrition';
 
@@ -30,6 +31,10 @@ interface MenuMealCardProps {
   noted: string;
   sending: boolean;
   error: string;
+  /** null mientras no haya con qué calcularlo. */
+  cost: RecipeCost | null;
+  /** Ver el precio de cada ingrediente. */
+  onCost: () => void;
   /** null si no hay otro platillo posible. */
   onOther: (() => void) | null;
   /** Decir que comió otra cosa; null en un día que todavía no llega. */
@@ -54,6 +59,8 @@ export default function MenuMealCard({
   noted,
   sending,
   error,
+  cost,
+  onCost,
   onOther,
   onAte,
   onNoted,
@@ -68,6 +75,13 @@ export default function MenuMealCard({
       Ya anotaste en {diary}: {noted}.
     </p>
   );
+  const priced = !!cost && cost.missing.length < cost.items.length;
+  const about = priced
+    ? `Cuesta ${cost.total < 1 ? '' : 'unos '}${costText(cost.total)}` +
+      (cost.missing.length > 0
+        ? `, sin contar ${count(cost.missing.length, 'ingrediente', 'ingredientes')}`
+        : '')
+    : '';
   const row = 'flex min-h-[3rem] w-full items-center justify-between gap-3 py-2 text-left';
 
   return (
@@ -141,6 +155,22 @@ export default function MenuMealCard({
               );
             })}
           </ul>
+
+          {/* Guarda su lugar desde que se abre: el precio puede llegar después. */}
+          {meal.items.length > 0 && (
+            <div className="min-h-11">
+              {cost && (
+                <button
+                  type="button"
+                  onClick={onCost}
+                  className="flex min-h-11 w-full items-center justify-between gap-3 text-left"
+                >
+                  {about && <span className="numeric min-w-0 break-words text-sm text-text">{about}</span>}
+                  <span className="shrink-0 text-sm font-semibold text-accent">Ver precios</span>
+                </button>
+              )}
+            </div>
+          )}
 
           {logged ? (
             // Mismo alto y lugar que los botones: un segundo toque no abre el diario.

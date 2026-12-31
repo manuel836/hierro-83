@@ -74,6 +74,10 @@ describe('cantidades', () => {
     expect(amountOf(powder, 2, 'taza')).toMatchObject({ grams: 60, guessed: true });
   });
 
+  test('una décima de cucharadita de cilantro no son cero gramos', () => {
+    expect(amountOf(library.find(({ slug }) => slug === 'cilantro')!, 0.1, 'cucharadita').grams).toBe(0.1);
+  });
+
   test('los gramos siempre salen de la porción elegida', async () => {
     await fc.assert(
       fc.property(

@@ -209,6 +209,9 @@ aquí para no reabrirlas sin motivo.
 - **Los precios no se buscan en internet con IA.** Google prohíbe guardar o recopilar lo que encuentra su
   buscador, y las tiendas, que un programa lea sus páginas. PROFECO se consulta solo; lo demás lo lee la
   IA en una foto de la persona: ticket, anaquel, folleto o captura de su tienda.
+- **Una receta cuesta la parte que usa, no el paquete** (31 dic 2026). La tienda y el paquete son los
+  que recomienda la lista del súper para la semana; si no, la sal o el aceite harían cara cualquier cena. Lo que nadie publica se
+  dice y no se cuenta como gratis.
 - **Las fotos del súper las hizo una IA** y la pantalla lo dice. Las reales piden crédito una por una y no
   cubren verdura, carne ni granel.
 - **Un modelo para cada cosa, según lo medido** (`npm run eval:ai`): el ligero copia, y el que acierta
