@@ -74,6 +74,7 @@ const fits = (page: Page) => page.evaluate(() => document.documentElement.scroll
 const BAD =
   'Mala noche: hoy no te sugiero subir de peso, y si el de tu programa se siente pesado, baja un poco. También es normal tener más hambre.';
 const BEFORE = 'Llevas poca agua. Si hoy entrenas, toma medio litro una o dos horas antes.';
+const LIMITED = 'Si tu médico te limitó los líquidos, sigue su indicación.';
 const UNSAVED = 'No se guardó. Revisa tu conexión.';
 
 test('anotar, corregir y borrar el sueño', async ({ page }) => {
@@ -117,7 +118,7 @@ test('tres toques seguidos de agua mandan un solo total', async ({ page }) => {
   await hoy(page);
   const rest = card(page);
   await expect(rest.getByText(BEFORE)).toBeVisible();
-  await expect(rest.getByRole('button', { name: 'Quitar 250 ml' })).toBeDisabled();
+  await expect(rest.getByText(LIMITED)).toBeVisible();
   await rest.getByRole('button', { name: '+250 ml' }).click();
   await rest.getByRole('button', { name: '+500 ml' }).click();
   await rest.getByRole('button', { name: '+500 ml' }).click();
@@ -128,9 +129,24 @@ test('tres toques seguidos de agua mandan un solo total', async ({ page }) => {
   await expect.poll(() => server.puts).toEqual([1250, 1500]);
   // Con la mitad ya no se le recuerda.
   await expect(rest.getByText(BEFORE)).toHaveCount(0);
-  await rest.getByRole('button', { name: 'Quitar 250 ml' }).click();
+  await expect(rest.getByText(LIMITED)).toHaveCount(0);
+  expect(await fits(page)).toBe(true);
+
+  // Quitar lo que se sumó de más está en la página del agua, con el mismo total.
+  await rest.getByRole('link', { name: /^Agua 1\.5 de 3 L/ }).click();
+  const day = page.getByRole('region', { name: 'Lo que llevas hoy' });
+  await expect(day.getByText('1.5 L', { exact: true })).toBeVisible();
+  await expect(day.getByText('Si tu médico te limitó los líquidos, sigue su indicación.', { exact: false })).toBeVisible();
+  await day.getByRole('button', { name: 'Quitar 250 ml' }).click();
   await expect.poll(() => server.puts).toEqual([1250, 1500, 1250]);
   expect(await fits(page)).toBe(true);
+  for (let i = 0; i < 5; i++) await day.getByRole('button', { name: 'Quitar 250 ml' }).click();
+  await expect(day.getByText('0 L', { exact: true })).toBeVisible();
+  await expect(day.getByRole('button', { name: 'Quitar 250 ml' })).toBeDisabled();
+  // Se va antes de que se cumpla la espera: no se pierde.
+  await page.getByRole('link', { name: 'Volver a Hoy' }).click();
+  await expect(card(page).getByText('0 de 3 L')).toBeVisible();
+  await expect.poll(() => server.ml).toBe(0);
 });
 
 test('lo pendiente se manda al esconderse la app, sin esperar', async ({ page }) => {
@@ -183,6 +199,20 @@ test('sin señal se ve la copia, y si no hay, Hoy sigue completo', async ({ page
   await expect(card(page).getByText('1 de 3 L')).toBeVisible();
   await card(page).getByRole('button', { name: '+250 ml' }).click();
   await expect.poll(() => server.puts).toEqual([1250]);
+});
+
+test('en la página del agua, si no carga, se reintenta', async ({ page }) => {
+  const server = await restServer(page, { ml: 500 });
+  await page.route('**/api/water/goal', (route) =>
+    route.fulfill({ json: { answers: null, plan: null, weightKg: 80, goal: { source: 'general', baseMl: 2750, trainingMl: 500 } } }),
+  );
+  server.works = false;
+  await page.goto('/hoy/agua');
+  await expect(page.getByText('No se pudo cargar el agua de hoy.')).toBeVisible();
+  server.works = true;
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await page.getByRole('button', { name: 'Quitar 250 ml' }).click();
+  await expect.poll(() => server.puts).toEqual([250]);
 });
 
 test('lo que se anotó en otro aparato no se pisa', async ({ page }) => {

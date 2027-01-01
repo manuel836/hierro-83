@@ -10,7 +10,7 @@ import CardioSheet from './CardioSheet';
 import CardioState from './CardioState';
 import { useCardio } from './useCardio';
 
-/** En Hoy: anotar cardio y cuánto lleva en la semana. */
+/** En Hoy, dentro de la tarjeta de su semana: anotar cardio y cuánto lleva. */
 export default function CardioCard({ legs }: { legs: LegDay }) {
   const today = useToday();
   const { logs, pending, state, save, remove } = useCardio();
@@ -22,7 +22,7 @@ export default function CardioCard({ legs }: { legs: LegDay }) {
   const counts = `Cuentan ${num(week.counted, 0)} de ${WEEK_GOAL} min.`;
 
   return (
-    <section aria-label="Cardio" className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">
+    <section aria-label="Cardio" className="flex flex-col gap-3 border-t border-border pt-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-base font-bold text-text">
           <HeartPulse aria-hidden="true" className="h-4 w-4 text-accent" />

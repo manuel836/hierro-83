@@ -57,6 +57,17 @@ let turn = 0;
 /** La petición más nueva que ya contestó en cada ruta: una vieja que llega tarde no la pisa. */
 const newest = new Map<string, number>();
 
+/** Un cambio que el servidor ya guardó: corrige la copia, y una lectura que salió antes no la regresa. */
+export function editCopy<T>(path: string, change: (body: T) => T, storage: PhoneStorage = phone): void {
+  newest.set(path, ++turn);
+  try {
+    const text = storage.getItem(PREFIX + path);
+    if (text !== null) storage.setItem(PREFIX + path, JSON.stringify(change(JSON.parse(text) as T)));
+  } catch {
+    // Sin copia que corregir.
+  }
+}
+
 export async function getWithCopy<T>(
   path: string,
   options: CopyOptions = {},

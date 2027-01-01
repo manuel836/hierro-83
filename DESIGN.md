@@ -260,6 +260,11 @@ filtros y etiquetas.
   enseña los demás en el mismo lugar. En la página del ejercicio y en
   los entrenos del atleta. Por uno solo de más no hay botón.
 
+### Tarjeta de varias partes (Hoy)
+- **Style:** una sola superficie con divisores de borde; cada parte es
+  su propio enlace o control. Nunca una tarjeta dentro de otra. La de
+  avisos lleva borde de acento y desaparece si no hay nada pendiente.
+
 ### MacroBar (S09, S14)
 - **Style:** barra apilada por macro (proteína / carbohidratos /
   grasa) + total de kcal en numeric; cada macro con su barra y su

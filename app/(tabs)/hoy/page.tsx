@@ -66,7 +66,7 @@ function greeting(name: string): string {
   return first ? `${hello}, ${first}` : hello;
 }
 
-/** Hoy: qué toca, cómo va la semana, qué falta de comer y el peso. */
+/** Hoy: qué toca, qué espera respuesta, la comida, el sueño y el agua, la semana, las metas y el peso. */
 export default function HoyPage() {
   const router = useRouter();
   const { status, body, copy, load, retry } = useWithCopy<{ today: TodaySummary }>('/api/today');
@@ -306,129 +306,134 @@ export default function HoyPage() {
 
       {!outdated && (
         <>
+          {/* Lo que espera una respuesta. Sin nada pendiente no ocupa espacio. */}
+          <div className="divide-y divide-border rounded-lg border border-accent bg-surface empty:hidden">
+            <ReviewBanner review={today.weekReview} flat />
+            <CoachCard news={coachNews} />
+          </div>
+
+          <section aria-label="Nutrición de hoy" className={`${CARD} flex flex-col gap-4`}>
+            <Link href="/nutricion" className="flex flex-col gap-4">
+              <div className="flex items-center justify-between">
+                <h2 className="flex items-center gap-2 text-base font-bold text-text">
+                  <Utensils aria-hidden="true" className="h-4 w-4 text-accent" />
+                  Nutrición
+                </h2>
+                <ChevronRight aria-hidden="true" className="h-5 w-5 text-muted" />
+              </div>
+              {silent ? (
+                <p className="text-base text-muted">Sigue tus porciones del día. Aquí está tu guía.</p>
+              ) : nutrition.status === 'empty' ? (
+                <p className="text-base text-muted">
+                  Sin registros hoy. Tu objetivo es {num(nutrition.target.kcal, 0)} kcal y{' '}
+                  {num(nutrition.target.proteinG, 0)} g de proteína.
+                </p>
+              ) : (
+                <div className="flex flex-wrap items-center justify-center gap-4">
+                  <ProgressRing
+                    value={nutrition.totals.kcal / nutrition.target.kcal}
+                    label={`${num(nutrition.totals.kcal, 0)} de ${num(nutrition.target.kcal, 0)} kcal`}
+                  >
+                    <span className="numeric text-xl leading-none">{num(Math.abs(left), 0)}</span>
+                    <span className="text-xs text-muted">
+                      {left >= 0 ? 'kcal faltan' : 'kcal de más'}
+                    </span>
+                  </ProgressRing>
+                  <dl className="flex min-w-[7.5rem] flex-1 flex-col gap-2">
+                    {macros.map((m) => (
+                      <div key={m.label} className="flex flex-col gap-1">
+                        <div className="flex min-w-0 flex-wrap justify-between gap-x-2 text-sm">
+                          <dt className="min-w-0 text-muted">{m.label}</dt>
+                          <dd className="whitespace-nowrap font-semibold tabular-nums text-text">
+                            {num(m.value, 0)} / {num(m.goal, 0)} g
+                          </dd>
+                        </div>
+                        <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-surface-muted">
+                          <div
+                            className={`h-full rounded-full ${macroState(m.macro, m.value, m.goal) === 'met' ? 'bg-success' : 'bg-accent'}`}
+                            style={{ width: `${Math.min(100, (m.value / Math.max(1, m.goal)) * 100)}%` }}
+                          />
+                        </div>
+                        {macroState(m.macro, m.value, m.goal) === 'over' && (
+                          <p className="text-xs text-muted">{num(m.value - m.goal, 0)} g de más</p>
+                        )}
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              )}
+            </Link>
+            <AskBar />
+          </section>
+
           <RestCard trains={trains} trainsToday={trainsToday} />
 
-          <ReviewBanner review={today.weekReview} />
-
-          <CoachCard news={coachNews} />
-
-          <Link href="/historial" aria-label="Ver historial" className={`${CARD} flex flex-col gap-3`}>
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-text">
-                {count(done, 'entreno', 'entrenos')} esta semana
-              </h2>
-              {today.streakWeeks > 1 && (
-                <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-accent">
-                  <Flame aria-hidden="true" className="h-4 w-4" />
-                  {today.streakWeeks} semanas
-                </span>
-              )}
-            </div>
-            <ul className="grid grid-cols-7 gap-1">
-              {week.map((day, i) => {
-                const isToday = day.date === today.date;
-                return (
-                  <li key={day.date} className="flex flex-col items-center gap-1">
-                    <span className={`text-xs ${isToday ? 'font-bold text-accent' : 'text-muted'}`}>
-                      {WEEKDAYS[i]}
-                    </span>
-                    <span
-                      className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold ${
-                        day.trained
-                          ? 'bg-accent text-on-accent'
-                          : isToday
-                            ? 'border-2 border-accent text-text'
-                            : 'bg-surface-muted text-muted'
-                      }`}
-                    >
-                      {day.trained ? (
-                        <Check role="img" aria-label={`Día ${Number(day.date.slice(8))}: entrenaste`} className="h-4 w-4" />
-                      ) : (
-                        Number(day.date.slice(8))
-                      )}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </Link>
-
-          <CardioCard legs={legs} />
-
-          {/* Una copia guardada por la versión anterior no las trae. */}
-          <GoalsToday goals={today.goals ?? []} today={today.date} />
-
-          <AskBar />
-
-          <Link href="/nutricion" className={`${CARD} flex flex-col gap-4`}>
-            <div className="flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-base font-bold text-text">
-                <Utensils aria-hidden="true" className="h-4 w-4 text-accent" />
-                Nutrición
-              </h2>
-              <ChevronRight aria-hidden="true" className="h-5 w-5 text-muted" />
-            </div>
-            {silent ? (
-              <p className="text-base text-muted">Sigue tus porciones del día. Aquí está tu guía.</p>
-            ) : nutrition.status === 'empty' ? (
-              <p className="text-base text-muted">
-                Sin registros hoy. Tu objetivo es {num(nutrition.target.kcal, 0)} kcal y{' '}
-                {num(nutrition.target.proteinG, 0)} g de proteína.
-              </p>
-            ) : (
-              <div className="flex flex-wrap items-center justify-center gap-4">
-                <ProgressRing
-                  value={nutrition.totals.kcal / nutrition.target.kcal}
-                  label={`${num(nutrition.totals.kcal, 0)} de ${num(nutrition.target.kcal, 0)} kcal`}
-                >
-                  <span className="numeric text-xl leading-none">{num(Math.abs(left), 0)}</span>
-                  <span className="text-xs text-muted">
-                    {left >= 0 ? 'kcal faltan' : 'kcal de más'}
+          <section aria-label="Tu semana" className={`${CARD} flex flex-col gap-3`}>
+            <Link href="/historial" aria-label="Ver historial" className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-text">
+                  {count(done, 'entreno', 'entrenos')} esta semana
+                </h2>
+                {today.streakWeeks > 1 && (
+                  <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-accent">
+                    <Flame aria-hidden="true" className="h-4 w-4" />
+                    {today.streakWeeks} semanas
                   </span>
-                </ProgressRing>
-                <dl className="flex min-w-[7.5rem] flex-1 flex-col gap-2">
-                  {macros.map((m) => (
-                    <div key={m.label} className="flex flex-col gap-1">
-                      <div className="flex min-w-0 flex-wrap justify-between gap-x-2 text-sm">
-                        <dt className="min-w-0 text-muted">{m.label}</dt>
-                        <dd className="whitespace-nowrap font-semibold tabular-nums text-text">
-                          {num(m.value, 0)} / {num(m.goal, 0)} g
-                        </dd>
-                      </div>
-                      <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-surface-muted">
-                        <div
-                          className={`h-full rounded-full ${macroState(m.macro, m.value, m.goal) === 'met' ? 'bg-success' : 'bg-accent'}`}
-                          style={{ width: `${Math.min(100, (m.value / Math.max(1, m.goal)) * 100)}%` }}
-                        />
-                      </div>
-                      {macroState(m.macro, m.value, m.goal) === 'over' && (
-                        <p className="text-xs text-muted">{num(m.value - m.goal, 0)} g de más</p>
-                      )}
-                    </div>
-                  ))}
-                </dl>
+                )}
               </div>
-            )}
-          </Link>
+              <ul className="grid grid-cols-7 gap-1">
+                {week.map((day, i) => {
+                  const isToday = day.date === today.date;
+                  return (
+                    <li key={day.date} className="flex flex-col items-center gap-1">
+                      <span className={`text-xs ${isToday ? 'font-bold text-accent' : 'text-muted'}`}>
+                        {WEEKDAYS[i]}
+                      </span>
+                      <span
+                        className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold ${
+                          day.trained
+                            ? 'bg-accent text-on-accent'
+                            : isToday
+                              ? 'border-2 border-accent text-text'
+                              : 'bg-surface-muted text-muted'
+                        }`}
+                      >
+                        {day.trained ? (
+                          <Check role="img" aria-label={`Día ${Number(day.date.slice(8))}: entrenaste`} className="h-4 w-4" />
+                        ) : (
+                          Number(day.date.slice(8))
+                        )}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Link>
+            <CardioCard legs={legs} />
+          </section>
 
-          <Link href="/progreso" className={`${CARD} flex items-center gap-4`}>
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-surface-muted text-accent">
-              <Scale aria-hidden="true" className="h-5 w-5" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <h2 className="text-base font-bold text-text">Peso corporal</h2>
-              <p className="text-sm text-muted">
-                {weight === null
-                  ? 'Aún sin registros recientes'
-                  : weight.change === null
-                    ? 'Registra otra vez para ver el cambio'
-                    : weight.change.kg === 0
-                      ? `Igual que el ${shortDate(weight.change.since)}`
-                      : `${weight.change.kg > 0 ? '+' : '−'}${Math.abs(weight.change.kg)} kg desde el ${shortDate(weight.change.since)}`}
-              </p>
-            </div>
-            {weight && <span className="numeric shrink-0 text-xl text-text">{weight.kg} kg</span>}
-          </Link>
+          <div className="divide-y divide-border rounded-lg border border-border bg-surface">
+            {/* Una copia guardada por la versión anterior no las trae. */}
+            <GoalsToday goals={today.goals ?? []} today={today.date} />
+            <Link href="/progreso" className="flex items-center gap-4 p-4">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-surface-muted text-accent">
+                <Scale aria-hidden="true" className="h-5 w-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-base font-bold text-text">Peso corporal</h2>
+                <p className="text-sm text-muted">
+                  {weight === null
+                    ? 'Aún sin registros recientes'
+                    : weight.change === null
+                      ? 'Registra otra vez para ver el cambio'
+                      : weight.change.kg === 0
+                        ? `Igual que el ${shortDate(weight.change.since)}`
+                        : `${weight.change.kg > 0 ? '+' : '−'}${Math.abs(weight.change.kg)} kg desde el ${shortDate(weight.change.since)}`}
+                </p>
+              </div>
+              {weight && <span className="numeric shrink-0 text-xl text-text">{weight.kg} kg</span>}
+            </Link>
+          </div>
         </>
       )}
     </main>

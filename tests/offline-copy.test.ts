@@ -1,6 +1,6 @@
 /** Abrir Hoy y Entreno sin señal: la última respuesta del servidor (lib/offline/copy.ts). */
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { getWithCopy, onFresh, SignedOut } from '../lib/offline/copy';
+import { editCopy, getWithCopy, onFresh, SignedOut } from '../lib/offline/copy';
 import { noteAnswer, quiet } from '../lib/offline/signal';
 
 const PATH = '/api/today';
@@ -36,6 +36,35 @@ describe('la última respuesta', () => {
     expect(await get()).toEqual({ body: { n: 1 }, copy: true });
     arrive();
     await vi.waitFor(() => expect(box.get(`h83-copia:${PATH}`)).toBe('{"n":2}'));
+  });
+
+  test('un cambio ya guardado no lo pisa una lectura que salió antes', async () => {
+    answers(1);
+    await get();
+    let arrive = () => {};
+    fetcher.mockImplementationOnce(
+      () => new Promise((resolve) => (arrive = () => resolve(Response.json({ n: 1 })))),
+    );
+    const old = get(1000);
+    editCopy<{ n: number }>(PATH, (body) => ({ ...body, n: 5 }), storage);
+    arrive();
+    expect((await old).body).toEqual({ n: 5 });
+    expect(box.get(`h83-copia:${PATH}`)).toBe('{"n":5}');
+    // Lo que se pida después sí manda.
+    answers(6);
+    expect(await get()).toEqual({ body: { n: 6 }, copy: false });
+  });
+
+  test('sin copia no hay qué corregir, pero lo viejo tampoco se guarda', async () => {
+    let arrive = () => {};
+    fetcher.mockImplementationOnce(
+      () => new Promise((resolve) => (arrive = () => resolve(Response.json({ n: 1 })))),
+    );
+    const old = get();
+    editCopy<{ n: number }>(PATH, (body) => ({ ...body, n: 5 }), storage);
+    arrive();
+    await old;
+    expect(box.has(`h83-copia:${PATH}`)).toBe(false);
   });
 
   test('avisa a la pantalla cada vez que llega algo, y una respuesta vieja no pisa a la nueva', async () => {

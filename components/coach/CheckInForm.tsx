@@ -5,6 +5,7 @@ import { ENERGY, MAX_NOTE, SORENESS, STRESS, type CheckInAnswers } from '../../l
 import type { MyCoach } from '../../lib/coach/types';
 import Answers from './Answers';
 import { send } from './api';
+import { forgetNews } from './CoachCard';
 import { AREA, CARD, PRIMARY, SECONDARY } from './ui';
 
 const GROUPS = [
@@ -46,6 +47,7 @@ export default function CheckInForm({ checkIn, onSaved }: CheckInFormProps) {
     const result = await send('/api/check-ins', 'PUT', { due: checkIn.due, answers });
     setBusy(false);
     if (result.ok) {
+      forgetNews();
       setSaved(answers);
       setEditing(false);
       await onSaved();

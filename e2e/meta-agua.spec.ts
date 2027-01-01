@@ -118,7 +118,7 @@ test('con plan no repite preguntas y la meta cambia con el calor', async ({ page
   expect(box.sent).toEqual([
     { basics: null, heat: 'very-hot', air: 'normal', altitude: 'middle', food: 'some', sweat: 'normal', test: null, doctor: null },
   ]);
-  await expect(card(page).getByRole('link', { name: 'Mi meta de agua' })).toBeVisible();
+  await expect(card(page).getByRole('link', { name: /ver mi meta$/ })).toBeVisible();
 });
 
 test('sin plan pide todo, y sin peso lo avisa', async ({ page }) => {
@@ -272,7 +272,7 @@ test('precarga lo contestado y puede volver a la meta automática', async ({ pag
   await page.getByRole('button', { name: 'Volver a la meta automática' }).click();
   await expect(page).toHaveURL(/\/hoy$/);
   expect(box.deletes).toBe(1);
-  await expect(card(page).getByRole('link', { name: 'Afinar mi meta' })).toBeVisible();
+  await expect(card(page).getByRole('link', { name: /ver mi meta$/ })).toBeVisible();
 });
 
 test('al borrar la respuesta del médico avisa que habrá meta', async ({ page }) => {
@@ -303,7 +303,7 @@ test('si no carga, se reintenta', async ({ page }) => {
 test('Hoy corrige la copia del teléfono al guardar', async ({ page }) => {
   await server(page);
   await page.goto('/hoy');
-  await card(page).getByRole('link', { name: 'Afinar mi meta' }).click();
+  await card(page).getByRole('link', { name: /ver mi meta$/ }).click();
   await pick(page, HEALTH, 'Sí, y me dieron una cantidad');
   await page.getByLabel('Litros al día que te dieron').fill('2');
   // Con la red sin contestar, Hoy abre la copia.
@@ -324,7 +324,7 @@ for (const [name, nextOn, liters, line] of DAYS) {
     await expect(card(page).getByText(liters)).toBeVisible();
     if (line) await expect(card(page).getByText(line)).toBeVisible();
     else await expect(card(page).getByText(/entrenas/i)).toHaveCount(0);
-    const link = card(page).getByRole('link', { name: 'Afinar mi meta' });
+    const link = card(page).getByRole('link', { name: /ver mi meta$/ });
     await expect(link).toHaveAttribute('href', '/hoy/agua');
     expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect(await fits(page)).toBe(true);
@@ -342,5 +342,5 @@ test('Hoy no falla con una copia vieja', async ({ page }) => {
   await page.goto('/hoy');
   await expect(card(page).getByText('0 de 3 L')).toBeVisible();
   await expect(card(page).getByText(/entrenas/i)).toHaveCount(0);
-  await expect(card(page).getByRole('link', { name: 'Afinar mi meta' })).toBeVisible();
+  await expect(card(page).getByRole('link', { name: /ver mi meta$/ })).toBeVisible();
 });

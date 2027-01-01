@@ -4,11 +4,12 @@ import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { PRIMARY } from '../../../../components/nutriplan/Field';
+import WaterCard from '../../../../components/today/WaterCard';
 import WaterQuiz, { type WaterProfile } from '../../../../components/water/WaterQuiz';
 
 const CARD = 'flex flex-col gap-4 rounded-lg border border-border bg-surface p-4';
 
-/** La meta de agua: un cuestionario corto con el resultado a la vista. */
+/** El agua de hoy y su meta: un cuestionario corto con el resultado a la vista. */
 export default function AguaPage() {
   const [profile, setProfile] = useState<WaterProfile | null>(null);
   const [problem, setProblem] = useState<'' | 'failed' | 'signed-out'>('');
@@ -36,6 +37,7 @@ export default function AguaPage() {
         <ArrowLeft aria-hidden="true" className="h-5 w-5" />
       </Link>
       <h1 className="text-3xl font-extrabold text-text">Tu meta de agua</h1>
+      <WaterCard />
       {problem === 'signed-out' ? (
         <section className={CARD}>
           <p className="text-base text-text">Entra para ver tu meta de agua.</p>

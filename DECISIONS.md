@@ -115,7 +115,10 @@ aquí para no reabrirlas sin motivo.
   sesiones. Las respuestas de seguridad del cuestionario no se guardan.
 - **Crear, revisar y cambiar un programa son funciones SQL**: se aplica todo
   o nada, y un cambio hecho sobre datos viejos se rechaza.
-- **Hoy es la pantalla de inicio**: responde «qué me toca» sin navegar.
+- **Hoy es la pantalla de inicio**: responde «qué me toca» sin navegar. Desde el 1 ene 2027 va en este orden: el entreno,
+  lo que espera respuesta, la comida, el sueño y el agua, la semana con el cardio, y las metas con el peso. Lo de varias
+  veces al día va arriba; quitar agua, su meta y sus notas están en `/hoy/agua`. Si la app espera una respuesta de salud o el
+  médico dio la cantidad, eso sí se dice en la tarjeta; y «toma medio litro» nunca va sin «si tu médico te limitó los líquidos».
 
 ## Plan de alimentación a la medida (24 dic 2026)
 

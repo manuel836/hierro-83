@@ -376,7 +376,14 @@ test('Hoy avisa que hay una rutina', async ({ page }) => {
   await expect(card.getByText('Memo te mandó una rutina')).toBeVisible();
   await fits(page);
   await card.getByRole('link', { name: 'Verla' }).click();
-  await expect(page.getByRole('region', { name: 'Rutina de tu coach' })).toBeVisible();
+  const sent = page.getByRole('region', { name: 'Rutina de tu coach' });
+  await sent.getByRole('button', { name: 'Empezarla' }).click();
+  await expect(page).toHaveURL(`/programas/${PROGRAM}`);
+  // Ya contestada, no vuelve a salir aunque lo del coach no llegue.
+  await page.route('**/api/coach/mine', (route) => route.abort('failed'));
+  await page.goto('/hoy');
+  await expect(page.getByRole('region', { name: 'Nutrición de hoy' })).toBeVisible();
+  await expect(card).toHaveCount(0);
 });
 
 test('al terminar la del coach puede esperar la siguiente o armar la suya', async ({ page }) => {

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { num } from '../../lib/format';
+import { editCopy } from '../../lib/offline/copy';
 import type { Rest } from '../../lib/wellbeing/rest';
 import { waterFor, waterGoalOf, type WaterAnswers, type WaterBasics, type WaterGoal } from '../../lib/wellbeing/water';
 import Field, { PRIMARY, SECONDARY } from '../nutriplan/Field';
@@ -40,14 +41,9 @@ const LINK = 'inline-flex min-h-11 items-center font-semibold text-accent underl
 
 /** Para que Hoy no enseñe la meta vieja si la red tarda y abre la copia del teléfono. */
 function updateCopy({ source, baseMl, trainingMl }: WaterGoal) {
-  try {
-    const copy = JSON.parse(localStorage.getItem('h83-copia:/api/rest') ?? 'null') as { rest: Rest } | null;
-    if (!copy) return;
-    Object.assign(copy.rest.water, { source, goalMl: baseMl, trainingMl, stale: false });
-    localStorage.setItem('h83-copia:/api/rest', JSON.stringify(copy));
-  } catch {
-    // Sin copia que corregir.
-  }
+  editCopy<{ rest: Rest }>('/api/rest', ({ rest }) => ({
+    rest: { ...rest, water: { ...rest.water, source, goalMl: baseMl, trainingMl, stale: false } },
+  }));
 }
 
 export default function WaterQuiz({ profile: { answers, plan, weightKg } }: { profile: WaterProfile }) {
