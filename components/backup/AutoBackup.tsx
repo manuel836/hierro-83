@@ -2,9 +2,8 @@
 
 import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
-import { quiet } from '../../lib/offline/signal';
+import { isOnline, quiet } from '../../lib/offline/signal';
 import { todayLocal } from '../../lib/programs/format';
-import { isOnline } from '../../lib/sync/queue';
 
 /** Empieza con «h83-»: al salir de la cuenta se borra (lib/device.ts). */
 const KEY = 'h83-respaldo';

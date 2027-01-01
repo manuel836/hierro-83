@@ -84,10 +84,7 @@ function isSyncEntity(
 }
 
 /** ¿Tiene el navegador conexión? En node (tests) se asume que sí. */
-export function isOnline(): boolean {
-  if (typeof navigator === 'undefined') return true;
-  return navigator.onLine;
-}
+export { isOnline } from '../offline/signal';
 
 function notifyQueueChanged(): void {
   if (typeof window !== 'undefined') {

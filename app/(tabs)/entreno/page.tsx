@@ -12,6 +12,7 @@ import {
   ScanLine,
   Sparkles,
   Trophy,
+  type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
@@ -35,11 +36,12 @@ import { startWorkout, StartError, type Choice } from '../../../lib/sessions/sta
 import type { TemplateDetail } from '../../../lib/templates/types';
 import { rememberProgram } from '../../../lib/theme';
 
-const SHORTCUTS = [
+const SHORTCUTS: { href: string; label: string; Icon: LucideIcon; prefetch?: false }[] = [
   { href: '/ejercicios', label: 'Ejercicios', Icon: BookOpen },
   { href: '/historial', label: 'Historial', Icon: History },
   { href: '/programas', label: 'Programas', Icon: CalendarDays },
-  { href: '/entreno/tecnica', label: 'Técnica', Icon: ScanLine },
+  // Esta y Competencia no se bajan por adelantado: public/sw.js ya las guarda para usarse sin señal.
+  { href: '/entreno/tecnica', label: 'Técnica', Icon: ScanLine, prefetch: false },
 ];
 
 const PRIMARY =
@@ -208,10 +210,11 @@ export default function EntrenoPage() {
       )}
 
       <nav aria-label="Entreno" className="grid grid-cols-[repeat(auto-fit,minmax(4.1rem,1fr))] gap-1.5">
-        {SHORTCUTS.map(({ href, label, Icon }) => (
+        {SHORTCUTS.map(({ href, label, Icon, prefetch }) => (
           <Link
             key={href}
             href={href}
+            prefetch={prefetch}
             className="flex h-20 min-w-0 flex-col items-center justify-center gap-1 rounded-md border border-border bg-surface text-xs font-semibold tracking-tight text-text"
           >
             <Icon aria-hidden="true" className="h-6 w-6 text-accent" />
@@ -232,6 +235,7 @@ export default function EntrenoPage() {
         </button>
         <Link
           href="/entreno/competencia"
+          prefetch={false}
           className="flex h-14 min-w-0 items-center justify-center gap-2 rounded-md bg-surface-muted px-2 text-base font-semibold text-text"
         >
           <Trophy aria-hidden="true" className="h-5 w-5 shrink-0" />

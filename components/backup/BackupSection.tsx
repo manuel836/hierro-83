@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, History } from 'lucide-react';
+import { isOnline } from '../../lib/offline/signal';
 import { count, num } from '../../lib/format';
 import { limitText } from '../../lib/limits/kinds';
 import { datePart, daysBetween } from '../../lib/stats/calendar';
-import { isOnline } from '../../lib/sync/queue';
 import { renewal } from '../ai/useAi';
 import { useToday } from '../useToday';
 import { FIELD, GROUP, ICON, ROW } from './styles';

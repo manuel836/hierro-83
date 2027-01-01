@@ -7,6 +7,11 @@ const MEMORY_MS = 30_000;
 /** Si la pantalla misma tardó esto en llegar, public/sw.js ya se cansó de esperar por todos. */
 const SLOW_PAGE_MS = 2_000;
 
+/** Lo que dice el teléfono; con señal débil puede ser falso (`quiet`). */
+export function isOnline(): boolean {
+  return typeof navigator === 'undefined' || navigator.onLine;
+}
+
 let since: number | null = null;
 
 function remembered(): number {
