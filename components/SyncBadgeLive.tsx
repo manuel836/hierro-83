@@ -3,9 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import SyncBadge from './SyncBadge';
 import { getCardioShelf } from '../lib/cardio/shelf';
-import { localSyncQueue } from '../lib/db/dexie';
-import { isOnline, syncNowViaApi } from '../lib/sync/queue';
-import { quiet } from '../lib/offline/signal';
+import { oldPending, pushOld } from '../lib/db/old-queue';
+import { isOnline, quiet } from '../lib/offline/signal';
 import { prepareOffline, renewOffline } from '../lib/sessions/ready-copy';
 import { getWorkbook } from '../lib/sessions/workbook';
 import { getShelf } from '../lib/technique/shelf';
@@ -13,8 +12,8 @@ import { getShelf } from '../lib/technique/shelf';
 /**
  * SyncBadgeLive — conecta el SyncBadge a la realidad (T8).
  * Lee navigator.onLine, si la red contesta y lo que falta por subir: el entreno del
- * teléfono (lib/sessions/workbook.ts) y la cola de Dexie, que solo
- * vacía lo que dejaron versiones anteriores. Al abrir la app, al
+ * teléfono (lib/sessions/workbook.ts) y lo que dejaron versiones
+ * anteriores (lib/db/old-queue.ts). Al abrir la app, al
  * volver a ella y al recuperar la señal, sube lo pendiente y deja
  * listo lo necesario para entrenar sin conexión.
  * Si algo no sube, se queda y el contador lo sigue mostrando.
@@ -27,6 +26,9 @@ export default function SyncBadgeLive() {
   /** Desde cuándo hay algo del entreno sin subir. */
   const since = useRef<number | null>(null);
 
+  /** Cambios de versiones anteriores. Nada nuevo entra ahí: en cero, ya no se vuelve a mirar. */
+  const old = useRef<number | null>(null);
+
   const refresh = useCallback(async () => {
     setOnline(isOnline() && !quiet());
     let workout = getWorkbook().waiting();
@@ -34,11 +36,11 @@ export default function SyncBadgeLive() {
     // Con señal cada serie tarda un momento en subir: decirlo haría parpadear la cabecera.
     if (since.current !== null && isOnline() && Date.now() - since.current < 4000) workout = 0;
     try {
-      setPending(workout + (await localSyncQueue.pendingCount()));
+      if (old.current !== 0) old.current = await oldPending();
     } catch {
-      // Dexie aún no disponible: no romper la cabecera.
-      setPending(workout);
+      // Sin IndexedDB (modo privado) no hay nada viejo que contar.
     }
+    setPending(workout + (old.current ?? 0));
   }, []);
 
   useEffect(() => {
@@ -50,7 +52,7 @@ export default function SyncBadgeLive() {
       try {
         await getWorkbook().push();
         void prepareOffline();
-        await syncNowViaApi();
+        if (old.current !== 0) old.current = await pushOld();
       } catch {
         // Sin conexión real o sin servidor: la cola queda
         // intacta y el contador la seguirá mostrando.

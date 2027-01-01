@@ -9,11 +9,10 @@ import BackupSection from '../../../components/backup/BackupSection';
 import { CHOICE_OFF, CHOICE_ON, FIELD, GROUP, ICON, ROW } from '../../../components/backup/styles';
 import RestAlertSettings from '../../../components/rest/RestAlertSettings';
 import ThemePicker from '../../../components/ThemePicker';
-import { db, localSyncQueue } from '../../../lib/db/dexie';
+import { deleteOld, oldOnlyLocal, pushOld } from '../../../lib/db/old-queue';
 import { forgetPerson } from '../../../lib/device';
 import { limitText } from '../../../lib/limits/kinds';
 import { hasUnsavedResult } from '../../../lib/meet/phone';
-import { syncNowViaApi } from '../../../lib/sync/queue';
 import { getWorkbook } from '../../../lib/sessions/workbook';
 import { getCardioShelf } from '../../../lib/cardio/shelf';
 import { getShelf } from '../../../lib/technique/shelf';
@@ -202,7 +201,7 @@ export default function AjustesPage() {
 
   /** Nada de la persona se queda en este teléfono. */
   async function forgetDevice() {
-    await db.delete();
+    await deleteOld();
     try {
       forgetPerson(window.localStorage);
     } catch {
@@ -239,14 +238,12 @@ export default function AjustesPage() {
       // La cola local no dice de quién es cada cambio: si quedara algo,
       // se subiría a la siguiente cuenta que entre en este navegador.
       if (!discardPending) {
-        if ((await localSyncQueue.pendingCount()) > 0) {
-          await syncNowViaApi().catch(() => {});
-        }
+        await pushOld().catch(() => {});
         if (getShelf().waiting() > 0) await getShelf().push();
         if (getCardioShelf().waiting() > 0) await getCardioShelf().push();
         if (getWorkbook().waiting() > 0) await getWorkbook().push();
         const pending =
-          (await localSyncQueue.onlyLocalCount()) +
+          (await oldOnlyLocal()) +
           getShelf().waiting() +
           getCardioShelf().waiting() +
           getWorkbook().waiting();
