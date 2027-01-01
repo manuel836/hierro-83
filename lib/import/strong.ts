@@ -140,6 +140,7 @@ export interface ExportDump {
   coachClients: Row[];
   sessionReviews: Row[];
   checkIns: Row[];
+  coachRoutines: Row[];
   coachMessages: Row[];
   sessionExercises: Row[];
   favoriteFoods: Row[];
@@ -691,6 +692,7 @@ export async function exportMe(
     coachClients,
     sessionReviews,
     checkIns,
+    coachRoutines,
   ] = await Promise.all([
     listIn(client, 'template_exercises', 'template_id', templateIds),
     listEq(client, 'food_logs', 'user_id', userId),
@@ -700,7 +702,8 @@ export async function exportMe(
     listEq(client, 'progress_photos', 'user_id', userId),
     listEq(client, 'cardio_logs', 'user_id', userId),
     listEq(client, 'sleep_logs', 'user_id', userId),
-    listOr(client, 'programs', `user_id.eq.${userId},coach_id.eq.${userId}`),
+    // Los que mandó como coach son de quien los entrena.
+    listEq(client, 'programs', 'user_id', userId),
     listOr(
       client,
       'coach_clients',
@@ -713,6 +716,8 @@ export async function exportMe(
     ),
     // Lo que le contestan como coach es de quien contestó.
     listEq(client, 'check_ins', 'client_id', userId),
+    // Solo las que recibió.
+    listEq(client, 'coach_routines', 'client_id', userId),
   ]);
   const programIds = programs.map((p) => p.id);
   const coachClientIds = coachClients.map((c) => c.id);
@@ -783,6 +788,7 @@ export async function exportMe(
     coachClients,
     sessionReviews,
     checkIns,
+    coachRoutines,
     coachMessages,
     sessionExercises,
     favoriteFoods,
@@ -867,11 +873,7 @@ export async function deleteMe(
   const deleted: Record<string, number> = {};
   const templates = await listEq(client, 'workout_templates', 'user_id', userId);
   const templateIds = templates.map((t) => t.id);
-  const programs = await listOr(
-    client,
-    'programs',
-    `user_id.eq.${userId},coach_id.eq.${userId}`,
-  );
+  const programs = await listEq(client, 'programs', 'user_id', userId);
   const programIds = programs.map((p) => p.id);
   const coachClients = await listOr(
     client,
@@ -989,11 +991,8 @@ export async function deleteMe(
     'user_id',
     userId,
   );
-  deleted.programs = await deleteOr(
-    client,
-    'programs',
-    `user_id.eq.${userId},coach_id.eq.${userId}`,
-  );
+  // Los que mandó como coach se quedan con su dueño (coach_id queda en null).
+  deleted.programs = await deleteEq(client, 'programs', 'user_id', userId);
   deleted.check_ins = await deleteOr(
     client,
     'check_ins',
@@ -1015,11 +1014,7 @@ export async function countMyRows(
   userId: string,
 ): Promise<number> {
   const templates = await listEq(client, 'workout_templates', 'user_id', userId);
-  const programs = await listOr(
-    client,
-    'programs',
-    `user_id.eq.${userId},coach_id.eq.${userId}`,
-  );
+  const programs = await listEq(client, 'programs', 'user_id', userId);
   const counts = await Promise.all([
     listEq(client, 'workout_sessions', 'user_id', userId),
     listEq(client, 'sets', 'user_id', userId),
@@ -1055,6 +1050,7 @@ export async function countMyRows(
     listEq(client, 'lift_goals', 'user_id', userId),
     listEq(client, 'water_profiles', 'user_id', userId),
     listEq(client, 'coach_codes', 'coach_id', userId),
+    listEq(client, 'coach_routines', 'client_id', userId),
   ]);
   const templateExercises = await listIn(
     client,

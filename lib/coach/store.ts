@@ -9,17 +9,21 @@ import type { DbClient } from '../db/client';
 import {
   exerciseRows,
   fetchAll,
-  listPositions,
+  inBatches,
   listSets,
   orderedExerciseIds,
   sessionNames,
   totals,
 } from '../history/store';
 import { NutritionError } from '../nutrition/errors';
+import { formatSets } from '../programs/format';
+import { listRows } from '../programs/store';
+import type { PlannedSet } from '../programs/types';
 import { ApiError } from '../sessions/store';
 import { addDays, toLocalDate } from '../stats/calendar';
 import { listLinkMessages } from './messages';
-import type { Athlete, AthleteRow, AthleteSession, AthleteWeek, MyCoach, Review } from './types';
+import type { PlannedDay } from './routine';
+import type { Athlete, AthleteRow, AthleteSession, AthleteWeek, MyCoach, Review, RoutineOffer } from './types';
 import {
   ENERGY,
   dueNow,
@@ -34,10 +38,10 @@ export type CoachStoreClient = DbClient;
 
 type Row = Record<string, unknown>;
 
-const failed = () => new NutritionError(500, 'server_error');
+export const failed = () => new NutritionError(500, 'server_error');
 const forbidden = () => new NutritionError(403, 'forbidden');
 
-function rowsOf({ data, error }: { data: unknown; error: unknown }): Row[] {
+export function rowsOf({ data, error }: { data: unknown; error: unknown }): Row[] {
   if (error) throw failed();
   return (data ?? []) as Row[];
 }
@@ -168,11 +172,39 @@ async function myReviews(db: DbClient, userId: string, coachId: string): Promise
     }));
 }
 
+/** La rutina que le mandó su coach y todavía no decide. */
+async function myOffer(db: DbClient, userId: string, linkId: string): Promise<RoutineOffer | null> {
+  const [row] = rowsOf(
+    await db
+      .from('coach_routines')
+      .select('id,name,note,weeks,weekdays,days,program_id,from_week')
+      .eq('client_id', userId)
+      .eq('coach_client_id', linkId)
+      .eq('status', 'sent'),
+  );
+  if (!row) return null;
+  const update = row.program_id != null;
+  // El que se archivaría es el propio que lleva.
+  const replaces = update
+    ? null
+    : ((await listRows(db, userId)).find((p) => p.status === 'active' && p.slug)?.name ?? null);
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    note: String(row.note ?? ''),
+    weeks: Number(row.weeks),
+    weekdays: (row.weekdays as number[]).map(Number),
+    days: row.days as PlannedDay[],
+    fromWeek: update ? Number(row.from_week ?? 1) : null,
+    replaces,
+  };
+}
+
 export async function getMyCoach(db: DbClient, userId: string, now: Date = new Date()): Promise<MyCoach> {
   const link = await myLink(db);
-  if (!link) return { coach: null, checkIn: null, reviews: [], messages: [] };
+  if (!link) return { coach: null, checkIn: null, routine: null, reviews: [], messages: [] };
   const due = dueNow(link.schedule, toLocalDate(now));
-  const [answered, energy, reviews, messages] = await Promise.all([
+  const [answered, energy, reviews, messages, routine] = await Promise.all([
     due
       ? db
           .from('check_ins')
@@ -185,10 +217,12 @@ export async function getMyCoach(db: DbClient, userId: string, now: Date = new D
     due ? recentEnergy(db, userId, now) : null,
     myReviews(db, userId, link.coachId),
     listLinkMessages(db, userId, link.id),
+    myOffer(db, userId, link.id),
   ]);
   return {
     coach: { name: link.name, day: link.schedule?.day ?? null },
     checkIn: due ? { due, answers: (answered[0]?.answers as CheckInAnswers) ?? null, energy } : null,
+    routine,
     reviews,
     messages,
   };
@@ -339,6 +373,18 @@ async function athleteWeek(db: DbClient, clientId: string, today: string): Promi
   };
 }
 
+/** Qué ejercicio del coach es cada copia que tiene quien entrena. */
+export async function copiesOf(db: DbClient, coachId: string, clientId: string): Promise<Map<string, string>> {
+  const rows = rowsOf(
+    await db.from('coach_routines').select('copies').eq('coach_id', coachId).eq('client_id', clientId),
+  );
+  return new Map(
+    rows.flatMap((row) =>
+      Object.entries((row.copies ?? {}) as Record<string, string>).map(([mine, copy]): [string, string] => [copy, mine]),
+    ),
+  );
+}
+
 async function lastSessions(db: DbClient, coachId: string, clientId: string): Promise<AthleteSession[]> {
   const sessions = rowsOf(
     await db
@@ -351,23 +397,42 @@ async function lastSessions(db: DbClient, coachId: string, clientId: string): Pr
       .limit(10),
   );
   const ids = sessions.map((s) => String(s.id));
-  const [all, names, positions, reviews] = await Promise.all([
+  const [all, names, plans, copies, reviews] = await Promise.all([
     listSets(db, clientId, ids),
     sessionNames(db, clientId, sessions),
-    listPositions(db, ids),
+    inBatches(ids, (batch) =>
+      fetchAll(() =>
+        db
+          .from('session_exercises')
+          .select('id,session_id,exercise_id,position,planned_sets')
+          .in('session_id', batch)
+          .order('id'),
+      ),
+    ),
+    copiesOf(db, coachId, clientId),
     ids.length ? db.from('session_reviews').select('session_id').eq('coach_id', coachId).in('session_id', ids).then(rowsOf) : [],
   ]);
   const sets = all.filter((s) => !s.is_warmup);
-  const exercises = await exerciseRows(db, [...new Set(sets.map((s) => String(s.exercise_id)))]);
+  // Las copias no las lee el coach: se nombran con el ejercicio suyo del que salieron.
+  const seenAs = (id: string) => copies.get(id) ?? id;
+  const exercises = await exerciseRows(db, [
+    ...new Set([...sets, ...plans].map((row) => seenAs(String(row.exercise_id)))),
+  ]);
   return sessions.map((session) => {
     const own = sets.filter((s) => s.session_id === session.id);
     const { id, date, name, totalSets, volumeKg } = totals(session, own, names);
     // Las rutinas solo las lee su dueño: sin nombre, no es un entreno libre.
     const hidden = session.template_id && !names.has(String(session.template_id));
-    const order = orderedExerciseIds(own, positions.filter((p) => p.session_id === session.id));
+    const planned = plans
+      .filter((p) => p.session_id === session.id)
+      .sort((a, b) => Number(a.position) - Number(b.position));
+    const done = orderedExerciseIds(own, planned);
+    // Lo previsto que no hizo va al final.
+    const order = [...new Set([...done, ...planned.map((p) => String(p.exercise_id))])];
     const lifts = order.map((exercise) => ({
       // Los que creó la persona solo los lee ella.
-      name: String(exercises.get(exercise)?.name ?? 'Ejercicio propio'),
+      name: String(exercises.get(seenAs(exercise))?.name ?? 'Ejercicio propio'),
+      asked: formatSets((planned.find((p) => p.exercise_id === exercise)?.planned_sets ?? []) as PlannedSet[]),
       sets: own
         .filter((s) => s.exercise_id === exercise)
         .sort((a, b) => Number(a.set_index) - Number(b.set_index) || String(a.created_at).localeCompare(String(b.created_at)))

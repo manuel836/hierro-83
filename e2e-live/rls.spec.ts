@@ -664,3 +664,208 @@ test('el código solo lo lee su dueño, y con él hay un coach a la vez', async 
   expect(await join()).toBe(link);
   expect(await mine()).toEqual([{ link_id: link, schedule: {} }]);
 });
+
+const ROUTINE = 'aaaaaaaa-7777-4000-8000-000000000001';
+const SECOND = 'aaaaaaaa-7777-4000-8000-000000000002';
+const THIRD = 'aaaaaaaa-7777-4000-8000-000000000003';
+
+/** Dos días por semana, con un ejercicio propio de Beto. Actúa quien la manda. */
+async function send(id: string, custom: string, { weeks = 2, title = 'A', program = null as string | null, from = 1 } = {}) {
+  await actAs(BETO);
+  const days = Array.from({ length: weeks }, (_, i) =>
+    [1, 2].map((day) => ({
+      week: i + 1,
+      day,
+      title: `${title}${i + 1}.${day}`,
+      prescription: [{ slug: day === 1 ? 'squat' : `propio:${custom}`, name: 'x', sets: [{ reps: 5, weightKg: null }], restS: 60 }],
+    })),
+  ).flat();
+  await db.query(
+    `insert into coach_routines (id, coach_client_id, coach_id, client_id, name, weeks, weekdays, days, customs, program_id, from_week)
+     values ($1, '${LINK}', '${BETO}', '${ANA}', 'Fuerza', $2, '{0,3}', $3, $4, $5, $6)`,
+    [id, weeks, JSON.stringify(days), JSON.stringify([{ id: custom, name: 'De Beto', bodyweight: true, muscleGroups: ['piernas'] }]), program, program ? from : null],
+  );
+}
+
+/** Conecta y crea el ejercicio propio de Beto. */
+async function coachWithMove(): Promise<string> {
+  await connect();
+  await actAs(BETO);
+  return (await db.query(`insert into exercises (user_id, name) values ('${BETO}', 'De Beto') returning id`)).rows[0].id;
+}
+
+const accept = async (id: string, order = '{1,2}') =>
+  (await db.query(`select accept_routine('${id}', '2026-01-05', '${order}') as id`)).rows[0].id as string;
+
+const daysOfProgram = async (program: string) =>
+  (await db.query(`select week, day, title, prescription -> 0 ->> 'slug' as slug from program_days
+    where program_id = '${program}' order by week, day`)).rows;
+
+test('la rutina del coach: nadie la acepta ni la cambia a mano, y un extraño no la ve', async () => {
+  const custom = await coachWithMove();
+  await send(ROUTINE, custom);
+  // El coach retira; no acepta ni reescribe.
+  await denied(`update coach_routines set status = 'accepted'`);
+  await denied(`update coach_routines set days = '[]'`);
+  // Sobre un programa propio de Ana no puede mandar un cambio.
+  await actAs(ANA);
+  await db.query(`insert into programs (id, user_id, name, weeks, slug) values ('${PROGRAM}', '${ANA}', 'Mío', 4, '531')`);
+  await actAs(BETO);
+  await db.query(`update coach_routines set status = 'withdrawn'`);
+  await denied(`insert into coach_routines (id, coach_client_id, coach_id, client_id, name, weeks, weekdays, days, program_id)
+    values ('${SECOND}', '${LINK}', '${BETO}', '${ANA}', 'x', 1, '{0}', '[]', '${PROGRAM}')`);
+  await send(SECOND, custom);
+
+  await actAs(CARO);
+  await db.query('select ensure_profile()');
+  expect(await count('coach_routines')).toBe(0);
+  await denied(`insert into coach_routines (id, coach_client_id, coach_id, client_id, name, weeks, weekdays, days)
+    values ('${THIRD}', '${LINK}', '${CARO}', '${ANA}', 'x', 1, '{0}', '[]')`);
+  await fails(`select accept_routine('${SECOND}', '2026-01-05', '{1,2}')`, 'PT404');
+
+  await actAs(ANA);
+  expect(await count('coach_routines')).toBe(2);
+  await denied(`update coach_routines set days = '[]'`);
+  await denied(`update coach_routines set status = 'accepted' where id = '${SECOND}'`);
+  await db.query(`update coach_clients set status = 'former'`);
+  await fails(`select accept_routine('${SECOND}', '2026-01-05', '{1,2}')`, 'PT409');
+  await actAs(BETO);
+  expect(await count('coach_routines')).toBe(0);
+});
+
+test('una rutina mal formada no entra: le trabaría las pantallas a quien la recibe', async () => {
+  const custom = await coachWithMove();
+  const set = { reps: 5, weightKg: 100, rir: 2 };
+  const move = { slug: 'squat', name: 'Sentadilla', sets: [set], restS: 60 };
+  const day = { week: 1, day: 1, title: 'A', prescription: [move] };
+  const own = { ...move, slug: `propio:${custom}` };
+  const good = { weeks: 1, weekdays: '{0}', days: [day] as unknown, customs: [] as unknown };
+  const ok = async (change: Partial<typeof good>) => {
+    const { weeks, weekdays, days, customs } = { ...good, ...change };
+    return (await db.query('select routine_ok($1, $2, $3, $4) as ok', [weeks, weekdays, JSON.stringify(days), JSON.stringify(customs)])).rows[0].ok;
+  };
+  const withSet = (s: unknown) => ({ days: [{ ...day, prescription: [{ ...move, sets: [s] }] }] });
+  const withMove = (m: unknown) => ({ days: [{ ...day, prescription: [m] }] });
+  expect(await ok({})).toBe(true);
+  expect(await ok(withSet({ reps: 8, repsMax: 12, weightKg: null, rir: null, deload: true }))).toBe(true);
+  expect(await ok({ days: [{ ...day, prescription: [own] }], customs: [{ id: custom, name: 'De Beto', muscleGroups: [] }] })).toBe(true);
+  const bad: [string, Partial<typeof good>][] = [
+    ['día de la semana', { weekdays: '{99}' }],
+    ['días repetidos', { weekdays: '{0,0}', days: [day, { ...day, day: 2 }] }],
+    ['sin días', { days: [] }],
+    ['falta una semana', { weeks: 2 }],
+    ['el mismo día dos veces', { weeks: 2, days: [day, day] }],
+    ['día sin ejercicios', { days: [{ ...day, prescription: [] }] }],
+    ['día sin prescription', { days: [{ week: 1, day: 1, title: 'A' }] }],
+    ['un día que es lista', { days: [[day]] }],
+    ['título que no es texto', { days: [{ ...day, title: {} }] }],
+    ['nombre que no es texto', withMove({ ...move, name: {} })],
+    ['nota larguísima', withMove({ ...move, notes: 'x'.repeat(501) })],
+    ['nota que no es texto', withMove({ ...move, notes: [] })],
+    ['sin series', withMove({ ...move, sets: [] })],
+    ['serie nula', withSet(null)],
+    ['serie que es lista', withSet([set])],
+    ['repeticiones de texto', withSet({ ...set, reps: '5' })],
+    ['peso de más', withSet({ ...set, weightKg: 601 })],
+    ['peso de texto', withSet({ ...set, weightKg: '100' })],
+    ['porcentaje colado', withSet({ ...set, pct: {} })],
+    ['ejercicio escondido', { customs: [{ id: custom, name: 'De Beto' }] }],
+    ['ejercicio sin nombre', { days: [{ ...day, prescription: [own] }], customs: [{ id: custom }] }],
+    ['músculos que no son lista', { days: [{ ...day, prescription: [own] }], customs: [{ id: custom, name: 'x', muscleGroups: 'a' }] }],
+  ];
+  for (const [name, change] of bad) expect(await ok(change), name).toBe(false);
+  // Y la tabla la usa: a mano tampoco entra.
+  await actAs(BETO);
+  await fails(
+    `insert into coach_routines (id, coach_client_id, coach_id, client_id, name, weeks, weekdays, days)
+     values ('${ROUTINE}', '${LINK}', '${BETO}', '${ANA}', 'x', 1, '{0}', '[]')`,
+    '23514',
+  );
+});
+
+test('mandar otra retira la de antes solo si la nueva entra', async () => {
+  const custom = await coachWithMove();
+  await send(ROUTINE, custom);
+  const call = (id: string, days: unknown) =>
+    db.query('select send_routine($1, $2, $3, $4, $5, 1, $6, $7, $8, null, null)', [
+      id, LINK, ANA, 'Otra', '', '{0}', JSON.stringify(days), '[]',
+    ]);
+  await db.query('savepoint intento');
+  await expect(call(SECOND, [])).rejects.toMatchObject({ code: '23514' });
+  await db.query('rollback to intento');
+  const states = async () => Object.fromEntries((await db.query('select id, status from coach_routines')).rows.map((r) => [r.id, r.status]));
+  expect(await states()).toEqual({ [ROUTINE]: 'sent' });
+  await call(SECOND, [{ week: 1, day: 1, title: '', prescription: [{ slug: 'squat', name: 'x', sets: [{ reps: 5 }], restS: 60 }] }]);
+  expect(await states()).toEqual({ [ROUTINE]: 'withdrawn', [SECOND]: 'sent' });
+});
+
+test('el coach lee solo los programas que mandó, y no los escribe', async () => {
+  const custom = await coachWithMove();
+  await send(ROUTINE, custom);
+  await actAs(ANA);
+  await db.query(`insert into programs (id, user_id, name, weeks) values ('${PROGRAM}', '${ANA}', 'Mío', 4);
+    insert into program_days (program_id, week, day, title) values ('${PROGRAM}', 1, 1, 'Banca')`);
+  const program = await accept(ROUTINE);
+  await actAs(BETO);
+  expect((await db.query('select id from programs')).rows).toEqual([{ id: program }]);
+  expect(await count('program_days')).toBe(4);
+  await denied(`insert into program_days (program_id, week, day, title) values ('${program}', 3, 1, 'x')`);
+  expect((await db.query(`update program_days set title = 'x'`)).rowCount).toBe(0);
+  expect((await db.query('delete from program_days')).rowCount).toBe(0);
+  expect((await db.query(`update programs set name = 'x'`)).rowCount).toBe(0);
+  expect((await db.query('delete from programs')).rowCount).toBe(0);
+  await actAs(ANA);
+  await db.query(`update coach_clients set status = 'former'`);
+  await actAs(BETO);
+  expect([await count('programs'), await count('program_days')]).toEqual([0, 0]);
+});
+
+test('aceptar: orden, una sola copia, archivo del anterior, y el cambio respeta lo hecho', async () => {
+  const custom = await coachWithMove();
+  await send(ROUTINE, custom);
+  await actAs(ANA);
+  await db.query(`insert into programs (id, user_id, name, weeks, slug) values ('${PROGRAM}', '${ANA}', 'Mío', 4, '531')`);
+  for (const order of ['{1}', '{1,1}', '{2,3}']) {
+    await fails(`select accept_routine('${ROUTINE}', '2026-01-05', '${order}')`, 'PT400');
+  }
+  // Empieza por el segundo día de su semana: ese pasa a ser el día 1.
+  const program = await accept(ROUTINE, '{2,1}');
+  expect(await accept(ROUTINE, '{2,1}')).toBe(program);
+  const status = async (id: string) => (await db.query(`select status from programs where id = '${id}'`)).rows[0].status;
+  expect([await status(PROGRAM), await status(program)]).toEqual(['archived', 'active']);
+  const mine = (await db.query(`select id, is_bodyweight from exercises where user_id = '${ANA}' and name = 'De Beto'`)).rows;
+  expect(mine).toEqual([{ id: expect.any(String), is_bodyweight: true }]);
+  const copy = mine[0].id;
+  const config = (await db.query(`select slug, config from programs where id = '${program}'`)).rows[0];
+  expect([config.slug, config.config.weekdays]).toEqual(['coach', [3, 0]]);
+  const first = await daysOfProgram(program);
+  const ids = async () => (await db.query(`select id from program_days where program_id = '${program}' and week <= 2 order by week, day`)).rows;
+  const before = await ids();
+  expect(first.map((d) => [d.week, d.day, d.title, d.slug])).toEqual([
+    [1, 1, 'A1.2', `propio:${copy}`],
+    [1, 2, 'A1.1', 'squat'],
+    [2, 1, 'A2.2', `propio:${copy}`],
+    [2, 2, 'A2.1', 'squat'],
+  ]);
+
+  // Empieza un día de la primera semana y el coach manda un cambio desde ahí.
+  await db.query(`insert into workout_sessions (client_id, user_id, program_day_id, status)
+    select gen_random_uuid(), '${ANA}', id, 'completed' from program_days where program_id = '${program}' and week = 1 and day = 1`);
+  await send(SECOND, custom, { weeks: 3, title: 'B', program });
+  await actAs(ANA);
+  expect(await accept(SECOND)).toBe(program);
+  expect(await accept(SECOND)).toBe(program);
+  expect((await daysOfProgram(program)).map((d) => d.title)).toEqual(['A1.2', 'B1.1', 'B2.2', 'B2.1', 'B3.2', 'B3.1']);
+  expect((await db.query(`select weeks from programs where id = '${program}'`)).rows[0].weeks).toBe(3);
+
+  // Los días siguen siendo los mismos: el teléfono pudo empezar uno sin señal.
+  expect(await ids()).toEqual(before);
+
+  // Otra rutina nueva usa la misma copia.
+  await send(THIRD, custom, { title: 'C' });
+  await actAs(ANA);
+  const next = await accept(THIRD);
+  expect(await status(program)).toBe('archived');
+  expect((await daysOfProgram(next))[1].slug).toBe(`propio:${copy}`);
+  expect((await db.query(`select count(*) from exercises where user_id = '${ANA}' and name = 'De Beto'`)).rows[0].count).toBe('1');
+});

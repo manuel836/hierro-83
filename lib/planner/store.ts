@@ -3,6 +3,7 @@
  * sugerencias se calculan aquí con los motores puros; nada se aplica
  * sin que la persona lo acepte.
  */
+import { OWN, ownId } from '../coach/routine';
 import type { DbClient } from '../db/client';
 import { orderFrom } from '../programs/next';
 import type { MainLift, PlannedSet, PrescribedExercise } from '../programs/types';
@@ -105,7 +106,7 @@ export async function swapInProgram(
     client.from('program_days').select('id,program_id').eq('id', input.programDayId),
     client
       .from('exercises')
-      .select('id,slug,name')
+      .select('id,slug,name,user_id')
       .in('id', [input.fromExerciseId, input.toExerciseId]),
   ]);
   if (found.error || exercises.error) throw new ApiError(500, 'server_error');
@@ -115,13 +116,15 @@ export async function swapInProgram(
   const from = byId.get(input.fromExerciseId);
   const to = byId.get(input.toExerciseId);
   if (!from || !to) throw new ApiError(404, 'exercise_not_found');
-  // El programa guarda slugs: un ejercicio propio no tiene.
-  if (!from.slug || !to.slug) throw new ApiError(409, 'exercise_not_in_library');
+  // El programa guarda slugs; a un ejercicio propio se le nombra por su id.
+  const slugOf = (e: Row) => (e.slug ? String(e.slug) : e.user_id ? `${OWN}${e.id}` : null);
+  const [fromSlug, toSlug] = [slugOf(from), slugOf(to)];
+  if (!fromSlug || !toSlug) throw new ApiError(409, 'exercise_not_in_library');
 
   const program = await loadProgram(client, userId, String(programId));
   if (program.status !== 'active') throw new ApiError(409, 'program_not_active');
   const days = (await listDays(client, userId, program.id)).filter(
-    (d) => d.status === 'pending' && d.prescription.some((e) => e.slug === from.slug),
+    (d) => d.status === 'pending' && d.prescription.some((e) => e.slug === fromSlug),
   );
   const changed = applySuggestions(
     days.map((d) => ({ week: d.week, day: d.day, exercises: d.prescription })),
@@ -129,8 +132,8 @@ export async function swapInProgram(
       {
         id: 'swap',
         kind: 'swap',
-        slug: String(from.slug),
-        toSlug: String(to.slug),
+        slug: fromSlug,
+        toSlug,
         toName: String(to.name),
         title: '',
         reason: { title: '', text: '', evidence: [] },
@@ -146,8 +149,9 @@ export async function swapInProgram(
       was: day.prescription,
       prescription: changed[i].exercises,
     })),
-    p_slug: String(from.slug),
-    p_list: input.reason === 'unavailable' ? 'unavailable' : 'excluded',
+    p_slug: fromSlug,
+    // Uno propio no es equipo del gimnasio: no va a gym_profile.
+    p_list: input.reason === 'unavailable' && ownId(fromSlug) === null ? 'unavailable' : 'excluded',
   });
   if (error) throw rpcError(error);
   return { changedDays: days.length };

@@ -93,4 +93,5 @@ export const SHARED = [
   'Cuántos días anotas tu comida y tus promedios de calorías y proteína (si comes por porciones, solo los días)',
   'Lo que le contestes y le escribas',
 ] as const;
-export const NOT_SHARED = 'Nunca ve tus molestias, tu salud, tu agua, tus medidas, tus fotos ni tus videos.';
+export const NOT_SHARED = 
+  'Nunca ve tu salud, tu agua, tus medidas, tus fotos ni tus videos. Tus molestias, solo si tú se las mandas.';

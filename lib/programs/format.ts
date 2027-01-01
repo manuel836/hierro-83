@@ -7,11 +7,10 @@ function describe(set: PlannedSet): string {
       ? `${set.reps}–${set.repsMax}`
       : `${set.reps}`;
   const count = set.amrap ? `${reps}+` : reps;
-  if (set.weightKg == null) {
-    return set.rir == null ? `${count} reps` : `${count} reps · RIR ${set.rir}`;
-  }
+  const rir = set.rir == null ? '' : ` · RIR ${set.rir}`;
+  if (set.weightKg == null) return `${count} reps${rir}`;
   const pct = set.pct == null ? '' : ` (${set.pct}%)`;
-  return `${count} × ${set.weightKg} kg${pct}`;
+  return `${count} × ${set.weightKg} kg${pct}${rir}`;
 }
 
 /** Junta las series iguales seguidas: «5 series: 10 × 72.5 kg (50%)». */

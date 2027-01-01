@@ -462,6 +462,9 @@ function CurrentProgram({ id }: { id: string }) {
         );
       })}
 
+      {program.slug === 'coach' && days.length > 0 && done === days.length && (
+        <p className={`${CARD} text-base text-text`}>Terminaste. Si tienes coach, te puede mandar la siguiente.</p>
+      )}
       {finished && findProgram(program.slug) && program.config && (
         <NextCycle program={program} />
       )}

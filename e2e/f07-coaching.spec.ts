@@ -17,7 +17,7 @@ const athlete: Athlete = {
   day: null,
   week: { workouts: 1, weightKg: 90, weightChangeKg: null, sleepHours: null, cardioMin: null, foodDays: 0, kcal: null, proteinG: null },
   weeks: [],
-  sessions: [{ id: SESSION_ID, date: '2026-12-14', name: 'Día A', sets: 3, volumeKg: 1200, lifts: [{ name: 'Sentadilla', sets: [{ kg: 100, reps: 5, rir: 2 }, { kg: 100, reps: 5, rir: 1 }] }], reviewed: false }],
+  sessions: [{ id: SESSION_ID, date: '2026-12-14', name: 'Día A', sets: 3, volumeKg: 1200, lifts: [{ name: 'Sentadilla', asked: ['2 series: 5 × 100 kg'], sets: [{ kg: 100, reps: 5, rir: 2 }, { kg: 100, reps: 5, rir: 1 }] }], reviewed: false }],
   messages: [],
 };
 
@@ -27,6 +27,9 @@ test('F07: revisar sesión, mensajear y ver la nota en S10', async ({ page }) =>
   await page.route('**/api/**', (route) => route.fulfill({ json: {} }));
   await page.route(`**/api/coach/clients/${CLIENT_ID}`, (route) =>
     route.fulfill({ json: { athlete: { ...athlete, messages } } }),
+  );
+  await page.route(`**/api/coach/clients/${CLIENT_ID}/routine`, (route) =>
+    route.fulfill({ json: { desk: { sources: [], lifts: {}, current: null, sent: null, last: null } } }),
   );
   await page.route('**/messages', (route) => {
     const { body } = route.request().postDataJSON() as { body: string };
@@ -42,9 +45,10 @@ test('F07: revisar sesión, mensajear y ver la nota en S10', async ({ page }) =>
   await page.goto(`/coach/${CLIENT_ID}`);
   await expect(page.getByRole('heading', { level: 1, name: 'Atleta' })).toBeVisible();
 
-  await page.getByRole('button', { name: /14 dic · Día A/ }).click();
+  await page.getByRole('button', { name: /14 dic( 2026)? · Día A/ }).click();
   const sheet = page.getByRole('dialog');
-  await expect(sheet.getByRole('list', { name: 'Lo que hizo' })).toContainText('100\u00a0kg × 5, 5 (RIR 2, 1)');
+  await expect(sheet.getByRole('list', { name: 'Lo que hizo' })).toContainText('Hizo: 100\u00a0kg × 5, 5 (RIR 2, 1)');
+  await expect(sheet.getByRole('list', { name: 'Lo que hizo' })).toContainText('Tenía previsto: 2 series: 5 × 100 kg');
   await sheet.getByRole('button', { name: 'Guardar revisión' }).click();
   await expect(sheet.getByText('Escribe qué viste en este entreno.')).toBeVisible();
   await sheet.getByLabel('¿Qué viste?').fill('Baja 2.5 kg en la 4ª serie');

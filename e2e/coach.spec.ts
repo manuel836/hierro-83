@@ -12,12 +12,13 @@ const hello = { id: 'm1', mine: false, body: '¿Cómo va la rodilla? Cuéntame.'
 const connected = (): MyCoach => ({
   coach: { name: 'Memo', day: 0 },
   checkIn: { due: '2026-12-28', answers: null, energy: 'fair' },
+  routine: null,
   reviews: [{ id: 'r1', sessionId: 's1', feedback: 'Bajaste parejo en las cuatro.', note: 'Sube a 102.5 kg.', at: '2026-12-29T18:00:00.000Z' }],
   messages: [hello],
 });
 
 /** Quien entrena. `box.down`: no hay red para mandar. */
-async function mine(page: Page, start: MyCoach = { coach: null, checkIn: null, reviews: [], messages: [] }) {
+async function mine(page: Page, start: MyCoach = { coach: null, checkIn: null, routine: null, reviews: [], messages: [] }) {
   const box = { mine: start, down: false, puts: [] as { due: string; answers: CheckInAnswers }[] };
   await page.route('**/api/**', (route) => route.fulfill({ json: {} }));
   await page.route('**/api/coach/peek', (route) => {
@@ -30,7 +31,7 @@ async function mine(page: Page, start: MyCoach = { coach: null, checkIn: null, r
   await page.route('**/api/coach/mine', (route) => {
     const method = route.request().method();
     if (method === 'DELETE') {
-      box.mine = { coach: null, checkIn: null, reviews: [], messages: [] };
+      box.mine = { coach: null, checkIn: null, routine: null, reviews: [], messages: [] };
       return route.fulfill({ json: { ok: true } });
     }
     if (method === 'POST') {
@@ -83,6 +84,9 @@ async function coaching(page: Page, rows?: AthleteRow[]) {
     box.rows = [];
     return route.fulfill({ json: { ok: true } });
   });
+  await page.route(`**/api/coach/clients/${ID}/routine`, (route) =>
+    route.fulfill({ json: { desk: { sources: [], lifts: {}, current: null, sent: null, last: null } } }),
+  );
   await page.route(`**/api/coach/clients/${ID}/day`, (route) => {
     const { day } = route.request().postDataJSON() as { day: number | null };
     box.days.push(day);
@@ -125,7 +129,7 @@ test('conectar viendo lo que se comparte', async ({ page }) => {
   await page.getByRole('button', { name: 'Buscar' }).click();
   await expect(page.getByRole('heading', { name: 'Vas a conectarte con Memo' })).toBeVisible();
   await expect(page.getByText('Tu peso, tu sueño y tu cardio')).toBeVisible();
-  await expect(page.getByText(/Nunca ve tus molestias/)).toBeVisible();
+  await expect(page.getByText(/Tus molestias, solo si tú se las mandas/)).toBeVisible();
   expect(await fits(page)).toBe(true);
   await page.getByRole('button', { name: 'Conectar y compartir' }).click();
   await expect(page.getByText('Te entrena Memo.')).toBeVisible();

@@ -146,7 +146,7 @@ apruebe este PRODUCT.md y DESIGN.md (hard-gate Superpowers).
 
 **Capacidades v1 (must de `features.csv` + coaching personal):**
 16 must + coaching F07 (desde el 31 dic 2026, un coach real con otra cuenta: se conecta con un código, lee entrenos,
-récords, peso, sueño, cardio y la comida en cuentas, y solo escribe la revisión de sesión, el día del check-in y mensajes). Registro de sesiones con
+récords, peso, sueño, cardio y la comida en cuentas, y solo escribe la revisión de sesión, el día del check-in, mensajes y rutinas que la otra persona acepta o no). Registro de sesiones con
 series peso/reps/RIR, unilateral izq/der, autofill desde la última
 sesión, temporizador 30 s–5 min ±15 s, plantillas y carpetas,
 biblioteca de ejercicios + personalizados, cardio, diario de
