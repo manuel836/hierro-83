@@ -1,11 +1,4 @@
-import {
-  DeleteObjectsCommand,
-  GetObjectCommand,
-  ListObjectsV2Command,
-  S3Client,
-} from '@aws-sdk/client-s3';
-import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import type { S3Client } from '@aws-sdk/client-s3';
 
 /**
  * Archivos privados en Neon Object Storage (API de S3).
@@ -14,6 +7,9 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
  * el permiso lo da este módulo. Cada quien solo toca su carpeta, que
  * se llama como su id (`<userId>/...`), y la credencial nunca sale
  * del servidor: el navegador recibe permisos firmados y cortos.
+ *
+ * El SDK se carga al usarse, no al importar este módulo: casi todas las
+ * rutas lo importan (lib/db/server.ts) y muy pocas tocan archivos.
  */
 export const PHOTOS_BUCKET = 'progress-photos';
 export const VIDEOS_BUCKET = 'set-videos';
@@ -39,12 +35,15 @@ export interface FileStorage {
   from(bucket: string): BucketClient;
 }
 
+const sdk = () => import('@aws-sdk/client-s3');
+
 let s3: S3Client | null = null;
-function getS3(): S3Client {
+async function getS3(): Promise<S3Client> {
   if (s3) return s3;
   const endpoint = process.env.AWS_ENDPOINT_URL_S3;
   if (!endpoint) throw new Error('Falta AWS_ENDPOINT_URL_S3 en el entorno.');
-  s3 = new S3Client({
+  const { S3Client } = await sdk();
+  s3 ??= new S3Client({
     endpoint,
     // En Vercel, AWS_REGION es la región de la función, no la de Neon.
     region:
@@ -80,16 +79,22 @@ export function userStorage(getUserId: () => string): FileStorage & {
   return {
     from: (bucket) => ({
       createSignedUrl: (path, ttlS) =>
-        attempt(path, async () => ({
-          signedUrl: await getSignedUrl(
+        attempt(path, async () => {
+          const [{ GetObjectCommand }, { getSignedUrl }, client] = await Promise.all([
+            sdk(),
+            import('@aws-sdk/s3-request-presigner'),
             getS3(),
-            new GetObjectCommand({ Bucket: bucket, Key: path }),
-            { expiresIn: ttlS },
-          ),
-        })),
+          ]);
+          const command = new GetObjectCommand({ Bucket: bucket, Key: path });
+          return { signedUrl: await getSignedUrl(client, command, { expiresIn: ttlS }) };
+        }),
       createSignedUpload: (path, { contentType, maxBytes }) =>
         attempt(path, async () => {
-          const { url, fields } = await createPresignedPost(getS3(), {
+          const [{ createPresignedPost }, client] = await Promise.all([
+            import('@aws-sdk/s3-presigned-post'),
+            getS3(),
+          ]);
+          const { url, fields } = await createPresignedPost(client, {
             Bucket: bucket,
             Key: path,
             Fields: { 'Content-Type': contentType },
@@ -105,14 +110,15 @@ export function userStorage(getUserId: () => string): FileStorage & {
     /** Borra todos los archivos del usuario (al borrar su cuenta). */
     async removeAll() {
       const Prefix = `${getUserId()}/`;
+      const [{ DeleteObjectsCommand, ListObjectsV2Command }, client] = await Promise.all([sdk(), getS3()]);
       for (const Bucket of [PHOTOS_BUCKET, VIDEOS_BUCKET]) {
         for (;;) {
-          const page = await getS3().send(
+          const page = await client.send(
             new ListObjectsV2Command({ Bucket, Prefix }),
           );
           const Objects = (page.Contents ?? []).map(({ Key }) => ({ Key: Key! }));
           if (Objects.length === 0) break;
-          const result = await getS3().send(
+          const result = await client.send(
             new DeleteObjectsCommand({ Bucket, Delete: { Objects, Quiet: true } }),
           );
           if (result.Errors?.length) throw new Error('files_delete_failed');

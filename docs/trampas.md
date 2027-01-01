@@ -5,6 +5,7 @@ Sin contraseñas, claves ni datos personales: el repositorio es público. Hechos
 ## Trampas: síntoma, causa y solución
 
 - La credencial de archivos abre los de todos: todo permiso pasa por `userStorage` (`lib/storage/s3.ts`), que solo firma rutas `<userId>/...`.
+- Lo que importe `lib/db/server.ts` lo cargan casi todas las rutas al despertar: una herramienta pesada va con `import()` donde se usa (`lib/storage/s3.ts`, vigilado en `tests/storage-lazy.test.ts`).
 - En Postgres una expresión regular no admite más de 255 repeticiones (`.{0,500}` truena al usarse, no al crear la función): mide el largo con `char_length`.
 - El Data API de Neon no ve tablas nuevas hasta pulsar «Refresh schema cache» en la consola, o con `update_data_api` del conector, sin cambiar nada. Toda tabla nueva nace con todos los permisos para `authenticated`: `revoke all` antes de los `grant`.
 - En una función `SECURITY DEFINER`, no uses `auth.uid()` ni `auth.jwt()`: en una conexión nueva a Neon cargan su extensión y borran los claims (falla solo la primera llamada; en local no se ve). Lee antes `request.jwt.claims`, como 0004. Con el rol `authenticated` tampoco se puede llamar por su nombre («permission denied for schema auth»); dentro de una regla RLS sí funciona.
