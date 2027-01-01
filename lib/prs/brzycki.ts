@@ -39,6 +39,19 @@ export function estimateOneRepMax(
   return (weightKg * 36) / (37 - reps);
 }
 
+/** Más reserva que esta ya no se cuenta: tan lejos del fallo nadie sabe cuántas le quedan. */
+const MAX_RIR = 4;
+
+/**
+ * El máximo estimado de una serie, con las repeticiones que le quedaban y sin pasar de 10, donde acaba
+ * la fórmula: si no, un mes lejos del fallo parecería un retroceso. Es el que se enseña en toda la app.
+ */
+export function estimateWithReserve(weightKg: number, reps: number, rir: number | null | undefined): number | null {
+  if (!(reps >= 1)) return null;
+  const toFailure = reps > 10 ? reps : Math.min(10, reps + Math.min(MAX_RIR, Math.max(0, rir ?? 0)));
+  return estimateOneRepMax(weightKg, toFailure);
+}
+
 /** Nombre exacto del ejercicio de banca en la semilla (T1). */
 export const BENCH_PRESS_NAME = 'Press de banca';
 

@@ -8,7 +8,9 @@
  * recorta por búsqueda, nunca amplía lo que RLS permite.
  */
 import type { DbClient } from '../db/client';
-import { estimateOneRepMax } from '../prs/brzycki';
+import { estimateWithReserve } from '../prs/brzycki';
+import { listPlans } from '../stats/lifts';
+import { withReserve } from '../stats/reserve';
 import { exerciseImageUrl } from './images';
 import type { ExerciseDetail, ExerciseHistory, ExerciseRow } from './search';
 import type { ExerciseCreateInput } from '../validation/exercise';
@@ -21,7 +23,7 @@ const COLUMNS =
   'id,user_id,name,muscle_groups,equipment,unilateral,category,mechanic,is_bodyweight,primary_muscles,secondary_muscles,image_start';
 const DETAIL_COLUMNS = `${COLUMNS},difficulty,description,instructions,tips,image_end`;
 const HISTORY_SET_COLUMNS =
-  'id,session_id,set_index,weight_kg,reps,rir,is_warmup,is_pr,set_type,created_at,deleted_at';
+  'id,session_id,exercise_id,set_index,weight_kg,reps,rir,is_warmup,is_pr,set_type,created_at,deleted_at';
 
 const PAGE_SIZE = 500;
 const ID_BATCH = 150;
@@ -143,6 +145,8 @@ function localDate(instant: string): string {
 export function buildHistory(
   sets: HistorySetInput[],
   sessions: HistorySessionInput[],
+  /** Lo que pedía cada sesión: dice la reserva de las series en que no la anotó. */
+  plans: readonly object[] = [],
 ): ExerciseHistory {
   const bySession = new Map<string, HistorySetInput[]>();
   for (const set of sets) {
@@ -167,13 +171,15 @@ export function buildHistory(
         String(a.created_at ?? '').localeCompare(String(b.created_at ?? '')),
     );
     let sessionE1rm: number | null = null;
+    for (const { row, reserve } of withReserve(own, plans)) {
+      const estimate = estimateWithReserve(Number(row.weight_kg), row.reps, reserve.rir);
+      if (estimate !== null) sessionE1rm = Math.max(sessionE1rm ?? 0, estimate);
+    }
     let volume = 0;
     for (const set of own) {
       const weight = Number(set.weight_kg);
       volume += weight * set.reps;
       bestWeight = Math.max(bestWeight, weight);
-      const estimate = estimateOneRepMax(weight, set.reps);
-      if (estimate !== null) sessionE1rm = Math.max(sessionE1rm ?? 0, estimate);
     }
     bestVolume = Math.max(bestVolume, volume);
     if (sessionE1rm !== null) {
@@ -235,7 +241,8 @@ export async function getExerciseHistory(
     if (error) throw new Error('exercise_history_failed');
     sessions.push(...((data ?? []) as HistorySessionInput[]));
   }
-  return buildHistory(sets, sessions);
+  const plans = await listPlans(client, sessions.map(({ id }) => id), exerciseId);
+  return buildHistory(sets, sessions, plans);
 }
 
 /** Crea un ejercicio propio: user_id siempre es el de la sesión. */

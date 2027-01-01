@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getServerClient } from '../../../../lib/db/server';
 import { benchPressDisclaimer } from '../../../../lib/prs/brzycki';
-import { getPrs } from '../../../../lib/prs/recompute';
+import { listPrs } from '../../../../lib/prs/list';
 
 const querySchema = z.object({
   exerciseId: z.string().uuid().optional(),
@@ -39,7 +39,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const prs = await getPrs(client, user.id, parsed.data.exerciseId);
+    const prs = await listPrs(client, user.id, parsed.data.exerciseId);
     const ids = [...new Set(prs.map((pr) => pr.exerciseId))];
     const names = new Map<string, string>();
     if (ids.length > 0) {

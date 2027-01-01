@@ -113,6 +113,19 @@ export function macroPercent(value: number, target: number): number {
   return Math.min(100, Math.round((value / target) * 100));
 }
 
+/** Anotar al gramo no es realista: con 10 % de diferencia, un macro ya está cumplido. */
+const MACRO_MARGIN = 0.1;
+export type Macro = 'protein' | 'carbs' | 'fat';
+
+/**
+ * Cómo va un macro contra SU meta; las calorías van aparte (`dayStatus`): se puede cerrar el día en
+ * calorías con el doble de grasa. La proteína de más no es pasarse.
+ */
+export function macroState(macro: Macro, value: number, goal: number): 'under' | 'met' | 'over' {
+  if (!(goal > 0) || value < goal * (1 - MACRO_MARGIN)) return 'under';
+  return macro !== 'protein' && value > goal * (1 + MACRO_MARGIN) ? 'over' : 'met';
+}
+
 /** kcal que suman los macros (4/4/9). */
 export function macroKcal(t: NutritionTarget): number {
   return Math.round(t.proteinG * 4 + t.carbsG * 4 + t.fatG * 9);

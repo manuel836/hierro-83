@@ -6,11 +6,13 @@
 import type { DbClient } from '../db/client';
 import { fetchAll, listSets } from '../history/store';
 import { NutritionError } from '../nutrition/errors';
-import { estimateOneRepMax } from '../prs/brzycki';
+import { estimateWithReserve } from '../prs/brzycki';
 import { orderFrom } from '../programs/next';
 import { libraryIds, listDays, type ProgramDayView } from '../programs/store';
 import type { PrescribedExercise } from '../programs/types';
 import { toLocalDate } from '../stats/calendar';
+import { listPlans } from '../stats/lifts';
+import { withReserve } from '../stats/reserve';
 import { listTemplates } from '../templates/store';
 import { OWN, ownId, planDays, type Cell, type RoutineDay } from './routine';
 import { athleteLink, copiesOf, failed, rowsOf } from './store';
@@ -60,7 +62,9 @@ async function athleteLifts(
       .gte('started_at', since)
       .order('id'),
   );
-  const sets = (await listSets(db, clientId, sessions.map((s) => String(s.id))))
+  const ids = sessions.map((s) => String(s.id));
+  const [all, plans] = await Promise.all([listSets(db, clientId, ids), listPlans(db, ids)]);
+  const sets = all
     .filter((s) => !s.is_warmup)
     .sort((a, b) => Number(a.set_index) - Number(b.set_index) || String(a.created_at).localeCompare(String(b.created_at)));
   const byExercise = new Map<string, Row[]>();
@@ -74,7 +78,9 @@ async function athleteLifts(
   return Object.fromEntries(
     [...byExercise].map(([id, own]): [string, AthleteLift] => {
       const last = newest.find((session) => own.some((s) => s.session_id === session.id));
-      const estimates = own.flatMap((s) => estimateOneRepMax(Number(s.weight_kg), Number(s.reps)) ?? []);
+      const estimates = withReserve(own, plans).flatMap(
+        ({ row, reserve }) => estimateWithReserve(Number(row.weight_kg), Number(row.reps), reserve.rir) ?? [],
+      );
       const text = setsText(
         own
           .filter((s) => s.session_id === last?.id)

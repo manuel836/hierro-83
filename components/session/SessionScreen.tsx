@@ -521,7 +521,7 @@ export default function SessionScreen({ sessionId }: { sessionId: string | null 
       groups.flatMap((g) => g.items).map((e) => [e.exercise_id, e.exercise_name ?? e.exercise_id]),
     );
     setResult({
-      ...summarizeSession(session!.sets, previous, names),
+      ...summarizeSession(session!.sets, previous, names, session!.exercises),
       sessionId: sessionId!,
       durationMin: minutesBetween(session!.started_at, at),
     });
