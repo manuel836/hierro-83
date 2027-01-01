@@ -1,8 +1,9 @@
 'use client';
 
-import { ArrowLeft, ChevronDown } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import BackButton from '../../../../../components/BackButton';
 import Choices from '../../../../../components/technique/Choices';
 import Compare from '../../../../../components/technique/Compare';
 import RepTable from '../../../../../components/technique/RepTable';
@@ -100,13 +101,7 @@ export default function AnalisisPage() {
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-3 bg-bg p-4">
       <div className="flex items-center gap-3">
-        <Link
-          href="/entreno/tecnica"
-          aria-label="Regresar"
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-muted text-text"
-        >
-          <ArrowLeft aria-hidden="true" className="h-5 w-5" />
-        </Link>
+        <BackButton href="/entreno/tecnica" label="Regresar" />
         <h1 className="min-w-0 text-2xl font-extrabold text-text">Tus análisis</h1>
       </div>
 

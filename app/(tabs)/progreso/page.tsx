@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import ProgressChart from '../../../components/ProgressChart';
 import GoalsCard from '../../../components/goals/GoalsCard';
 import StrengthStats from '../../../components/StrengthStats';
@@ -39,6 +39,8 @@ const TABS = [
   ['cuerpo', 'Cuerpo'],
 ] as const;
 type Tab = (typeof TABS)[number][0];
+/** Si las metas tardan más que esto, lo demás ya no espera. */
+const GOALS_MS = 4_000;
 const TAB_KEY = 'hierro83-progreso-pestana';
 
 const CARD = 'flex flex-col gap-3 rounded-lg border border-border bg-surface p-4';
@@ -121,6 +123,13 @@ export default function ProgresoPage() {
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [creatineToday, setCreatineToday] = useState(false);
   const [tab, setTab] = useState<Tab>('fuerza');
+  /** La primera vez no se sabe cuántas metas hay: lo de abajo espera para no brincar. */
+  const [room, setRoom] = useState(false);
+  const makeRoom = useCallback(() => setRoom(true), []);
+  useEffect(() => {
+    const id = setTimeout(makeRoom, GOALS_MS);
+    return () => clearTimeout(id);
+  }, [makeRoom]);
 
   useEffect(() => {
     // Desde Hoy se llega a las metas, aunque la última vez viera otra pestaña.
@@ -327,8 +336,9 @@ export default function ProgresoPage() {
 
       {/* Sin desmontarla: al volver a la pestaña no se carga otra vez. */}
       <div className={tab === 'fuerza' ? 'contents' : 'hidden'}>
-        <GoalsCard />
+        <GoalsCard onRoom={makeRoom} />
       </div>
+      <div className={room || tab !== 'fuerza' ? 'contents' : 'hidden'}>
       <StrengthStats view={tab === 'fuerza' ? 'strength' : tab === 'volumen' ? 'volume' : null} />
 
       {tab === 'fuerza' &&
@@ -603,6 +613,7 @@ export default function ProgresoPage() {
         Esta app no es consejo médico: registra y muestra tu progreso, no diagnostica ni prescribe.
         Si tienes dudas de salud renal o de presión arterial, consúltalas con tu médico.
       </p>
+      </div>
     </main>
   );
 }

@@ -270,7 +270,7 @@ export default function CalculatorSheet({
             onChange={(e) => setVolSets(e.target.value)}
           />
           <p className="text-base text-text">
-            Volumen total: {volume != null ? `${volume} kg` : '—'}
+            Volumen total: {volume != null ? `${num(volume)} kg` : '—'}
           </p>
         </div>
       )}

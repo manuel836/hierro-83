@@ -2,9 +2,10 @@
 
 import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
+import { TitleBar } from '../../components/BackButton';
 import { useLoad } from '../../components/coach/api';
 import CodeCard from '../../components/coach/CodeCard';
-import { Back, CARD, PAGE, Waiting } from '../../components/coach/ui';
+import { CARD, PAGE, Waiting } from '../../components/coach/ui';
 import type { AthleteRow } from '../../lib/coach/types';
 
 function stateOf({ day, state }: AthleteRow): string {
@@ -20,8 +21,9 @@ export default function CoachPage() {
 
   return (
     <main className={PAGE}>
-      <Back href="/ajustes">Ajustes</Back>
-      <h1 className="text-3xl font-extrabold text-text">Mis atletas</h1>
+      <TitleBar href="/ajustes" label="Volver a Ajustes">
+        Mis atletas
+      </TitleBar>
       {!data ? (
         <Waiting status={status} onRetry={retry} />
       ) : (

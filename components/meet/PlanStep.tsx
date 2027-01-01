@@ -50,6 +50,12 @@ export default function PlanStep({
   const [picked, setPicked] = useState<{ lift: Lift; at: 0 | 1 | 2 } | null>(null);
   const lifts = contested(meet);
   const bad = LIFTS.filter((lift) => textOf(lift).trim() !== '' && readKg(textOf(lift)) === null);
+  /** Qué falta para empezar; vacío si ya se puede. */
+  const missing = bad.length
+    ? `Para empezar, corrige tu marca de ${bad.map((lift) => LIFT_NAME[lift].toLowerCase()).join(' y de ')}.`
+    : lifts.length
+      ? ''
+      : 'Para empezar, escribe arriba tu mejor marca de al menos un levantamiento.';
   const clock = fit(meet.clock);
   const chosen = picked && meet.lifts[picked.lift] ? { ...picked, day: meet.lifts[picked.lift]! } : null;
 
@@ -239,9 +245,22 @@ export default function PlanStep({
         </section>
       )}
 
-      <button type="button" onClick={onStart} disabled={!lifts.length || bad.length > 0} className={PRIMARY}>
-        Empezar la competencia
-      </button>
+      <div className="flex flex-col gap-2">
+        <button
+          type="button"
+          onClick={onStart}
+          disabled={missing !== ''}
+          aria-describedby={missing ? 'meet-missing' : undefined}
+          className={PRIMARY}
+        >
+          Empezar la competencia
+        </button>
+        {missing && (
+          <p id="meet-missing" className="text-center text-sm text-text">
+            {missing}
+          </p>
+        )}
+      </div>
       {onReset && (
         <button
           type="button"

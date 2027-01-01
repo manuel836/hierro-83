@@ -1,9 +1,10 @@
 'use client';
 
-import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
+import { ChevronRight, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { TitleBar } from '../../../components/BackButton';
 import ProgramCard from '../../../components/ProgramCard';
 import { sessionHref } from '../../../lib/sessions/link';
 import { startWorkout } from '../../../lib/sessions/start';
@@ -63,14 +64,9 @@ export default function ProgramasPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
-      <Link
-        href="/entreno"
-        className="flex h-12 w-fit items-center gap-1 text-sm font-semibold text-accent"
-      >
-        <ChevronLeft aria-hidden="true" className="h-5 w-5" />
-        Volver a Entreno
-      </Link>
-      <h1 className="text-3xl font-extrabold text-text">Programas</h1>
+      <TitleBar href="/entreno" label="Volver a Entreno">
+        Programas
+      </TitleBar>
 
       <Link
         href="/programas/personal"

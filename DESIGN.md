@@ -255,6 +255,12 @@ filtros y etiquetas.
   al tocar el tiempo salen las duraciones rápidas (30 s a 5 min), la pausa y
   cómo avisa: tono, y aviso con el teléfono bloqueado. Lo mismo en Ajustes.
 
+### BackButton
+- **Style:** círculo de 48 px en `surface-muted` con flecha; es el único
+  botón de regresar. Va en el renglón del título (`TitleBar`) o, si el
+  título llega después, solo arriba. Lo lleva toda pantalla que no sea
+  una pestaña, y su nombre dice a dónde regresa.
+
 ### ShortList
 - **Style:** los 3 primeros y un botón secundario «Ver más (17)» que
   enseña los demás en el mismo lugar. En la página del ejercicio y en

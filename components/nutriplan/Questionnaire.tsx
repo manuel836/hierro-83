@@ -1,9 +1,10 @@
 'use client';
 
-import { ArrowLeft, Check } from 'lucide-react';
+import { Check } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import BackButton from '../BackButton';
 import { answeredSteps, applyCase, type Understood } from '../../lib/ai/understood';
 import { num } from '../../lib/format';
 import { atWeight, tooMuchCardio } from '../../lib/nutriplan/body';
@@ -60,8 +61,6 @@ const SHORT_LEVELS = {
   B: 'Un ensayo clínico aleatorizado',
   C: 'Evidencia limitada',
 } as const;
-const ROUND =
-  'flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-muted text-text';
 
 interface Saved {
   draft: Draft;
@@ -876,18 +875,9 @@ export default function Questionnaire({
     >
       <div className="flex items-center gap-3">
         {index === 0 ? (
-          <Link href="/nutricion" aria-label="Volver a nutrición" className={ROUND}>
-            <ArrowLeft aria-hidden="true" className="h-5 w-5" />
-          </Link>
+          <BackButton href="/nutricion" label="Volver a nutrición" />
         ) : (
-          <button
-            type="button"
-            onClick={() => go(-1)}
-            aria-label="Pregunta anterior"
-            className={ROUND}
-          >
-            <ArrowLeft aria-hidden="true" className="h-5 w-5" />
-          </button>
+          <BackButton label="Pregunta anterior" onBack={() => go(-1)} />
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <p className="flex justify-between gap-2 text-sm font-semibold text-muted">

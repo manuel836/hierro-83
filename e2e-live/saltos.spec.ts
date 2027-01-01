@@ -80,6 +80,7 @@ async function prepare(browser: Browser, withProgram: boolean) {
     [email],
   );
   await db.end();
+  let program = '';
   if (withProgram) {
     const { catalog } = await (await page.request.get('/api/programs')).json();
     const created = await page.request.post('/api/programs', {
@@ -90,13 +91,19 @@ async function prepare(browser: Browser, withProgram: boolean) {
       },
     });
     test.skip(!created.ok(), 'falta npm run db:exercises');
+    program = (await created.json()).program.id;
+    // Progreso se abre por primera vez con metas puestas.
+    for (const [lift, targetKg] of [['squat', 150], ['bench', 130]] as const) {
+      const dueOn = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10);
+      expect((await page.request.put('/api/goals', { data: { lift, targetKg, dueOn } })).ok()).toBe(true);
+    }
   }
   // Con la IA aceptada, /dudas se ve como se usa a diario.
   await page.request.put('/api/ai', { data: { allowed: true, notice: 'google-menu' } });
   // Ya abrió la app antes: la segunda visita es la que se repite cada día.
   await page.goto('/entreno');
   await page.waitForLoadState('networkidle');
-  return page.context().storageState();
+  return { state: await page.context().storageState(), program };
 }
 
 /** Carga cada pantalla en frío y devuelve las que se mueven. */
@@ -148,17 +155,17 @@ test.beforeEach(async ({ request }) => {
 });
 
 test('con un programa en marcha, nada brinca al cargar con internet lento', async ({ browser }) => {
-  const state = await prepare(browser, true);
+  const { state, program } = await prepare(browser, true);
   // De dos en dos: más a la vez falsearía el procesador lento.
   const moving = await Promise.all([
     measure(browser, state, ['/hoy', '/entreno', '/nutricion', '/progreso']),
-    measure(browser, state, ['/historial', '/ejercicios', '/programas', '/ajustes', '/dudas', '/entreno/tecnica']),
+    measure(browser, state, ['/historial', '/ejercicios', '/programas', `/programas/${program}`, '/ajustes', '/dudas', '/entreno/tecnica']),
   ]);
   expect(moving.flat()).toEqual([]);
 });
 
 test('sin programa tampoco brincan Hoy ni Entreno', async ({ browser }) => {
-  const state = await prepare(browser, false);
+  const { state } = await prepare(browser, false);
   expect(await measure(browser, state, ['/hoy', '/entreno'])).toEqual([]);
 });
 

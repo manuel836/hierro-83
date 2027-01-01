@@ -1,11 +1,12 @@
 'use client';
 
-import Link from 'next/link';
 import { useCallback, useEffect, useState, use } from 'react';
-import { ArrowLeft, Trophy } from 'lucide-react';
+import { Trophy } from 'lucide-react';
+import BackButton from '../../../../components/BackButton';
 import ShortList from '../../../../components/ShortList';
 import { MUSCLES } from '../../../../lib/exercises/muscles';
 import { benchPressDisclaimer } from '../../../../lib/prs/brzycki';
+import { num } from '../../../../lib/format';
 import type {
   ExerciseDetail,
   ExerciseHistory,
@@ -68,13 +69,7 @@ export default function EjercicioPage(props: { params: Promise<{ id: string }> }
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
-      <Link
-        href="/ejercicios"
-        className="flex h-12 w-fit items-center gap-2 text-sm font-semibold text-accent"
-      >
-        <ArrowLeft aria-hidden="true" className="h-5 w-5" />
-        Ejercicios
-      </Link>
+      <BackButton href="/ejercicios" label="Volver a Ejercicios" />
       {status === 'loading' && (
         <div role="status" className="flex flex-col gap-4">
           <span className="sr-only">Cargando ejercicio…</span>
@@ -187,8 +182,8 @@ function Detail({
             )}
             {disclaimer && <p className="text-sm text-muted">{disclaimer}</p>}
             <p className="text-sm text-muted">
-              Peso máximo: {history.best.weightKg} kg · Mayor volumen en una sesión:{' '}
-              {Math.round(history.best.volumeKg)} kg
+              Peso máximo: {num(history.best.weightKg)} kg · Mayor volumen en una sesión:{' '}
+              {num(history.best.volumeKg, 0)} kg
             </p>
             {history.e1rm.length >= 2 && <E1rmChart points={history.e1rm} />}
             <ShortList

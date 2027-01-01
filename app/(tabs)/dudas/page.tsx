@@ -1,8 +1,9 @@
 'use client';
 
-import { ArrowLeft, ArrowUp } from 'lucide-react';
+import { ArrowUp } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import BackButton from '../../../components/BackButton';
 import AiGate from '../../../components/ai/AiGate';
 import AnswerCard, { type AskAnswer } from '../../../components/ai/AnswerCard';
 import PhotoButton from '../../../components/ai/PhotoButton';
@@ -112,14 +113,7 @@ export default function DudasPage() {
   return (
     <main className="mx-auto -mb-[calc(3.75rem-env(safe-area-inset-bottom))] flex min-h-[calc(100dvh-7.75rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full max-w-md flex-col gap-4 bg-bg p-4">
       <div className="flex items-center gap-3">
-        <button
-          type="button"
-          aria-label="Regresar"
-          onClick={back}
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-muted text-text"
-        >
-          <ArrowLeft aria-hidden="true" className="h-5 w-5" />
-        </button>
+        <BackButton label="Regresar" onBack={back} />
         <h1 className="min-w-0 text-3xl font-extrabold text-text">Dudas</h1>
       </div>
       <p className="text-base text-muted">Contesto con los estudios en que se basa la app.</p>

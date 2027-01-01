@@ -5,6 +5,7 @@ import BodyMap from './BodyMap';
 import LineChart from './LineChart';
 import { dots, type Lift } from '../lib/stats/powerlifting';
 import type { Stats } from '../lib/stats/store';
+import { num } from '../lib/format';
 import { askFor } from '../lib/offline/view';
 import CopyNote from './session/CopyNote';
 import { useSavedFirst } from './useSavedFirst';
@@ -115,7 +116,7 @@ export default function StrengthStats({ view }: { view: 'strength' | 'volume' | 
           </p>
         ) : (
           <>
-            <p className="numeric text-4xl text-text">{total.kg} kg</p>
+            <p className="numeric text-4xl text-text">{num(total.kg, 1)} kg</p>
             <p className="text-sm text-muted">
               Sentadilla {total.squatKg} + banca sin pausa controlada {total.benchKg} + peso muerto{' '}
               {total.deadliftKg}. Mejores 1RM estimados; no es una marca de competencia.

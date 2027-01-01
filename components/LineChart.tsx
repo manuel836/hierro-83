@@ -8,7 +8,7 @@ function shortDate(date: string): string {
   return new Intl.DateTimeFormat('es-MX', {
     day: 'numeric',
     month: 'short',
-    year: '2-digit',
+    year: 'numeric',
     timeZone: 'UTC',
   }).format(new Date(`${date}T00:00:00Z`));
 }

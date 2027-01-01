@@ -1,6 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import { TitleBar } from '../../../components/BackButton';
 import ExerciseList, { useExerciseLibrary } from '../../../components/ExerciseList';
 
 /** Biblioteca de ejercicios: buscar y abrir la ficha. */
@@ -10,7 +11,9 @@ export default function EjerciciosPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
-      <h1 className="text-3xl font-extrabold text-text">Ejercicios</h1>
+      <TitleBar href="/entreno" label="Volver a Entreno">
+        Ejercicios
+      </TitleBar>
       <ExerciseList
         exercises={exercises}
         error={error}

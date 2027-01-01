@@ -1,8 +1,9 @@
 'use client';
 
-import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { Fragment, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import BackButton from '../../../../components/BackButton';
 import CostSheet from '../../../../components/market/CostSheet';
 import { useMenuCosts } from '../../../../components/market/useMenuCosts';
 import AteSheet from '../../../../components/nutriplan/AteSheet';
@@ -524,13 +525,7 @@ export default function MenuPage(props: { searchParams: Promise<{ fecha?: string
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3">
         <div className="flex items-center gap-3">
-          <Link
-            href="/nutricion"
-            aria-label="Volver a nutrición"
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-muted text-text"
-          >
-            <ArrowLeft aria-hidden="true" className="h-5 w-5" />
-          </Link>
+          <BackButton href="/nutricion" label="Volver a nutrición" />
           <h1 className="text-3xl font-extrabold text-text">Tu menú</h1>
         </div>
         <div className="flex items-center rounded-md bg-surface-muted">

@@ -2,11 +2,21 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { AI_NOTICE } from '../../lib/ai/store';
+import Switch from '../Switch';
 import AiNotice from './AiNotice';
 import { forgetAiStatus, type AiStatus } from './useAi';
 
-const CHOICE_ON = 'h-12 min-w-0 flex-1 rounded-md bg-accent text-sm font-semibold text-on-accent';
-const CHOICE_OFF = 'h-12 min-w-0 flex-1 rounded-md bg-surface-muted text-sm font-semibold text-text';
+const RETRY = 'h-12 min-w-0 flex-1 rounded-md bg-surface-muted text-sm font-semibold text-text';
+
+/** null: no se supo. */
+async function read(): Promise<AiStatus | null> {
+  try {
+    const res = await fetch('/api/ai');
+    return res.ok ? ((await res.json()) as AiStatus) : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Encender o apagar la IA desde Ajustes. */
 export default function AiSetting() {
@@ -14,18 +24,14 @@ export default function AiSetting() {
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
-  /** Tocó «Encendida»: antes de encenderla se le enseña el aviso. */
+  /** Tocó el interruptor: antes de encenderla se le enseña el aviso. */
   const [asking, setAsking] = useState(false);
 
   const load = useCallback(async () => {
     setFailed(false);
-    try {
-      const res = await fetch('/api/ai');
-      if (!res.ok) throw new Error('status_failed');
-      setStatus((await res.json()) as AiStatus);
-    } catch {
-      setFailed(true);
-    }
+    const now = await read();
+    setStatus(now);
+    setFailed(now === null);
   }, []);
 
   useEffect(() => {
@@ -46,8 +52,11 @@ export default function AiSetting() {
       });
       if (!res.ok) throw new Error('save_failed');
     } catch {
-      setStatus(status);
-      setSaveError(true);
+      // Pudo guardarse y perderse la respuesta: se pregunta cómo quedó, no se supone.
+      const now = await read();
+      setStatus(now);
+      setFailed(now === null);
+      setSaveError(now?.allowed !== allowed);
     } finally {
       forgetAiStatus();
       setSaving(false);
@@ -69,7 +78,7 @@ export default function AiSetting() {
       {/* Alto reservado y claves propias: si React reusa el hueco para los botones, brincan. */}
       <div className="flex min-h-12 items-center">
         {failed ? (
-          <button type="button" onClick={() => void load()} className={CHOICE_OFF}>
+          <button type="button" onClick={() => void load()} className={RETRY}>
             Reintentar
           </button>
         ) : !status ? (
@@ -85,22 +94,14 @@ export default function AiSetting() {
         ) : status.minor ? (
           <p className="text-base text-text">En tu rutina dijiste que tienes menos de 18 años.</p>
         ) : (
-          <div key="choice" role="group" aria-label="Ayuda con IA" className="flex w-full gap-2">
-            {[
-              [true, 'Encendida'] as const,
-              [false, 'Apagada'] as const,
-            ].map(([value, label]) => (
-              <button
-                key={label}
-                type="button"
-                aria-pressed={status.allowed === value}
-                disabled={saving}
-                onClick={() => (value && !status.allowed ? setAsking(true) : void change(value))}
-                className={status.allowed === value ? CHOICE_ON : CHOICE_OFF}
-              >
-                {label}
-              </button>
-            ))}
+          <div key="choice" className="w-full">
+            <Switch
+              label="Usar la IA"
+              on={status.allowed}
+              disabled={saving}
+              // Encenderla pide leer el aviso; otro toque lo quita.
+              onToggle={() => (status.allowed ? void change(false) : setAsking(!asking))}
+            />
           </div>
         )}
       </div>

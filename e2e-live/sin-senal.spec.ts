@@ -203,7 +203,7 @@ test('terminado sin señal, ese día no se ofrece otra vez, ni al subir ni si la
   await save(page).click();
   await page.getByRole('button', { name: 'Terminar sesión' }).click();
   await expect(page.getByText('Resumen de sesión')).toBeVisible();
-  await page.getByRole('link', { name: 'Volver a Entreno' }).click();
+  await page.getByText('Volver a Entreno', { exact: true }).click();
   const program = page.getByLabel(/^Programa activo/);
   await expect(program.getByRole('heading')).toHaveText(`Terminaste: ${first.title}`);
   await expect(program.getByRole('button')).toHaveCount(0);

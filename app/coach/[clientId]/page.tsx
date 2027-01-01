@@ -2,13 +2,14 @@
 
 import { useRouter } from 'next/navigation';
 import { use, useState } from 'react';
+import { TitleBar } from '../../../components/BackButton';
 import { LOST, send, useLoad } from '../../../components/coach/api';
 import AthleteWeekCard from '../../../components/coach/AthleteWeekCard';
 import CheckInSchedule from '../../../components/coach/CheckInSchedule';
 import Messages from '../../../components/coach/Messages';
 import RoutineCard from '../../../components/coach/RoutineCard';
 import Sessions from '../../../components/coach/Sessions';
-import { Back, CARD, DANGER, PAGE, Waiting } from '../../../components/coach/ui';
+import { CARD, DANGER, PAGE, Waiting } from '../../../components/coach/ui';
 import type { Athlete } from '../../../lib/coach/types';
 
 /** Un atleta: su semana y sus entrenos; luego, su rutina, el check-in y los mensajes. */
@@ -39,8 +40,9 @@ export default function AthletePage(props: { params: Promise<{ clientId: string 
 
   return (
     <main className={PAGE}>
-      <Back href="/coach">Mis atletas</Back>
-      <h1 className="break-words text-3xl font-extrabold text-text">{name || 'Atleta'}</h1>
+      <TitleBar href="/coach" label="Volver a Mis atletas">
+        {name || 'Atleta'}
+      </TitleBar>
       {gone ? (
         <p role="alert" className={`${CARD} text-base text-text`}>
           {LOST}

@@ -3,6 +3,7 @@
 import { ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { TitleBar } from '../../../../components/BackButton';
 import { LOST, send, useLoad } from '../../../../components/coach/api';
 import CheckInForm from '../../../../components/coach/CheckInForm';
 import { keepNews } from '../../../../components/coach/CoachCard';
@@ -10,7 +11,7 @@ import ConnectCoach, { Shared } from '../../../../components/coach/ConnectCoach'
 import Messages from '../../../../components/coach/Messages';
 import RoutineOffer from '../../../../components/coach/RoutineOffer';
 import { markSeen } from '../../../../components/coach/seen';
-import { Back, CARD, DANGER, PAGE, Waiting } from '../../../../components/coach/ui';
+import { CARD, DANGER, PAGE, Waiting } from '../../../../components/coach/ui';
 import type { MyCoach } from '../../../../lib/coach/types';
 import { viewOwner } from '../../../../lib/offline/view';
 import { WEEKDAY_NAMES } from '../../../../lib/planner/focus';
@@ -50,8 +51,9 @@ export default function MyCoachPage() {
 
   return (
     <main className={PAGE}>
-      <Back href="/ajustes">Ajustes</Back>
-      <h1 className="text-3xl font-extrabold text-text">Mi coach</h1>
+      <TitleBar href="/ajustes" label="Volver a Ajustes">
+        Mi coach
+      </TitleBar>
       {notice && (
         <p role="status" className="text-sm text-text">
           {notice}

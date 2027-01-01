@@ -1,9 +1,10 @@
 'use client';
 
 import { use, useState } from 'react';
+import { TitleBar } from '../../../../components/BackButton';
 import { LOST, useLoad } from '../../../../components/coach/api';
 import RoutineBuilder from '../../../../components/coach/RoutineBuilder';
-import { Back, CARD, PAGE, Waiting } from '../../../../components/coach/ui';
+import { CARD, PAGE, Waiting } from '../../../../components/coach/ui';
 import type { Athlete, RoutineDesk } from '../../../../lib/coach/types';
 
 /** Armar una rutina para un atleta o, con `?cambiar=1`, corregir la que lleva. */
@@ -24,8 +25,9 @@ export default function RoutinePage(props: {
 
   return (
     <main className={PAGE}>
-      <Back href={`/coach/${clientId}`}>{name || 'Atleta'}</Back>
-      <h1 className="text-3xl font-extrabold text-text">{update ? 'Cambiar lo que falta' : 'Nueva rutina'}</h1>
+      <TitleBar href={`/coach/${clientId}`} label={`Volver a ${name || 'tu atleta'}`}>
+        {update ? 'Cambiar lo que falta' : 'Nueva rutina'}
+      </TitleBar>
       {gone ? (
         <p role="alert" className={`${CARD} text-base text-text`}>
           {LOST}

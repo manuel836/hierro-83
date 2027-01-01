@@ -1,9 +1,9 @@
 'use client';
 
-import { ArrowLeft, Sparkles } from 'lucide-react';
-import Link from 'next/link';
+import { Sparkles } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import BackButton from '../../../../components/BackButton';
 import CaseTeller from '../../../../components/ai/CaseTeller';
 import Assumed from '../../../../components/planner/Assumed';
 import ExercisePicks from '../../../../components/planner/ExercisePicks';
@@ -63,8 +63,6 @@ const SECONDARY =
 const CARD = 'rounded-lg border border-border bg-surface p-4';
 const FIELD =
   'numeric h-14 w-full rounded-md border border-border-input bg-surface px-4 text-xl text-text';
-const ROUND =
-  'flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-muted text-text';
 
 const SAFETY = [
   'Dolor en el pecho, mareos o desmayos',
@@ -275,18 +273,9 @@ export default function PersonalPlanPage() {
     <main className="mx-auto flex w-full max-w-md flex-col gap-5 bg-bg p-4">
       <div className="flex items-center gap-3">
         {(short ? trail.length === 0 && step === 'goal' : index === 0) ? (
-          <Link href="/programas" aria-label="Volver a programas" className={ROUND}>
-            <ArrowLeft aria-hidden="true" className="h-5 w-5" />
-          </Link>
+          <BackButton href="/programas" label="Volver a programas" />
         ) : (
-          <button
-            type="button"
-            onClick={() => go(-1)}
-            aria-label="Pregunta anterior"
-            className={ROUND}
-          >
-            <ArrowLeft aria-hidden="true" className="h-5 w-5" />
-          </button>
+          <BackButton label="Pregunta anterior" onBack={() => go(-1)} />
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <p className="flex justify-between text-sm font-semibold text-muted">

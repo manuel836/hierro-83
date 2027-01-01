@@ -1,8 +1,9 @@
 'use client';
 
-import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
+import BackButton from '../../../../components/BackButton';
 import CookStage from '../../../../components/kitchen/CookStage';
 import PlanStage from '../../../../components/kitchen/PlanStage';
 import { CARD } from '../../../../components/kitchen/styles';
@@ -119,13 +120,7 @@ export default function KitchenPage() {
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
       <div className="flex items-center gap-3">
-        <Link
-          href="/nutricion"
-          aria-label="Volver a nutrición"
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-muted text-text"
-        >
-          <ArrowLeft aria-hidden="true" className="h-5 w-5" />
-        </Link>
+        <BackButton href="/nutricion" label="Volver a nutrición" />
         <h1 className="min-w-0 text-3xl font-extrabold text-text">Cocina de la semana</h1>
       </div>
 

@@ -1,8 +1,8 @@
 'use client';
 
-import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import BackButton from '../BackButton';
 import type { NutriPlanView } from '../../lib/nutriplan/store';
 import { forgetLast } from '../../lib/market/week';
 import { getWithCopy } from '../../lib/offline/copy';
@@ -52,13 +52,7 @@ export default function NoMenuCard() {
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
       <div className="flex items-center gap-3">
-        <Link
-          href="/nutricion"
-          aria-label="Volver a nutrición"
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-muted text-text"
-        >
-          <ArrowLeft aria-hidden="true" className="h-5 w-5" />
-        </Link>
+        <BackButton href="/nutricion" label="Volver a nutrición" />
         <h1 className="min-w-0 text-3xl font-extrabold text-text">Tu plan va sin menú</h1>
       </div>
       <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">

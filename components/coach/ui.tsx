@@ -1,4 +1,3 @@
-import { ChevronLeft } from 'lucide-react';
 import Link from 'next/link';
 import type { LoadStatus } from './api';
 
@@ -11,15 +10,6 @@ export const SECONDARY =
 export const DANGER =
   'flex min-h-12 items-center justify-center rounded-md border border-danger px-5 py-2 text-center text-sm font-semibold text-danger disabled:opacity-50';
 export const AREA = 'w-full min-w-0 rounded-md border border-border-input bg-surface px-3 py-2 text-base text-text';
-
-export function Back({ href, children }: { href: string; children: string }) {
-  return (
-    <Link href={href} className="-mb-2 flex min-h-11 w-fit items-center gap-1 text-sm font-semibold text-accent">
-      <ChevronLeft aria-hidden="true" className="h-5 w-5" />
-      {children}
-    </Link>
-  );
-}
 
 /** Cargando, sin sesión o sin respuesta. */
 export function Waiting({ status, onRetry }: { status: LoadStatus; onRetry: () => void }) {
