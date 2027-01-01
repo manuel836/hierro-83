@@ -3,6 +3,7 @@
  * inyectable. Un programa de coach (slug null) se lista y se muestra,
  * pero no se repite. Las sesiones ya entrenadas nunca se modifican.
  */
+import { OWN, ownId } from '../coach/routine';
 import type { DbClient } from '../db/client';
 import { estimateOneRepMax } from '../prs/brzycki';
 import { ApiError } from '../sessions/store';
@@ -243,21 +244,29 @@ export async function getProgram(
   return { program, days, nextDayId: next?.day.id ?? null };
 }
 
-/** Ids de la biblioteca compartida por slug. */
+/** Ids por slug: los de la biblioteca compartida y, con `propio:<id>`, los de la persona. */
 export async function libraryIds(
   client: DbClient,
   slugs: string[],
 ): Promise<Map<string, string>> {
-  const { data, error } = await client
-    .from('exercises')
-    .select('id,slug,user_id')
-    .in('slug', slugs);
-  if (error) throw new ApiError(500, 'server_error');
-  return new Map(
-    ((data ?? []) as Row[])
+  const own = slugs.flatMap((slug) => ownId(slug) ?? []);
+  const [shared, mine] = await Promise.all([
+    client
+      .from('exercises')
+      .select('id,slug,user_id')
+      .in('slug', slugs.filter((slug) => ownId(slug) === null)),
+    own.length ? client.from('exercises').select('id,slug,user_id').in('id', own) : { data: [], error: null },
+  ]);
+  if (shared.error || mine.error) throw new ApiError(500, 'server_error');
+  return new Map([
+    ...((shared.data ?? []) as Row[])
       .filter((row) => row.user_id === null)
-      .map((row) => [row.slug as string, row.id as string]),
-  );
+      .map((row): [string, string] => [row.slug as string, row.id as string]),
+    // Qué propios se pueden leer lo decide la base: solo los suyos.
+    ...((mine.data ?? []) as Row[])
+      .filter((row) => row.user_id !== null)
+      .map((row): [string, string] => [`${OWN}${row.id}`, row.id as string]),
+  ]);
 }
 
 /** Mejor 1RM estimado de los últimos 120 días, o null sin datos. */

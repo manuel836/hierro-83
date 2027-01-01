@@ -6,13 +6,14 @@ import { useEffect, useState } from 'react';
 import type { MyCoach } from '../../lib/coach/types';
 import { send } from './api';
 import { unread } from './seen';
-import { CARD, PRIMARY } from './ui';
+import { CARD, PRIMARY, SECONDARY } from './ui';
 
 export interface CoachNews {
   name: string;
   checkIn: boolean;
   message: boolean;
   review: boolean;
+  routine: boolean;
 }
 
 /** Lo pendiente con su coach. La mayoría no tiene: mientras carga o si falla, nada. */
@@ -24,7 +25,8 @@ export function useCoachNews(): CoachNews | null {
       if (gone || !ok || !data?.coach) return;
       const checkIn = Boolean(data.checkIn && !data.checkIn.answers);
       const { message, review } = unread({ messages: data.messages ?? [], reviews: data.reviews ?? [] });
-      if (checkIn || message || review) setNews({ name: data.coach.name, checkIn, message, review });
+      const routine = Boolean(data.routine);
+      if (checkIn || message || review || routine) setNews({ name: data.coach.name, checkIn, message, review, routine });
     });
     return () => {
       gone = true;
@@ -37,6 +39,14 @@ export default function CoachCard({ news }: { news: CoachNews | null }) {
   if (!news) return null;
   return (
     <section aria-label="Tu coach" className={`${CARD} border-accent`}>
+      {news.routine && (
+        <>
+          <h2 className="break-words text-base font-bold text-text">{news.name} te mandó una rutina</h2>
+          <Link href="/ajustes/coach" className={news.checkIn ? SECONDARY : PRIMARY}>
+            Verla
+          </Link>
+        </>
+      )}
       {news.checkIn && (
         <>
           <h2 className="break-words text-base font-bold text-text">{news.name} quiere saber cómo te fue</h2>

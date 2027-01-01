@@ -50,17 +50,9 @@ function insertBatches({ table, insert }: TablePlan): Row[][] {
   return all;
 }
 
-/** La exportación trae también los programas que la persona asignó como coach. */
-function ownPrograms({ programs, programDays }: Pick<ExportDump, 'programs' | 'programDays'>, userId: string) {
-  const mine = programs.filter((program) => program.user_id === userId);
-  const ids = new Set(mine.map(({ id }) => id));
-  return { programs: mine, programDays: programDays.filter((day) => ids.has(day.program_id)) };
-}
-
 /** Solo lo propio que se puede recuperar; null si no hay nada. */
 async function readOwn(client: DbClient, userId: string): Promise<Copy | null> {
   const { exportedAt, library, profile, ...dump } = await exportMe(client, userId);
-  const { programs, programDays } = ownPrograms(dump, userId);
   const copy = {
     userId,
     exportedAt,
@@ -68,8 +60,7 @@ async function readOwn(client: DbClient, userId: string): Promise<Copy | null> {
     profile: profile && { name: profile.name, units: profile.units, gym_profile: profile.gym_profile ?? {} },
   } as Copy;
   for (const { field } of TABLES) copy[field] = dump[field];
-  copy.programs = programs.map((program) => ({ ...program, coach_id: null }));
-  copy.programDays = programDays;
+  copy.programs = dump.programs.map((program) => ({ ...program, coach_id: null }));
   const empty =
     TABLES.every(({ field }) => copy[field].length === 0) &&
     Object.keys(copy.profile?.gym_profile ?? {}).length === 0;
@@ -116,7 +107,7 @@ async function backUp(client: DbClient, userId: string, shelf: Shelf, now: Date)
 
 async function planFor(client: DbClient, userId: string, copy: Copy, groups?: readonly Group[]): Promise<Plan> {
   const [dump, library] = await Promise.all([exportMe(client, userId), listLibrary(client)]);
-  const current: Current = { ...dump, ...ownPrograms(dump, userId), library };
+  const current: Current = { ...dump, library };
   return missing(prepare(copy, userId, library), current, groups);
 }
 

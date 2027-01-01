@@ -20,6 +20,8 @@ import {
   setCheckInDay,
   type CoachStoreClient,
 } from '../lib/coach/store';
+import { decideRoutine, getDesk, sendRoutine, withdrawRoutine } from '../lib/coach/routine-store';
+import type { RoutineSend } from '../lib/coach/types';
 import { checkInBodySchema, checkInDaySchema, codeBodySchema } from '../lib/validation/coach';
 import { fakeDb, type Row } from './fake-db';
 
@@ -150,7 +152,7 @@ describe('lo que ve el coach', () => {
     expect(fake.calls).toEqual([['athlete_food', { p_client: ANA, p_from: '2026-12-25', p_to: '2026-12-31' }]]);
     expect(athlete.sessions).toEqual([
       // La rutina es privada: se dice «Rutina», no «Entreno libre».
-      { id: 's1', date: '2026-12-30', name: 'Rutina', sets: 1, volumeKg: 500, reviewed: true, lifts: [{ name: 'Ejercicio propio', sets: [{ kg: 100, reps: 5, rir: null }] }] },
+      { id: 's1', date: '2026-12-30', name: 'Rutina', sets: 1, volumeKg: 500, reviewed: true, lifts: [{ name: 'Ejercicio propio', asked: [], sets: [{ kg: 100, reps: 5, rir: null }] }] },
       { id: 's2', date: '2026-12-10', name: 'Entreno libre', sets: 0, volumeKg: 0, reviewed: false, lifts: [] },
     ]);
     expect(athlete.weeks.map(({ due, state }) => [due, state])).toEqual([
@@ -234,7 +236,7 @@ describe('código y conexión', () => {
 describe('quien entrena', () => {
   test('sin coach no hay nada que mostrar ni que contestar', async () => {
     const fake = seeded({}, () => ({ data: [] }));
-    await expect(getMyCoach(fake.client, ANA, NOW)).resolves.toEqual({ coach: null, checkIn: null, reviews: [], messages: [] });
+    await expect(getMyCoach(fake.client, ANA, NOW)).resolves.toEqual({ coach: null, checkIn: null, routine: null, reviews: [], messages: [] });
     await expect(answerCheckIn(fake.client, ANA, '2026-12-28', ANSWERS, NOW)).rejects.toMatchObject({
       status: 403,
     });
@@ -293,6 +295,208 @@ describe('quien entrena', () => {
     } as unknown as CoachStoreClient;
     await answerCheckIn(client, ANA, '2026-12-28', ANSWERS, NOW);
     expect(updates).toBe(2);
+  });
+});
+
+const SQUAT = 'aaaaaaaa-0000-4000-8000-000000000001';
+const OWN_MOVE = 'aaaaaaaa-0000-4000-8000-000000000002';
+/** La copia que Ana tiene de `OWN_MOVE`: el coach no la puede leer. */
+const COPY = 'aaaaaaaa-0000-4000-8000-000000000003';
+const PROGRAM = 'bbbbbbbb-0000-4000-8000-000000000001';
+const ROUTINE = 'cccccccc-0000-4000-8000-000000000001';
+
+const exercises = [
+  { id: SQUAT, user_id: null, slug: 'squat', name: 'Sentadilla' },
+  { id: OWN_MOVE, user_id: COACH, slug: null, name: 'Zancada de Memo', is_bodyweight: true, muscle_groups: ['piernas'] },
+];
+const sentBefore: Row = {
+  id: 'r0',
+  coach_client_id: 'cc-1',
+  coach_id: COACH,
+  client_id: ANA,
+  name: 'Bloque 1',
+  status: 'accepted',
+  program_id: PROGRAM,
+  copies: { [OWN_MOVE]: COPY },
+  created_at: '2026-12-01T00:00:00Z',
+};
+
+const cell = (kg: number) => ({ sets: 2, reps: 5, repsMax: null, kg, rir: 2, deload: false });
+const routine = (more: Partial<RoutineSend> = {}): RoutineSend => ({
+  id: ROUTINE,
+  name: 'Bloque 2',
+  note: '',
+  weeks: 2,
+  days: [
+    {
+      weekday: 3,
+      title: 'Pierna',
+      exercises: [SQUAT, OWN_MOVE].map((exerciseId) => ({
+        exerciseId,
+        name: 'lo que diga el cuerpo',
+        restS: 90,
+        notes: '',
+        cells: [cell(100), cell(102.5)],
+      })),
+    },
+  ],
+  update: null,
+  ...more,
+});
+
+describe('la rutina del coach', () => {
+  test('el escritorio trae lo de sus rutinas, lo que hizo con los ids del coach y la que lleva', async () => {
+    const day = (week: number, slug: string): Row => ({
+      id: `d${week}`,
+      program_id: PROGRAM,
+      week,
+      day: 1,
+      title: 'Pierna',
+      prescription: [
+        { slug: 'squat', name: 'Sentadilla', restS: 90, sets: [{ reps: 5, weightKg: 90 + week * 10, rir: 2 }, { reps: 5, weightKg: 1, rir: 2 }] },
+        { slug, name: 'Zancada de Memo', restS: 60, sets: [{ reps: 8, weightKg: null }] },
+      ],
+    });
+    const fake = seeded({
+      exercises,
+      workout_templates: [{ id: 't1', user_id: COACH, name: 'Base', folder: '' }],
+      template_exercises: [{ id: 'te1', template_id: 't1', exercise_id: SQUAT, position: 0, target_sets: 3 }],
+      workout_sessions: [
+        session('s1', '2026-12-28T17:00:00Z', { program_day_id: 'd1' }),
+        session('s2', '2026-12-01T17:00:00Z'),
+        session('s3', '2026-12-29T17:00:00Z', { deleted_at: '2026-12-29T18:00:00Z' }),
+      ],
+      sets: [
+        set('a', { exercise_id: SQUAT }),
+        set('b', { exercise_id: SQUAT, set_index: 1 }),
+        set('c', { exercise_id: SQUAT, session_id: 's2', weight_kg: 120, reps: 3 }),
+        set('d', { exercise_id: SQUAT, is_warmup: true, weight_kg: 300 }),
+        set('e', { exercise_id: SQUAT, session_id: 's3', weight_kg: 300 }),
+        set('f', { exercise_id: COPY, weight_kg: 20, reps: 8 }),
+      ],
+      programs: [{ id: PROGRAM, user_id: ANA, coach_id: COACH, name: 'Bloque 1', weeks: 2, status: 'active', slug: 'coach', config: { trainingMax: {}, weekdays: [3] } }],
+      program_days: [day(1, `propio:${COPY}`), day(2, `propio:${COPY}`)],
+      coach_routines: [sentBefore],
+    });
+    const desk = await getDesk(fake.client, COACH, ANA, NOW);
+    expect(desk.sources).toEqual([
+      { id: 't1', name: 'Base', exercises: [{ exerciseId: SQUAT, name: 'Sentadilla', sets: 3, repMin: null, repMax: null, rir: null, restS: null, notes: '' }] },
+    ]);
+    expect(desk.lifts[SQUAT]).toEqual({ last: { date: '2026-12-28', text: '100\u00a0kg × 5, 5' }, maxKg: 127.1 });
+    expect(desk.lifts[OWN_MOVE].last?.text).toBe('20\u00a0kg × 8');
+    expect(desk.current).toMatchObject({ programId: PROGRAM, weeks: 2, doneDays: 1, totalDays: 2, fromWeek: 2 });
+    expect(desk.current!.days).toEqual([
+      {
+        weekday: 3,
+        title: 'Pierna',
+        exercises: [
+          { exerciseId: SQUAT, name: 'Sentadilla', restS: 90, notes: '', cells: [cell(100), cell(110)] },
+          { exerciseId: OWN_MOVE, name: 'Zancada de Memo', restS: 60, notes: '', cells: Array(2).fill({ sets: 1, reps: 8, repsMax: null, kg: null, rir: null, deload: false }) },
+        ],
+      },
+    ]);
+    expect([desk.sent, desk.last]).toEqual([null, { name: 'Bloque 1', status: 'accepted' }]);
+    await expect(getDesk(fake.client, COACH, STRANGER, NOW)).rejects.toMatchObject({ status: 403 });
+  });
+
+  test('mandar escribe todas las semanas con el nombre de la base, y repetirlo no manda otra', async () => {
+    const fake = seeded({ exercises, coach_routines: [] });
+    await sendRoutine(fake.client, COACH, ANA, routine());
+    const [[name, args]] = fake.calls;
+    expect(name).toBe('send_routine');
+    const sent = args as Row;
+    expect(sent).toMatchObject({ p_id: ROUTINE, p_link: 'cc-1', p_client: ANA, p_weekdays: [3], p_program: null, p_from_week: null });
+    fake.tables.coach_routines.push({ ...sentBefore, id: ROUTINE, status: 'sent' });
+    await sendRoutine(fake.client, COACH, ANA, routine());
+    expect(fake.calls).toHaveLength(1);
+    expect(sent.p_customs).toEqual([
+      { id: OWN_MOVE, name: 'Zancada de Memo', muscleGroups: ['piernas'], equipment: [], unilateral: false, bodyweight: true, primaryMuscles: [], secondaryMuscles: [], instructions: [] },
+    ]);
+    const days = sent.p_days as { week: number; prescription: { slug: string; name: string }[] }[];
+    expect(days.map((d) => d.week)).toEqual([1, 2]);
+    expect(days[0].prescription.map((e) => [e.slug, e.name])).toEqual([
+      ['squat', 'Sentadilla'],
+      [`propio:${OWN_MOVE}`, 'Zancada de Memo'],
+    ]);
+  });
+
+  test('un ejercicio ajeno o un cambio con otros días no se mandan; retirar se puede repetir', async () => {
+    const fake = seeded({
+      exercises: [exercises[0], { ...exercises[1], user_id: STRANGER }],
+      programs: [{ id: PROGRAM, user_id: ANA, coach_id: COACH, status: 'active', config: { weekdays: [1] } }],
+      coach_routines: [],
+    });
+    await expect(sendRoutine(fake.client, COACH, ANA, routine())).rejects.toMatchObject({ status: 400, code: 'exercise_not_found' });
+    const update = { programId: PROGRAM, fromWeek: 2 };
+    await expect(sendRoutine(fake.client, COACH, ANA, routine({ update }))).rejects.toMatchObject({ status: 409, code: 'weekdays_changed' });
+    await expect(sendRoutine(fake.client, COACH, STRANGER, routine())).rejects.toMatchObject({ status: 403 });
+    expect(fake.tables.coach_routines).toEqual([]);
+    fake.tables.coach_routines.push({ ...sentBefore, status: 'sent' });
+    await withdrawRoutine(fake.client, COACH, ANA, NOW);
+    await withdrawRoutine(fake.client, COACH, ANA, NOW);
+    expect(fake.tables.coach_routines[0].status).toBe('withdrawn');
+  });
+
+  test('quien entrena la ve, la rechaza o la acepta con el orden desde ese día', async () => {
+    const waiting = { ...sentBefore, id: ROUTINE, status: 'sent', program_id: null, note: 'Suave', weeks: 2, weekdays: [0, 3, 5], days: [] };
+    const seed = () =>
+      seeded(
+        {
+          coach_routines: [{ ...waiting }],
+          programs: [{ id: 'p0', user_id: ANA, name: 'Mi 5×5', status: 'active', slug: 'lineal-5x5' }],
+        },
+        (name, args) => (name === 'accept_routine' ? { data: PROGRAM } : myCoach(name, args)),
+      );
+    const fake = seed();
+    expect((await getMyCoach(fake.client, ANA, NOW)).routine).toEqual({
+      id: ROUTINE,
+      name: 'Bloque 1',
+      note: 'Suave',
+      weeks: 2,
+      weekdays: [0, 3, 5],
+      days: [],
+      fromWeek: null,
+      replaces: 'Mi 5×5',
+    });
+    // 31 dic 2026 es jueves: primero el jueves, luego el sábado y el lunes.
+    const body = { id: ROUTINE, accept: true, startedOn: '2026-12-31' };
+    await expect(decideRoutine(fake.client, ANA, body, NOW)).resolves.toEqual({ programId: PROGRAM });
+    expect(fake.calls.at(-1)).toEqual(['accept_routine', { p_id: ROUTINE, p_started_on: '2026-12-31', p_order: [3, 1, 2] }]);
+    await expect(decideRoutine(fake.client, STRANGER, body, NOW)).rejects.toMatchObject({ status: 404 });
+    for (const [code, status] of [['PT404', 404], ['PT409', 409]] as const) {
+      const failing = seeded({ coach_routines: [{ ...waiting }] }, () => ({ error: { code } }));
+      await expect(decideRoutine(failing.client, ANA, body, NOW)).rejects.toMatchObject({ status });
+    }
+    const no = seed();
+    const refuse = { ...body, accept: false };
+    await expect(decideRoutine(no.client, ANA, refuse, NOW)).resolves.toEqual({ programId: null });
+    await expect(decideRoutine(no.client, ANA, refuse, NOW)).resolves.toEqual({ programId: null });
+    expect(no.tables.coach_routines[0].status).toBe('declined');
+    expect((await getMyCoach(no.client, ANA, NOW)).routine).toBeNull();
+  });
+
+  test('el coach ve lo pedido junto a lo hecho, también lo que no hizo', async () => {
+    const planned = (id: string, exercise: string, position: number): Row => ({
+      id,
+      session_id: 's1',
+      exercise_id: exercise,
+      position,
+      planned_sets: [{ reps: 5, weightKg: 100 }],
+    });
+    const fake = seeded({
+      // Sin la copia: el coach no la puede leer.
+      exercises,
+      workout_sessions: [session('s1', '2026-12-30T17:00:00Z')],
+      sets: [set('a', { exercise_id: COPY }), set('b', { exercise_id: 'suyo' })],
+      session_exercises: [planned('x', SQUAT, 0), planned('y', COPY, 1)],
+      coach_routines: [sentBefore],
+    });
+    const [done] = (await getAthlete(fake.client, COACH, ANA, NOW)).sessions;
+    expect(done.lifts.map((l) => [l.name, l.asked.length, l.sets.length])).toEqual([
+      ['Zancada de Memo', 1, 1],
+      ['Ejercicio propio', 0, 1],
+      ['Sentadilla', 1, 0],
+    ]);
   });
 });
 

@@ -6,6 +6,7 @@ import { LOST, send, useLoad } from '../../../components/coach/api';
 import AthleteWeekCard from '../../../components/coach/AthleteWeekCard';
 import CheckInSchedule from '../../../components/coach/CheckInSchedule';
 import Messages from '../../../components/coach/Messages';
+import RoutineCard from '../../../components/coach/RoutineCard';
 import Sessions from '../../../components/coach/Sessions';
 import { Back, CARD, DANGER, PAGE, Waiting } from '../../../components/coach/ui';
 import type { Athlete } from '../../../lib/coach/types';
@@ -49,6 +50,7 @@ export default function AthletePage(props: { params: Promise<{ clientId: string 
       ) : (
         <>
           <AthleteWeekCard week={athlete.week} />
+          <RoutineCard clientId={clientId} onLost={() => setLost(true)} />
           <CheckInSchedule athlete={athlete} onSaved={load} onLost={() => setLost(true)} />
           <Messages
             messages={athlete.messages}

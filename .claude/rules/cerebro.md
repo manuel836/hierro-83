@@ -36,6 +36,7 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App
 
 - Toda tabla nueva con datos de la persona se suma a exportar y borrar (`lib/import/strong.ts`) y a `lib/backup/tables.ts`; nace con todos los permisos para `authenticated`: `revoke all` antes de los `grant`. Luego, «Refresh schema cache» en Neon.
 - Toda lectura de `food_logs`, `sets` y `workout_sessions` filtra `deleted_at`. En un insert múltiple, las mismas claves en todas las filas.
+- En un programa, un ejercicio que no es de la biblioteca va como `propio:<id>` (`lib/coach/routine.ts`): todo lo que busque por slug debe aguantarlo.
 - `NutriAnswers.fat` falta en los planes viejos: la grasa de hoy se lee con `fatPctNow` y al cambiar el peso se usa `atWeight` (`lib/nutriplan/body.ts`).
 - Toda clave de `localStorage` empieza con `h83-`: `lib/device.ts` las borra al salir.
 - Si cambia a quién o qué se manda a la IA, cambian `AI_NOTICE` y `NOTICE_SINCE` (`lib/ai/store.ts`).
@@ -45,7 +46,7 @@ Hierro 83 es una PWA personal de entreno, nutrición y coaching: Next.js 16 (App
 
 ## Pendientes
 
-- Neon: proyecto `hierro-83`, plan gratuito, migraciones 0001 a 0018 aplicadas. Fusionar publica al momento y la vista previa usa la base de producción: aplica cada migración ANTES de marcar listo el pull request, con permiso de la persona.
-- Mejoras y su orden: `docs/mejoras.md`. Del coach falta mandar una rutina de verdad (`docs/superpowers/specs/2026-12-31-coach-design.md`).
+- Neon: proyecto `hierro-83`, plan gratuito, migraciones 0001 a 0018 aplicadas (falta la 0019, la rutina del coach). Fusionar publica al momento y la vista previa usa la base de producción: aplica cada migración ANTES de marcar listo el pull request, con permiso de la persona.
+- Mejoras y su orden: `docs/mejoras.md`. Del coach faltan avisos al teléfono y fotos.
 - La cola vieja de Dexie se puede quitar cuando nadie traiga una versión anterior. Sin conexión no se guardan comida, peso, sueño ni agua.
 - Sin probar contra Neon real: importar Strong, subir vídeos. Sin probar en un iPhone: escáner, tono y aviso del descanso, y foto de la comida.

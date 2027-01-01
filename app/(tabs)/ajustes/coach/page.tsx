@@ -7,6 +7,7 @@ import { LOST, send, useLoad } from '../../../../components/coach/api';
 import CheckInForm from '../../../../components/coach/CheckInForm';
 import ConnectCoach, { Shared } from '../../../../components/coach/ConnectCoach';
 import Messages from '../../../../components/coach/Messages';
+import RoutineOffer from '../../../../components/coach/RoutineOffer';
 import { markSeen } from '../../../../components/coach/seen';
 import { Back, CARD, DANGER, PAGE, Waiting } from '../../../../components/coach/ui';
 import type { MyCoach } from '../../../../lib/coach/types';
@@ -37,7 +38,7 @@ export default function MyCoachPage() {
     setBusy(false);
     if (result.ok) {
       setNotice('Terminaste con tu coach. Ya no ve tus datos.');
-      set({ coach: null, checkIn: null, reviews: [], messages: [] });
+      set({ coach: null, checkIn: null, routine: null, reviews: [], messages: [] });
     } else {
       setError('No se pudo. Revisa tu conexión e inténtalo de nuevo.');
     }
@@ -66,6 +67,17 @@ export default function MyCoachPage() {
           <p className="break-words text-base text-text">
             Te entrena <span className="font-semibold">{coach.name}</span>.
           </p>
+          {data.routine && (
+            <RoutineOffer
+              key={data.routine.id}
+              offer={data.routine}
+              coach={coach.name}
+              onDone={(text) => {
+                window.scrollTo(0, 0);
+                void lost(text);
+              }}
+            />
+          )}
           {data.checkIn ? (
             <CheckInForm
               key={data.checkIn.due}

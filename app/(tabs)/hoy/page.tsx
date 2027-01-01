@@ -270,8 +270,9 @@ export default function HoyPage() {
                 {program ? 'Terminaste tu programa' : 'Crea tu rutina a la medida'}
               </h2>
               <p className="mt-1 text-base text-muted">
-                Contesta unas preguntas y arma un plan según tu objetivo, tus días y
-                tu equipo.
+                {program?.slug === 'coach'
+                  ? 'Si tienes coach, te puede mandar la siguiente. También puedes armar la tuya.'
+                  : 'Contesta unas preguntas y arma un plan según tu objetivo, tus días y tu equipo.'}
               </p>
             </div>
             <Link
@@ -283,7 +284,7 @@ export default function HoyPage() {
               className={PRIMARY}
             >
               <Sparkles aria-hidden="true" className="h-5 w-5" />
-              {program ? 'Crear el siguiente' : 'Crear mi rutina'}
+              {program && program.slug !== 'coach' ? 'Crear el siguiente' : 'Crear mi rutina'}
             </Link>
             <Link
               href="/entreno"

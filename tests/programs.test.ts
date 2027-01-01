@@ -24,6 +24,9 @@ import {
   startProgramDay,
   toSessionExercises,
 } from '../lib/programs/store';
+import { openReview, swapInProgram } from '../lib/planner/store';
+import { getReady } from '../lib/sessions/ready';
+import { fakeDb as memoryDb } from './fake-db';
 import type { DbClient } from '../lib/db/client';
 import {
   nextCycleSchema,
@@ -418,5 +421,53 @@ describe('validación', () => {
     expect(programCreateSchema.safeParse({ ...INPUT, startedOn: '2026-02-30' }).success).toBe(false);
     expect(nextCycleSchema.safeParse({}).success).toBe(true);
     expect(nextCycleSchema.safeParse({ maxes: {} }).success).toBe(false);
+  });
+});
+
+describe('programa de un coach, con un ejercicio propio', () => {
+  const seed = () =>
+    memoryDb(
+      {
+        exercises: [
+          { id: 'mio', user_id: USER, slug: null, name: 'Zancada', equipment: [] },
+          { id: 'otro', user_id: USER, slug: null, name: 'Puente', equipment: [] },
+          { id: 'sq', user_id: null, slug: 'squat', name: 'Sentadilla', equipment: [] },
+        ],
+        programs: [{ id: 'p1', user_id: USER, slug: 'coach', name: 'De Memo', weeks: 1, status: 'active', config: { trainingMax: {}, roundTo: 2.5, cycle: 1 } }],
+        program_days: [
+          { id: 'd1', program_id: 'p1', week: 1, day: 1, title: 'Pierna', prescription: [{ slug: 'propio:mio', name: 'Zancada', restS: 60, sets: [{ reps: 8, weightKg: 20 }] }] },
+        ],
+      },
+      USER,
+    );
+
+  test('sale listo sin señal y se empieza', async () => {
+    const fake = seed();
+    const db = fake.client as unknown as DbClient;
+    const { drafts } = await getReady(db, USER);
+    expect(drafts.map((d) => [d.title, d.exercises.map((e) => e.exercise_id)])).toEqual([['Pierna', ['mio']]]);
+    await startProgramDay(db, USER, 'p1', 'd1', 'sesion');
+    expect(fake.tables.session_exercises.map((e) => e.exercise_id)).toEqual(['mio']);
+  });
+
+  test('cambiar un ejercicio propio lo nombra por su id y no toca el gimnasio', async () => {
+    const calls: Record<string, unknown>[] = [];
+    const db = {
+      ...seed().client,
+      rpc: async (_: string, args: Record<string, unknown>) => (calls.push(args), { error: null }),
+    } as unknown as DbClient;
+    await swapInProgram(db, USER, { programDayId: 'd1', fromExerciseId: 'mio', toExerciseId: 'otro', reason: 'unavailable' });
+    await swapInProgram(db, USER, { programDayId: 'd1', fromExerciseId: 'mio', toExerciseId: 'sq', reason: 'dislike' });
+    expect(calls.map((c) => [c.p_slug, c.p_list])).toEqual([['propio:mio', 'excluded'], ['propio:mio', 'excluded']]);
+    const [days] = calls.map((c) => c.p_days as { prescription: { slug: string }[] }[]);
+    expect(days[0].prescription[0].slug).toBe('propio:otro');
+  });
+
+  test('no abre la revisión de la semana ni el siguiente ciclo', async () => {
+    const db = seed().client as unknown as DbClient;
+    const { active } = await listPrograms(db, USER);
+    expect(active?.slug).toBe('coach');
+    await expect(openReview(db, USER, active)).resolves.toBeNull();
+    await expect(proposeNextCycle(db, USER, 'p1')).rejects.toMatchObject({ code: 'not_repeatable' });
   });
 });

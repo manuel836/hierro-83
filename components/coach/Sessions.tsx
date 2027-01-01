@@ -139,10 +139,11 @@ function Review({
     <form noValidate onSubmit={submit} className="flex flex-col gap-4 pt-3">
       {session.lifts.length > 0 && (
         <ul aria-label="Lo que hizo" className="flex flex-col gap-2">
-          {session.lifts.map(({ name, sets }, i) => (
-            <li key={i} className="text-sm text-muted">
+          {session.lifts.map(({ name, asked, sets }, i) => (
+            <li key={i} className="break-words text-sm text-muted">
               <span className="block font-semibold text-text">{name}</span>
-              {setsText(sets)}
+              {asked.length > 0 && <span className="block">Tenía previsto: {asked.join(' · ')}</span>}
+              <span className="block">{sets.length > 0 ? `Hizo: ${setsText(sets)}` : 'No lo hizo'}</span>
             </li>
           ))}
         </ul>

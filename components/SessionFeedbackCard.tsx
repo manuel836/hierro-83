@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { sessionFeedbackHint } from '../lib/planner/review';
 import type { SessionFeedback, SoreArea } from '../lib/planner/types';
+import TellCoach from './coach/TellCoach';
 
 const EFFORT: Array<[SessionFeedback['effort'], string]> = [
   ['easy', 'Fácil'],
@@ -92,12 +93,15 @@ export default function SessionFeedbackCard({
 
   if (state === 'saved') {
     return (
-      <section role="status" className={card}>
-        <p className="text-base font-semibold text-success">
-          Respuestas guardadas
-        </p>
-        {hint && <p className="text-base text-text">{hint}</p>}
-      </section>
+      <>
+        <section role="status" className={card}>
+          <p className="text-base font-semibold text-success">
+            Respuestas guardadas
+          </p>
+          {hint && <p className="text-base text-text">{hint}</p>}
+        </section>
+        {pain && pain.level > 0 && <TellCoach area={pain.area} level={pain.level} />}
+      </>
     );
   }
 

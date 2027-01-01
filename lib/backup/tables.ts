@@ -20,6 +20,7 @@ export type Field = Exclude<
   | 'photos'
   | 'coachCodes'
   | 'coachClients'
+  | 'coachRoutines'
   | 'sessionReviews'
   | 'checkIns'
   | 'coachMessages'
@@ -143,6 +144,7 @@ export const NOT_COPIED: Record<string, string> = {
   progress_photos: 'Las fotos no entran en la copia y su fila sola no sirve.',
   coach_codes: 'El código se crea otra vez.',
   coach_clients: 'Es de dos personas: el permiso se da otra vez.',
+  coach_routines: 'La manda otra persona.',
   session_reviews: 'La copia de uno guardaría lo que escribió el otro.',
   check_ins: 'La copia de uno guardaría datos del otro.',
   coach_messages: 'La copia de uno guardaría lo que escribió el otro.',

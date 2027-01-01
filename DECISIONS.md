@@ -546,3 +546,9 @@ aquí para no reabrirlas sin motivo.
   verificado es local (vitest/playwright/build). El backend real,
   `npm audit` y el commit quedan como pendientes explícitos, no
   como supuestos.
+
+## 31 dic 2026: el coach manda una rutina
+
+- Nada cambia sin el sí de quien entrena; aceptar es una sola función de la base, para no dejar medio programa.
+- Los ejercicios propios del coach viajan con la rutina y se copian una vez; en la prescripción van como `propio:<id>`.
+- Al borrar su cuenta, el coach no se lleva los programas: son de quien los entrena.

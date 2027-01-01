@@ -1,5 +1,6 @@
 /** Qué falta de una copia y cómo vuelve. Puro: no lee ni escribe nada. */
 import { createHash } from 'node:crypto';
+import { OWN, ownId } from '../coach/routine';
 import { defaultTargetFor } from '../foods/store';
 import { normalizeExerciseName, type Library, type LibraryRow } from '../import/strong';
 import { repRangeOf } from '../prs/brzycki';
@@ -59,7 +60,12 @@ function deriveId(userId: string, oldId: string): string {
 
 /** Cambia ids en cualquier parte del valor: también los hay dentro de jsonb. */
 function swapIds(value: unknown, ids: Map<string, string>): unknown {
-  if (typeof value === 'string') return ids.get(value) ?? value;
+  if (typeof value === 'string') {
+    // En una prescripción, el id de un ejercicio propio va detrás de `propio:`.
+    const own = ownId(value);
+    if (own !== null) return ids.has(own) ? `${OWN}${ids.get(own)}` : value;
+    return ids.get(value) ?? value;
+  }
   if (Array.isArray(value)) return value.map((inner) => swapIds(inner, ids));
   if (!value || typeof value !== 'object') return value;
   // fromEntries y no una asignación: con «__proto__» esta cambiaría el prototipo.
@@ -325,7 +331,13 @@ export function missing(copy: Copy, current: Current, groups: readonly Group[] =
 
   const used = new Set<unknown>();
   for (const { table, insert } of drafts) {
-    for (const { row } of insert) for (const { column } of table.links) used.add(row[column]);
+    for (const { row } of insert) {
+      for (const { column } of table.links) used.add(row[column]);
+      // Los propios que nombra un día de programa también tienen que volver.
+      if (Array.isArray(row.prescription)) {
+        for (const e of row.prescription) used.add(ownId(String(e?.slug)));
+      }
+    }
   }
   const tables = drafts.map(({ table, insert, revive }) => ({
     table,
