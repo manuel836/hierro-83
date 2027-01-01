@@ -255,6 +255,11 @@ filtros y etiquetas.
   al tocar el tiempo salen las duraciones rápidas (30 s a 5 min), la pausa y
   cómo avisa: tono, y aviso con el teléfono bloqueado. Lo mismo en Ajustes.
 
+### ShortList
+- **Style:** los 3 primeros y un botón secundario «Ver más (17)» que
+  enseña los demás en el mismo lugar. En la página del ejercicio y en
+  los entrenos del atleta. Por uno solo de más no hay botón.
+
 ### MacroBar (S09, S14)
 - **Style:** barra apilada por macro (proteína / carbohidratos /
   grasa) + total de kcal en numeric; cada macro con su barra y su

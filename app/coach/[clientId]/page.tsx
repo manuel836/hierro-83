@@ -11,7 +11,7 @@ import Sessions from '../../../components/coach/Sessions';
 import { Back, CARD, DANGER, PAGE, Waiting } from '../../../components/coach/ui';
 import type { Athlete } from '../../../lib/coach/types';
 
-/** Un atleta: su semana, el check-in, los mensajes y sus entrenos. */
+/** Un atleta: su semana y sus entrenos; luego, su rutina, el check-in y los mensajes. */
 export default function AthletePage(props: { params: Promise<{ clientId: string }> }) {
   const { clientId } = use(props.params);
   const router = useRouter();
@@ -50,6 +50,7 @@ export default function AthletePage(props: { params: Promise<{ clientId: string 
       ) : (
         <>
           <AthleteWeekCard week={athlete.week} />
+          <Sessions clientId={clientId} sessions={athlete.sessions} onSaved={load} onLost={() => setLost(true)} />
           <RoutineCard clientId={clientId} onLost={() => setLost(true)} />
           <CheckInSchedule athlete={athlete} onSaved={load} onLost={() => setLost(true)} />
           <Messages
@@ -59,7 +60,6 @@ export default function AthletePage(props: { params: Promise<{ clientId: string 
             onSent={load}
             onLost={() => setLost(true)}
           />
-          <Sessions clientId={clientId} sessions={athlete.sessions} onSaved={load} onLost={() => setLost(true)} />
           {error && (
             <p role="alert" className="text-sm text-danger">
               {error}
