@@ -552,3 +552,8 @@ aquí para no reabrirlas sin motivo.
 - Nada cambia sin el sí de quien entrena; aceptar es una sola función de la base, para no dejar medio programa.
 - Los ejercicios propios del coach viajan con la rutina y se copian una vez; en la prescripción van como `propio:<id>`.
 - Al borrar su cuenta, el coach no se lleva los programas: son de quien los entrena.
+
+## 31 dic 2026: optimizar sin cambiar de lenguaje
+
+- No se migra a Rust: con el servidor despierto casi todo contesta en menos de 0.1 s; lo lento es despertarlo (0.5 a 0.85 s).
+- Orden propuesto: pintar primero lo guardado (hecho), despertar más rápido (102 de 105 rutas cargan el SDK de archivos), aligerar Entreno y revisar pantalla por pantalla. Cada paso se mide antes y después.

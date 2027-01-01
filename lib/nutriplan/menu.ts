@@ -36,6 +36,7 @@ export interface MenuContext {
 
 /** Carbohidrato del día en cetogénica; el tope es 50 g y se apunta abajo. */
 const KETO_MAX_CARBS_G = 40;
+const KETO_CAP_G = 50;
 /** Sodio de los alimentos al que se apunta con poca sal. */
 const SODIUM_MAX_MG = 2100;
 /** Para los demás, por cada kcal: unos 2,800 mg en un día de 2,500 kcal. */
@@ -772,8 +773,45 @@ function dayOf(ctx: Kitchen, meals: MenuMeal[], totals: NutritionTarget): DayMen
   };
 }
 
+/** ¿Se puede quitar sin dejar el platillo sin proteína ni el título a medias? */
+const spare = ({ dish, picks }: Served, pick: Pick) => {
+  const { role } = pick.place;
+  const another = picks.some((p) => p !== pick && p.place.role === role);
+  return role !== 'protein' && (another || !dish.title.includes(`{${role}}`));
+};
+
+/**
+ * En cetogénica, si hasta las porciones mínimas pasan del tope del día, sale lo
+ * que se pueda omitir: primero la grasa con carbohidrato (aguacate, nueces) de la
+ * comida que ya lleva otra. Lo que la persona puso a mano se queda.
+ */
+function underCap(ctx: Kitchen, served: Served[], goals: Goal[]): Served[] {
+  const list = [...served];
+  while (sum(list.map((s) => s.meal.macros)).carbsG > KETO_CAP_G) {
+    const [out] = list
+      .flatMap((s, i) => {
+        const byHand = Object.values(ctx.overrides?.foods?.[s.slot.id] ?? {});
+        return s.picks
+          .filter((pick) => spare(s, pick) && !byHand.includes(pick.food.slug))
+          .map((pick) => {
+            const carbs = s.meal.items.find((item) => item.slug === pick.food.slug)!.macros.carbsG;
+            const fats = s.picks.filter((p) => p.place.role === 'fat').length;
+            return { i, pick, carbs, easy: pick.place.role === 'fat' && fats > 1 };
+          });
+      })
+      .filter(({ carbs }) => carbs > 0)
+      .sort((x, y) => Number(y.easy) - Number(x.easy) || y.carbs - x.carbs || y.i - x.i);
+    if (!out) break;
+    const { slot, dish, picks } = list[out.i];
+    const left = picks.filter((p) => p !== out.pick);
+    list[out.i] = plate(ctx, slot, dish, left, solve(left, goals[out.i]).steps);
+  }
+  return list;
+}
+
 function cook(ctx: Kitchen): { menu: DayMenu; served: Served[] } {
-  const served: Served[] = [];
+  let served: Served[] = [];
+  const goals: Goal[] = [];
   // Lo que el día debería llevar hasta esta comida.
   const due = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
   let carbShare = 0;
@@ -817,7 +855,9 @@ function cook(ctx: Kitchen): { menu: DayMenu; served: Served[] } {
     const picks = swapFoods(ctx, base.picks, ctx.overrides?.foods?.[slot.id] ?? {});
     const steps = picks.some((p, i) => p !== base.picks[i]) ? solve(picks, goal).steps : base.steps;
     served.push(plate(ctx, slot, dish, picks, steps));
+    goals.push(goal);
   }
+  if (ctx.answers.method === 'keto') served = underCap(ctx, served, goals);
 
   const meals = served.map((s) => s.meal);
   return { menu: dayOf(ctx, meals, sum(meals.map((m) => m.macros))), served };

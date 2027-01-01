@@ -287,6 +287,27 @@ describe('reglas con perfiles inventados', () => {
     expect(seen).toBeGreaterThan(500);
   });
 
+  test('cetogénica: con un solo bocadillo posible tres veces al día, tampoco pasa de 50 g', () => {
+    // Las porciones mínimas ya sumaban 51.7 g: edamame, pepino y aguacate en cada uno.
+    const answers = profile({
+      method: 'keto',
+      goal: 'maintain',
+      weightText: '60',
+      diet: 'pescatarian',
+      trainingDays: 0,
+      meals: 6,
+      cooking: 'none',
+      allergens: ['lactose', 'egg', 'peanut'],
+      excluded: ['aceite-oliva'],
+      unavailable: ['camaron-cocido', 'tofu-firme'],
+    });
+    for (let day = 0; day < 28; day++) {
+      const menu = buildDayMenu(context(answers, addDays(day)));
+      expect(menu.totals.carbsG).toBeLessThanOrEqual(50);
+      for (const { title } of menu.meals) expect(title).not.toMatch(/con$|con y|  /);
+    }
+  });
+
   test('DASH: 2,300 mg de sodio o menos en 95 %', async () => {
     const cases = (await fc.sample(ctxArb(ALL, false), { numRuns: 400, seed: 23 })).map((c) => {
       const answers = { ...c.answers, method: 'dash' as const };

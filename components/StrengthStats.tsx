@@ -1,11 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import BodyMap from './BodyMap';
 import LineChart from './LineChart';
 import { dots, type Lift } from '../lib/stats/powerlifting';
 import type { Stats } from '../lib/stats/store';
+import { askFor } from '../lib/offline/view';
+import CopyNote from './session/CopyNote';
+import { useSavedFirst } from './useSavedFirst';
 import { useSex } from './useSex';
+
+const askStats = () => askFor<Stats>('/api/stats?weeks=8');
 
 const LIFT_TITLES: Record<Lift, string> = {
   squat: 'Sentadilla, 1RM estimado',
@@ -29,31 +34,15 @@ function weekLabel(weekStart: string): string {
  * elige qué se ve; con null no pinta nada, pero conserva lo cargado.
  */
 export default function StrengthStats({ view }: { view: 'strength' | 'volume' | null }) {
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [error, setError] = useState(false);
+  const { body: stats, status, load } = useSavedFirst('fuerza', askStats);
   const [week, setWeek] = useState('');
   const [sex, chooseSex] = useSex();
-
-  const load = useCallback(async () => {
-    setError(false);
-    try {
-      const res = await fetch('/api/stats?weeks=8');
-      if (!res.ok) throw new Error('stats_load_failed');
-      setStats((await res.json()) as Stats);
-    } catch {
-      setError(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   if (view === null) return null;
   const title = view === 'volume' ? 'Series por músculo' : 'Fuerza estimada';
 
-  if (error || !stats) {
-    return error ? (
+  if (!stats) {
+    return status === 'error' ? (
       <section aria-label={title} role="alert" className={CARD}>
         <p className="text-base text-text">No se pudieron cargar las estadísticas.</p>
         <button
@@ -80,6 +69,7 @@ export default function StrengthStats({ view }: { view: 'strength' | 'volume' | 
     return (
       <section aria-label={title} className={CARD}>
         <h2 className="text-lg font-bold text-text">{title}</h2>
+        {status === 'old' && <CopyNote />}
         {selected && (
           <>
             <select
@@ -116,6 +106,7 @@ export default function StrengthStats({ view }: { view: 'strength' | 'volume' | 
 
   return (
     <>
+      {status === 'old' && <CopyNote />}
       <section aria-label="Total estimado" className="flex flex-col gap-2 rounded-lg bg-accent-soft p-5">
         <h2 className="text-sm font-semibold text-accent">Total estimado</h2>
         {!total ? (

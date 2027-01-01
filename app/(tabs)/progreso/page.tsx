@@ -1,9 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import ProgressChart from '../../../components/ProgressChart';
 import GoalsCard from '../../../components/goals/GoalsCard';
 import StrengthStats from '../../../components/StrengthStats';
+import CopyNote from '../../../components/session/CopyNote';
+import { useSavedFirst } from '../../../components/useSavedFirst';
 import { renewal } from '../../../components/ai/useAi';
 import type { ProgressChartPr } from '../../../components/ProgressChart';
 import type {
@@ -18,6 +20,7 @@ import {
   type WeightPointWithMean,
 } from '../../../lib/weight/weight';
 import { count } from '../../../lib/format';
+import { askFor, readView } from '../../../lib/offline/view';
 import { limitText } from '../../../lib/limits/kinds';
 import type { MeasurementMetric, PhotoSide } from '../../../lib/validation/weight';
 
@@ -70,6 +73,29 @@ interface ProgressResponse {
   photos: ProgressPhoto[];
 }
 
+interface ProgressView {
+  progress: ProgressResponse;
+  /** null: los récords no cargaron. */
+  prs: ProgressChartPr[] | null;
+}
+
+const VIEW = 'progreso';
+
+async function askProgress(): Promise<ProgressView> {
+  const [progress, records] = await Promise.all([
+    askFor<ProgressResponse>('/api/progress/weight'),
+    askFor<{ prs?: ProgressChartPr[] }>('/api/progress/prs').catch(() => null),
+  ]);
+  // Si solo fallan los récords, se quedan los de la última vez.
+  return { progress, prs: records ? (records.prs ?? []) : (readView<ProgressView>(VIEW)?.prs ?? null) };
+}
+
+/** Las fotos no se quedan en el teléfono, y su enlace vence a los 15 minutos. */
+const withoutPhotos = (view: ProgressView): ProgressView => ({
+  ...view,
+  progress: { ...view.progress, photos: [] },
+});
+
 /**
  * Página de progreso — peso 90 → 83, medidas, fotos (S16, T7; F05).
  * Gráfica de peso con tendencia y meta 83 kg: el eje nunca
@@ -81,10 +107,8 @@ interface ProgressResponse {
  * que esta app no es consejo médico.
  */
 export default function ProgresoPage() {
-  const [data, setData] = useState<ProgressResponse | null>(null);
-  const [prs, setPrs] = useState<ProgressChartPr[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const { body, status, load } = useSavedFirst(VIEW, askProgress, withoutPhotos);
+  const data = body?.progress ?? null;
   const [weight, setWeight] = useState('');
   const [weightDate, setWeightDate] = useState(todayLocal);
   const [weightError, setWeightError] = useState('');
@@ -117,31 +141,6 @@ export default function ProgresoPage() {
       // Sin almacenamiento local: la elección solo dura esta visita.
     }
   }
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(false);
-    try {
-      const [progressRes, prsRes] = await Promise.all([
-        fetch('/api/progress/weight'),
-        fetch('/api/progress/prs'),
-      ]);
-      if (!progressRes.ok) throw new Error('progress_failed');
-      setData((await progressRes.json()) as ProgressResponse);
-      if (prsRes.ok) {
-        const prsJson = (await prsRes.json()) as { prs: ProgressChartPr[] };
-        setPrs(prsJson.prs ?? []);
-      }
-    } catch {
-      setError(true);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   useEffect(() => {
     try {
@@ -291,12 +290,12 @@ export default function ProgresoPage() {
     .map((p, i) => `${xFor(i).toFixed(1)},${yFor(p.weightKg).toFixed(1)}`)
     .join(' ');
 
-  const dataState = loading ? (
+  const dataState = status === 'loading' ? (
     <div role="status">
       <span className="sr-only">Cargando…</span>
       <div className="h-64 animate-pulse rounded-lg bg-surface-muted" />
     </div>
-  ) : error ? (
+  ) : status === 'error' ? (
     <div className={CARD}>
       <p className="text-base text-text">No se pudo cargar el progreso.</p>
       <button type="button" onClick={() => void load()} className={PRIMARY}>
@@ -333,11 +332,17 @@ export default function ProgresoPage() {
       <StrengthStats view={tab === 'fuerza' ? 'strength' : tab === 'volumen' ? 'volume' : null} />
 
       {tab === 'fuerza' &&
-        (dataState ?? <ProgressChart title="Récords personales" prs={prs} />)}
+        (dataState ??
+          (body?.prs ? (
+            <ProgressChart title="Récords personales" prs={body.prs} />
+          ) : (
+            <p className={`${CARD} text-base text-text`}>No se pudieron cargar tus récords.</p>
+          )))}
 
       {tab === 'cuerpo' &&
         (dataState ?? (
           <>
+            {status === 'old' && <CopyNote />}
             <section aria-label="Peso" className={CARD}>
               <h2 className="text-lg font-bold text-text">
                 Peso: {START_WEIGHT_KG} → {GOAL_WEIGHT_KG} kg
@@ -530,7 +535,11 @@ export default function ProgresoPage() {
 
             <section aria-label="Fotos de progreso" className={CARD}>
               <h2 className="text-lg font-bold text-text">Fotos de progreso</h2>
-              {(data?.photos ?? []).length === 0 ? (
+              {status === 'saved' || status === 'old' ? (
+                <p className="text-base text-muted">
+                  {status === 'saved' ? 'Cargando tus fotos…' : 'Sin señal no se ven tus fotos.'}
+                </p>
+              ) : (data?.photos ?? []).length === 0 ? (
                 <p className="text-base text-muted">
                   Sin fotos aún — sube tu primera foto de progreso.
                 </p>

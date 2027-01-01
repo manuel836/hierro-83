@@ -1,7 +1,7 @@
 'use client';
 
 import { Target } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { count, num } from '../../lib/format';
 import { GOAL_EVIDENCE, GOAL_REASONS } from '../../lib/goals/evidence';
 import { goalText, longDate, remaining, timeLeft } from '../../lib/goals/text';
@@ -10,6 +10,9 @@ import { dots } from '../../lib/stats/powerlifting';
 import LineChart from '../LineChart';
 import ReasonList from '../planner/ReasonList';
 import { PRIMARY, SECONDARY } from '../technique/styles';
+import { askFor, viewOwner } from '../../lib/offline/view';
+import CopyNote from '../session/CopyNote';
+import { useSavedFirst } from '../useSavedFirst';
 import { useSex } from '../useSex';
 import GoalBadge from './GoalBadge';
 import GoalForm from './GoalForm';
@@ -20,48 +23,40 @@ const SUMMARY = 'flex min-h-12 cursor-pointer items-center text-sm font-semibold
 /** Cuántas había la última vez: el espacio que se aparta mientras cargan, para que nada brinque. */
 const COUNT_KEY = 'h83-metas-n';
 
+const askGoals = () => askFor<GoalsState>('/api/goals');
+
 /** En Progreso: ponerlas, ver cómo van, cambiarlas y quitarlas. */
 export default function GoalsCard() {
-  const [state, setState] = useState<GoalsState | null>(null);
-  const [failed, setFailed] = useState(false);
+  const { body: state, status, load, show } = useSavedFirst('metas', askGoals);
   const [rows, setRows] = useState(0);
   const [form, setForm] = useState<Lift | 'new' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [said, setSaid] = useState('');
 
-  const show = useCallback((next: GoalsState) => {
-    setState(next);
+  const known = state?.goals.length;
+  useEffect(() => {
+    if (known === undefined) return;
     try {
-      window.localStorage.setItem(COUNT_KEY, String(next.goals.length));
+      window.localStorage.setItem(COUNT_KEY, String(known));
     } catch {
       // Sin almacenamiento, la próxima vez se aparta lo de una.
     }
-  }, []);
-  const load = useCallback(async () => {
-    setFailed(false);
-    try {
-      const response = await fetch('/api/goals');
-      if (!response.ok) throw new Error(`http_${response.status}`);
-      show((await response.json()) as GoalsState);
-    } catch {
-      setFailed(true);
-    }
-  }, [show]);
+  }, [known]);
   useEffect(() => {
     try {
       setRows(Math.min(3, Number(window.localStorage.getItem(COUNT_KEY)) || 0));
     } catch {
       // Se aparta lo de una tarjeta sin metas.
     }
-    void load();
-  }, [load]);
+  }, []);
 
   /** Guarda o quita; contesta si se pudo. */
   async function send(method: 'PUT' | 'DELETE', path: string, body?: object): Promise<boolean> {
     setBusy(true);
     setError('');
     setSaid('');
+    const owner = viewOwner();
     try {
       const response = await fetch(path, {
         method,
@@ -72,7 +67,7 @@ export default function GoalsCard() {
         return false;
       }
       if (!response.ok) throw new Error(`http_${response.status}`);
-      show((await response.json()) as GoalsState);
+      show((await response.json()) as GoalsState, owner);
       return true;
     } catch {
       setError('No se pudo guardar. Revisa tu internet e inténtalo otra vez.');
@@ -96,6 +91,8 @@ export default function GoalsCard() {
     setForm(what);
   }
 
+  /** Con lo guardado se ven, pero no se cambian: pueden ser de hace días. */
+  const locked = busy || status !== 'fresh';
   const free = LIFTS.filter((lift) => !state?.goals.some((goal) => goal.lift === lift));
   return (
     <section id="metas" aria-label="Tus metas" className={CARD}>
@@ -104,7 +101,7 @@ export default function GoalsCard() {
         Tus metas
       </h2>
       {!state ? (
-        failed ? (
+        status === 'error' ? (
           <>
             <p className="text-base text-text">No se pudieron cargar tus metas.</p>
             <button type="button" onClick={() => void load()} className={SECONDARY}>
@@ -122,6 +119,7 @@ export default function GoalsCard() {
         )
       ) : (
         <>
+          {status === 'old' && <CopyNote />}
           <p role="status" className="text-base text-text empty:hidden">
             {said}
           </p>
@@ -150,7 +148,7 @@ export default function GoalsCard() {
                 key={goal.lift}
                 goal={goal}
                 state={state}
-                busy={busy}
+                busy={locked}
                 onEdit={() => open(goal.lift)}
                 onRemove={() => void remove(goal.lift)}
               />
@@ -166,7 +164,7 @@ export default function GoalsCard() {
                 </p>
               )}
               {free.length > 0 && (
-                <button type="button" onClick={() => open('new')} className={state.goals.length ? SECONDARY : PRIMARY}>
+                <button type="button" disabled={locked} onClick={() => open('new')} className={state.goals.length ? SECONDARY : PRIMARY}>
                   {state.goals.length ? 'Poner otra meta' : 'Poner una meta'}
                 </button>
               )}
