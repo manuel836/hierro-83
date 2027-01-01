@@ -1,7 +1,7 @@
 import { ChevronDown } from 'lucide-react';
 import ProgressRing from './ProgressRing';
 import { num } from '../lib/format';
-import { dayStatus, macroPercent, type MacroTotals } from '../lib/nutrition/totals';
+import { dayStatus, macroPercent, macroState, type MacroTotals } from '../lib/nutrition/totals';
 import type { NutritionTarget } from '../lib/foods/store';
 
 interface MacroBarProps {
@@ -22,13 +22,14 @@ interface MacroBarProps {
 const STATUS_TEXT: Record<ReturnType<typeof dayStatus>, string> = {
   empty: 'Sin registros hoy',
   under: 'por debajo',
-  'on-target': 'en objetivo',
+  'on-target': 'en objetivo, con 5\u00a0% de margen',
   over: 'por encima',
 };
 
 /**
  * MacroBar — totales del día frente al objetivo (S09, S14, T6).
- * Barra por macro + texto "172 g / 200 g" + estado con texto.
+ * Barra por macro + texto "172 g / 200 g" + estado con texto. Cada barra se pone verde por su
+ * propia meta, no por las calorías (`macroState`).
  * El estado es texto, no solo color (DESIGN.md): un día sin
  * registros dice "Sin registros hoy", nunca "0 kcal".
  * Solo clases de tokens de DESIGN.md, sin valores crudos.
@@ -46,10 +47,12 @@ export default function MacroBar({
   const emptyText = isToday ? STATUS_TEXT.empty : 'Sin registros este día';
   const stateText = state === 'empty' ? emptyText : STATUS_TEXT[state];
   const rows = [
-    { label: 'Proteína', value: totals.proteinG, goal: target.proteinG },
-    { label: 'Carbohidratos', value: totals.carbsG, goal: target.carbsG },
-    { label: 'Grasa', value: totals.fatG, goal: target.fatG },
-  ].slice(0, onlyProtein ? 1 : 3);
+    { macro: 'protein' as const, label: 'Proteína', value: totals.proteinG, goal: target.proteinG },
+    { macro: 'carbs' as const, label: 'Carbohidratos', value: totals.carbsG, goal: target.carbsG },
+    { macro: 'fat' as const, label: 'Grasa', value: totals.fatG, goal: target.fatG },
+  ]
+    .slice(0, onlyProtein ? 1 : 3)
+    .map((row) => ({ ...row, state: macroState(row.macro, row.value, row.goal) }));
 
   const left = Math.round(target.kcal - totals.kcal);
 
@@ -98,10 +101,11 @@ export default function MacroBar({
             aria-valuemax={row.goal}
           >
             <div
-              className={state === 'on-target' ? 'h-full bg-success' : 'h-full bg-accent'}
+              className={row.state === 'met' ? 'h-full bg-success' : 'h-full bg-accent'}
               style={{ width: `${macroPercent(row.value, row.goal)}%` }}
             />
           </div>
+          {row.state === 'over' && <p className="text-xs text-muted">{num(row.value - row.goal, 0)} g de más</p>}
         </div>
       ))}
 

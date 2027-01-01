@@ -261,7 +261,9 @@ filtros y etiquetas.
   texto "172 g / 200 g".
 - **States:** under (texto "por debajo"), on-target ("en
   objetivo", éxito + texto), over ("por encima", aviso + texto).
-  El estado es texto, no solo color. Día sin registros: estado
+  El estado es texto, no solo color. Ese es el de las calorías; cada
+  barra va por su propia meta: verde si llegó (±10 %; de proteína no
+  sobra) y «102 g de más» si se pasó. Igual en Hoy. Día sin registros: estado
   empty ("Sin registros hoy", no "0 kcal").
 
 ### FoodSearch (S15)

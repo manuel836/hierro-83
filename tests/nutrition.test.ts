@@ -22,6 +22,7 @@ import { SEED_FOODS } from '../lib/foods/seed-foods';
 import { scaleFoodMacros, type FoodRow } from '../lib/foods/search';
 import {
   dayStatus,
+  macroState,
   macroPercent,
   meanOverDays,
   sumDayTotals,
@@ -449,6 +450,17 @@ describe('MacroBar (S14)', () => {
     expect(src()).not.toMatch(/#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\b/);
     expect(src()).toContain('bg-surface');
     expect(src()).toContain('text-muted');
+  });
+
+  test('cada macro va por su meta, no por las calorías', () => {
+    expect(macroState('fat', 172, 70)).toBe('over');
+    expect(macroState('fat', 77, 70)).toBe('met');
+    expect(macroState('carbs', 134, 230)).toBe('under');
+    expect(macroState('carbs', 207, 230)).toBe('met');
+    // De proteína no sobra.
+    expect(macroState('protein', 260, 170)).toBe('met');
+    expect(macroState('protein', 152, 170)).toBe('under');
+    expect(macroState('fat', 10, 0)).toBe('under');
   });
 
   test('el estado viene de dayStatus, no de un color', () => {

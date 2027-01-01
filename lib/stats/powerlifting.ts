@@ -2,7 +2,7 @@
  * Puntos de powerlifting (puro). Todo sale de 1RM ESTIMADOS (Brzycki, de 1 a
  * 10 reps, con las que quedaron en reserva): nunca es una marca de competencia.
  */
-import { estimateOneRepMax } from '../prs/brzycki';
+import { estimateWithReserve } from '../prs/brzycki';
 
 export const LIFT_SLUGS = {
   squat: 'squat',
@@ -49,20 +49,14 @@ export interface Total {
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
-/** Más reserva que esta ya no se cuenta: tan lejos del fallo nadie sabe cuántas le quedan. */
-const MAX_RIR = 4;
 
-/**
- * Mejor 1RM estimado por día, en orden cronológico. Las repeticiones en reserva cuentan, sin pasar
- * de 10, donde acaba la fórmula: si no, un mes lejos del fallo parecería un retroceso.
- */
+/** Mejor 1RM estimado por día, en orden cronológico, con las repeticiones en reserva. */
 export function liftTrend(
   sets: ReadonlyArray<Pick<LiftSet, 'date' | 'weightKg' | 'reps'> & { rir?: number | null }>,
 ): LiftPoint[] {
   const byDate = new Map<string, number>();
   for (const s of sets) {
-    const reps = s.reps > 10 ? s.reps : Math.min(10, s.reps + Math.min(MAX_RIR, Math.max(0, s.rir ?? 0)));
-    const kg = estimateOneRepMax(s.weightKg, s.reps < 1 ? 0 : reps);
+    const kg = estimateWithReserve(s.weightKg, s.reps, s.rir);
     if (kg === null) continue;
     byDate.set(s.date, Math.max(byDate.get(s.date) ?? 0, kg));
   }

@@ -372,6 +372,9 @@ aquí para no reabrirlas sin motivo.
 - **«Cumplida» solo si levantó ese peso.** Si solo el estimado llega, se dice que ya puede intentarla.
 - **El máximo estimado ahora suma las repeticiones en reserva**, anotadas o pedidas por el programa si las cumplió con ese
   peso o menos. Sin eso, un bloque lejos del fallo parecía perder 10 %. Cambia también Progreso: un solo número en la app.
+  Desde el 1 ene 2027 también en la página del ejercicio, los récords, el resumen al terminar y lo que ve el coach: el mismo
+  120 × 8 con 2 en reserva daba 149 ahí y 160 en Progreso, y al coach le avisaba «demasiado» por repetirlo. No cambian, a
+  propósito, los máximos que se proponen al crear un programa (`getMaxes`): subirían los pesos sin que nadie lo pidiera.
 - **El peso muerto sumo cuenta como peso muerto**: antes Progreso lo ignoraba, y con él el total y los puntos DOTS.
 - **«De 100 con tu nivel…» sale de quienes volvieron a competir** (OpenPowerlifting), por nivel, semanas y cuánto subieron.
   Fuera de la tabla no se dice nada. Se propone lo que logró 1 de cada 3: las metas difíciles funcionan mejor.

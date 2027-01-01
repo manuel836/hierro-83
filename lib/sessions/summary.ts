@@ -1,7 +1,9 @@
 /**
- * Resumen de un entreno. Puro y solo importa tipos: también corre en
+ * Resumen de un entreno. Puro y sin nada pesado: también corre en
  * el teléfono, para poder terminar sin señal.
  */
+import { estimateWithReserve } from '../prs/brzycki';
+import { withReserve } from '../stats/reserve';
 import type { SetRow } from './store';
 
 export interface BestSet {
@@ -17,6 +19,8 @@ export interface PerExerciseSummary {
   previousBestSet: BestSet | null;
   /** Diferencia de peso vs la última vez, en kg; null sin historial. */
   deltaKg: number | null;
+  /** El mejor de sus series, que no siempre sale de la más pesada; null si ninguna alcanza a estimarse. */
+  estimatedMaxKg: number | null;
 }
 
 export interface SessionSummary {
@@ -53,8 +57,17 @@ export function summarizeSession(
   current: Array<Pick<SetRow, 'exercise_id' | 'weight_kg' | 'reps' | 'is_warmup'>>,
   previous: Array<Pick<SetRow, 'exercise_id' | 'weight_kg' | 'reps' | 'is_warmup'>>,
   exerciseNames: Map<string, string> = new Map(),
+  /** Lo que pedía cada ejercicio: dice la reserva de las series en que no la anotó. */
+  plans: readonly object[] = [],
 ): SessionSummary {
   const effective = current.filter((s) => !s.is_warmup);
+  // Todo es de la misma sesión: las filas del teléfono no siempre dicen cuál.
+  const here = <T extends object>(rows: readonly T[]) => rows.map((row) => ({ ...row, session_id: '' }));
+  const maxes = new Map<string, number>();
+  for (const { row, reserve } of withReserve(here(effective), here(plans))) {
+    const kg = estimateWithReserve(row.weight_kg, row.reps, reserve.rir);
+    if (kg !== null) maxes.set(row.exercise_id, Math.max(maxes.get(row.exercise_id) ?? 0, kg));
+  }
   const totalVolumeKg = effective.reduce(
     (sum, s) => sum + s.weight_kg * s.reps,
     0,
@@ -81,6 +94,7 @@ export function summarizeSession(
         bestSet,
         previousBestSet: prev,
         deltaKg: prev ? bestSet.weightKg - prev.weightKg : null,
+        estimatedMaxKg: maxes.get(exerciseId) ?? null,
       };
     },
   );

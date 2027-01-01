@@ -659,7 +659,7 @@ export async function finishSession(
       ex.exercise_name ?? ex.exercise_id,
     ]),
   );
-  const summary = summarizeSession(session.sets, previousSets, names);
+  const summary = summarizeSession(session.sets, previousSets, names, session.exercises);
   summary.sessionId = done.id;
   summary.durationMin = minutesBetween(done.started_at, endedAt);
   return { session: done, summary };

@@ -231,7 +231,8 @@ describe('store', () => {
     });
     const history = await getExerciseHistory(fake.client, 'yo', 'x');
     expect(history.e1rm).toHaveLength(160);
-    expect(fake.log.flatMap((e) => e.ins)).toEqual([150, 10]);
+    // Los entrenos y lo que pedía cada uno.
+    expect(fake.log.flatMap((e) => e.ins)).toEqual([150, 10, 150, 10]);
   });
 
   test('el id de la ruta debe ser uuid', () => {

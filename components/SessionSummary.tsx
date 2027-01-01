@@ -1,4 +1,4 @@
-import { estimateOneRepMax, benchPressDisclaimer } from '../lib/prs/brzycki';
+import { benchPressDisclaimer } from '../lib/prs/brzycki';
 import type { SessionSummary } from '../lib/sessions/store';
 import { loadText } from '../lib/sessions/load';
 import { num } from '../lib/format';
@@ -50,10 +50,7 @@ export default function SessionSummary({ summary }: SessionSummaryProps) {
       ) : (
         <ul className="flex flex-col gap-3">
           {summary.perExercise.map((row) => {
-            const oneRepMax = estimateOneRepMax(
-              row.bestSet.weightKg,
-              row.bestSet.reps,
-            );
+            const oneRepMax = row.estimatedMaxKg;
             const disclaimer = row.exerciseName
               ? benchPressDisclaimer(row.exerciseName)
               : null;

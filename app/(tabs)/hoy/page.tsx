@@ -33,6 +33,7 @@ import { hasDay, refreshReady } from '../../../lib/sessions/ready-copy';
 import { startWorkout, StartError } from '../../../lib/sessions/start';
 import { isPortions, rememberPortions } from '../../../lib/nutriplan/portions';
 import { addDays } from '../../../lib/stats/calendar';
+import { macroState } from '../../../lib/nutrition/totals';
 import type { TodaySummary } from '../../../lib/today/store';
 
 const WEEKDAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
@@ -186,9 +187,9 @@ export default function HoyPage() {
   const trainsToday = openSession || trainedToday || on === day ? true : on ? false : null;
   const left = Math.round(nutrition.target.kcal - nutrition.totals.kcal);
   const macros = [
-    { label: 'Proteína', value: nutrition.totals.proteinG, goal: nutrition.target.proteinG },
-    { label: 'Carbos', value: nutrition.totals.carbsG, goal: nutrition.target.carbsG },
-    { label: 'Grasa', value: nutrition.totals.fatG, goal: nutrition.target.fatG },
+    { macro: 'protein' as const, label: 'Proteína', value: nutrition.totals.proteinG, goal: nutrition.target.proteinG },
+    { macro: 'carbs' as const, label: 'Carbos', value: nutrition.totals.carbsG, goal: nutrition.target.carbsG },
+    { macro: 'fat' as const, label: 'Grasa', value: nutrition.totals.fatG, goal: nutrition.target.fatG },
   ];
 
   return (
@@ -396,10 +397,13 @@ export default function HoyPage() {
                       </div>
                       <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-surface-muted">
                         <div
-                          className="h-full rounded-full bg-accent"
+                          className={`h-full rounded-full ${macroState(m.macro, m.value, m.goal) === 'met' ? 'bg-success' : 'bg-accent'}`}
                           style={{ width: `${Math.min(100, (m.value / Math.max(1, m.goal)) * 100)}%` }}
                         />
                       </div>
+                      {macroState(m.macro, m.value, m.goal) === 'over' && (
+                        <p className="text-xs text-muted">{num(m.value - m.goal, 0)} g de más</p>
+                      )}
                     </div>
                   ))}
                 </dl>
