@@ -1,23 +1,18 @@
 'use client';
 
-import { Minus, Plus } from 'lucide-react';
+import { ChevronRight, Minus, Plus } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { num } from '../../lib/format';
-import { drinkFirst, hoursText, lastNight, roughNight, usualHours, waterOn, waterToday, type Night, type Rest } from '../../lib/wellbeing/rest';
+import { drinkFirst, hoursText, lastNight, roughNight, usualHours, waterToday, type Night, type Rest } from '../../lib/wellbeing/rest';
 import { useToday } from '../useToday';
-import { useWithCopy } from '../useWithCopy';
-import { dropWater, flushWater, setWater, useWater } from './waterQueue';
+import { NOT_SAVED, PLAIN, SOFT, useDayWater, useRest, WaterButtons } from './DayWater';
 
 const CARD = 'rounded-lg border border-border bg-surface p-4';
 const BUTTON =
   'flex min-h-12 items-center justify-center rounded-md px-3 text-sm font-semibold disabled:opacity-50';
-const PLAIN = `${BUTTON} bg-surface-muted text-text`;
-const SOFT = `${BUTTON} bg-accent-soft text-accent`;
 const STEP = 'flex h-12 w-14 shrink-0 items-center justify-center rounded-md bg-surface-muted text-text disabled:opacity-50';
 const MOST_HOURS = 14;
-const MOST_ML = 10_000;
-const NOT_SAVED = 'No se guardó. Revisa tu conexión.';
 
 /** La copia del teléfono dice si hoy ya anotó: así el esqueleto aparta el alto que toca. */
 function answeredBefore(today: string): boolean {
@@ -39,32 +34,15 @@ interface RestCardProps {
 /** En Hoy: cuánto durmió y cuánta agua lleva. */
 export default function RestCard({ trains, trainsToday }: RestCardProps) {
   const today = useToday();
-  const { status, body, copy, load, retry } = useWithCopy<{ rest: Rest }>('/api/rest');
+  const { status, body, copy, load, retry } = useRest();
   const rest = body?.rest;
-
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void load();
-      void flushWater();
-    };
-    const onHide = () => void flushWater();
-    window.addEventListener('online', onHide);
-    document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('pagehide', onHide);
-    return () => {
-      document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('pagehide', onHide);
-      window.removeEventListener('online', onHide);
-      void flushWater();
-    };
-  }, [load]);
 
   if (status === 'signed-out') return null;
   if (status === 'loading' || !today) {
     return (
       <div role="status">
         <span className="sr-only">Cargando tu sueño y tu agua…</span>
-        <div className={`animate-pulse rounded-lg bg-surface-muted ${today && answeredBefore(today) ? 'h-[20rem]' : 'h-[30rem]'}`} />
+        <div className={`animate-pulse rounded-lg bg-surface-muted ${today && answeredBefore(today) ? 'h-64' : 'h-[22rem]'}`} />
       </div>
     );
   }
@@ -186,7 +164,7 @@ function Sleep({ nights: served, today, reload }: { nights: Night[]; today: stri
 
 interface DrinkProps {
   water: Rest['water'];
-  /** Lo que se ve es de antes: sumarle encima borraría lo que se anotó después. */
+  /** Lo que se ve es de antes. */
   copy: boolean;
   today: string;
   trains: boolean;
@@ -194,47 +172,32 @@ interface DrinkProps {
   reload: () => Promise<void>;
 }
 
+/** Lo que no puede esperar a que abra su página: le falta contestar, o su médico ya dijo cuánto. */
+function noteOf(source: Rest['water']['source'], goalMl: number | null): string | null {
+  if (source === 'check') return 'Para darte una meta, primero contesta una pregunta de salud.';
+  if (goalMl === null) return 'Sin meta: sigue lo que te dijo tu médico.';
+  return source === 'doctor' ? 'Es la cantidad que te dio tu médico. Cuenta todo lo que bebes.' : null;
+}
+
 function Drink({ water, copy, today, trains, trainsToday, reload }: DrinkProps) {
-  const queued = useWater();
-  const pending = queued?.date === today ? queued : null;
-  const ml = pending?.ml ?? waterOn(water, today);
+  const day = useDayWater(water, copy, today, reload);
+  const { ml, locked } = day;
   // Las copias viejas del teléfono no traen lo nuevo.
   const { trainingMl = 0, source, stale } = water;
   const goalMl = waterToday(water, trainsToday === true);
-  const locked = copy && !pending;
   const liters = goalMl === null ? `${num(ml / 1000)} L` : `${num(ml / 1000)} de ${num(goalMl / 1000)} L`;
   const extra = goalMl !== null && trainingMl > 0 ? num(trainingMl / 1000) : null;
-
-  // Recién guardado, se vuelve a leer; lo tocado se queda hasta que llegue una lectura posterior y en vivo.
-  const confirmed = pending !== null && !pending.dirty;
-  const latest = useRef(water);
-  const before = useRef<Rest['water'] | null>(null);
-  const [reread, setReread] = useState(false);
-  useEffect(() => {
-    latest.current = water;
-  }, [water]);
-  useEffect(() => {
-    if (!confirmed) return;
-    let current = true;
-    before.current = latest.current;
-    void reload().then(() => current && setReread(true));
-    return () => {
-      current = false;
-      setReread(false);
-    };
-  }, [confirmed, reload]);
-  useEffect(() => {
-    if (confirmed && reread && !copy && water !== before.current) dropWater();
-  }, [confirmed, reread, copy, water]);
-
-  const add = (by: number) => setWater(today, Math.min(MOST_ML, Math.max(0, ml + by)));
+  const note = noteOf(source, goalMl);
 
   return (
-    <div className="flex flex-col gap-3 border-t border-border pt-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <h2 className="text-base font-bold text-text">Agua</h2>
-        <p className="numeric text-base text-text">{liters}</p>
-      </div>
+    <div className="flex flex-col gap-3 border-t border-border pt-2">
+      {/* Quitar lo que se sumó de más, su meta y las notas están en su página. */}
+      <Link href="/hoy/agua" className="-mb-2 flex min-h-12 items-center gap-2">
+        <h2 className="min-w-0 flex-1 text-base font-bold text-text">Agua</h2>
+        <span className="numeric text-base text-text">{liters}</span>
+        <span className="sr-only">Corregir y ver mi meta</span>
+        <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-muted" />
+      </Link>
       {goalMl !== null && (
         <div
           role="progressbar"
@@ -253,51 +216,22 @@ function Drink({ water, copy, today, trains, trainsToday, reload }: DrinkProps) 
           {trainsToday ? `Hoy entrenas: +${extra} L.` : `Si entrenas hoy, suma ${extra} L.`}
         </p>
       )}
-      <div className="grid grid-cols-3 gap-2 whitespace-nowrap [&>button]:px-1">
-        <button type="button" aria-label="Quitar 250 ml" disabled={locked || ml <= 0} onClick={() => add(-250)} className={PLAIN}>
-          −250 ml
-        </button>
-        <button type="button" disabled={locked || ml >= MOST_ML} onClick={() => add(250)} className={SOFT}>
-          +250 ml
-        </button>
-        <button type="button" disabled={locked || ml >= MOST_ML} onClick={() => add(500)} className={SOFT}>
-          +500 ml
-        </button>
-      </div>
-      {locked && <p className="text-sm text-muted">Sin conexión. Podrás sumar agua cuando vuelva.</p>}
-      {pending?.failed && (
-        <div className="flex items-center justify-between gap-3">
-          <p role="alert" className="min-w-0 text-sm text-danger">
-            {NOT_SAVED}
+      <WaterButtons day={day} />
+      {trains && !locked && source !== 'doctor' && drinkFirst({ ...water, goalMl }, ml) && (
+        <div role="status" className="flex flex-col gap-1">
+          <p className="text-sm font-semibold text-text">
+            Llevas poca agua. Si hoy entrenas, toma medio litro una o dos horas antes.
           </p>
-          <button type="button" onClick={() => void flushWater()} className={`${PLAIN} shrink-0`}>
-            Reintentar
-          </button>
+          {/* Nunca un consejo de beber más sin esto: quien tiene un límite quizá no lo ha dicho. */}
+          <p className="text-xs text-muted">Si tu médico te limitó los líquidos, sigue su indicación.</p>
         </div>
       )}
-      {trains && !locked && source !== 'doctor' && drinkFirst({ ...water, goalMl }, ml) && (
-        <p role="status" className="text-sm font-semibold text-text">
-          Llevas poca agua. Si hoy entrenas, toma medio litro una o dos horas antes.
-        </p>
+      {note && <p className="text-xs text-muted">{note}</p>}
+      {(stale || source === 'check') && (
+        <Link href="/hoy/agua" className="flex min-h-11 items-center self-start text-sm font-semibold text-accent">
+          {stale ? '¿Cambió el clima? Revisar mi meta' : 'Poner mi meta'}
+        </Link>
       )}
-      <p className="text-xs text-muted">
-        {source === 'check'
-          ? 'Para darte una meta, primero contesta una pregunta de salud.'
-          : goalMl === null
-          ? 'Sin meta: sigue lo que te dijo tu médico.'
-          : source === 'doctor'
-            ? 'Es la cantidad que te dio tu médico. Cuenta todo lo que bebes.'
-            : 'Cuenta todo lo que bebes. Si tu médico te limitó los líquidos, sigue su indicación.'}
-      </p>
-      <Link href="/hoy/agua" className="flex min-h-11 items-center self-start text-sm font-semibold text-accent">
-        {stale
-          ? '¿Cambió el clima? Revisar mi meta'
-          : source === 'quiz' || source === 'doctor'
-            ? 'Mi meta de agua'
-            : source === 'check'
-              ? 'Poner mi meta'
-              : 'Afinar mi meta'}
-      </Link>
     </div>
   );
 }

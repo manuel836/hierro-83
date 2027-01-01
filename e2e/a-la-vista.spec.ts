@@ -1,8 +1,10 @@
 /** Lo que más se busca va arriba y las listas largas empiezan cortas. API simulada. */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { Athlete } from '../lib/coach/types';
+import { viewGoal } from '../lib/goals/progress';
 import { buildNutriPlan } from '../lib/nutriplan/plan';
 import type { NutriAnswers } from '../lib/nutriplan/types';
+import { addDays } from '../lib/stats/calendar';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 320, height: 640 }, timezoneId: 'America/Mexico_City' });
 
@@ -113,4 +115,84 @@ test('Tu plan: el menú se abre sin bajar', async ({ page }) => {
   await expect(menu).toBeInViewport({ ratio: 1 });
   expect(await top(menu)).toBeLessThan(await top(page.getByRole('heading', { name: 'Por qué' })));
   await fits(page);
+});
+
+const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date());
+
+/** Hoy con todo: revisión pendiente, coach, metas y peso. `late`: lo que tarda en saberse lo del coach. */
+async function hoy(page: Page, { late = 0, coach = true, review = true } = {}) {
+  const box = { late };
+  await page.route('**/api/**', (route) => route.fulfill({ json: {} }));
+  await page.route('**/api/rest', (route) =>
+    route.fulfill({ json: { rest: { nights: [{ logDate: TODAY, sleepHours: 7 }], water: { days: [], goalMl: 2250, trainingMl: 500, source: 'auto' } } } }),
+  );
+  await page.route('**/api/coach/mine', async (route) => {
+    await new Promise((done) => setTimeout(done, box.late));
+    const messages = [{ id: 'm1', mine: false, body: '¿Cómo vas?', at: '2026-12-30T18:00:00.000Z' }];
+    return route.fulfill({ json: coach ? { coach: { name: 'Memo', day: null }, checkIn: null, routine: null, reviews: [], messages } : { coach: null } });
+  });
+  await page.route('**/api/today', (route) =>
+    route.fulfill({
+      json: {
+        today: {
+          date: TODAY, name: 'Ana', openSession: null, program: null, silent: false, streakWeeks: 2,
+          week: [{ date: TODAY, trained: false }], weight: { kg: 78.6, change: null },
+          weekReview: review ? { status: 'questions', areas: ['nutrition'] } : null,
+          goals: [viewGoal({ lift: 'squat', targetKg: 150, setOn: addDays(TODAY, -45), dueOn: addDays(TODAY, 40) }, [{ lift: 'squat', date: addDays(TODAY, -3), weightKg: 130, reps: 3, rir: 1 }], TODAY)],
+          nutrition: {
+            totals: { kcal: 1780, proteinG: 52, carbsG: 317, fatG: 38 }, target: { kcal: 2230, proteinG: 170, carbsG: 230, fatG: 70 }, status: 'under',
+          },
+        },
+      },
+    }),
+  );
+  await page.goto('/hoy');
+  await expect(page.getByRole('region', { name: 'Sueño y agua' })).toBeVisible();
+  return box;
+}
+
+test('Hoy: lo que espera respuesta y la comida van antes del sueño, la semana y el peso', async ({ page }) => {
+  await hoy(page);
+  const coach = page.getByRole('region', { name: 'Tu coach' });
+  await expect(coach.getByText('Tienes un mensaje de Memo')).toBeVisible();
+  const spots = [];
+  for (const one of [
+    page.getByRole('region', { name: 'Entreno de hoy' }),
+    page.getByRole('link', { name: /¿Cómo te fue esta semana/ }),
+    coach,
+    page.getByRole('heading', { name: 'Nutrición' }),
+    page.getByRole('link', { name: 'Pregunta o cuenta qué comiste' }),
+    page.getByRole('region', { name: 'Sueño y agua' }),
+    page.getByRole('link', { name: 'Ver historial' }),
+    page.getByRole('button', { name: 'Anotar cardio' }),
+    page.getByRole('link', { name: /^Tus metas/ }),
+    page.getByRole('link', { name: /^Peso corporal/ }),
+  ]) spots.push(await top(one));
+  expect(spots).toEqual([...spots].sort((a, b) => a - b));
+  await fits(page);
+});
+
+test('Hoy: sin nada pendiente no queda una tarjeta vacía', async ({ page }) => {
+  await hoy(page, { coach: false, review: false });
+  const [train, food] = [page.getByRole('region', { name: 'Entreno de hoy' }), page.getByRole('region', { name: 'Nutrición de hoy' })];
+  const box = (await train.boundingBox())!;
+  expect((await top(food)) - box.y - box.height).toBeLessThanOrEqual(17);
+});
+
+test('Hoy: el aviso del coach que ya se sabía no empuja la comida al llegar tarde', async ({ page }) => {
+  const box = await hoy(page);
+  const coach = page.getByRole('region', { name: 'Tu coach' });
+  await expect(coach).toBeVisible();
+  // Se recuerda que hay un mensaje, no lo que dice.
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('¿Cómo vas?');
+  box.late = 1500;
+  const answered = page.waitForResponse('**/api/coach/mine');
+  await page.reload();
+  const food = page.getByRole('region', { name: 'Nutrición de hoy' });
+  await expect(food).toBeVisible();
+  await expect(coach).toBeVisible({ timeout: 700 });
+  const before = await top(food);
+  await answered;
+  await page.waitForTimeout(200);
+  expect(await top(food)).toBe(before);
 });

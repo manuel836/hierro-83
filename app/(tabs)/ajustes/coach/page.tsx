@@ -5,12 +5,14 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { LOST, send, useLoad } from '../../../../components/coach/api';
 import CheckInForm from '../../../../components/coach/CheckInForm';
+import { keepNews } from '../../../../components/coach/CoachCard';
 import ConnectCoach, { Shared } from '../../../../components/coach/ConnectCoach';
 import Messages from '../../../../components/coach/Messages';
 import RoutineOffer from '../../../../components/coach/RoutineOffer';
 import { markSeen } from '../../../../components/coach/seen';
 import { Back, CARD, DANGER, PAGE, Waiting } from '../../../../components/coach/ui';
 import type { MyCoach } from '../../../../lib/coach/types';
+import { viewOwner } from '../../../../lib/offline/view';
 import { WEEKDAY_NAMES } from '../../../../lib/planner/focus';
 
 /** Mi coach: conectarse, contestar el check-in y escribirse. */
@@ -22,7 +24,9 @@ export default function MyCoachPage() {
   const coach = data?.coach;
 
   useEffect(() => {
-    if (data?.coach) markSeen(data);
+    if (!data) return;
+    if (data.coach) markSeen(data);
+    keepNews(data, viewOwner());
   }, [data]);
 
   async function lost(text: string) {

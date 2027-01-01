@@ -7,6 +7,7 @@ import { WEEKDAY_NAMES } from '../../lib/planner/focus';
 import { renewOffline } from '../../lib/sessions/ready-copy';
 import { useToday } from '../useToday';
 import { send } from './api';
+import { forgetNews } from './CoachCard';
 import RoutineWeeks from './RoutineWeeks';
 import { CARD, PRIMARY, SECONDARY } from './ui';
 
@@ -40,6 +41,7 @@ export default function RoutineOffer({
       accept,
       startedOn: today,
     });
+    if (result.ok) forgetNews();
     if (result.ok && accept) {
       // Lo que tenía para entrenar sin señal era de antes.
       void renewOffline();
