@@ -63,6 +63,13 @@ export default function PlanView({ plan, today }: { plan: NutriPlanView; today: 
         </p>
       )}
 
+      {/* A eso se viene casi siempre; los porqués se leen una vez. */}
+      {!noMenu && (
+        <Link href="/nutricion/menu" className={PRIMARY}>
+          Ver mi menú
+        </Link>
+      )}
+
       <ExplainPlan />
 
       <PlanDetails
@@ -72,9 +79,11 @@ export default function PlanView({ plan, today }: { plan: NutriPlanView; today: 
         today={today}
       />
 
-      <Link href={noMenu ? '/nutricion' : '/nutricion/menu'} className={PRIMARY}>
-        {noMenu ? 'Ir a mi diario' : 'Ver mi menú'}
-      </Link>
+      {noMenu && (
+        <Link href="/nutricion" className={PRIMARY}>
+          Ir a mi diario
+        </Link>
+      )}
       <Link href="/nutricion/plan?rehacer=1" className={SECONDARY}>
         Rehacer mi plan
       </Link>

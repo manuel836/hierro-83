@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState, use } from 'react';
 import { ArrowLeft, Trophy } from 'lucide-react';
+import ShortList from '../../../../components/ShortList';
 import { MUSCLES } from '../../../../lib/exercises/muscles';
 import { benchPressDisclaimer } from '../../../../lib/prs/brzycki';
 import type {
@@ -190,9 +191,14 @@ function Detail({
               {Math.round(history.best.volumeKg)} kg
             </p>
             {history.e1rm.length >= 2 && <E1rmChart points={history.e1rm} />}
-            <ul className="mt-3 flex flex-col gap-3">
-              {history.sessions.map((session) => (
-                <li key={session.sessionId} className="border-t border-border pt-2">
+            <ShortList
+              items={history.sessions}
+              keyOf={(session) => session.sessionId}
+              className="mt-3 flex flex-col gap-3"
+              itemClassName="border-t border-border pt-2"
+            >
+              {(session) => (
+                <>
                   <p className="text-sm font-semibold text-text">
                     {shortDate(session.date)}
                   </p>
@@ -215,9 +221,9 @@ function Detail({
                       </li>
                     ))}
                   </ol>
-                </li>
-              ))}
-            </ul>
+                </>
+              )}
+            </ShortList>
           </>
         )}
       </section>

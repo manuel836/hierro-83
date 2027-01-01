@@ -7,6 +7,7 @@ import { setsText } from '../../lib/coach/week';
 import { count, num } from '../../lib/format';
 import { shortDate } from '../../lib/stats/calendar';
 import BottomSheet from '../BottomSheet';
+import ShortList from '../ShortList';
 import { useToday } from '../useToday';
 import { send } from './api';
 import { AREA, CARD, PRIMARY } from './ui';
@@ -37,31 +38,29 @@ export default function Sessions({ clientId, sessions, onSaved, onLost }: Sessio
       {sessions.length === 0 ? (
         <p className="text-sm text-muted">Todavía no termina ningún entreno.</p>
       ) : (
-        <ul className="divide-y divide-border">
-          {sessions.map((session) => (
-            <li key={session.id}>
-              <button
-                type="button"
-                onClick={() => {
-                  setDone(false);
-                  setOpen(session);
-                }}
-                className="flex min-h-14 w-full items-center gap-2 py-2 text-left"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block break-words text-sm font-semibold text-text">
-                    {shortDate(session.date, today || session.date)} · {session.name}
-                  </span>
-                  <span className="block text-sm text-muted">
-                    {count(session.sets, 'serie', 'series')} · {num(session.volumeKg, 0)} kg
-                    {session.reviewed && ' · Revisado'}
-                  </span>
+        <ShortList items={sessions} keyOf={(session) => session.id} className="divide-y divide-border">
+          {(session) => (
+            <button
+              type="button"
+              onClick={() => {
+                setDone(false);
+                setOpen(session);
+              }}
+              className="flex min-h-14 w-full items-center gap-2 py-2 text-left"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block break-words text-sm font-semibold text-text">
+                  {shortDate(session.date, today || session.date)} · {session.name}
                 </span>
-                <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-muted" />
-              </button>
-            </li>
-          ))}
-        </ul>
+                <span className="block text-sm text-muted">
+                  {count(session.sets, 'serie', 'series')} · {num(session.volumeKg, 0)} kg
+                  {session.reviewed && ' · Revisado'}
+                </span>
+              </span>
+              <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-muted" />
+            </button>
+          )}
+        </ShortList>
       )}
       <p role="status" className="text-sm text-success empty:hidden">
         {done ? 'Revisión guardada. La verá en Mi coach y la nota, en su siguiente sesión.' : ''}
