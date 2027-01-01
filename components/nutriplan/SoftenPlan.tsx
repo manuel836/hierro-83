@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { softened } from '../../lib/nutriplan/draft';
+import { rememberPortions } from '../../lib/nutriplan/portions';
 import type { NutriAnswers } from '../../lib/nutriplan/types';
 import { SECONDARY } from './Field';
 
@@ -31,7 +32,10 @@ export default function SoftenPlan({ active, today, onDone }: SoftenPlanProps) {
       body: JSON.stringify({ id: requestId.current, answers, startedOn: today, replace: true }),
     }).catch(() => null);
     setState(res?.ok ? 'done' : 'failed');
-    if (res?.ok) onDone();
+    if (!res?.ok) return;
+    // Que Nutrición no pinte ni un momento las calorías de antes.
+    rememberPortions(true);
+    onDone();
   }
 
   if (state === 'done') {

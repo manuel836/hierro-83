@@ -324,6 +324,8 @@ test('con angustia y un plan en marcha: se le quitan los números y el recorte',
   await fits(page);
   await tap(page, 'Sí, quitarlos de mi plan');
   await expect(page.getByText(/^Listo: tu plan va por porciones/)).toBeVisible();
+  // Nutrición pinta primero lo que recuerda: desde ya, sin calorías.
+  expect(await page.evaluate(() => localStorage.getItem('h83-porciones'))).toBe('1');
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({ replace: true, answers: { goal: 'maintain', tracking: 'portions', gentle: true, noCut: true, goalWeightKg: null } });
   await expect(page.getByRole('link', { name: 'Volver a nutrición' })).toBeVisible();

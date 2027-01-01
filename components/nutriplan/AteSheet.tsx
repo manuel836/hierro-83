@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { dropView, NUTRITION_VIEW } from '../../lib/offline/view';
 import { num } from '../../lib/format';
 import { scaleFoodMacros, type FoodRow } from '../../lib/foods/search';
 import type { DayLog } from '../../lib/nutriplan/ate';
@@ -150,6 +151,7 @@ export default function AteSheet({
       doubt.current = [];
       if (inDiary(logs, before)) return before.join() === ids.join() ? 'saved' : 'before';
     }
+    dropView(NUTRITION_VIEW);
     const status = await post(path, body);
     if (status >= 200 && status < 300) return 'saved';
     if (status > 0 && status < 500) return 'failed';

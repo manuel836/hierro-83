@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Camera, ChevronLeft, ChevronRight, PenLine, Plus, Trash2, X } from 'lucide-react';
 import { flushSync } from 'react-dom';
 import AskLink from '../../../components/ai/AskLink';
@@ -11,12 +11,14 @@ import PlanCard from '../../../components/nutriplan/PlanCard';
 import PortionGuide from '../../../components/nutriplan/PortionGuide';
 import SavedMeals from '../../../components/SavedMeals';
 import TargetsEditor from '../../../components/TargetsEditor';
+import CopyNote from '../../../components/session/CopyNote';
 import Sheet from '../../../components/Sheet';
 import { takeHanded, type Handed } from '../../../lib/ai/handoff';
 import { gramsFor, type FoodRow } from '../../../lib/foods/search';
 import type { NutritionTarget, TargetsByDay } from '../../../lib/foods/store';
 import type { FoodLogDetail, WeekSummary } from '../../../lib/nutrition/store';
 import { isPortions, rememberPortions } from '../../../lib/nutriplan/portions';
+import { dropView, keepView, NUTRITION_VIEW, readView, Refused, SLOW_MS, viewOwner } from '../../../lib/offline/view';
 import type { NutriPlanView } from '../../../lib/nutriplan/store';
 import type { MenuMeal } from '../../../lib/nutriplan/types';
 import { count, macros, num } from '../../../lib/format';
@@ -88,6 +90,27 @@ interface DayResponse {
   logs: FoodLogDetail[];
   totals: MacroTotals;
   dayType?: AppliesTo;
+}
+
+interface TargetsResponse {
+  targets?: TargetsByDay;
+  target?: NutritionTarget;
+}
+
+/** Lo que se pinta al abrir mientras llega lo de ahora. Solo el día de hoy, y con su plan. */
+interface SavedDay {
+  day: DayResponse;
+  goals: TargetsResponse;
+  plan: NutriPlanView | null;
+  review: WeekBrief | null;
+}
+const NO_SIGNAL = 'Sin señal no se puede añadir comida.';
+
+function savedDay(date: string): SavedDay | null {
+  const saved = date === todayLocal() ? readView<SavedDay>(NUTRITION_VIEW) : null;
+  if (saved?.day?.date !== date || !saved.goals) return null;
+  // Si cambió a porciones después, lo guardado enseñaría calorías.
+  return (saved.plan?.answers.tracking === 'portions') === isPortions() ? saved : null;
 }
 
 /** En modo privado, hasta leer `localStorage` puede fallar. */
@@ -196,6 +219,8 @@ export default function NutricionPage() {
   /** Ya cargó una vez. */
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(false);
+  /** Se ve lo guardado porque lo de ahora no llega. */
+  const [old, setOld] = useState(false);
   const [actionError, setActionError] = useState('');
   const [editing, setEditing] = useState<Record<string, string>>({});
   /** Registro cuya corrección no es una cantidad válida. */
@@ -230,9 +255,41 @@ export default function NutricionPage() {
   const onScreen = useRef({ plan, foods });
   onScreen.current = { plan, foods };
 
+  const turn = useRef(0);
+  /** La petición más nueva que ya contestó: una vieja que llega tarde no la pisa. */
+  const newest = useRef(0);
+  /** El día que se está viendo de lo guardado. */
+  const fromPhone = useRef('');
+  const foodsKnown = useRef(false);
+
+  const showDay = useCallback(({ day, goals, plan, review }: Omit<SavedDay, 'plan'> & { plan?: SavedDay['plan'] }) => {
+    const single = goals.target ?? FALLBACK;
+    setLogs(day.logs ?? []);
+    setTotals(day.totals);
+    setSuggested(goals.targets ? (day.dayType ?? 'default') : 'default');
+    setTargets(goals.targets ?? { default: single, training: single, rest: single });
+    setReview(review);
+    // Si esta vez no llegó, se conserva el que había.
+    if (plan === undefined) return;
+    knownPlan.current = true;
+    setPlanKnown(true);
+    setPlan(plan);
+  }, []);
+
   const load = useCallback(async (day: string, silent = false) => {
-    if (!silent) setLoading(true);
+    const mine = ++turn.current;
+    const owner = viewOwner();
     setError(false);
+    if (!silent) {
+      const saved = savedDay(day);
+      if (saved) showDay(saved);
+      fromPhone.current = saved ? day : '';
+      setOld(false);
+      setLoading(!saved);
+    }
+    const slow = setTimeout(() => {
+      if (fromPhone.current === day && latest.current === day) setOld(true);
+    }, SLOW_MS);
     try {
       const [dayRes, foodsRes, targetRes, planBody, reviewBody] = await Promise.all([
         fetch(`/api/nutrition/${day}`),
@@ -249,7 +306,8 @@ export default function NutricionPage() {
           .catch(() => null),
       ]);
       if (!dayRes.ok || !foodsRes.ok || !targetRes.ok) {
-        throw new Error('nutrition_load_failed');
+        const refused = [dayRes, foodsRes, targetRes].some((res) => !res.ok && res.status < 500);
+        throw refused ? new Refused() : new Error('nutrition_load_failed');
       }
       const dayBody = (await dayRes.json()) as DayResponse;
       const foodsBody = (await foodsRes.json()) as {
@@ -258,45 +316,52 @@ export default function NutricionPage() {
         recentIds?: string[];
         usual?: Record<string, number>;
       };
-      const targetBody = (await targetRes.json()) as {
-        targets?: TargetsByDay;
-        target?: NutritionTarget;
-      };
-      if (latest.current !== day) return;
+      const goals = (await targetRes.json()) as TargetsResponse;
+      if (latest.current !== day || mine < newest.current) return;
       // Quien va por porciones no debe ver calorías solo porque su plan no cargó.
       if (!planBody && !knownPlan.current && isPortions()) throw new Error('plan_load_failed');
-      const single = targetBody.target ?? FALLBACK;
-      setLogs(dayBody.logs ?? []);
-      setTotals(dayBody.totals);
-      setSuggested(targetBody.targets ? (dayBody.dayType ?? 'default') : 'default');
-      setTargets(targetBody.targets ?? { default: single, training: single, rest: single });
+      newest.current = mine;
+      fromPhone.current = '';
+      setOld(false);
+      const review = reviewBody?.review ?? null;
+      showDay({ day: dayBody, goals, review, plan: planBody ? (planBody.plan ?? null) : undefined });
       setFoods(foodsBody.foods ?? []);
       setFavorites(foodsBody.favoriteIds ?? []);
       setRecentIds(foodsBody.recentIds ?? []);
       setUsual(foodsBody.usual ?? {});
-      setReview(reviewBody?.review ?? null);
-      // Si esta vez no llegó, se conserva el que había.
       if (planBody) {
-        knownPlan.current = true;
-        setPlanKnown(true);
-        setPlan(planBody.plan ?? null);
         rememberPortions(planBody.plan?.answers.tracking === 'portions');
+        const view: SavedDay = { day: { ...dayBody, date: day }, goals, plan: planBody.plan ?? null, review };
+        if (day === todayLocal()) keepView(NUTRITION_VIEW, view, owner);
       }
+      foodsKnown.current = true;
       setLoaded(true);
-    } catch {
-      if (latest.current === day) setError(true);
+    } catch (reason) {
+      if (latest.current !== day || mine < newest.current) return;
+      if (fromPhone.current === day && !(reason instanceof Refused)) {
+        setOld(true);
+        // La hoja que pidió abrir no puede: sin esto se abriría sola mucho después. Lo que mandó otra pantalla sí espera.
+        if (addingNow.current && !foodsKnown.current && !handed.current) {
+          setAdding(false);
+          setGiven(null);
+          setWriterUsed(false);
+          setActionError(NO_SIGNAL);
+        }
+      } else setError(true);
     } finally {
+      clearTimeout(slow);
       if (latest.current === day) setLoading(false);
     }
-  }, []);
+  }, [showDay]);
 
   // «Ver diario», desde el menú de otro día.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const day = dateParam(new URLSearchParams(window.location.search).get('fecha'));
     if (day) setDate(day);
   }, []);
 
-  useEffect(() => {
+  // Antes de pintar: así no parpadea el esqueleto.
+  useLayoutEffect(() => {
     wasToday.current = date === todayLocal();
     setActionError('');
     setAdding(false);
@@ -304,6 +369,13 @@ export default function NutricionPage() {
     setOpenLog('');
     void load(date);
   }, [date, load]);
+
+  useEffect(() => {
+    if (!old) return;
+    const again = () => void load(latest.current);
+    window.addEventListener('online', again);
+    return () => window.removeEventListener('online', again);
+  }, [old, load]);
 
   // Va después de lo de arriba, que cierra la hoja. En una referencia, porque solo se entrega una vez.
   useEffect(() => {
@@ -325,6 +397,8 @@ export default function NutricionPage() {
   }, []);
 
   const refresh = useCallback(async () => {
+    // Algo cambió: si la recarga falla, lo de antes no se vuelve a enseñar.
+    dropView(NUTRITION_VIEW);
     setVersion((v) => v + 1);
     await load(latest.current, true);
   }, [load]);
@@ -558,7 +632,7 @@ export default function NutricionPage() {
         ? 'Día sin entreno.'
         : '';
   const logOpen = logs.find((l) => l.id === openLog);
-  const panelOpen = adding || goalOpen || Boolean(logOpen);
+  const panelOpen = (adding && loaded) || goalOpen || Boolean(logOpen);
   const errorText = actionError && (
     <p role="alert" className="text-sm text-danger">
       {actionError}
@@ -567,12 +641,19 @@ export default function NutricionPage() {
 
   const portionsOnly = plan?.answers.tracking === 'portions';
 
+  /** Los alimentos no se guardan en el teléfono: sin ellos la hoja no abre. */
+  const locked = old && !loaded;
+
   function showTab(tab: PanelTab) {
     if (tab === 'escribir') setWriterUsed(true);
     setPanelTab(tab);
   }
 
   function openAdd(target?: Meal, tab: PanelTab = 'buscar') {
+    if (locked) {
+      setActionError(NO_SIGNAL);
+      return;
+    }
     if (target) setMeal(target);
     showTab(tab);
     setActionError('');
@@ -585,7 +666,7 @@ export default function NutricionPage() {
     // Vacío, para poder elegir la misma foto otra vez.
     input.value = '';
     if (!photo) return;
-    setGiven({ photo });
+    if (!locked) setGiven({ photo });
     openAdd(undefined, 'escribir');
   }
 
@@ -699,6 +780,14 @@ export default function NutricionPage() {
         </div>
       ) : (
         <>
+          {old && (
+            <div className="flex flex-col gap-2">
+              <CopyNote />
+              <button type="button" onClick={() => void load(date)} className={HALF}>
+                Reintentar
+              </button>
+            </div>
+          )}
           {portionsOnly ? (
             <PortionGuide target={target} method={plan.answers.method} isToday={isToday} />
           ) : (
@@ -776,6 +865,8 @@ export default function NutricionPage() {
             <button
               type="button"
               aria-expanded={showTargets}
+              // Con las de antes se guardarían encima de las de ahora.
+              disabled={!loaded}
               onClick={() => setShowTargets((v) => !v)}
               className="h-12 shrink-0 text-sm font-semibold text-accent"
             >
@@ -922,6 +1013,11 @@ export default function NutricionPage() {
         </Sheet>
       )}
 
+      {adding && !loaded && !loading && !old && !error && (
+        <p role="status" className="fixed inset-x-4 bottom-24 z-10 mx-auto max-w-md rounded-lg border border-border-input bg-surface p-3 text-center text-sm text-text shadow-lg">
+          Abriendo…
+        </p>
+      )}
       {(deleted.length > 0 || (actionError && !panelOpen && !error)) && (
         <div className="fixed inset-x-0 bottom-24 z-10 mx-auto flex max-w-md flex-col gap-2 px-4">
           {!panelOpen && !error && actionError && (

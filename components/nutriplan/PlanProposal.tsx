@@ -8,6 +8,7 @@ import { methodBlock, METHODS } from '../../lib/nutriplan/methods';
 import { buildNutriPlan } from '../../lib/nutriplan/plan';
 import { START_ERRORS } from '../../lib/nutriplan/safety';
 import type { NutriStart } from '../../lib/nutriplan/store';
+import { rememberPortions } from '../../lib/nutriplan/portions';
 import type { NutriAnswers } from '../../lib/nutriplan/types';
 import PlanDetails from './PlanDetails';
 import { StudyLinks } from './SafetyStep';
@@ -93,6 +94,8 @@ export default function PlanProposal({ draft, start, today, heading, onDone }: P
       });
       const body = (await res.json().catch(() => ({}))) as { plan?: unknown; error?: string };
       if (res.ok && body.plan) {
+        // Nutrición pinta primero lo que recuerda: que ni un momento enseñe calorías a quien ya no quiere verlas.
+        rememberPortions(answers.tracking === 'portions');
         onDone();
         return;
       }
