@@ -112,11 +112,15 @@ test('del plan al total, con un nulo, una corrección y la app cerrada a medias'
 
 test('sin programa: pide las marcas, y lo que deja vacío no lo compite', async ({ page }) => {
   await open(page, null);
-  await expect(page.getByRole('button', { name: 'Empezar la competencia' })).toBeDisabled();
+  const start = page.getByRole('button', { name: 'Empezar la competencia' });
+  await expect(start).toBeDisabled();
+  await expect(start).toHaveAccessibleDescription('Para empezar, escribe arriba tu mejor marca de al menos un levantamiento.');
   await page.getByLabel('Banca', { exact: true }).fill('mucho');
+  await expect(start).toHaveAccessibleDescription('Para empezar, corrige tu marca de banca.');
   await expect(page.getByText('Escribe solo los kilos, por ejemplo 162.5.')).toBeVisible();
   await page.getByLabel('Banca', { exact: true }).fill('100');
   await expect(page.getByRole('button', { name: /intento de/ })).toHaveCount(3);
+  await expect(page.getByText(/^Para empezar/)).toHaveCount(0);
   await tap(page, 'Empezar la competencia');
   // El calentamiento va pesado: baja una vez, desde la lista.
   await tap(page, /puedes cambiar tu apertura/);

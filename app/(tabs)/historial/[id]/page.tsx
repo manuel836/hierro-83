@@ -6,7 +6,8 @@ import { TechniqueLink } from '../../../../components/SetList';
 import { useShelf } from '../../../../components/technique/useShelf';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
+import BackButton from '../../../../components/BackButton';
 import { dayLabel } from '../../../../components/TrainingCalendar';
 import type { HistoryDetail, HistorySet } from '../../../../lib/history/store';
 import { sessionHref } from '../../../../lib/sessions/link';
@@ -81,10 +82,7 @@ export default function HistorialDetallePage(props: { params: Promise<{ id: stri
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
-      <Link href="/historial" className="flex h-12 w-fit items-center gap-1 text-sm font-semibold text-accent">
-        <ChevronLeft aria-hidden="true" className="h-5 w-5" />
-        Historial
-      </Link>
+      <BackButton href="/historial" label="Volver a Historial" />
 
       {status === 'loading' ? (
         <div role="status" className="flex flex-col gap-4">

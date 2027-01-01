@@ -1,8 +1,8 @@
 'use client';
 
-import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { TitleBar } from '../../../../components/BackButton';
 import { PRIMARY } from '../../../../components/nutriplan/Field';
 import WaterCard from '../../../../components/today/WaterCard';
 import WaterQuiz, { type WaterProfile } from '../../../../components/water/WaterQuiz';
@@ -29,14 +29,9 @@ export default function AguaPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-5 bg-bg p-4">
-      <Link
-        href="/hoy"
-        aria-label="Volver a Hoy"
-        className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-muted text-text"
-      >
-        <ArrowLeft aria-hidden="true" className="h-5 w-5" />
-      </Link>
-      <h1 className="text-3xl font-extrabold text-text">Tu meta de agua</h1>
+      <TitleBar href="/hoy" label="Volver a Hoy">
+        Tu meta de agua
+      </TitleBar>
       <WaterCard />
       {problem === 'signed-out' ? (
         <section className={CARD}>

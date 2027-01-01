@@ -1,9 +1,9 @@
 'use client';
 
-import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import BackButton from '../BackButton';
 import { num } from '../../lib/format';
 import { describePlan } from '../../lib/nutriplan/plan';
 import type { NutriPlanView } from '../../lib/nutriplan/store';
@@ -15,8 +15,6 @@ const PRIMARY =
   'flex h-14 w-full items-center justify-center gap-2 rounded-md bg-accent px-5 text-base font-semibold text-on-accent';
 const SECONDARY =
   'flex h-12 w-full items-center justify-center rounded-md bg-surface-muted px-5 text-sm font-semibold text-text';
-const ROUND =
-  'flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-muted text-text';
 
 /** El plan vigente, explicado con sus metas de hoy. */
 export default function PlanView({ plan, today }: { plan: NutriPlanView; today: string }) {
@@ -45,9 +43,7 @@ export default function PlanView({ plan, today }: { plan: NutriPlanView; today: 
   return (
     <>
       <div className="flex items-center gap-3">
-        <Link href="/nutricion" aria-label="Volver a nutrición" className={ROUND}>
-          <ArrowLeft aria-hidden="true" className="h-5 w-5" />
-        </Link>
+        <BackButton href="/nutricion" label="Volver a nutrición" />
         <h1 className="min-w-0 flex-1 text-3xl font-extrabold text-text">Tu plan</h1>
       </div>
 

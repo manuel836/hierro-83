@@ -25,8 +25,8 @@ const COUNT_KEY = 'h83-metas-n';
 
 const askGoals = () => askFor<GoalsState>('/api/goals');
 
-/** En Progreso: ponerlas, ver cómo van, cambiarlas y quitarlas. */
-export default function GoalsCard() {
+/** En Progreso: ponerlas, ver cómo van, cambiarlas y quitarlas. `onRoom`: ya se sabe cuánto ocupa. */
+export default function GoalsCard({ onRoom }: { onRoom: () => void }) {
   const { body: state, status, load, show } = useSavedFirst('metas', askGoals);
   const [rows, setRows] = useState(0);
   const [form, setForm] = useState<Lift | 'new' | null>(null);
@@ -45,11 +45,17 @@ export default function GoalsCard() {
   }, [known]);
   useEffect(() => {
     try {
-      setRows(Math.min(3, Number(window.localStorage.getItem(COUNT_KEY)) || 0));
+      const before = window.localStorage.getItem(COUNT_KEY);
+      setRows(Math.min(3, Number(before) || 0));
+      if (before !== null) onRoom();
     } catch {
       // Se aparta lo de una tarjeta sin metas.
     }
-  }, []);
+  }, [onRoom]);
+  const settled = known !== undefined || status === 'error';
+  useEffect(() => {
+    if (settled) onRoom();
+  }, [settled, onRoom]);
 
   /** Guarda o quita; contesta si se pudo. */
   async function send(method: 'PUT' | 'DELETE', path: string, body?: object): Promise<boolean> {

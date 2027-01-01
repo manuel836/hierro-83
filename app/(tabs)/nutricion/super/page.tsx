@@ -1,8 +1,9 @@
 'use client';
 
-import { ArrowLeft, Camera, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Camera, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { use, useCallback, useEffect, useMemo, useState } from 'react';
+import BackButton from '../../../../components/BackButton';
 import TicketReader from '../../../../components/ai/TicketReader';
 import BasketSummary, { type SummaryNote } from '../../../../components/market/BasketSummary';
 import GoodRow from '../../../../components/market/GoodRow';
@@ -275,13 +276,7 @@ export default function ShoppingPage(props: { searchParams: Promise<{ desde?: st
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
       <div className="flex items-center gap-3">
-        <Link
-          href="/nutricion/menu"
-          aria-label="Volver a tu menú"
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-muted text-text"
-        >
-          <ArrowLeft aria-hidden="true" className="h-5 w-5" />
-        </Link>
+        <BackButton href="/nutricion/menu" label="Volver a tu menú" />
         <h1 className="min-w-0 text-3xl font-extrabold text-text">Lista del súper</h1>
       </div>
 

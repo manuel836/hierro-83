@@ -1,8 +1,8 @@
 'use client';
 
-import { ArrowLeft } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import BackButton from '../../../../components/BackButton';
 import DayStep from '../../../../components/meet/DayStep';
 import EndStep from '../../../../components/meet/EndStep';
 import PlanStep from '../../../../components/meet/PlanStep';
@@ -62,14 +62,7 @@ export default function CompetenciaPage() {
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-6 bg-bg p-4">
       <div className="flex items-center gap-3">
-        <button
-          type="button"
-          aria-label="Regresar"
-          onClick={() => router.push('/entreno')}
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-muted text-text"
-        >
-          <ArrowLeft aria-hidden="true" className="h-5 w-5" />
-        </button>
+        <BackButton label="Regresar" onBack={() => router.push('/entreno')} />
         <h1 ref={heading} tabIndex={-1} className="min-w-0 text-2xl font-extrabold text-text outline-none">
           {TITLES[waiting ? 'plan' : step]}
         </h1>

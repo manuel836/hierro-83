@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ChevronRight, HeartPulse } from 'lucide-react';
+import { TitleBar } from '../../../components/BackButton';
 import CardioSheet from '../../../components/cardio/CardioSheet';
 import CardioState from '../../../components/cardio/CardioState';
 import { useCardio } from '../../../components/cardio/useCardio';
@@ -83,7 +84,9 @@ export default function HistorialPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
-      <h1 className="text-3xl font-extrabold text-text">Historial</h1>
+      <TitleBar href="/entreno" label="Volver a Entreno">
+        Historial
+      </TitleBar>
 
       {/* Siempre a la vista: si aparecieran al cargar, el calendario brincaría
           bajo el dedo en cada cambio de mes. */}

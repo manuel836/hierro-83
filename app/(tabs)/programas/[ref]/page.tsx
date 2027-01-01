@@ -1,9 +1,10 @@
 'use client';
 
-import { Archive, ChevronDown, ChevronLeft, CircleCheck } from 'lucide-react';
+import { Archive, ChevronDown, CircleCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import BackButton from '../../../../components/BackButton';
 import ActionMenu from '../../../../components/ActionMenu';
 import ProgramDay from '../../../../components/ProgramDay';
 import ReviewBanner from '../../../../components/weekly/ReviewBanner';
@@ -32,6 +33,8 @@ interface ProgramView {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Lo que se espera por el aviso de la revisión. */
+const EXTRA_MS = 4_000;
 const PRIMARY =
   'h-14 rounded-md bg-accent px-5 text-base font-semibold text-on-accent disabled:opacity-50';
 const SECONDARY = 'h-12 rounded-md bg-surface-muted px-5 text-sm font-semibold text-text';
@@ -45,13 +48,7 @@ export default function ProgramaPage() {
   const definition = findProgram(ref);
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
-      <Link
-        href="/programas"
-        className="flex h-12 w-fit items-center gap-1 text-sm font-semibold text-accent"
-      >
-        <ChevronLeft aria-hidden="true" className="h-5 w-5" />
-        Todos los programas
-      </Link>
+      <BackButton href="/programas" label="Volver a Programas" />
       {UUID.test(ref) ? (
         <CurrentProgram id={ref} />
       ) : definition ? (
@@ -59,7 +56,8 @@ export default function ProgramaPage() {
       ) : (
         <p className="text-base text-text">Ese programa no existe.</p>
       )}
-      <p className="text-xs text-muted">
+      {/* Espera a que cargue lo de arriba: si no, brincaría al llegar. */}
+      <p className="text-xs text-muted [[role=status]+&]:hidden">
         Los programas son una guía general, no un consejo médico. Si hay dolor,
         ajusta o detente.
       </p>
@@ -293,17 +291,17 @@ function CurrentProgram({ id }: { id: string }) {
   const load = useCallback(async () => {
     setLoadError(false);
     try {
+      // Se piden juntos, para que el aviso no empuje las semanas. Es un extra: si falla, el programa se ve igual.
+      const brief = fetch('/api/review?brief', { signal: AbortSignal.timeout(EXTRA_MS) })
+        .then((reply) => (reply.ok ? (reply.json() as Promise<{ review?: WeekBrief }>) : null))
+        .catch(() => null);
       const res = await fetch(`/api/programs/${id}`);
       if (!res.ok) throw new Error('program_load_failed');
       const body = (await res.json()) as ProgramView;
+      // Solo lo lleva el que está en marcha y salió del cuestionario: los demás no esperan.
+      const due = body.program.config?.planner && body.program.status === 'active';
+      setReview((due && (await brief)?.review) || null);
       setData(body);
-      if (body.program.config?.planner) {
-        // La revisión es un extra: si falla, el programa se ve igual.
-        const reviewRes = await fetch('/api/review?brief').catch(() => null);
-        if (reviewRes?.ok) {
-          setReview(((await reviewRes.json()) as { review: WeekBrief }).review);
-        }
-      }
     } catch {
       setLoadError(true);
     }

@@ -11,7 +11,8 @@ import {
 } from 'lucide-react';
 import ExerciseThumb from './ExerciseThumb';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { TitleBar } from './BackButton';
 import {
   addExercise,
   canMove,
@@ -32,6 +33,7 @@ import ActionMenu, { type Action } from './ActionMenu';
 import ExerciseSheet from './ExerciseSheet';
 
 interface RoutineEditorProps {
+  title: string;
   initial: RoutineDraft;
   /** Sin id se crea una rutina nueva. */
   templateId?: string;
@@ -81,6 +83,7 @@ function targetsText(item: DraftExercise): string {
  * lib/templates/draft.ts.
  */
 export default function RoutineEditor({
+  title,
   initial,
   templateId,
 }: RoutineEditorProps) {
@@ -93,6 +96,12 @@ export default function RoutineEditor({
   const [saved, setSaved] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
 
   const dirty = !saved && JSON.stringify(draft) !== JSON.stringify(initial);
 
@@ -149,11 +158,17 @@ export default function RoutineEditor({
       );
       if (!res.ok) throw new Error('template_save_failed');
       setSaved(true);
-      router.push('/entreno');
+      // Si ya se fue a otra pantalla, ahí se queda.
+      if (here.current) router.push('/entreno');
     } catch {
       setError('No se pudo guardar. Tus cambios siguen aquí.');
       setSaving(false);
     }
+  }
+
+  /** Lo escrito no se pierde por un toque. */
+  function leave() {
+    if (saving || !dirty || window.confirm('¿Salir sin guardar? Se pierde lo que cambiaste.')) router.push('/entreno');
   }
 
   let supersets = 0;
@@ -169,6 +184,9 @@ export default function RoutineEditor({
 
   return (
     <div className="flex flex-col gap-4 pb-28">
+      <TitleBar label="Volver a Entreno" onBack={leave}>
+        {title}
+      </TitleBar>
       <label className="flex flex-col gap-1 text-sm font-semibold text-text">
         Nombre
         <input

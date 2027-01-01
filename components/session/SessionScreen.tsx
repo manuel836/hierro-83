@@ -12,6 +12,7 @@ import {
   MoreVertical,
   Plus,
 } from 'lucide-react';
+import { TitleBar } from '../BackButton';
 import CalculatorSheet from '../CalculatorSheet';
 import ExerciseSheet from '../ExerciseSheet';
 import RestTimer, { endRest } from '../RestTimer';
@@ -560,7 +561,9 @@ export default function SessionScreen({ sessionId }: { sessionId: string | null 
   if (!session) {
     return (
       <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
-        <h1 className="text-2xl font-bold text-text">Sesión</h1>
+        <TitleBar href="/entreno" label="Volver a Entreno">
+          Sesión
+        </TitleBar>
         <div className="rounded-lg border border-border bg-surface p-4">
           <p className="text-base text-text">
             {sessionId ? 'No se pudo cargar la sesión.' : 'No tienes un entreno en curso.'}
@@ -895,11 +898,12 @@ export default function SessionScreen({ sessionId }: { sessionId: string | null 
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
       <div className="flex flex-col gap-2">
-        <h1 className="min-w-0 break-words text-3xl font-extrabold text-text">
+        {/* Salir no lo termina: todo lo registrado está guardado y se continúa desde Entreno. */}
+        <TitleBar href="/entreno" label="Volver a Entreno">
           {session.template?.name ??
             session.programDayTitle ??
             (session.program_day_id ? 'Entreno del programa' : 'Entreno libre')}
-        </h1>
+        </TitleBar>
         {!open && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
             <span className="rounded-full bg-surface-muted px-2 py-1 text-xs font-medium">

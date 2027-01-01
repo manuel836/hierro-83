@@ -1,7 +1,7 @@
 'use client';
 
-import Link from 'next/link';
 import { useCallback, useEffect, useState, use } from 'react';
+import { TitleBar } from '../../../../../components/BackButton';
 import RoutineEditor from '../../../../../components/RoutineEditor';
 import {
   draftFromTemplate,
@@ -43,9 +43,13 @@ export default function EditarRutinaPage(
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 bg-bg p-4">
-      <h1 className="text-3xl font-extrabold text-text">Editar rutina</h1>
+      {!draft && (
+        <TitleBar href="/entreno" label="Volver a Entreno">
+          Editar rutina
+        </TitleBar>
+      )}
       {draft ? (
-        <RoutineEditor initial={draft} templateId={params.id} />
+        <RoutineEditor title="Editar rutina" initial={draft} templateId={params.id} />
       ) : status === 'loading' ? (
         <div role="status" className="flex flex-col gap-4">
           <span className="sr-only">Cargando rutina…</span>
@@ -68,12 +72,6 @@ export default function EditarRutinaPage(
               Reintentar
             </button>
           )}
-          <Link
-            href="/entreno"
-            className="mt-3 flex h-12 items-center text-sm font-semibold text-accent"
-          >
-            Volver a Entreno
-          </Link>
         </div>
       )}
     </main>

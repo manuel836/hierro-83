@@ -8,6 +8,7 @@ import {
   type FoodRow,
   type PortionUnit,
 } from '../lib/foods/search';
+import { num } from '../lib/format';
 import { useDialog } from './useDialog';
 
 interface FoodPortionProps {
@@ -102,7 +103,7 @@ export default function FoodPortion({ food, onConfirm, onClose, onEdit, noNumber
           <div aria-live="polite">
             {!noNumbers && (
               <p className="text-base text-text">
-                {scaled.kcal} kcal · P {scaled.proteinG} g · C {scaled.carbsG} g · G{' '}
+                {num(scaled.kcal)} kcal · P {scaled.proteinG} g · C {scaled.carbsG} g · G{' '}
                 {scaled.fatG} g
               </p>
             )}

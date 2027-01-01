@@ -78,16 +78,16 @@ test('encenderla en Ajustes enseña el mismo aviso antes', async ({ browser }) =
   await allow(page, false);
   const allowed = async () => (await (await page.request.get('/api/ai')).json()).allowed;
   await page.goto('/ajustes');
-  const on = page.getByRole('button', { name: 'Encendida' });
+  const on = page.getByRole('switch', { name: 'Usar la IA' });
   await on.click();
   await expect(page.getByRole('heading', { name: 'Antes de usar la IA' })).toBeFocused();
   await expect(page.getByText('En las dudas sí van tu meta, tu plan y tu rutina', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Ahora no' }).click();
-  await expect(on).toHaveAttribute('aria-pressed', 'false');
+  await expect(on).toHaveAttribute('aria-checked', 'false');
   expect(await allowed()).toBe(false);
   await on.click();
   await page.getByRole('button', { name: 'Tengo 18 años o más y acepto' }).click();
-  await expect(on).toHaveAttribute('aria-pressed', 'true');
+  await expect(on).toHaveAttribute('aria-checked', 'true');
   await expect.poll(allowed).toBe(true);
   // Una pestaña de antes no dice qué aviso enseñó: no cuenta.
   expect((await page.request.put('/api/ai', { data: { allowed: true } })).status()).toBe(400);

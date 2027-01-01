@@ -1,8 +1,8 @@
 'use client';
 
-import { ArrowLeft } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import BackButton from '../../../../components/BackButton';
 import DiscStep, { NO_MARKING, type Still } from '../../../../components/technique/DiscStep';
 import PickStep, { readKg } from '../../../../components/technique/PickStep';
 import ResultStep from '../../../../components/technique/ResultStep';
@@ -236,14 +236,7 @@ export default function TecnicaPage() {
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-3 bg-bg p-4">
       <div className="flex items-center gap-3">
-        <button
-          type="button"
-          aria-label="Regresar"
-          onClick={back}
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-muted text-text"
-        >
-          <ArrowLeft aria-hidden="true" className="h-5 w-5" />
-        </button>
+        <BackButton label="Regresar" onBack={back} />
         <h1
           ref={heading}
           tabIndex={-1}

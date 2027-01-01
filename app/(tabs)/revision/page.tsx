@@ -1,8 +1,9 @@
 'use client';
 
-import { ArrowLeft, Check } from 'lucide-react';
+import { Check } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import BackButton from '../../../components/BackButton';
 import CardioDriftNote from '../../../components/weekly/CardioDriftNote';
 import WeekQuestions from '../../../components/weekly/WeekQuestions';
 import WeekSuggestions from '../../../components/weekly/WeekSuggestions';
@@ -97,13 +98,7 @@ export default function RevisionPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-5 bg-bg p-4">
-      <Link
-        href="/hoy"
-        aria-label="Volver a Hoy"
-        className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-muted text-text"
-      >
-        <ArrowLeft aria-hidden="true" className="h-5 w-5" />
-      </Link>
+      <BackButton href="/hoy" label="Volver a Hoy" />
 
       {failed ? (
         <section role="alert" className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4">
